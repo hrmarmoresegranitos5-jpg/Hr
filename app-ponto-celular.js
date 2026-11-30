@@ -291,13 +291,13 @@
       var porF = {}; Object.keys(regs).forEach(function (k) { var g = regs[k]; if (!g || alvo.indexOf(String(g.funcionarioId)) < 0) return; (porF[g.funcionarioId] = porF[g.funcionarioId] || {})[g.data] = g; });
       problemas = []; var ate = new Date().getHours() >= 17 ? hoje() : diaMenos(1);
       alvo.forEach(function (f) {
-        var at0 = periodoAtual(f), de = at0.di; if ((new Date(hoje() + 'T12:00:00') - new Date(at0.di + 'T12:00:00')) / 86400000 < 3) de = periodoAnterior(at0).di; // período atual (no começo do período, o anterior também)
+        var at0 = periodoAtual(f), de = periodoAnterior(at0).di; // v30: sempre o período atual E o anterior (o relatório do anterior costuma ser gerado depois que ele já fechou)
         var col = { e: [], ai: [], af: [], s: [] }, cst = { e: 420, ai: 720, af: 800, s: 1020 }, mine = porF[f] || {};
         Object.keys(mine).forEach(function (dt) { var g = mine[dt], e = mn(g.entrada), ai = mn(g.saidaAlmoco), af = mn(g.voltaAlmoco), sa = mn(g.saida); if (e < 600) col.e.push(e); if (ai >= 600 && ai <= 810 && af > ai) { col.ai.push(ai); col.af.push(af); } if (sa >= 900) col.s.push(sa); });
         ['e', 'ai', 'af', 's'].forEach(function (k) { var a2 = col[k].sort(function (x, y) { return x - y; }); if (a2.length >= 2) cst[k] = a2[Math.floor(a2.length / 2)]; });
         costumes[f] = cst;
         var dt = de, g2 = 0;
-        while (dt <= ate && g2++ < 25) { var r = analisarLocal(mine[dt], dt, espDia(dt, f), cst); if (r) { r.data = dt; r.fid = f; r.nome = String(nomes[f] || '').split(' ')[0]; r.reg = mine[dt] || null; problemas.push(r); } var x = new Date(dt + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); dt = x.toISOString().slice(0, 10); }
+        while (dt <= ate && g2++ < 35) { var r = analisarLocal(mine[dt], dt, espDia(dt, f), cst); if (r) { r.data = dt; r.fid = f; r.nome = String(nomes[f] || '').split(' ')[0]; r.reg = mine[dt] || null; problemas.push(r); } var x = new Date(dt + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); dt = x.toISOString().slice(0, 10); }
       });
       costume = costumes[fSel] || costume;
       // v29: dia "sem ponto" no relatório mas com batida no celular esperando aprovação → não é falta, é só aprovar
