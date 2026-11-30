@@ -51,6 +51,15 @@ var HR_RELATORIO_PONTO = (function () {
     return ' (dobrado)';
   }
 
+  // Valor do dia dividido entre as faixas pelo PESO real de cada uma (×2 e ×3),
+  // não só pelos minutos — senão o minuto triplicado aparecia pago como dobrado
+  // nas linhas "em dobro/em triplo" do resumo (o total já estava certo).
+  function _splitValorHE(l) {
+    var e200 = l.extra200Min || 0, e50 = l.extra50Min || 0, peso = e50 * 2 + e200 * 3;
+    if (!(l.valorExtra > 0) || peso <= 0) return { v50: 0, v200: 0 };
+    return { v50: l.valorExtra * (e50 * 2 / peso), v200: l.valorExtra * (e200 * 3 / peso) };
+  }
+
   function _fmtMin(min) {
     var neg = min < 0;
     var abs = Math.abs(Math.round(min));
@@ -746,8 +755,9 @@ var HR_RELATORIO_PONTO = (function () {
         totalExtraMin200 += e200b;
         totalExtraMin50  += e50b;
         if (l.extraMin > 0) {
-          totalValorExtra200 += l.valorExtra * (e200b / l.extraMin);
-          totalValorExtra50  += l.valorExtra * (e50b  / l.extraMin);
+          var _spb = _splitValorHE(l);
+          totalValorExtra200 += _spb.v200;
+          totalValorExtra50  += _spb.v50;
         }
       }
     });
@@ -1146,8 +1156,9 @@ var HR_RELATORIO_PONTO = (function () {
         extra200Min += e200;
         extra50Min  += e50;
         if (l.extraMin > 0) {
-          valorExtra200 += l.valorExtra * (e200 / l.extraMin);
-          valorExtra50  += l.valorExtra * (e50  / l.extraMin);
+          var _sp = _splitValorHE(l);
+          valorExtra200 += _sp.v200;
+          valorExtra50  += _sp.v50;
         }
       }
     });
