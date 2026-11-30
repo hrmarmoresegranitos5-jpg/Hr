@@ -15980,7 +15980,7 @@ const FERRAMENTAS = [
   },
   {
     name: 'classificar_gasto_mp',
-    description: 'LANÇA um GASTO DO MERCADO PAGO que o bot perguntou ("Gasto no Mercado Pago com um nome que eu não conheço…", com [ref: mp:xxxx]) quando o Sr. Hangel disser com o que foi ("foi produto de limpeza pro escritório", "1 foi frete, 2 foi almoço da equipe"). Chame UMA VEZ POR GASTO, com "ref" (o código mp:xxxx do aviso, na ordem em que apareceram) ou, sem ref, "valor"/"favorecido". "descricao": o que ele disse, curto e em minúsculas ("produtos de limpeza do escritório"). "categoria": material (pedra, cola, disco, ferragem de obra), mao_obra (pagamento de ajudante/diarista/serviço de terceiro), insumos (limpeza, escritório, café, embalagem, pequenos consumos), fixo (aluguel, luz, água, internet, contador, sistema), combustivel (diesel, gasolina, posto), ferramentas (máquinas, ferramentas, manutenção delas), prolabore (retirada pessoal dele), outros; "nao" quando ele disser que não é gasto (transferência dele, saque). O bot guarda o favorecido e da próxima vez lança sozinho.',
+    description: 'LANÇA um GASTO DO MERCADO PAGO que o bot perguntou ("Gasto no Mercado Pago · R$ X · nome") quando o Sr. Hangel disser com o que foi ("foi produto de limpeza pro escritório", "1 foi frete, 2 foi almoço da equipe"). Chame UMA VEZ POR GASTO, com "valor" (o R$ do aviso) e "favorecido" (o nome do aviso); se ele responder logo depois de um aviso só, pode chamar sem eles (vai para o último perguntado). "descricao": o que ele disse, curto e em minúsculas ("produtos de limpeza do escritório"). "categoria": material (pedra, cola, disco, ferragem de obra), mao_obra (pagamento de ajudante/diarista/serviço de terceiro), insumos (limpeza, escritório, café, embalagem, pequenos consumos), fixo (aluguel, luz, água, internet, contador, sistema), combustivel (diesel, gasolina, posto), ferramentas (máquinas, ferramentas, manutenção delas), prolabore (retirada pessoal dele), outros; "nao" quando ele disser que não é gasto (transferência dele, saque). O bot guarda o favorecido e da próxima vez lança sozinho.',
     input_schema: { type: 'object', properties: { ref: { type: 'string' }, valor: { type: 'string' }, favorecido: { type: 'string' }, descricao: { type: 'string' }, categoria: { type: 'string', enum: ['material', 'mao_obra', 'insumos', 'fixo', 'combustivel', 'ferramentas', 'prolabore', 'outros', 'nao'] } }, required: ['categoria'] },
   },
   {
@@ -18348,14 +18348,15 @@ async function aidBotao(env, from, id) {
 async function finPistas(env, r) {
   const out = { sug: null, linhas: [] };
   const dias = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-  try { const dw = new Date(r.data + 'T12:00:00Z').getUTCDay(); out.linhas.push(`${dias[dw]} ${dataBR(r.data).slice(0, 5)}${r.hora ? ' às ' + r.hora : ''}`); } catch (_) {}
-  const nome = String(r.desc || '').replace(/^pix enviado( para)?\s*/i, '').trim();
+  try { const dw = new Date(r.data + 'T12:00:00Z').getUTCDay(); const dd = dias[dw]; out.linhas.push(`${dd[0].toUpperCase() + dd.slice(1)}, ${dataBR(r.data).slice(0, 5)}${r.hora ? ' às ' + r.hora : ''}`); } catch (_) {}
+  const nome = nomeBonitoMP(r.desc || '') || String(r.desc || '').replace(/^pix enviado( para)?\s*/i, '').trim();
   try { const cfg = await pontoCfg(env), f = nome && eqFuncPorNomeTexto(cfg, nome); if (f) { out.linhas.push(`${apelidoFunc(cfg, f)} é da equipe (vale, diária ou adiantamento?)`); out.sug = 'mao_obra'; } } catch (_) {}
   try { const rg = await lerRegraMPX(env, r); if (rg && CATS[rg.cat] && !out.sug) { out.sug = rg.cat; out.linhas.push(`da última vez foi ${CATS[rg.cat]}${rg.descr ? ' (' + rg.descr + ')' : ''}`); } } catch (_) {}
   try { // v248: o que já pagou para esse nome nos últimos 90 dias
-    const tk = tokensPedra(nome).filter(w => w.length >= 3 && !/^(pix|enviado|para|pagamento)$/.test(w)).slice(0, 2);
+    const tk = tokensPedra(nome).filter(w => w.length >= 3 && !/^(pix|enviado|para|pagamento|pago|image|imagem|sample|instituicao|ltda)$/.test(w)).slice(0, 2);
     if (tk.length) { const u = await lancamentosUnificados(env, somaDias(dataBahia(), -90), dataBahia()); const ant = u.itens.filter(x => x.type === 'out' && tk.every(w => normaliza(x.desc || '').includes(w)) && !(x.date === r.data && Math.abs(x.value - r.valor) < 0.01)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
-      if (ant.length) out.linhas.push('já pagou antes: ' + ant.map(x => `${dataBR(x.date).slice(0, 5)} R$ ${reais(x.value)} (${String(x.desc || '').replace(/\s*\(mercado pago\)\s*/i, '').replace(/^pix enviado( para)?\s*/i, '').slice(0, 28)}${x.cat ? ' · ' + x.cat : ''})`).join('; ')); }
+      if (ant.length) { const g = []; for (const x of ant) { const k = x.date + '|' + x.value; const o = g.find(y => y.k === k); if (o) o.n++; else g.push({ k, x, n: 1 }); }
+        out.linhas.push('Antes: ' + g.map(({ x, n }) => `${dataBR(x.date).slice(0, 5)} ${n > 1 ? n + '× ' : ''}R$ ${reais(x.value)}${x.cat ? ' (' + String(CATS[x.cat] || x.cat).replace(/\s*\(.*\)$/, '').toLowerCase() + ')' : ''}`).join(' · ')); } }
   } catch (_) {}
   if (!out.sug) { const c = categoriaDe(nome.replace(/\b(d[aeo]s?|e)\b/gi, ' ')); if (c !== 'outros') out.sug = c; } // "Maria das Graças" não é o imposto DAS
   try {
@@ -18863,13 +18864,14 @@ async function perguntarDesconhecidosMPX(env, hs) {
   if (!lista.length) return;
   const vai = lista.slice(0, 3);
   for (const r of vai) await env.HR_KV.put('mpx:pq:' + r.h, '1', { expirationTtl: MPX_PEND_TTL });
-  const nome = r => (r.semNome || /^(payment|pagamento)$/i.test(r.desc || '')) ? `${r.semNome ? 'Pix enviado' : 'pagamento com Pix'}${r.hora ? ' às ' + r.hora : ''} (o Mercado Pago não informa o nome)` : (r.desc || 'favorecido sem nome').replace(/^pix enviado( para)?\s*/i, '').slice(0, 50);
+  const nome = r => (r.semNome || /^(payment|pagamento)$/i.test(r.desc || '')) ? 'nome não informado pelo Mercado Pago' : (nomeBonitoMP(r.desc) || 'nome não informado');
   for (const r of vai) { // v236: um por vez, com pistas e 1 toque
     if (!(await travaEnvio(env, 'mpqenv:' + r.h))) continue; // v254: duas rotinas ao mesmo tempo mandavam a mesma pergunta duas vezes
     const pi = await finPistas(env, r).catch(() => ({ sug: null, linhas: [] }));
     const bts = []; if (pi.sug && CATS[pi.sug]) bts.push({ id: `mpq|${r.h}|${pi.sug}`, titulo: CATS[pi.sug].slice(0, 20) });
     bts.push({ id: `mpq|${r.h}|nl`, titulo: 'Não lembro' });
-    const corpo = `Gasto no Mercado Pago: *R$ ${reais(r.valor)}* para *${nome(r)}*\n${pi.linhas.map(x => '• ' + x).join('\n')}\n\nCom o que foi? Responda do seu jeito (ex.: _diesel_, _almoço da equipe_)${pi.sug ? ', ou toque na sugestão' : ''}. Se não lembrar, toque em *Não lembro*: lanço como "A identificar" e o senhor corrige depois.\n\n[ref: mp:${r.h}]`;
+    const corpo = `*Gasto no Mercado Pago*\n*R$ ${reais(r.valor)}* · ${nome(r)}\n${pi.linhas.join('\n')}\n\nCom o que foi? Responda do seu jeito (ex.: _diesel_, _almoço da equipe_)${pi.sug ? ' ou toque na sugestão' : ''}.`;
+    await env.HR_KV.put('mpq:ult', r.h, { expirationTtl: 7 * 86400 }).catch(() => {}); // v383: a resposta em texto vai para o último perguntado (sem código visível)
     await enviarComBotoes(env, numeroDono(env), corpo, bts).catch(() => notificarDono(env, Date.now(), corpo));
   }
   if (lista.length > 3) await enviar(env, numeroDono(env), `Há mais ${lista.length - 3} gasto(s) esperando no app (Finanças → Mercado Pago).`).catch(() => {});
@@ -18883,6 +18885,7 @@ async function perguntarDesconhecidosMPX(env, hs) {
 async function classificarGastoMP(env, a) {
   let h = String(a.ref || a.h || '').replace(/^mp:/, '').trim();
   let r = h ? JSON.parse((await env.HR_KV.get('mpx:p:' + h)) || 'null') : null;
+  if (!r && !a.valor && !a.favorecido) { const u = await env.HR_KV.get('mpq:ult'); const x = u ? JSON.parse((await env.HR_KV.get('mpx:p:' + u)) || 'null') : null; if (x) { r = x; h = u; } } // v383
   if (!r) { // acha pelo valor e/ou nome
     const lst = await listarTodas(env, 'mpx:p:'); const cands = [];
     for (const k of lst.keys) { const x = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); if (x && x.sentido === 'out') cands.push(x); }
@@ -18952,7 +18955,7 @@ function gpixLer(it) {
   let nome = String(it.nome || '').trim();
   if (!nome) { const k = linhas.findIndex(l => /^CPF\s*\/?\s*CNPJ/i.test(l)); if (k > 0) nome = linhas[k - 1]; }
   if (!nome) nome = ((tx.match(/(?:para|de)\s+([A-ZÀ-Ú][A-Za-zÀ-ú.'\- ]{3,60})\n/) || [])[1] || '').trim();
-  nome = nome.replace(/^(para|de)\s+/i, '').slice(0, 80);
+  nome = nome.replace(/\[(image|imagem)[^\]]*\]/gi, ' ').replace(/\s+/g, ' ').trim().replace(/^(para|de)\s+/i, '').slice(0, 80); // v383: e-mail traz "[image: Sample]"
   const sentido = /receb/i.test(assunto + ' ' + tx.slice(0, 200)) ? 'in' : 'out';
   const ts = Number(it.ts) || Date.now(), d = new Date(ts - 3 * 3600000);
   return { valor: Math.round(valor * 100) / 100, nome, sentido, data: d.toISOString().slice(0, 10), hora: d.toISOString().slice(11, 16), banco: String(it.banco || '').slice(0, 60), tipo: 'pix' };
@@ -39001,4 +39004,13 @@ async function gavPosEntregaRotina(env) {
     const pn = nomeDeTratamento(r.cliente || '') || 'Olá', serv = String(r.desc || 'pedra').replace(/\s+/g, ' ').slice(0, 35).toLowerCase();
     await dpPerguntar(env, { chave: 'gav:' + r.id, num: r.tel, nome: r.cliente, tipo: 'gav', sim: 'Pedir avaliação', texto: `${pn}, tudo certo com a sua ${serv}? Se ficou satisfeito(a), a sua avaliação no Google ajuda muito outras pessoas a conhecerem o trabalho da HR. Leva menos de um minuto: ${link}`, aviso: `Faz 3 dias que entregamos ${serv} de ${r.cliente} (pago). Peço a avaliação no Google?` });
   }
+}
+// v383: nome de favorecido apresentável — tira "[image: Sample]" (vem da conversão do e-mail), "INSTITUICAO DE PAGAMENTO",
+// LTDA/ME/S.A. e deixa em letras normais ("IFOOD PAGO INSTITUICAO DE PAGAMENT" → "Ifood Pago")
+function nomeBonitoMP(s) {
+  let t = String(s || '').replace(/\[(image|imagem)[^\]]*\]/gi, ' ').replace(/^pix enviado( para)?\s*/i, '').replace(/\s*\(mercado pago\)\s*/i, ' ');
+  t = t.replace(/\binstitui[cç][aã]o de pagament\w*.*$/i, '').replace(/\b(ltda|eireli|s\.?\/?a\.?|me|epp)\.?\s*$/i, '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  if (t === t.toUpperCase()) t = t.toLowerCase().replace(/(^|[\s\-\/(])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(D[aeo]s?|E)\b/g, w => w.toLowerCase());
+  return t.slice(0, 50);
 }
