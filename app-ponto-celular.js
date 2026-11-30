@@ -219,6 +219,7 @@
   // v109: corrigir horários de um dia (funcionário esqueceu de bater ou bateu errado): muda a hora/tipo, apaga ou acrescenta.
   // Cada mudança fica registrada com o motivo e a hora original (o relatório mostra "corrigida de 07:42").
   var TP_OPT = [['entrada', 'Entrada'], ['saida_almoco', 'Saída almoço'], ['volta_almoco', 'Volta almoço'], ['saida', 'Saída']];
+  var TP_NOME = {}; TP_OPT.forEach(function (o) { TP_NOME[o[0]] = o[1]; });
   function corrigir(funcId, data) {
     var equipe = !funcId; // v24: sem funcionário = erros da equipe toda
     var inp = 'padding:9px;border-radius:9px;border:1px solid ' + BD + ';background:#14141c;color:#fff;box-sizing:border-box;font-family:Outfit,sans-serif;';
@@ -237,12 +238,15 @@
     document.body.appendChild(d);
     var linhas = [];
     function sel(v) { return '<select data-k="tipo" style="' + inp + 'flex:1.3;">' + TP_OPT.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; }
+    var recusadas = [];
     function desenhar() {
       var L = d.querySelector('#crL');
+      var dSel = d.querySelector('#crD') ? d.querySelector('#crD').value : '', dTxt = dSel ? dSel.slice(8) + '/' + dSel.slice(5, 7) : 'nesse dia';
+      var notaRec = recusadas.length ? '<div style="font-size:.7rem;color:#f87171;margin:2px 0 8px;">' + recusadas.length + ' batida(s) recusada(s) em ' + dTxt + ': ' + recusadas.map(function (b) { return esc((TP_NOME[b.tipo] || b.tipo) + ' ' + b.hora); }).join(', ') + '</div>' : '';
       var vis = linhas.filter(function (x) { return !x.remover; });
       setTimeout(avisoAoVivo, 0);
-      if (!vis.length) { L.innerHTML = '<div style="padding:8px 0;">Nenhuma batida nesse dia. Use "Acrescentar batida".</div>'; return; }
-      L.innerHTML = linhas.map(function (x, i) {
+      if (!vis.length) { L.innerHTML = notaRec + '<div style="padding:8px 0;">Nenhuma batida no celular em ' + dTxt + (recusadas.length ? '' : ': ele não bateu em nenhum horário') + '. Se ele trabalhou, use "Acrescentar batida" ou "Trabalhou".</div>'; return; }
+      L.innerHTML = notaRec + linhas.map(function (x, i) {
         if (x.remover) return '';
         return '<div data-i="' + i + '" style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">' + sel(x.tipo) + '<input data-k="hora" type="time" value="' + esc(x.hora) + '" style="' + inp + 'flex:1;">'
           + '<button data-rm="' + i + '" title="Apagar" style="padding:9px 11px;border-radius:9px;border:1px solid rgba(248,113,113,.5);background:none;color:#f87171;">🗑</button></div>'
@@ -422,13 +426,14 @@
       var f = d.querySelector('#crF').value, dt = d.querySelector('#crD').value; d.querySelector('#crL').textContent = 'Carregando…';
       api('/bot/ponto/registros?leve=1&de=' + dt + '&ate=' + dt + '&funcId=' + encodeURIComponent(f)).then(function (j) {
         var l = ((j.dias || {})[dt] || {})[f] || [];
+        recusadas = l.filter(function (b) { return b.status === 'recusada'; });
         linhas = l.filter(function (b) { return b.status !== 'recusada'; }).map(function (b) { return { id: b.id, tipo: b.tipo, hora: b.hora, tipo0: b.tipo, hora0: b.hora, status: b.status, horaOriginal: b.horaOriginal }; });
         desenhar(); if (typeof cb === 'function') cb();
       }).catch(function (e) { d.querySelector('#crL').textContent = e.message; });
     }
     d.querySelector('#crF').onchange = function () { costume = costumes[d.querySelector('#crF').value] || costume; carregar(); if (!equipe) carregarProblemas(); }; d.querySelector('#crD').onchange = function () { carregar(); };
     d.querySelector('#crP').onclick = function (ev) {
-      var pv = ev.target.closest('[data-pv]'); if (pv) { var r = problemas[+pv.getAttribute('data-pv')], box = d.querySelector('[data-pvbox="' + r.fid + '"]'); if (box) box.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px;border-radius:10px;background:#1a1a24;"><span style="font-size:.74rem;color:#fff;margin-right:4px;"><b>' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '</b>:</span><button data-pb="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #4ade80;background:none;color:#4ade80;font-weight:700;font-size:.72rem;">✓ Trabalhou</button><button data-pf="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #f87171;background:none;color:#f87171;font-weight:700;font-size:.72rem;">✗ Faltou</button><button data-pq="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid ' + BD + ';background:none;color:#fff;font-size:.72rem;">📱 Perguntar</button></div>'; return; }
+      var pv = ev.target.closest('[data-pv]'); if (pv) { var r = problemas[+pv.getAttribute('data-pv')]; try { var cD = d.querySelector('#crD'); if (cD && cD.value !== r.data) { cD.value = r.data; carregar(); } } catch (e0) {} var box = d.querySelector('[data-pvbox="' + r.fid + '"]'); if (box) box.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px;border-radius:10px;background:#1a1a24;"><span style="font-size:.74rem;color:#fff;margin-right:4px;"><b>' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '</b>:</span><button data-pb="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #4ade80;background:none;color:#4ade80;font-weight:700;font-size:.72rem;">✓ Trabalhou</button><button data-pf="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #f87171;background:none;color:#f87171;font-weight:700;font-size:.72rem;">✗ Faltou</button><button data-pq="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid ' + BD + ';background:none;color:#fff;font-size:.72rem;">📱 Perguntar</button></div>'; return; }
       var pa = ev.target.closest('[data-pa]'); if (pa) return aprovarDia(problemas[+pa.getAttribute('data-pa')], pa);
       var b = ev.target.closest('[data-pb]'); if (b) return corrigirLocal(problemas[+b.getAttribute('data-pb')]); var pf = ev.target.closest('[data-pf]'); if (pf) return marcarFalta(problemas[+pf.getAttribute('data-pf')]); var q = ev.target.closest('[data-pq]'); if (q) return perguntar(problemas[+q.getAttribute('data-pq')]); if (ev.target.closest('[data-todos]')) corrigirTodos(); };
     d.querySelector('#crL').addEventListener('change', function () { lerCampos(); avisoAoVivo(); });
