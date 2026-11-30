@@ -18,7 +18,7 @@ window.onerror = function(msg, src, line, col, err) {
 // Versão do build — bumpar junto com "app-core.js?v=" (index.html) e
 // CACHE_NAME (sw.js) a cada deploy. Mostrado em Config → Empresa pra dar
 // pra comparar visualmente se dois aparelhos estão na mesma versão.
-window.APP_BUILD_VERSION = 'v39';
+window.APP_BUILD_VERSION = 'v40';
 
 // ── Histórico de Orçamentos ─────────────────────────────────────────────────
 var _orcFilter = '';
@@ -2716,6 +2716,9 @@ function go(n) {
   if (_sApp)    _sApp.classList.add('on');
   if (_sSplash) { _sSplash.classList.remove('on'); _sSplash.style.display = 'none'; }
   if (_sIntro)  _sIntro.style.display = 'none';
+  // v392: abrindo direto numa tela (sem passar pelo início), o layout nunca era calculado e a área das páginas ficava com altura 0 (tela preta)
+  var _pgs = document.getElementById('pages');
+  if (_pgs && !_pgs.style.top && typeof window.setLayout === 'function') { try { window.setLayout(); } catch (e) {} }
 
   // Página 7 (Orçamento) usa id="pg2b" no HTML
   var actualId = n === 7 ? '2b' : n;

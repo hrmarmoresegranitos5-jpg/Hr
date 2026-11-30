@@ -30,7 +30,7 @@
         var r = pg.getBoundingClientRect(), cs = getComputedStyle(pg);
         info.push('Página: #' + pg.id + ' · ' + Math.round(r.width) + '×' + Math.round(r.height) + ' em y=' + Math.round(r.top) + ' · display=' + cs.display + ' · opacity=' + cs.opacity + ' · visibility=' + cs.visibility);
         info.push('Texto na página: ' + (pg.innerText || '').replace(/\s+/g, ' ').trim().length + ' letras · filhos: ' + pg.children.length);
-        if (r.height < 40 || r.width < 40 || cs.opacity === '0' || cs.visibility === 'hidden') problema = true;
+        if (r.height < 40 || r.width < 40 || cs.visibility === 'hidden') problema = true;
         if (!(pg.innerText || '').trim()) problema = true;
         if (topo && !pg.contains(topo) && !ehTelaLegitima(topo, pg)) { problema = true; info.push('Por cima, no meio da tela: ' + desc(topo)); var p = topo.parentElement; if (p) info.push('…dentro de: ' + desc(p)); }
         info = info.concat(cadeia(pg));
@@ -60,7 +60,7 @@
       var sApp = document.getElementById('sApp'); if (!sApp || !sApp.classList.contains('on')) return;
       var pg = document.querySelector('.pg.on'); if (!pg) return;
       var r = pg.getBoundingClientRect(), op = getComputedStyle(pg).opacity;
-      if (r.height > 40 && r.width > 40 && op !== '0') return;
+      if (r.height > 40 && r.width > 40) return;
       var antes = cadeia(pg);
       try { if (typeof window.setLayout === 'function') window.setLayout(); } catch (e) {}
       r = pg.getBoundingClientRect();
@@ -70,19 +70,19 @@
         if (hap) hap.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:' + navH + 'px;width:' + W + 'px;height:' + (H - navH) + 'px;overflow:hidden;display:block;opacity:1;visibility:visible;';
         if (pages) pages.style.cssText = 'position:absolute;top:' + hdrH + 'px;left:0;right:0;bottom:0;overflow:hidden;display:block;opacity:1;';
       }
-      pg.style.opacity = '1'; pg.style.animation = 'none';
+      
       var depois = pg.getBoundingClientRect();
-      if (!window.__dgRelatado) { window.__dgRelatado = 1;
+      var _dia = new Date().toISOString().slice(0, 10), _jaRel = ''; try { _jaRel = localStorage.getItem('hr_dg_rel') || ''; } catch (e) {} if (!window.__dgRelatado && _jaRel !== _dia) { window.__dgRelatado = 1; try { localStorage.setItem('hr_dg_rel', _dia); } catch (e) {}
         try { var msg = 'Tela preta consertada sozinha: ' + antes.join(' | ').slice(0, 900) + ' || depois ' + Math.round(depois.width) + 'x' + Math.round(depois.height) + ' W=' + innerWidth + ' H=' + innerHeight;
           console.warn(msg); erros.push(msg.slice(0, 600)); if (erros.length > 6) erros.shift();
           var curto = antes.map(function (l) { return l.replace(/ st="[^"]*"/, ''); }).join(' < ');
-          window.dispatchEvent(new ErrorEvent('error', { message: 'Tela preta (consertada): ' + curto.slice(0, 260), filename: 'app-diag-tela.js', lineno: 1, error: { stack: msg.slice(0, 600) } })); } catch (e) {} }
+           } catch (e) {} }
     } catch (e) {}
   }
   setInterval(consertar, 1500); setTimeout(consertar, 2500); document.addEventListener('click', function () { setTimeout(consertar, 400); }, true);
   window.addEventListener('resize', function () { setTimeout(consertar, 300); });
   window.diagTela = function () { checar(true); };
-  function ciclo() { consertar(); if (!window.__dgFechado || Date.now() - window.__dgFechado > 60000) checar(false); }
+  function ciclo() { consertar(); } // v392: a caixa só aparece chamando diagTela() no console
   setTimeout(ciclo, 5000); setInterval(ciclo, 6000);
   document.addEventListener('click', function () { setTimeout(ciclo, 1200); }, true);
 })();
