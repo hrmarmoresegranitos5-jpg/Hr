@@ -7545,6 +7545,28 @@ const AVAL_RETOMADA_MS = 60 * 60 * 1000; // atendimento começado e parado há 1
 // trava contra envio duplicado quando vários gatilhos rodam ao mesmo tempo (grava um selo, espera e confere se o selo ainda é o seu)
 // v213: rotinas de 1x por dia/mês: a travaEnvio só segura 2 min (o aviso da fila saía a cada rodada do cron, 07:41, 07:43, 08:00...)
 async function umaVez(env, chave, dias) { const k = 'uv:' + chave; if (await env.HR_KV.get(k)) return false; if (!(await travaEnvio(env, chave))) return false; await env.HR_KV.put(k, '1', { expirationTtl: Math.max(1, dias || 1) * 86400 + 3600 }); return true; }
+// v390: trava de longa duração (D1 é atômico; o KV demora até 1 min para valer em todos os servidores e deixava sair em dobro)
+async function travaLonga(env, chave, ms) {
+  const k = 'tl:' + chave; if (await env.HR_KV.get(k)) return false;
+  if (env.HR_DB) {
+    try {
+      if (!globalThis.__travasTabela) { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS travas (chave TEXT PRIMARY KEY, ate INTEGER)').run(); globalThis.__travasTabela = true; }
+      const agora = Date.now(); await env.HR_DB.prepare('DELETE FROM travas WHERE chave = ? AND ate < ?').bind(k, agora).run();
+      const r = await env.HR_DB.prepare('INSERT OR IGNORE INTO travas (chave, ate) VALUES (?, ?)').bind(k, agora + ms).run();
+      if (!(r && r.meta && r.meta.changes === 1)) return false;
+    } catch (e) { console.log('[BOT] travaLonga D1:', e.message); if (!(await travaEnvio(env, chave))) return false; }
+  } else if (!(await travaEnvio(env, chave))) return false;
+  await env.HR_KV.put(k, '1', { expirationTtl: Math.max(120, Math.round(ms / 1000)) });
+  return true;
+}
+// v390: conversa encerrada com educação ("vou ver e volto", "tabom", "fico à disposição"): não cobra o próximo passo
+function conversaEncerrada(hist) {
+  const h = (hist || []).filter(x => x && x.content), ultU = normaliza(String(((h.filter(x => x.role === 'user').slice(-1)[0]) || {}).content || '')), ultA = normaliza(String(((h.filter(x => x.role === 'assistant').slice(-1)[0]) || {}).content || ''));
+  const cliFecha = /^(ta ?bom|tabom|ok|okay|blz|beleza|certo|valeu|obrigad[oa]|brigad[oa]|de nada|combinado|ta|ta certo|show|joia|amem|tchau|ate mais|ate logo|boa noite|bom dia|boa tarde)\W*$/.test(ultU.trim())
+    || /\b(vou ver|vou pensar|vou procurar|vou olhar|volto (aqui|a falar|depois)|depois (eu )?(falo|volto|chamo|vejo)|vou conversar com|qualquer coisa (eu )?(chamo|falo|volto)|nao (vou|quero) mais|ja (achei|comprei|fechei)|fechei com outr|desist|mais (pra|para) frente|deixa (pra|para) (depois|frente))\b/.test(ultU);
+  const botFecha = /\b(fico a disposicao|qualquer coisa,? (e )?so chamar|e so chamar|estou a disposicao|ate mais|ate logo|sem problema nenhum|procurar uma funeraria)\b/.test(ultA);
+  return cliFecha || botFecha;
+}
 async function travaEnvio(env, chave) {
   const k = 'trava:' + chave;
   globalThis.__travas = globalThis.__travas || {};
@@ -7688,8 +7710,9 @@ async function pedirAvaliacoes(env) {
       if (!c.concluido && c.dados && INTERESSES[c.dados.interesse]) { // começou um atendimento e não terminou: NÃO pede nota; retoma uma vez de onde parou
         const ociosoR = agora - c.ultimaEm;
         if (String(env.RETOMADA ?? '1') !== '0' && !c.retomadaEm && ociosoR >= AVAL_RETOMADA_MS && ociosoR <= AVAL_JANELA_MS) {
-          const txt = textoRetomada(c);
-          if (txt && await travaEnvio(env, 'ret:' + from)) {
+          const txt = conversaEncerrada(c.hist) ? '' : textoRetomada(c);
+          if (!txt) { c.retomadaEm = agora; await env.HR_KV.put(k.name, JSON.stringify(c), { expirationTtl: CLIENTE_TTL }).catch(() => {}); continue; } // v390: nada a cobrar
+          if (txt && await travaLonga(env, 'ret:' + ultimos8(from), 3 * 86400000)) {
             try {
               const fresco = JSON.parse((await env.HR_KV.get(k.name)) || 'null');
               if (!fresco || fresco.retomadaEm || fresco.concluido) continue;
