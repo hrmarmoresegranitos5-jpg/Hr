@@ -472,6 +472,8 @@
     if (equipe) { ['#crL', '#crAdd', '#crM', '#crOk', '#crAv'].forEach(function (q) { var el = d.querySelector(q); if (el) el.style.display = 'none'; }); var rowFD = d.querySelector('#crF').parentNode; rowFD.style.display = 'none'; d.querySelector('#crC').textContent = 'Fechar'; }
     else { var tit = document.createElement('div'); tit.style.cssText = 'font-size:.66rem;color:' + T3 + ';text-transform:uppercase;letter-spacing:.06em;margin:6px 0 6px;border-top:1px solid ' + BD + ';padding-top:10px;'; tit.textContent = 'Batidas do celular no dia escolhido'; d.querySelector('#crAv').parentNode.insertBefore(tit, d.querySelector('#crAv')); }
     carregar(); carregarProblemas();
+    // v33: puxa do celular os dias que ainda não entraram (até 25 dias) e refaz a lista sozinho
+    try { Promise.resolve(sincronizarAuto(false)).then(function (st) { if (st !== null) { carregarProblemas(); try { recarregar(); } catch (e) {} } }); } catch (e) {}
   }
   function ajuste() {
     var opts = estado.funcs.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nome) + '</option>'; }).join('');
@@ -694,7 +696,7 @@
     if (!bot() || sincronizando) return Promise.resolve(null);
     if (typeof HR_IMPORT === 'undefined' || !HR_IMPORT._calcDia) return lancarVales().then(function () { return null; }); // v46: vales não dependem do cálculo
     sincronizando = true;
-    return api('/bot/ponto/registros?de=' + diaMenos(12) + '&ate=' + hoje()).then(function (j) { // v22: 12 dias (o decêndio inteiro) — correção de dia antigo do período também entra
+    return api('/bot/ponto/registros?de=' + diaMenos(25) + '&ate=' + hoje()).then(function (j) { // v33: 25 dias (período atual + o anterior, que costuma ser pago depois) · v22: 12 dias (o decêndio inteiro) — correção de dia antigo do período também entra
       var regs = lerJ('hr_registros'), funcs = lerJ('hr_funcionarios'), r = { novos: 0, atualizados: 0, incompletos: [], pendentes: 0, aguardando: [] };
       var nomes = {}; (j.funcs || []).forEach(function (f) { nomes[f.id] = f.nome; });
       var CF = (typeof CFG !== 'undefined' && CFG) ? CFG : {};
@@ -721,7 +723,10 @@
           if (!v.valido || !(s > e)) { r.incompletos.push(nome + ' ' + d.slice(8) + '/' + d.slice(5, 7) + ': horário estranho' + (v.motivo ? ' (' + v.motivo + ')' : '')); return; }
           var existe = null;
           Object.keys(regs).some(function (k) { var g = regs[k]; if (g && String(g.funcionarioId) === String(fid) && g.data === d) { existe = g; return true; } });
-          if (existe && existe.origem !== 'ponto-celular') return; // veio de outro lugar: não mexe
+          // v33: registro de outro lugar mas VAZIO (sem entrada/saída, não é falta/abono/folga) não vale mais que o celular → o celular preenche
+          var vazioOutro = existe && existe.origem !== 'ponto-celular' && !existe.entrada && !existe.saida && !(+existe.horas > 0) && (!existe.tipo || existe.tipo === 'normal');
+          if (existe && existe.origem !== 'ponto-celular' && !vazioOutro) return; // veio de outro lugar com horário: não mexe
+          if (vazioOutro) existe.origem = 'ponto-celular';
           if (existe && existe.entrada === x.ent && existe.saida === x.sai && (existe.saidaAlmoco || '') === x.aI && (existe.voltaAlmoco || '') === x.aF && (+existe.foraMin || 0) === fora && (+existe.foraAbonadoMin || 0) === foraAb) return;
           var c = HR_IMPORT._calcDia(e, s, d, alm + fora, fid);
           var cls = HR_IMPORT._classificarHE ? HR_IMPORT._classificarHE({ data: d, extra: c.extra, funcId: fid, entrada: x.ent, saida: x.sai }) : { extra50: 1, extra200: 0 };
