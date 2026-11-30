@@ -4904,6 +4904,7 @@ var HR_FUNC = (function () {
         '<div style="font-size:1.5rem;font-weight:800;color:'+GREEN+';">'+_fmtMoeda(total)+'</div>'+
         '<div style="font-size:.68rem;color:'+T3+';margin-top:2px;">'+
           meusPags.length+' lançamento'+(meusPags.length !== 1 ? 's' : '')+
+          (meusPags.length ? ' · desde '+String(meusPags[meusPags.length-1].data||'').slice(0,10).split('-').reverse().join('/') : '')+
         '</div>'+
       '</div>'+
 
