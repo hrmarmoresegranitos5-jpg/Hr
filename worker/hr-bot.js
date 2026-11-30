@@ -14473,6 +14473,25 @@ async function narr353(env) {
     fim: 'Bora bater a meta, equipe!',
   };
 }
+// v394: narração do vídeo da campanha "Poste seu projeto e ganhe um brinde" (textos fixos; a voz fica guardada depois de gravada)
+const NARR_CAMP = {
+  abre: 'Fez o seu projeto com a HR? Então essa é pra você: poste e ganhe um brinde!',
+  grave: 'É simples: grave o seu projeto da HR,',
+  poste: 'poste no seu Instagram,',
+  marque: 'e marque a gente: arroba HR mármore granito.',
+  bandeja: 'Você ganha uma bandeja orgânica, feita na mesma pedra do seu projeto. Um brinde exclusivo da HR.',
+  resumo: 'Grave, poste, marque e ganhe!',
+  fim: 'HR Mármores e Granitos. Bora mostrar o seu projeto?',
+};
+async function vozCampRota(env, k) {
+  const H = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=3600' };
+  if (!NARR_CAMP[k] || !env.HR_DB) return new Response('não', { status: 404, headers: H });
+  let h = 5381; for (const ch of NARR_CAMP[k]) h = ((h << 5) + h + ch.charCodeAt(0)) | 0; const key = 'camp394:' + k + ':' + (h >>> 0);
+  await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS tmp_voz (k TEXT PRIMARY KEY, b64 TEXT, via TEXT, n INTEGER)').run();
+  let r = await env.HR_DB.prepare('SELECT b64 FROM tmp_voz WHERE k = ?').bind(key).first();
+  if (!r || !r.b64) { await vozEscolhaCarregar(env).catch(() => {}); const g = await gerarVoz(env, NARR_CAMP[k], globalThis.__voz || ''); const b = new Uint8Array(g.audio); await env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_voz (k, b64, via, n) VALUES (?, ?, ?, ?)').bind(key, bytesParaBase64(b), g.via, b.length).run(); r = { b64: bytesParaBase64(b) }; }
+  return new Response(base64ParaBytes(r.b64), { headers: { ...H, 'Content-Type': 'audio/ogg' } });
+}
 async function vozVideo2Rota(env, k) {
   const H = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=3600' }, N = await narr353(env);
   if (!N[k] || !env.HR_DB) return new Response('não', { status: 404, headers: H });
@@ -38338,6 +38357,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (req.method === 'GET' && /^\/voz-video\/[a-z]+$/.test(url.pathname)) return vozVideoRota(env, url.pathname.split('/')[2]); // v200
     if (req.method === 'GET' && /^\/voz-video2\/[a-z]+$/.test(url.pathname)) return vozVideo2Rota(env, url.pathname.split('/')[2]); // v353
+    if (req.method === 'GET' && /^\/voz-camp\/[a-z]+$/.test(url.pathname)) return vozCampRota(env, url.pathname.split('/')[2]); // v394
     if (req.method === 'GET' && url.pathname === '/voz-video2-dados') { const pc = await premioCfg(env).catch(() => ({ valor: 150, lider: 50 })); return new Response(JSON.stringify({ premio: +pc.valor || 0, lider: +pc.lider || 0, meta: MES100, folga: pc.folga ? +pc.folgaPct || 130 : 0 }), { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' } }); }
     if (ctx && ctx.waitUntil && !globalThis.__fix353) { globalThis.__fix353 = 1; ctx.waitUntil(fix353Fabricio(env).catch(e => console.log('[FIX353]', e.message))); } // v353
     if (ctx && ctx.waitUntil && !globalThis.__fix356) { globalThis.__fix356 = 1; ctx.waitUntil(fix356Renata(env).catch(e => console.log('[FIX356]', e.message))); } // v356
