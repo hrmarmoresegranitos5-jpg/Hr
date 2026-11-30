@@ -3,7 +3,7 @@
 // Cache de arquivos versionados (?v=N) + rede primeiro para index.html + app abre offline
 // ═══════════════════════════════════════════════════════
 
-var CACHE_NAME = 'hr-shell-v314';
+var CACHE_NAME = 'hr-shell-v315';
 // Apenas o shell mínimo para não quebrar offline
 var SHELL_FILES = [
   './',
@@ -126,7 +126,7 @@ self.addEventListener('fetch', function(e) {
     });
     e.waitUntil(rede.catch(function() {}));
     e.respondWith(
-      _hrComPrazo(rede, 3000).catch(function() {
+      _hrComPrazo(rede, /[?&]atualizado=/.test(u.search) ? 15000 : 3000).catch(function() { // v315: ao tocar em Atualizar espera a versão nova (antes, internet lenta trazia a velha e o aviso voltava)
         return caches.match('./index.html').then(function(c) { return c || rede; });
       })
     );
