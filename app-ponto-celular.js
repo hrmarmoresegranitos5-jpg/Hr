@@ -372,6 +372,15 @@
       }).catch(function (e) { if (bt) { bt.disabled = false; bt.textContent = 'Aprovar'; } toastP(e.message); });
     }
     function corrigirLocal(r) {
+      // v32: se o celular tem batidas nesse dia, a sugestão são ELAS (não o horário de costume)
+      try {
+        var crD = d.querySelector('#crD'), crF = d.querySelector('#crF');
+        if (crD && crD.value === r.data && (!crF || String(crF.value) === String(r.fid))) {
+          var ord = { entrada: 0, saida_almoco: 1, volta_almoco: 2, saida: 3 }, pc = [NaN, NaN, NaN, NaN], tem = 0;
+          linhas.forEach(function (x) { if (!x.remover && x.hora && ord[x.tipo] != null) { pc[ord[x.tipo]] = mn(x.hora); tem++; } });
+          if (tem >= 2 && pc[0] >= 0 && pc[3] >= 0) { r.prop = pc; r.txt = r.txt + ' · horários do celular'; }
+        }
+      } catch (e) {}
       var c = costumes[r.fid] || costume, p = r.prop.map(function (x) { return x >= 0 ? hh(x) : ''; });
       var cheio = p[1] && p[2];
       var t = prompt((r.nome ? r.nome + ' · ' : '') + r.data.slice(8) + '/' + r.data.slice(5, 7) + ': ' + r.txt + '\n\nConfira os horários (entrada, saída almoço, volta almoço, saída)' + (cheio ? '' : '\nSem almoço: só entrada e saída') + ':', p.filter(Boolean).join(' '));
