@@ -18,7 +18,7 @@ window.onerror = function(msg, src, line, col, err) {
 // Versão do build — bumpar junto com "app-core.js?v=" (index.html) e
 // CACHE_NAME (sw.js) a cada deploy. Mostrado em Config → Empresa pra dar
 // pra comparar visualmente se dois aparelhos estão na mesma versão.
-window.APP_BUILD_VERSION = 'v40';
+window.APP_BUILD_VERSION = 'v41';
 
 // ── Histórico de Orçamentos ─────────────────────────────────────────────────
 var _orcFilter = '';
@@ -2537,7 +2537,7 @@ window.setLayout=function(){
     });
 
     // Cores do ni ativo
-    aplicarEstiloNi();
+    if (typeof window.aplicarEstiloNi === 'function') window.aplicarEstiloNi();
   }
 window.aplicarEstiloNi=function(){
     document.querySelectorAll('.ni').forEach(function(ni){
@@ -2743,7 +2743,8 @@ function go(n) {
     if (!isFlexPage) pg.scrollTop = 0;
   }
 
-  aplicarEstiloNi();
+  // v41: go() pode rodar antes do bloco de layout definir aplicarEstiloNi (ex.: abrir a Secretária por um link logo ao carregar)
+  if (typeof window.aplicarEstiloNi === 'function') window.aplicarEstiloNi();
 
   // ── Hooks por página ──────────────────────────────────────────
   if (n === 2)  buildCubaList();
