@@ -11689,6 +11689,7 @@ async function v151ComandoDono(env, from, msg, texto) {
   if (/^(previsao( do mes| de caixa)?|quanto vai entrar( esse mes| este mes| no mes)?\??|vai entrar quanto( esse mes)?\??)$/.test(msg)) { await enviar(env, from, await previsaoTexto(env)); return true; }
   if (/^(plano( do dia| de hoje)?)$/.test(msg)) { await planoDiaEnviar(env, true); return true; }
   if (await pgComandoDono(env, from, texto)) return true; // v386: boleto / link de pagamento
+  if (await pdfCobrancaComando(env, from, texto)) return true; // v391: PDF da cobrança profissional
   if (/^(resumo (do|dos) (link|links|orcamentos? (pelo|do) link)|funil do link|como (estao|tao|ta) os links)\??$/.test(msg)) { await enviar(env, from, (await olResumoSemanaTexto(env)) || 'Nenhum orçamento foi enviado com link nos últimos 7 dias.'); return true; } // v382
   const g = String(texto || '').match(/^\s*link (?:do|da|de)? ?(?:google|avalia[cç][aã]o)[^h]*(https:\/\/\S+)/i);
   if (g) { await env.HR_KV.put('cfg:google_link', g[1]); globalThis.__gLink = g[1]; globalThis.__gLinkEm = Date.now(); await enviar(env, from, '⭐ Link da avaliação no Google guardado. Clientes que disserem que ficou tudo ótimo no pós-venda já recebem esse link.'); return true; }
@@ -11913,9 +11914,16 @@ function quitTextoCliente(env, a) {
     a.vista > 0 ? `O valor de R$ ${reais(a.vista)} era a condição à vista, com o pagamento na entrega. Como o pagamento não foi feito assim, a condição à vista deixou de valer e fica o valor normal do projeto.` : '',
     `Valor do projeto: R$ ${reais(a.total)}\nJá recebido: R$ ${reais(a.jaPago + (a.parciais || []).reduce((t, x) => t + x.valor, 0))}\n*Saldo em aberto: R$ ${reais(p0.valor)}*`,
     `O saldo deve ser pago em parcela única até *${dataBR(p0.data)}* (${diaFalado(p0.data)}). O Pix segue logo abaixo.`,
-    'A partir do dia seguinte ao vencimento, passam a correr multa de 2% e juros de 1% ao mês, conforme a lei.',
+    'A partir do dia seguinte ao vencimento, passam a correr multa de 2% e juros de 1% ao mês, conforme o contrato e a legislação vigente.',
     'Qualquer dúvida, estou à disposição.',
   ].filter(Boolean).join('\n\n');
+}
+async function quitPdfPro(env, a) {
+  const p0 = a.parcelas.find(p => !p.paga) || a.parcelas[0], pago = a.jaPago + (a.parciais || []).reduce((t, x) => t + x.valor, 0);
+  let pags = []; try { const liv = livAchar(await livTodos(env), a.nome); pags = liv.flatMap(r => (r.pagamentos || []).map(p => ({ data: p.data, valor: +p.valor || 0, forma: p.forma || '', obs: p.obs || '' }))).sort((x, y) => String(x.data).localeCompare(String(y.data))); } catch (_) {}
+  if (Math.abs(pags.reduce((t, p) => t + p.valor, 0) - pago) > 1) pags = [];
+  const bytes = pdfCobrancaPro(env, { n: a.n, nome: (a.dados && a.dados.nome) || a.nome, desc: a.desc, total: a.total, pago, saldo: p0.valor, venc: p0.data, pags, semResposta: !!a.semResposta });
+  return { bytes, nome: `Cobrança ${a.n} - ${a.nome}.pdf` };
 }
 function quitPdf(env, a) {
   const G = [0.62, 0.48, 0.16], emp = env.EMPRESA || 'HR Mármores e Granitos', hoje = dataBahia(), [yy, mm, dd] = hoje.split('-'), p0 = a.parcelas.find(p => !p.paga) || a.parcelas[0];
@@ -12201,7 +12209,7 @@ async function quitIniciar(env, a) {
 }
 async function quitMandarAviso(env, a) {
   await enviar(env, a.num, quitTextoCliente(env, a));
-  try { const pdf = quitPdf(env, a), up = await subirPdfMeta(env, pdf.bytes, pdf.nome); await postarMsg(env, a.num, { type: 'document', document: { id: up.id, filename: pdf.nome, caption: 'Aviso de saldo em aberto' } }); await postarMsg(env, numeroDono(env), { type: 'document', document: { id: up.id, filename: pdf.nome, caption: `Aviso de saldo enviado a ${a.nome}` } }).catch(() => {}); } catch (e) { console.log('[QUIT] pdf:', e.message); }
+  try { const pdf = await quitPdfPro(env, a), up = await subirPdfMeta(env, pdf.bytes, pdf.nome); await postarMsg(env, a.num, { type: 'document', document: { id: up.id, filename: pdf.nome, caption: 'Aviso de saldo em aberto' } }); await postarMsg(env, numeroDono(env), { type: 'document', document: { id: up.id, filename: pdf.nome, caption: `Aviso de saldo enviado a ${a.nome}` } }).catch(() => {}); } catch (e) { console.log('[QUIT] pdf:', e.message); }
   await enviarComBotoes(env, a.num, 'Pode confirmar que recebeu?', [{ id: 'acd_ok|' + a.id, titulo: 'Ciente' }, { id: 'acd_dv|' + a.id, titulo: 'Tenho uma dúvida' }]).catch(() => {});
   a.termoEm = Date.now(); a.etapa = 'termo'; await acdSalvar(env, a);
   await quitCancelarPix(env, a).catch(() => {}); await quitAgendarPix(env, a);
@@ -21899,6 +21907,16 @@ async function pdfSaldoCliente(env, from, a) {
   }
   const tot = servs.reduce((t, s) => t + s.total, 0), pago = servs.reduce((t, s) => t + s.pagos.reduce((u, p) => u + p.valor, 0), 0), falta = Math.max(0, Math.round((tot - pago) * 100) / 100);
   if (!(tot > 0)) return { texto: `Achei ${cliNome}, mas sem o valor total do serviço. Pergunte ao Sr. Hangel o valor total e chame de novo com total.` };
+  if (a.cobranca && falta > 0.5) { // v391: notificação de cobrança no modelo profissional
+    let venc = /^\d{4}-\d{2}-\d{2}$/.test(String(a.vencimento || '')) ? a.vencimento : '';
+    if (!venc) { try { const q = await quitUltimaDe(env, cliNome); if (q) venc = (q.parcelas.find(p => !p.paga) || q.parcelas[0]).data; } catch (_) {} }
+    const pagsC = servs.flatMap(s => s.pagos).filter(p => p.valor > 0).sort((x, y) => String(x.data).localeCompare(String(y.data)));
+    const descC = servs.length === 1 ? servs[0].desc : servs.map(s => s.desc).join(' + ');
+    const bytesC = pdfCobrancaPro(env, { n: 'COB-' + String(Date.now()).slice(-6), nome: cliNome, desc: descC.slice(0, 80), total: tot, pago, saldo: falta, venc: venc || dataBahia(), pags: pagsC, semResposta: !!a.sem_resposta });
+    const arqC = `Cobrança ${cliNome}.pdf`, upC = await subirPdfMeta(env, bytesC, arqC);
+    await postarMsg(env, numeroDono(env), { type: 'document', document: { id: upC.id, filename: arqC, caption: `Notificação de cobrança de ${cliNome}: saldo R$ ${reais(falta)}, vencimento ${dataBR(venc || dataBahia())}. Pronto para o senhor encaminhar.` } });
+    return { texto: `PDF de COBRANÇA de ${cliNome} JÁ ENVIADO ao Sr. Hangel (saldo R$ ${reais(falta)}, vencimento ${dataBR(venc || dataBahia())}). Responda em UMA frase curta, sem repetir valores.` };
+  }
   const G = [0.62, 0.48, 0.16], emp = env.EMPRESA || 'HR Mármores e Granitos', hoje = dataBahia(), n = 'EXT-' + String(Date.now()).slice(-5);
   const L = [
     { t: emp.toUpperCase(), s: 16, b: 1, a: 'c', c: G, g: 0 },
@@ -21941,8 +21959,8 @@ async function livFerramentaConsultar(env, a) {
 const FERRAMENTAS_LIVRO = [
   {
     name: 'pdf_saldo_cliente',
-    description: 'Se o Sr. Hangel pedir o PDF de novo ("quero", "eu quero", "preciso do PDF", "manda o extrato"), CHAME esta ferramenta de novo: nunca responda que já foi enviado. GERA E MANDA o PDF do SALDO / EXTRATO de um cliente (total do serviço, quanto já pagou, quanto falta, serviços e pagamentos), igual ao "PDF do saldo para o cliente" do app. Use quando o Sr. Hangel pedir "PDF do restante", "PDF do saldo", "extrato do cliente", "quanto falta em PDF". Os valores vêm do livro de pagamentos e do histórico do app; se ele disse nesta conversa quanto o cliente pagou (ex.: "só deu 2 mil de entrada dia 6/10"), passe ja_pago e data_pago. Por padrão manda para o Sr. Hangel (ele encaminha); para_cliente=true manda direto ao cliente se a conversa dele estiver aberta. NUNCA diga que não consegue gerar o PDF: use esta ferramenta.',
-    input_schema: { type: 'object', properties: { cliente: { type: 'string' }, ja_pago: { type: 'number', description: 'total já pago, se ele disse' }, data_pago: { type: 'string', description: 'AAAA-MM-DD do pagamento que ele citou' }, total: { type: 'number', description: 'valor total, só se ele disser' }, para_cliente: { type: 'boolean' } }, required: ['cliente'] },
+    description: 'Se o Sr. Hangel pedir o PDF de novo ("quero", "eu quero", "preciso do PDF", "manda o extrato"), CHAME esta ferramenta de novo: nunca responda que já foi enviado. GERA E MANDA o PDF do SALDO / EXTRATO de um cliente (total do serviço, quanto já pagou, quanto falta, serviços e pagamentos), igual ao "PDF do saldo para o cliente" do app. Use quando o Sr. Hangel pedir "PDF do restante", "PDF do saldo", "extrato do cliente", "quanto falta em PDF". Os valores vêm do livro de pagamentos e do histórico do app; se ele disse nesta conversa quanto o cliente pagou (ex.: "só deu 2 mil de entrada dia 6/10"), passe ja_pago e data_pago. Por padrão manda para o Sr. Hangel (ele encaminha); para_cliente=true manda direto ao cliente se a conversa dele estiver aberta. NUNCA diga que não consegue gerar o PDF: use esta ferramenta. PDF DE COBRANÇA ("PDF da cobrança", "aviso de cobrança", "notificação"): passe cobranca=true. O CLIENTE é o da cobrança que vocês estão falando AGORA (a última prévia de cobrança/cobrar_saldo desta conversa); nunca troque por outro cliente de mensagens antigas.',
+    input_schema: { type: 'object', properties: { cliente: { type: 'string' }, ja_pago: { type: 'number', description: 'total já pago, se ele disse' }, data_pago: { type: 'string', description: 'AAAA-MM-DD do pagamento que ele citou' }, total: { type: 'number', description: 'valor total, só se ele disser' }, para_cliente: { type: 'boolean' }, cobranca: { type: 'boolean', description: 'true quando ele pedir PDF de COBRANÇA / aviso / notificação (cobrar o cliente), e não só o extrato' }, vencimento: { type: 'string', description: 'AAAA-MM-DD do vencimento do saldo, se ele disse' }, sem_resposta: { type: 'boolean', description: 'true se ele disse que o cliente não responde' } }, required: ['cliente'] },
   },
   {
     name: 'registrar_entrega_pagamento',
@@ -39350,5 +39368,94 @@ async function cnComandoDono(env, from, t, v, qPedida) {
   const msgCli = `Olá, ${nomeDeTratamento(nomeQ) || nomeQ}! Segue o seu carnê: R$ ${reais(v)} em ${qtd} boleto${qtd > 1 ? 's' : ''} de R$ ${reais(vs[qtd - 1])}, um por mês (vencimentos: ${ds}). ${fat ? 'O boleto de cada parcela aparece nesta página uns 10 dias antes do vencimento' : 'Na página, preencha CPF e endereço uma vez só, para emitirmos os boletos'}: ${cn.url}`;
   if (tel) await dpPerguntar(env, { chave: 'cn:' + cn.id + ':0', num: tel, nome: nomeQ, tipo: 'cn', sim: 'Mandar ao cliente', texto: msgCli, aviso: `Mando o carnê para ${nomeQ}?` });
   else await enviar(env, from, `Não achei o WhatsApp de ${nomeQ} no app. Mande o link para ele pelo seu WhatsApp.`);
+  return true;
+}
+// ═══ v391: PDF DE COBRANÇA PROFISSIONAL (faixa da marca, quadro de valores, histórico, simulação de multa e juros, como pagar) ═══
+function pdfCobrancaPro(env, d) {
+  const W = 595, H = 842, M = 46, emp = env.EMPRESA || 'HR Mármores e Granitos', ops = [];
+  const enc = t => { let o = ''; for (const ch of String(t)) { const c = ch.codePointAt(0); o += c === 0x2014 ? '\x97' : c === 0x2013 ? '\x96' : c === 0x2022 ? '\x95' : c === 0x2019 ? '\x92' : c === 0xb7 ? '\xb7' : c < 256 ? ch : '?'; } return o.replace(/[\\()]/g, x => '\\' + x); };
+  const cw = ch => /[0-9]/.test(ch) ? .556 : /[ .,:;'|!il]/.test(ch) ? .278 : /[A-Z]/.test(ch) ? (/[MW]/.test(ch) ? .85 : /[IJ]/.test(ch) ? .3 : .68) : /[mw]/.test(ch) ? .8 : /[ftjr]/.test(ch) ? .33 : /[$]/.test(ch) ? .556 : .53;
+  const larg = (t, s, b) => [...String(t)].reduce((x, ch) => x + cw(ch), 0) * s * (b ? 1.06 : 1);
+  const rgb = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
+  const txt = (t, x, y, s, f, cor, al) => { const w = larg(t, s, f === 'F2'); const xx = al === 'r' ? x - w : al === 'c' ? x - w / 2 : x; ops.push(`BT /${f || 'F1'} ${s} Tf ${rgb(cor || '#1c1915')} rg ${xx.toFixed(1)} ${y.toFixed(1)} Td (${enc(t)}) Tj ET`); };
+  const rect = (x, y, w, h, fill, stroke) => ops.push(`${fill ? rgb(fill) + ' rg ' : ''}${stroke ? rgb(stroke) + ' RG 0.8 w ' : ''}${x} ${y} ${w} ${h} re ${fill && stroke ? 'B' : fill ? 'f' : 'S'}`);
+  const linha = (x1, y1, x2, cor) => ops.push(`${rgb(cor || '#e2d8c6')} RG 0.6 w ${x1} ${y1} m ${x2} ${y1} l S`);
+  const quebra = (t, s, w) => { const out = []; let cur = ''; for (const p of String(t).split(' ')) { const t2 = cur ? cur + ' ' + p : p; if (larg(t2, s) > w && cur) { out.push(cur); cur = p; } else cur = t2; } if (cur) out.push(cur); return out; };
+  const R = v => 'R$ ' + reais(Math.round(v * 100) / 100), INK = '#1c1915', GOLD = '#a8823f', MUTE = '#6f675a', RED = '#9d2f22', GREEN = '#2f6b45', LINE = '#e2d8c6';
+  const hoje = dataBahia(), [yy, mm, dd] = hoje.split('-'), venc = d.venc || hoje, atraso = venc < hoje, ehHoje = venc === hoje, dia1 = isoSomaDias(venc, 1);
+  // faixa
+  rect(0, H - 96, W, 96, '#1c1915'); rect(0, H - 99, W, 3, '#a8823f');
+  { const cx = M + 34, cy = H - 48, r = 30, k = r * 0.5523; ops.push(`${rgb('#c9a84c')} RG 1.6 w ${cx + r} ${cy} m ${cx + r} ${cy + k} ${cx + k} ${cy + r} ${cx} ${cy + r} c ${cx - k} ${cy + r} ${cx - r} ${cy + k} ${cx - r} ${cy} c ${cx - r} ${cy - k} ${cx - k} ${cy - r} ${cx} ${cy - r} c ${cx + k} ${cy - r} ${cx + r} ${cy - k} ${cx + r} ${cy} c S`); }
+  txt('HR', M + 34, H - 57, 25, 'F3', '#f0d78c', 'c');
+  txt(emp, M + 84, H - 44, 20, 'F3', '#f0d78c');
+  txt(`CNPJ ${env.EMPRESA_CNPJ || '64.639.182/0001-28'} · Av. Rodolfo de Queiroz Filho, 653, Centro · Pilão Arcado – BA`, M + 84, H - 62, 8.6, 'F1', '#cfc4ad');
+  txt(`WhatsApp ${fmtNumero(numeroDono(env))} · Instagram @hrmarmoregranito`, M + 84, H - 75, 8.6, 'F1', '#cfc4ad');
+  let y = H - 128;
+  txt('NOTIFICAÇÃO DE COBRANÇA', M, y, 8.6, 'F2', GOLD); txt(`Nº ${d.n} · Pilão Arcado, ${+dd} de ${NOMES_MES[+mm - 1]} de ${yy}`, W - M, y, 8.4, 'F1', MUTE, 'r');
+  y -= 28; txt(atraso ? 'Saldo do projeto em atraso' : ehHoje ? 'Saldo do projeto: vencimento hoje' : `Saldo do projeto: vence em ${dataBR(venc)}`, M, y, 21, 'F3', INK);
+  y -= 24; txt('Cliente', M, y, 10, 'F1', MUTE); txt(d.nome, M + 58, y, 11, 'F2', INK);
+  y -= 15; txt('Referente', M, y, 10, 'F1', MUTE); txt(d.desc || 'Projeto em pedra natural', M + 58, y, 10.5, 'F1', INK);
+  // quadro de valores
+  y -= 18; const bh = 84, bw = W - 2 * M, c3 = bw / 3; rect(M, y - bh, bw, bh, '#f7f2e8', LINE);
+  [['VALOR DO PROJETO', d.total, INK], ['TOTAL JÁ PAGO', d.pago, GREEN], ['SALDO EM ABERTO', d.saldo, RED]].forEach(([l, v, cor], i) => {
+    const x = M + c3 * i + 16; txt(l, x, y - 24, 8.4, 'F1', MUTE); txt(R(v), x, y - 48, i === 2 ? 19 : 16, 'F3', cor); if (i) ops.push(`${rgb(LINE)} RG 0.6 w ${M + c3 * i} ${y - 12} m ${M + c3 * i} ${y - bh + 26} l S`); });
+  txt(`Vencimento: ${dataBR(venc)}${ehHoje ? ' (hoje)' : ''}`, M + 16, y - bh + 12, 9.6, 'F2', INK); txt(`Multa e juros a partir de ${dataBR(dia1)}`, W - M - 16, y - bh + 12, 9.6, 'F2', RED, 'r');
+  y -= bh + 22;
+  const pn = nomeDeTratamento(d.nome) || String(d.nome).split(' ')[0];
+  const pars = [`Prezado(a) ${pn},`,
+    atraso ? `Agradecemos a confiança no nosso trabalho. O saldo do seu projeto venceu em ${dataBR(venc)} e, até o momento, não identificamos o pagamento de ${R(d.saldo)}, nem tivemos retorno às nossas mensagens.`
+      : `Agradecemos a confiança no nosso trabalho. Conforme combinado, o saldo do seu projeto vence ${ehHoje ? 'hoje, ' + dataBR(venc) : 'em ' + dataBR(venc)}. Até o momento não identificamos o pagamento de ${R(d.saldo)}${d.semResposta ? ', e não tivemos retorno às mensagens enviadas' : ''}.`,
+    atraso ? `Pedimos a regularização o quanto antes. Desde ${dataBR(dia1)}, o valor em aberto tem multa de 2% e juros de 1% ao mês (proporcionais aos dias de atraso), conforme o contrato de prestação de serviço e a legislação vigente.`
+      : `Pedimos a gentileza de regularizar o pagamento ${ehHoje ? 'ainda hoje' : 'até o vencimento'}, para evitar encargos. A partir de ${dataBR(dia1)}, o valor em aberto passa a ter multa de 2% e juros de 1% ao mês (proporcionais aos dias de atraso), conforme o contrato de prestação de serviço e a legislação vigente.`];
+  pars.forEach((p, i) => { for (const l of quebra(p, 10.4, W - 2 * M - 10)) { txt(l, M, y, 10.4, 'F1', INK); y -= 13.6; } y -= 6; });
+  // histórico
+  const pags = (d.pags || []).filter(p => p.valor > 0).slice(-8);
+  if (pags.length) {
+    txt('HISTÓRICO DE PAGAMENTOS', M, y, 8.8, 'F2', GOLD); y -= 6; linha(M, y, W - M); y -= 13;
+    txt('DATA', M + 6, y, 8, 'F2', MUTE); txt('DESCRIÇÃO', M + 100, y, 8, 'F2', MUTE); txt('FORMA', M + 290, y, 8, 'F2', MUTE); txt('VALOR', W - M - 6, y, 8, 'F2', MUTE, 'r'); y -= 14;
+    for (const p of pags) { txt(p.data ? dataBR(p.data) : '—', M + 6, y, 9.6); txt(String(p.obs || (p === pags[0] ? 'Entrada' : 'Parcela')).replace(/^\w/, x => x.toUpperCase()).slice(0, 34), M + 100, y, 9.6); txt(String(p.forma || '—').replace(/^\w/, x => x.toUpperCase()).slice(0, 18), M + 290, y, 9.6); txt(R(p.valor), W - M - 6, y, 9.6, 'F1', INK, 'r'); y -= 4; linha(M, y, W - M); y -= 12; }
+    txt('Total pago', M + 100, y, 9.8, 'F2'); txt(R(d.pago), W - M - 6, y, 9.8, 'F2', GREEN, 'r'); y -= 14;
+    txt('Saldo em aberto', M + 100, y, 9.8, 'F2'); txt(R(d.saldo), W - M - 6, y, 9.8, 'F2', RED, 'r'); y -= 22;
+  }
+  // simulação
+  const multa = Math.round(d.saldo * 2) / 100, jd = d.saldo * 0.01 / 30, diasAtr = atraso ? Math.round((Date.parse(hoje) - Date.parse(venc)) / 86400000) : 0;
+  const sim = atraso ? [[`Pagando hoje (${diasAtr} dia${diasAtr > 1 ? 's' : ''} de atraso)`, diasAtr], [`Pagando em ${dataBR(isoSomaDias(hoje, 10)).slice(0, 5)}`, diasAtr + 10], [`Pagando em ${dataBR(isoSomaDias(hoje, 30)).slice(0, 5)}`, diasAtr + 30]]
+    : [[ehHoje ? `Pagando hoje, ${dataBR(venc).slice(0, 5)}` : `Pagando até ${dataBR(venc).slice(0, 5)}`, 0], [`Pagando em ${dataBR(dia1).slice(0, 5)} (1 dia de atraso)`, 1], [`Pagando em ${dataBR(isoSomaDias(venc, 30)).slice(0, 5)} (30 dias)`, 30]];
+  txt(atraso ? 'VALOR ATUALIZADO' : 'QUANTO FICA SE O PAGAMENTO ATRASAR', M, y, 8.8, 'F2', GOLD); y -= 6; linha(M, y, W - M); y -= 14;
+  for (const [lab, dias] of sim) { const ok = dias === 0, tot = ok ? d.saldo : d.saldo + multa + jd * dias;
+    txt(lab, M + 6, y, 9.8, ok ? 'F2' : 'F1', ok ? GREEN : INK); txt(ok ? 'sem encargos' : `multa ${R(multa)} + juros ${R(jd * dias)}`, M + 270, y, 8.8, 'F1', MUTE); txt(R(tot), W - M - 6, y, 9.8, 'F2', ok ? GREEN : INK, 'r'); y -= 4; linha(M, y, W - M); y -= 12; }
+  y -= 8;
+  // como pagar
+  const ch = 52; rect(M, y - ch, W - 2 * M, ch, '#fbf6ea', GOLD);
+  txt('Como pagar', M + 14, y - 18, 10.4, 'F2'); txt(d.comoPagar || `Pix ou transferência para a ${emp}. Peça o código Pix pelo WhatsApp ${fmtNumero(numeroDono(env))}.`, M + 14, y - 32, 9.6); txt('Depois de pagar, envie o comprovante pelo mesmo WhatsApp para darmos baixa.', M + 14, y - 45, 9.6);
+  y -= ch + 18;
+  txt('Se o pagamento já foi feito, por favor desconsidere este aviso e nos envie o comprovante.', M, y, 10); y -= 14; txt('Ficamos à disposição para qualquer dúvida.', M, y, 10); y -= 30;
+  ops.push(`${rgb(INK)} RG 0.7 w ${M} ${y} m ${M + 190} ${y} l S`); y -= 13; txt(env.DONO_NOME_COMPLETO || nomeDono(env), M, y, 10, 'F2'); y -= 12; txt(emp, M, y, 9, 'F1', MUTE);
+  rect(0, 0, W, 4, '#a8823f'); txt(`${emp} · Pilão Arcado – BA · Documento emitido em ${dataBR(hoje)}`, W / 2, 16, 7.6, 'F1', MUTE, 'c');
+  const st = ops.join('\n'), objs = [], add = o => { objs.push(o); return objs.length; };
+  const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'), f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'), f3 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>');
+  const cid = add(`<< /Length ${st.length} >>\nstream\n${st}\nendstream`), pid = objs.length + 2;
+  const pg = add(`<< /Type /Page /Parent ${pid} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R /F3 ${f3} 0 R >> >> /Contents ${cid} 0 R >>`);
+  add(`<< /Type /Pages /Kids [${pg} 0 R] /Count 1 >>`); const cat = add(`<< /Type /Catalog /Pages ${pid} 0 R >>`);
+  let out = '%PDF-1.4\n'; const offs = []; objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = out.length; out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  const b = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) b[i] = out.charCodeAt(i) & 255; return b;
+}
+// v391: a cobrança de saldo (acordo tipo quitação) mais recente de um cliente; sem nome, a mais recente de todas
+async function quitUltimaDe(env, nome) {
+  const tk = nome ? tokensPedra(String(nome)) : [], l = await listarTodas(env, ACD).catch(() => ({ keys: [] })); let a = null;
+  for (const k of l.keys) { if (/^acd:num:/.test(k.name)) continue; const v = await acdLer(env, k.name.slice(4)); if (!v || v.cancelado || v.tipo !== 'quitacao') continue;
+    const nv = tokensPedra(v.nome + ' ' + ((v.dados && v.dados.nome) || '')); if (tk.length && !tk.every(w => nv.includes(w)) && !(tk[0] && nv.includes(tk[0]))) continue; if (!a || v.criado > a.criado) a = v; }
+  return a;
+}
+// v391: "PDF da cobrança" / "PDF de cobrança da Renata" → notificação profissional ao dono (ele mesmo encaminha). Sem nome: a última cobrança.
+async function pdfCobrancaComando(env, from, texto) {
+  const n = normaliza(String(texto || '')).replace(/[?!.]+$/, '').trim();
+  const m = /^(?:quero |preciso (?:d[oa] )?|me (?:manda|envia|faz|gera) |manda |faz |faca |gera |gere )?(?:o |um |uma )?(?:pdf|aviso|notificacao) (?:da |de |do )?(?:cobranca|cobrar)(?: (?:da|do|de|pra|para) (.+))?$/.exec(n);
+  if (!m) return false;
+  let nome = (m[1] || '').trim().replace(/(^|\s)\S/g, c => c.toUpperCase()); const q = await quitUltimaDe(env, nome).catch(() => null);
+  if (!nome && q) nome = q.nome; if (!nome) { await enviar(env, from, 'De qual cliente é o PDF da cobrança?'); return true; }
+  const r = await pdfSaldoCliente(env, from, { cliente: nome, cobranca: true, vencimento: q ? (q.parcelas.find(p => !p.paga) || q.parcelas[0]).data : '', total: q && q.total ? q.total : undefined, sem_resposta: /nao (esta|ta) (nos )?respond|nao responde/.test(n) });
+  if (r && r.erro) await enviar(env, from, r.texto); else if (r && /COBRANÇA de .* JÁ ENVIADO/.test(r.texto || '')) await enviar(env, from, 'Pronto, o PDF da cobrança está acima. É só encaminhar.'); else if (r && /extrato .* JÁ ENVIADO/i.test(r.texto || '')) await enviar(env, from, `${nome} não tem saldo em aberto no livro; mandei o extrato acima.`); else if (r && r.texto) await enviar(env, from, r.texto.replace(/Pergunte ao Sr\. Hangel/g, 'Me diga'));
   return true;
 }
