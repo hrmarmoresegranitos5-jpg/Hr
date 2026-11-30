@@ -33,6 +33,7 @@
         if (r.height < 40 || r.width < 40 || cs.opacity === '0' || cs.visibility === 'hidden') problema = true;
         if (!(pg.innerText || '').trim()) problema = true;
         if (topo && !pg.contains(topo) && !ehTelaLegitima(topo, pg)) { problema = true; info.push('Por cima, no meio da tela: ' + desc(topo)); var p = topo.parentElement; if (p) info.push('…dentro de: ' + desc(p)); }
+        info = info.concat(cadeia(pg));
         var par = pg.parentElement; if (par) { var rp = par.getBoundingClientRect(); info.push('Caixa da página: ' + desc(par) + ' ' + Math.round(rp.width) + '×' + Math.round(rp.height)); }
       }
       if (!problema && !forcar) { var bx = document.getElementById('dgTela'); if (bx) bx.remove(); return; }
@@ -51,8 +52,37 @@
     var t = document.getElementById('dgTirar'); if (t) t.onclick = function () { var el = topo; while (el && el.parentElement && el.parentElement !== document.body && !el.parentElement.contains(pg)) el = el.parentElement; if (el) { el.setAttribute('data-dg-oculto', '1'); el.style.setProperty('display', 'none', 'important'); } d.remove(); setTimeout(function () { checar(false); }, 400); };
     document.getElementById('dgX').onclick = function () { d.remove(); window.__dgFechado = Date.now(); };
   }
+  function cadeia(pg) { var out = [], el = pg; while (el && el !== document.body) { var r = el.getBoundingClientRect(), cs = getComputedStyle(el); out.push((el.id || el.tagName.toLowerCase()) + ' ' + Math.round(r.width) + '×' + Math.round(r.height) + ' d=' + cs.display + ' o=' + cs.opacity + ' st="' + (el.getAttribute('style') || '').slice(0, 90) + '"'); el = el.parentElement; } return out; }
+  // conserto automático: página sem tamanho ou transparente → refaz o layout e, se precisar, força
+  function consertar() {
+    try {
+      if (document.body.classList.contains('func-mode')) return;
+      var sApp = document.getElementById('sApp'); if (!sApp || !sApp.classList.contains('on')) return;
+      var pg = document.querySelector('.pg.on'); if (!pg) return;
+      var r = pg.getBoundingClientRect(), op = getComputedStyle(pg).opacity;
+      if (r.height > 40 && r.width > 40 && op !== '0') return;
+      var antes = cadeia(pg);
+      try { if (typeof window.setLayout === 'function') window.setLayout(); } catch (e) {}
+      r = pg.getBoundingClientRect();
+      if (r.height < 40 || r.width < 40) {
+        var W = innerWidth, H = innerHeight, hap = document.getElementById('hdrAndPages'), pages = document.getElementById('pages'), hdr = document.getElementById('hdr'), nav = document.getElementById('nav');
+        var navH = (nav && nav.offsetHeight) || 64, hdrH = (hdr && hdr.offsetHeight) || 56;
+        if (hap) hap.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:' + navH + 'px;width:' + W + 'px;height:' + (H - navH) + 'px;overflow:hidden;display:block;opacity:1;visibility:visible;';
+        if (pages) pages.style.cssText = 'position:absolute;top:' + hdrH + 'px;left:0;right:0;bottom:0;overflow:hidden;display:block;opacity:1;';
+      }
+      pg.style.opacity = '1'; pg.style.animation = 'none';
+      var depois = pg.getBoundingClientRect();
+      if (!window.__dgRelatado) { window.__dgRelatado = 1;
+        try { var msg = 'Tela preta consertada sozinha: ' + antes.join(' | ').slice(0, 900) + ' || depois ' + Math.round(depois.width) + 'x' + Math.round(depois.height) + ' W=' + innerWidth + ' H=' + innerHeight;
+          console.warn(msg); erros.push(msg.slice(0, 600)); if (erros.length > 6) erros.shift();
+          var curto = antes.map(function (l) { return l.replace(/ st="[^"]*"/, ''); }).join(' < ');
+          window.dispatchEvent(new ErrorEvent('error', { message: 'Tela preta (consertada): ' + curto.slice(0, 260), filename: 'app-diag-tela.js', lineno: 1, error: { stack: msg.slice(0, 600) } })); } catch (e) {} }
+    } catch (e) {}
+  }
+  setInterval(consertar, 1500); setTimeout(consertar, 2500); document.addEventListener('click', function () { setTimeout(consertar, 400); }, true);
+  window.addEventListener('resize', function () { setTimeout(consertar, 300); });
   window.diagTela = function () { checar(true); };
-  function ciclo() { if (!window.__dgFechado || Date.now() - window.__dgFechado > 60000) checar(false); }
+  function ciclo() { consertar(); if (!window.__dgFechado || Date.now() - window.__dgFechado > 60000) checar(false); }
   setTimeout(ciclo, 5000); setInterval(ciclo, 6000);
   document.addEventListener('click', function () { setTimeout(ciclo, 1200); }, true);
 })();
