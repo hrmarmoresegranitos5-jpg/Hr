@@ -309,39 +309,43 @@
       problemas.forEach(function (r) { if (r.vazio && agu.indexOf(String(r.fid) + '|' + r.data) >= 0) { r.aguarda = true; r.vazio = false; r.txt = 'batida do celular aguardando sua aprovação'; } });
       problemas.sort(function (a, c) { return a.data < c.data ? -1 : a.data > c.data ? 1 : 0; });
       if (!problemas.length) { P.innerHTML = '<div style="font-size:.8rem;color:#4ade80;padding:8px 0;">✓ Nenhum erro no relatório do período' + (equipe ? ' na equipe' : '') + '.</div>'; return; }
-      // v28: organizado por funcionário — batidas faltando em lista; dias sem ponto em fichinhas
+      // v35: SIMPLES — uma linha por pendência dizendo o que vai acontecer, e UM botão. Tocar na linha abre as opções manuais.
       var DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], dm = function (x) { return x.slice(8) + '/' + x.slice(5, 7); }, sem = function (x) { return DS[new Date(x + 'T12:00:00').getDay()]; };
-      var grupos = {}; problemas.forEach(function (r, i) { r.i = i; (grupos[r.fid] = grupos[r.fid] || []).push(r); });
-      var semErro = equipe ? alvo.filter(function (f) { return !grupos[f]; }).map(function (f) { return String(nomes[f] || '').split(' ')[0]; }).filter(Boolean) : [];
-      var nCorr = problemas.filter(function (r) { return !r.vazio && !r.aguarda; }).length;
-      var btn = function (attr, txt, cor, bg) { return '<button ' + attr + ' style="padding:7px 11px;border-radius:9px;border:1px solid ' + cor + ';background:' + (bg || 'none') + ';color:' + (bg ? '#000' : cor) + ';font-family:Outfit,sans-serif;font-size:.74rem;font-weight:700;white-space:nowrap;">' + txt + '</button>'; };
-      var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 10px;"><div style="font-size:.82rem;color:#fff;font-weight:700;">' + problemas.length + ' erro' + (problemas.length > 1 ? 's' : '') + ' no relatório</div>' + btn('data-resolver="1"', '⚡ Resolver tudo', GOLD, GOLD) + '</div>' + '<div style="font-size:.68rem;color:' + T3 + ';margin:-6px 0 10px;line-height:1.4;">Aprova o que ele bateu no celular, lança os dias que estão no celular e pergunta a cada um, no WhatsApp, só o que não dá para saber.' + (nCorr > 1 ? ' ' + '<a data-todos="1" style="color:' + GOLD + ';text-decoration:underline;">Ou corrigir pelo horário de costume (' + nCorr + ')</a>' : '') + '</div>';
-      Object.keys(grupos).forEach(function (f) {
-        var g = grupos[f], bat = g.filter(function (r) { return !r.vazio && !r.aguarda; }), vz = g.filter(function (r) { return r.vazio; }), ag = g.filter(function (r) { return r.aguarda; });
-        h += '<div style="border:1px solid ' + BD + ';border-radius:12px;padding:10px 11px;margin-bottom:10px;background:#12121a;">'
-          + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b style="font-size:.9rem;color:' + GOLD + ';">' + esc(String(nomes[f] || g[0].nome)) + '</b><span style="font-size:.68rem;color:' + T3 + ';">' + g.length + ' erro' + (g.length > 1 ? 's' : '') + '</span></div>';
-        ag.forEach(function (r) {
-          h += '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid ' + BD + ';">'
-            + '<div style="min-width:44px;text-align:center;"><div style="font-size:.86rem;font-weight:800;color:#fff;">' + dm(r.data) + '</div><div style="font-size:.62rem;color:' + T3 + ';">' + sem(r.data) + '</div></div>'
-            + '<div style="flex:1;min-width:0;"><div style="font-size:.78rem;color:#f59e0b;font-weight:600;">Bateu no celular · aguardando sua aprovação</div><div style="font-size:.68rem;color:' + T3 + ';margin-top:1px;">Só entra no relatório depois de aprovado</div></div>'
-            + btn('data-pa="' + r.i + '"', 'Aprovar', '#4ade80') + '</div>';
+      problemas.forEach(function (r, i) { r.i = i; });
+      var temN = {}; problemas.forEach(function (r) { temN[r.fid] = 1; });
+      var semErro = equipe ? alvo.filter(function (f) { return !temN[f]; }).map(function (f) { return String(nomes[f] || '').split(' ')[0]; }).filter(Boolean) : [];
+      var desenharLista = function () {
+        var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 8px;"><div style="font-size:.84rem;color:#fff;font-weight:700;">' + problemas.length + ' pendência' + (problemas.length > 1 ? 's' : '') + ' no ponto</div>'
+          + '<button data-resolver="1" style="padding:9px 16px;border-radius:10px;border:none;background:' + GOLD + ';color:#000;font-family:Outfit,sans-serif;font-size:.8rem;font-weight:800;">Resolver</button></div>';
+        problemas.forEach(function (r) {
+          var p = r.plano || { cor: T3, txt: 'conferindo o celular…' };
+          h += '<div data-pv="' + r.i + '" style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid ' + BD + ';cursor:pointer;">'
+            + '<div style="min-width:42px;text-align:center;"><div style="font-size:.84rem;font-weight:800;color:#fff;">' + dm(r.data) + '</div><div style="font-size:.6rem;color:' + T3 + ';">' + sem(r.data) + '</div></div>'
+            + '<div style="flex:1;min-width:0;"><div style="font-size:.78rem;color:#fff;">' + (equipe || problemas.some(function (x) { return x.fid !== r.fid; }) ? '<b>' + esc(String(nomes[r.fid] || r.nome || '').split(' ')[0]) + '</b> · ' : '') + esc(r.txt.replace(/\s*\(.*\)$/, '')) + '</div>'
+            + '<div style="font-size:.7rem;color:' + p.cor + ';margin-top:2px;">→ ' + esc(p.txt) + '</div></div>'
+            + '<span style="color:' + T3 + ';font-size:.9rem;">›</span></div><div data-pvbox="' + r.i + '"></div>';
         });
-        bat.forEach(function (r) {
-          var hr = r.reg ? [r.reg.entrada, r.reg.saidaAlmoco, r.reg.voltaAlmoco, r.reg.saida].filter(Boolean).join(' · ') : '';
-          h += '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid ' + BD + ';">'
-            + '<div style="min-width:44px;text-align:center;"><div style="font-size:.86rem;font-weight:800;color:#fff;">' + dm(r.data) + '</div><div style="font-size:.62rem;color:' + T3 + ';">' + sem(r.data) + '</div></div>'
-            + '<div style="flex:1;min-width:0;"><div style="font-size:.78rem;color:#f59e0b;font-weight:600;">' + esc(r.txt.replace(/\s*\(.*\)$/, '')) + '</div>' + (hr ? '<div style="font-size:.68rem;color:' + T3 + ';margin-top:1px;">no relatório: ' + esc(hr) + '</div>' : '') + '</div>'
-            + btn('data-pb="' + r.i + '"', 'Corrigir', GOLD) + '<button data-pq="' + r.i + '" title="Perguntar a ele" style="padding:6px 8px;border-radius:9px;border:1px solid ' + BD + ';background:none;color:#fff;">📱</button></div>';
+        h += '<div style="font-size:.66rem;color:' + T3 + ';margin-top:8px;line-height:1.4;">"Resolver" faz o que está escrito em cada linha. Toque numa linha para decidir aquele dia do seu jeito.</div>';
+        if (semErro.length) h += '<div style="font-size:.72rem;color:#4ade80;margin-top:6px;">✓ Sem pendência: ' + esc(semErro.join(', ')) + '</div>';
+        P.innerHTML = h;
+      };
+      desenharLista();
+      // o que o celular sabe de cada dia → o plano de cada linha
+      var de0 = problemas.reduce(function (m, r) { return r.data < m ? r.data : m; }, problemas[0].data), ate0 = problemas.reduce(function (m, r) { return r.data > m ? r.data : m; }, problemas[0].data);
+      Promise.all(Object.keys(temN).map(function (f) { return api('/bot/ponto/registros?leve=1&de=' + de0 + '&ate=' + ate0 + '&funcId=' + encodeURIComponent(f)).then(function (j) { return { f: f, dias: j.dias || {} }; }).catch(function () { return { f: f, dias: {} }; }); }))
+        .then(function (lst) {
+          var cel = {}; lst.forEach(function (x) { Object.keys(x.dias).forEach(function (dt) { cel[x.f + '|' + dt] = (x.dias[dt] || {})[x.f] || []; }); });
+          problemas.forEach(function (r) {
+            var l = (cel[r.fid + '|' + r.data] || []).filter(function (b) { return b.status !== 'recusada'; }), porT = {}; l.forEach(function (b) { porT[b.tipo] = b.hora; });
+            r.cel = l; r.porT = porT;
+            var pend = l.filter(function (b) { return b.status === 'pendente'; }).length, completo = porT.entrada && porT.saida;
+            var hrs = [porT.entrada, porT.saida_almoco, porT.volta_almoco, porT.saida].filter(Boolean).join(' · ');
+            if (pend && completo) r.plano = { acao: 'aprovar', cor: '#4ade80', txt: 'aprovar o que ele bateu no celular (' + hrs + ')' };
+            else if (completo && (r.vazio || !r.reg || r.reg.entrada !== porT.entrada || r.reg.saida !== porT.saida || (r.reg.saidaAlmoco || '') !== (porT.saida_almoco || ''))) r.plano = { acao: 'lancar', cor: '#4ade80', txt: 'lançar do celular: ' + hrs };
+            else r.plano = { acao: 'perguntar', cor: '#f59e0b', txt: (l.length ? 'celular incompleto (' + hrs + ') · ' : 'nada no celular · ') + 'a Helena pergunta a ele no WhatsApp' };
+          });
+          desenharLista();
         });
-        if (vz.length) {
-          h += '<div style="padding:8px 0 2px;border-top:1px solid ' + BD + ';"><div style="font-size:.74rem;color:#f87171;font-weight:600;margin-bottom:6px;">Sem ponto (' + vz.length + ' dia' + (vz.length > 1 ? 's' : '') + ') · toque no dia</div><div style="display:flex;flex-wrap:wrap;gap:6px;">'
-            + vz.map(function (r) { return '<button data-pv="' + r.i + '" style="padding:6px 9px;border-radius:9px;border:1px solid rgba(248,113,113,.45);background:rgba(248,113,113,.08);color:#fff;font-family:Outfit,sans-serif;font-size:.74rem;"><b>' + dm(r.data) + '</b> <span style="color:' + T3 + ';font-size:.64rem;">' + sem(r.data) + '</span></button>'; }).join('')
-            + '</div><div data-pvbox="' + f + '"></div></div>';
-        }
-        h += '</div>';
-      });
-      if (semErro.length) h += '<div style="font-size:.72rem;color:#4ade80;margin:-2px 0 6px;">✓ Sem erros: ' + esc(semErro.join(', ')) + '</div>';
-      P.innerHTML = h;
     }
     // grava o dia no RH (o que vai no relatório) com o mesmo cálculo da importação
     function gravarLocal(fid, dt, t, obs) { // t = [entrada, saidaAlm, voltaAlm, saida] em minutos (NaN = sem)
@@ -397,46 +401,27 @@
     //  3) o que sobrar (ninguém sabe o horário) → a Helena pergunta ao funcionário no WhatsApp; a resposta dele chega para o senhor confirmar
     function resolverTudo(bt) {
       if (!problemas.length) return;
-      var agu = problemas.filter(function (r) { return r.aguarda; }), resto = problemas.filter(function (r) { return !r.aguarda; });
-      if (!confirm('Resolver ' + problemas.length + ' erro(s)?\n\n'
-        + (agu.length ? '• Aprovar ' + agu.length + ' dia(s) com batida aguardando no celular\n' : '')
-        + (resto.length ? '• Conferir no celular ' + resto.length + ' dia(s) e lançar o que estiver lá\n• O que não estiver no celular: a Helena pergunta ao funcionário no WhatsApp\n' : '')
-        + '\nNada é descontado sem o senhor ver.')) return;
+      if (problemas.some(function (r) { return !r.plano; })) { toastP('Ainda conferindo o celular, toque de novo em 2 segundos'); return; }
+      var nA = problemas.filter(function (r) { return r.plano.acao === 'aprovar'; }).length, nL = problemas.filter(function (r) { return r.plano.acao === 'lancar'; }).length, nP = problemas.filter(function (r) { return r.plano.acao === 'perguntar'; }).length;
+      if (!confirm((nA ? '• Aprovar ' + nA + ' dia(s) batido(s) no celular\n' : '') + (nL ? '• Lançar ' + nL + ' dia(s) do celular\n' : '') + (nP ? '• Perguntar no WhatsApp sobre ' + nP + ' dia(s)\n' : '') + '\nConfirma?')) return;
       if (bt) { bt.disabled = true; bt.textContent = 'Resolvendo…'; }
       var ok = 0, lan = 0, perg = 0, pergNomes = {};
-      var de = problemas.reduce(function (m, r) { return r.data < m ? r.data : m; }, problemas[0].data), ate = problemas.reduce(function (m, r) { return r.data > m ? r.data : m; }, problemas[0].data);
-      var fids = {}; problemas.forEach(function (r) { fids[r.fid] = 1; });
-      // batidas do celular de todos os dias da lista, de uma vez
-      Promise.all(Object.keys(fids).map(function (f) { return api('/bot/ponto/registros?leve=1&de=' + de + '&ate=' + ate + '&funcId=' + encodeURIComponent(f)).then(function (j) { return { f: f, dias: j.dias || {} }; }).catch(function () { return { f: f, dias: {} }; }); }))
-        .then(function (lst) {
-          var cel = {}; lst.forEach(function (x) { Object.keys(x.dias).forEach(function (dt) { cel[x.f + '|' + dt] = (x.dias[dt] || {})[x.f] || []; }); });
-          return problemas.reduce(function (p, r) {
-            return p.then(function () {
-              var l = (cel[r.fid + '|' + r.data] || []).filter(function (b) { return b.status !== 'recusada'; });
-              var pend = l.filter(function (b) { return b.status === 'pendente'; });
-              var porT = {}; l.forEach(function (b) { porT[b.tipo] = b.hora; });
-              var temDia = porT.entrada && porT.saida;
-              if (pend.length && temDia) {
-                return pend.reduce(function (q, b) { return q.then(function () { return api('/bot/ponto/ajuste', { funcId: r.fid, data: r.data, id: b.id, acao: 'ok', motivo: 'Conferido pelo responsável' }); }); }, Promise.resolve()).then(function () { ok += pend.length; });
-              }
-              if (temDia && (r.vazio || !r.reg || r.reg.entrada !== porT.entrada || r.reg.saida !== porT.saida)) {
-                var t = [mn(porT.entrada), porT.saida_almoco ? mn(porT.saida_almoco) : NaN, porT.volta_almoco ? mn(porT.volta_almoco) : NaN, mn(porT.saida)];
-                if (!gravarLocal(r.fid, r.data, t, 'Lançado do ponto do celular')) { lan++; return; }
-              }
-              // ninguém sabe o horário → pergunta a ele (uma vez por dia/funcionário)
-              return api('/bot/ponto/perguntar', { funcId: r.fid, data: r.data, falta: r.vazio ? ['entrada', 'saida_almoco', 'volta_almoco', 'saida'] : ((r.sug || []).map(function (x) { return x.tipo; })), troca: r.troca || {}, txt: r.txt })
-                .then(function (j) { if (j && j.ok) { perg++; pergNomes[r.nome || 'funcionário'] = 1; } }).catch(function () {});
-            });
-          }, Promise.resolve());
-        })
+      problemas.reduce(function (p, r) {
+        return p.then(function () {
+          var pt = r.porT || {};
+          if (r.plano.acao === 'aprovar') return (r.cel || []).filter(function (b) { return b.status === 'pendente'; }).reduce(function (q, b) { return q.then(function () { return api('/bot/ponto/ajuste', { funcId: r.fid, data: r.data, id: b.id, acao: 'ok', motivo: 'Conferido pelo responsável' }); }); }, Promise.resolve()).then(function () { ok++; });
+          if (r.plano.acao === 'lancar') { if (!gravarLocal(r.fid, r.data, [mn(pt.entrada), pt.saida_almoco ? mn(pt.saida_almoco) : NaN, pt.volta_almoco ? mn(pt.volta_almoco) : NaN, mn(pt.saida)], 'Lançado do ponto do celular')) lan++; return; }
+          return api('/bot/ponto/perguntar', { funcId: r.fid, data: r.data, falta: r.vazio ? ['entrada', 'saida_almoco', 'volta_almoco', 'saida'] : ((r.sug || []).map(function (x) { return x.tipo; })), troca: r.troca || {}, txt: r.txt })
+            .then(function (j) { if (j && j.ok) { perg++; pergNomes[String(r.nome || 'funcionário')] = 1; } }).catch(function () {});
+        });
+      }, Promise.resolve())
         .then(function () { return Promise.resolve(typeof sincronizarAuto === 'function' ? sincronizarAuto(false) : null); })
         .then(function () {
-          var partes = []; if (ok) partes.push(ok + ' batida(s) aprovada(s)'); if (lan) partes.push(lan + ' dia(s) lançado(s) do celular'); if (perg) partes.push('perguntei a ' + Object.keys(pergNomes).join(', ') + ' (' + perg + ' dia(s))');
-          toastP(partes.length ? '✓ ' + partes.join(' · ') : 'Nada para resolver automaticamente');
-          if (bt) { bt.disabled = false; bt.textContent = '⚡ Resolver tudo'; }
+          var partes = []; if (ok) partes.push(ok + ' aprovado(s)'); if (lan) partes.push(lan + ' lançado(s)'); if (perg) partes.push('perguntei a ' + Object.keys(pergNomes).join(', '));
+          toastP(partes.length ? '✓ ' + partes.join(' · ') : 'Nada mudou');
           carregarProblemas(); carregar(); recarregar();
         })
-        .catch(function (e) { if (bt) { bt.disabled = false; bt.textContent = '⚡ Resolver tudo'; } toastP(e.message); });
+        .catch(function (e) { if (bt) { bt.disabled = false; bt.textContent = 'Resolver'; } toastP(e.message); });
     }
     function corrigirTodos() {
       var ok = problemas.filter(function (r) { return !r.vazio; }), vz = problemas.length - ok.length;
@@ -488,7 +473,7 @@
     }
     d.querySelector('#crF').onchange = function () { costume = costumes[d.querySelector('#crF').value] || costume; carregar(); if (!equipe) carregarProblemas(); }; d.querySelector('#crD').onchange = function () { carregar(); };
     d.querySelector('#crP').onclick = function (ev) {
-      var pv = ev.target.closest('[data-pv]'); if (pv) { var r = problemas[+pv.getAttribute('data-pv')]; try { var cD = d.querySelector('#crD'); if (cD && cD.value !== r.data) { cD.value = r.data; carregar(); } } catch (e0) {} var box = d.querySelector('[data-pvbox="' + r.fid + '"]'); if (box) box.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px;border-radius:10px;background:#1a1a24;"><span style="font-size:.74rem;color:#fff;margin-right:4px;"><b>' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '</b>:</span><button data-pb="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #4ade80;background:none;color:#4ade80;font-weight:700;font-size:.72rem;">✓ Trabalhou</button><button data-pf="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #f87171;background:none;color:#f87171;font-weight:700;font-size:.72rem;">✗ Faltou</button><button data-pq="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid ' + BD + ';background:none;color:#fff;font-size:.72rem;">📱 Perguntar</button></div>'; return; }
+      var pv = ev.target.closest('[data-pv]'); if (pv) { var r = problemas[+pv.getAttribute('data-pv')]; try { if (d._abrirEd) d._abrirEd(true); if (r.fid && d.querySelector('#crF') && String(d.querySelector('#crF').value) !== String(r.fid)) d.querySelector('#crF').value = r.fid; } catch (e1) {} try { var cD = d.querySelector('#crD'); if (cD && cD.value !== r.data) { cD.value = r.data; carregar(); } } catch (e0) {} var box = d.querySelector('[data-pvbox="' + r.i + '"]'); if (box && box.innerHTML) { box.innerHTML = ''; return; } if (box) box.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px;border-radius:10px;background:#1a1a24;"><span style="font-size:.74rem;color:#fff;margin-right:4px;"><b>' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '</b>:</span><button data-pb="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #4ade80;background:none;color:#4ade80;font-weight:700;font-size:.72rem;">✓ Trabalhou</button><button data-pf="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #f87171;background:none;color:#f87171;font-weight:700;font-size:.72rem;">✗ Faltou</button><button data-pq="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid ' + BD + ';background:none;color:#fff;font-size:.72rem;">📱 Perguntar</button></div>'; return; }
       var pa = ev.target.closest('[data-pa]'); if (pa) return aprovarDia(problemas[+pa.getAttribute('data-pa')], pa);
       var b = ev.target.closest('[data-pb]'); if (b) return corrigirLocal(problemas[+b.getAttribute('data-pb')]); var pf = ev.target.closest('[data-pf]'); if (pf) return marcarFalta(problemas[+pf.getAttribute('data-pf')]); var q = ev.target.closest('[data-pq]'); if (q) return perguntar(problemas[+q.getAttribute('data-pq')]); if (ev.target.closest('[data-todos]')) corrigirTodos(); if (ev.target.closest('[data-resolver]')) resolverTudo(ev.target.closest('[data-resolver]')); };
     d.querySelector('#crL').addEventListener('change', function () { lerCampos(); avisoAoVivo(); });
@@ -516,7 +501,10 @@
     };
     // v28: na tela da equipe só a lista de erros (o editor de batidas do celular fica na tela de cada funcionário)
     if (equipe) { ['#crL', '#crAdd', '#crM', '#crOk', '#crAv'].forEach(function (q) { var el = d.querySelector(q); if (el) el.style.display = 'none'; }); var rowFD = d.querySelector('#crF').parentNode; rowFD.style.display = 'none'; d.querySelector('#crC').textContent = 'Fechar'; }
-    else { var tit = document.createElement('div'); tit.style.cssText = 'font-size:.66rem;color:' + T3 + ';text-transform:uppercase;letter-spacing:.06em;margin:6px 0 6px;border-top:1px solid ' + BD + ';padding-top:10px;'; tit.textContent = 'Batidas do celular no dia escolhido'; d.querySelector('#crAv').parentNode.insertBefore(tit, d.querySelector('#crAv')); }
+    else { var tit = document.createElement('div'); tit.style.cssText = 'font-size:.66rem;color:' + T3 + ';text-transform:uppercase;letter-spacing:.06em;margin:6px 0 6px;border-top:1px solid ' + BD + ';padding-top:10px;'; tit.textContent = '✎ Editar batidas de um dia  ›'; tit.style.cursor = 'pointer'; tit.style.color = GOLD; d.querySelector('#crAv').parentNode.insertBefore(tit, d.querySelector('#crAv'));
+      // v35: o editor manual fica fechado (a lista + "Resolver" dá conta); abre ao tocar aqui ou numa linha
+      var EDIT = ['#crAv', '#crL', '#crAdd', '#crM', '#crOk'], abrirEd = function (v) { EDIT.forEach(function (q) { var el = d.querySelector(q); if (el) el.style.display = v ? '' : 'none'; }); tit.textContent = (v ? '✎ Batidas do celular no dia escolhido  ⌄' : '✎ Editar batidas de um dia  ›'); d._edAberto = v; };
+      abrirEd(false); d.querySelector('#crC').textContent = 'Fechar'; tit.onclick = function () { abrirEd(!d._edAberto); }; d._abrirEd = abrirEd; }
     carregar(); carregarProblemas();
     // v33: puxa do celular os dias que ainda não entraram (até 25 dias) e refaz a lista sozinho
     try { Promise.resolve(sincronizarAuto(false)).then(function (st) { if (st !== null) { carregarProblemas(); try { recarregar(); } catch (e) {} } }); } catch (e) {}
