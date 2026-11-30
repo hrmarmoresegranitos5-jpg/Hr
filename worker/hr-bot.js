@@ -2385,6 +2385,7 @@ function interpretarLancamento(bruto) {
 }
 
 async function registrarLancamento(env, l) {
+  if (l && l.desc) l = { ...l, desc: String(l.desc).replace(/\[(image|imagem)[^\]]*\]\s*/gi, '').replace(/\s+/g, ' ').trim() }; // v385: e-mail do Pix trazia "[image: Sample]" no nome
   let base = Date.now();
   let rand = Math.floor(Math.random() * 900 + 100);
   // C4 (estorno de cobrança): a chave do lançamento é reservada ANTES de gravar, como PENDENTE (mp:estfin:<chave> = "p:<k>"), e reaproveitada se já existir.
@@ -18359,7 +18360,8 @@ async function finPistas(env, r) {
         out.linhas.push('Antes: ' + g.map(({ x, n }) => `${dataBR(x.date).slice(0, 5)} ${n > 1 ? n + '× ' : ''}R$ ${reais(x.value)}${x.cat ? ' (' + String(CATS[x.cat] || x.cat).replace(/\s*\(.*\)$/, '').toLowerCase() + ')' : ''}`).join(' · ')); } }
   } catch (_) {}
   if (!out.sug) { const c = categoriaDe(nome.replace(/\b(d[aeo]s?|e)\b/gi, ' ')); if (c !== 'outros') out.sug = c; } // "Maria das Graças" não é o imposto DAS
-  { const L = [out.sug, ...catsPorLoja(nome)].filter(c => c && CATS[c]); out.sugs = [...new Set(L)].slice(0, 2); if (!out.sug && out.sugs.length) out.sug = out.sugs[0]; } // v384: palpite pelo tipo de loja
+  { const amb = lojaAmbiguaMP(nome), ph = amb ? palpiteHorarioMP(r) : ''; const L = [ph, out.sug, ...catsPorLoja(nome)].filter(c => c && CATS[c]); out.sugs = [...new Set(L)].slice(0, 2); if (out.sugs.length) out.sug = out.sugs[0];
+    if (ph) out.linhas.push(ph === 'mao_obra' ? 'Horário de almoço em dia de trabalho' : 'Fora do horário de trabalho'); } // v384/v385: palpite pelo tipo de loja e pelo horário
   try {
     const ini = Date.parse(r.data + 'T00:00:00-03:00'), fim = ini + 86400000, fez = [];
     const peds = await pedidosProducao(env, p => Array.isArray(p.prodLog) && p.prodLog.some(x => x.ts >= ini && x.ts < fim));
@@ -18844,17 +18846,20 @@ async function mpigBotao(env, from, id) { // mpig|h|s (é o mesmo) · mpig|h|n (
 }
 async function mpqBotao(env, from, id) { // mpq|h|cat  ·  mpq|h|nl (não lembro)
   const [, h, c] = id.split('|');
-  if (!(await env.HR_KV.get('mpx:p:' + h))) { await enviar(env, from, 'Esse gasto já foi resolvido.'); return true; }
+  const rp0 = await env.HR_KV.get('mpx:p:' + h);
+  if (!rp0) { await enviar(env, from, 'Esse gasto já foi resolvido.'); return true; }
+  try { await env.HR_KV.put('mpx:nm:' + h, String(JSON.parse(rp0).desc || '').slice(0, 80), { expirationTtl: 3600 }); } catch (_) {}
   if (c === 'nl') {
     const r = JSON.parse((await env.HR_KV.get('mpx:p:' + h)) || 'null');
-    await registrarLancamento(env, { type: 'out', value: r.valor, desc: (`A identificar — ${String(r.desc || tipoFaladoMPX(r)).replace(/^pix enviado( para)?\s*/i, '')}`).slice(0, 70) + ' (Mercado Pago)', date: r.data, cat: 'outros', origem: 'mpx', semUltimo: true });
+    await registrarLancamento(env, { type: 'out', value: r.valor, desc: (`A identificar — ${nomeBonitoMP(r.desc) || tipoFaladoMPX(r)}`).slice(0, 70) + ' (Mercado Pago)', date: r.data, cat: 'outros', origem: 'mpx', semUltimo: true });
     await env.HR_KV.put('mpx:l:' + h, 'lancado', { expirationTtl: MPX_TTL }); await env.HR_KV.delete('mpx:p:' + h); await env.HR_KV.delete('mpx:pq:' + h);
     await movMPStatus(env, h, 'lancado').catch(() => {});
     await enviar(env, from, `Lancei R$ ${reais(r.valor)} em Outros como "A identificar". Se lembrar depois, é só mudar no app (Finanças).`);
     return true;
   }
   const res = await classificarGastoMP(env, { ref: h, categoria: c });
-  await enviar(env, from, res.erro ? 'Não consegui lançar esse.' : `Lancei em ${CATS[c]}. Da próxima vez que aparecer esse nome, eu lanço sozinho.`);
+  const rr = res.erro ? null : true, amb = lojaAmbiguaMP((res && res.nome) || '') || lojaAmbiguaMP(String((await env.HR_KV.get('mpx:nm:' + h)) || ''));
+  await enviar(env, from, res.erro ? 'Não consegui lançar esse.' : `Lancei em ${CATS[c]}.${amb ? ' Como esse lugar pode ser da equipe ou pessoal, nas próximas vezes eu pergunto de novo, já com o palpite pelo horário.' : ' Da próxima vez que aparecer esse nome, eu lanço sozinho.'}`);
   return true;
 }
 // v58: pergunta, em texto livre, sobre gasto com favorecido desconhecido (até 3 por vez; o resto fica no app)
@@ -19362,7 +19367,7 @@ async function ingerirRelatorioMP(env, csv, de, ate, max = 0) {
       const rg = ra ? { cat: ra.cat, n: 2, nome: ra.nome, med: 0, app: true } : await lerRegraMPX(env, r);
       const caro = !!(rg && rg.med > 0 && r.valor > rg.med * 2); // bem acima do que o senhor costuma pagar a esse favorecido: não lança sozinho
       if (caro) r.alerta = `Valor bem acima do normal para este favorecido (média de R$ ${reais(rg.med)}).`;
-      if (rg && rg.n >= 2 && !caro) {
+      if (rg && rg.n >= 2 && !caro && !(lojaAmbiguaMP(r.desc) && rg.cat !== 'nao' && !rg.app)) { // v385: restaurante/mercado sempre pergunta
         if (rg.cat === 'nao') { await marca(h, 'ignorado'); ignoradas++; continue; }
         if (CATS[rg.cat] || rg.app) {
           try {
@@ -39031,3 +39036,13 @@ const LOJA_CATS = [
   [/contabil|contador|advoca|cart[oó]rio|prefeitura|receita\s*federal|detran|sefaz/i, ['fixo']],
 ];
 function catsPorLoja(nome) { const t = normaliza(String(nome || '')); for (const [re, cs] of LOJA_CATS) if (re.test(t)) return cs; return []; }
+// v385: lugar que pode ser da equipe OU pessoal (restaurante, iFood, supermercado): não lança sozinho e o palpite segue o horário
+const LOJA_AMBIGUA = /restaurante|lanchonete|ifood|i\s*food|pizzar|churrasc|padaria|panifica|marmit|self\s*service|\bbar\b|cafe(teria)?\b|sorvet|a(c|ç)a[ií]|lanches?\b|espetinho|food|supermercado|mercadinho|mercado\b|atacad|assa[ií]|atacarejo|hortifrut|a(c|ç)ougue|mercearia/i;
+function lojaAmbiguaMP(nome) { return LOJA_AMBIGUA.test(normaliza(String(nome || ''))); }
+function palpiteHorarioMP(r) { // dia útil entre 10h30 e 14h30 → almoço da equipe; noite, domingo → pessoal
+  const dw = new Date(String(r.data || '') + 'T12:00:00Z').getUTCDay(), m = /^(\d\d):(\d\d)/.exec(String(r.hora || '')), min = m ? +m[1] * 60 + +m[2] : -1;
+  if (dw === 0) return 'prolabore';
+  if (min >= 630 && min <= 870) return 'mao_obra';
+  if (min >= 0 && (min >= 1110 || min < 360)) return 'prolabore';
+  return '';
+}
