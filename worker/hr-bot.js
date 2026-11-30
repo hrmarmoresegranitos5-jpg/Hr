@@ -26848,11 +26848,15 @@ function vdGanchos(o) {
   return [`OLHA COMO FICOU ESSA ${amb.toUpperCase()}`, p ? `${p}: VALE A PENA?` : 'ANTES E DEPOIS QUE IMPRESSIONA', `ESSA ${amb.toUpperCase()} FICOU DE OUTRO NÍVEL`, 'DETALHE QUE FAZ A DIFERENÇA', p ? `${p} INSTALADO` : 'DO CORTE À INSTALAÇÃO', 'VOCÊ COLOCARIA NA SUA CASA?'];
 }
 // v365: VÍDEO DO DIA COM VOZ — a Helena escreve uma narração curta (como quem mostra a obra) e grava com a voz dela; o editor mistura com a música
-async function vdNarracao(env, j, pl) {
+async function vdNarracao(env, j, pl, ctx = {}) {
   const o = j.mix ? { desc: 'compilação de obras recentes', cat: '', pedra: '' } : (await acvLer(env, j.obraId).catch(() => null)) || { desc: j.desc || '' };
-  const seg = Math.max(10, Math.min(40, Number(pl.duracao) || 20)), pal = Math.round((seg - 3.5) * 2.4);
+  const seg = Math.max(12, Math.min(40, Number(pl.duracao) || 22)), pal = Math.round((seg - 4.5) * 2.3);
+  const mista = !!ctx.mista || !!j.mix || !!ctx.extras; // vídeos de mais de uma obra: não dá para afirmar a pedra
+  const sis2 = `Você escreve a NARRAÇÃO de um Reels da HR Mármores e Granitos (marmoraria em Pilão Arcado, Bahia), lida por uma voz feminina, calma e segura, como um documentário curto de arquitetura. Português do Brasil falado, frases curtas.
+Estrutura (sem rótulos): 1) gancho em uma frase que prende; 2) contexto: o que foi feito e para quem (o ambiente); 3) os detalhes técnicos que aparecem no vídeo (acabamento, sainha, rebaixo, recortes, encaixes), explicando em palavras simples por que fazem diferença no dia a dia; 4) o resultado; 5) fecho curto convidando para pedir orçamento sem compromisso.
+Regras: use SÓ as informações dadas; não invente medida, prazo, cliente, preço nem nome de pedra.${mista ? ' NÃO diga o nome de nenhuma pedra (o vídeo mostra mais de um trabalho); fale de "nossos projetos".' : ''} Sem emoji, sem hashtag, sem telefone. Responda só com o texto falado.`;
   const sis = 'Você escreve a narração falada de um Reels de uma marmoraria do interior da Bahia (HR Mármores e Granitos). Tom: uma moça mostrando a obra para o seguidor, animada mas natural, frases curtas, português do Brasil falado. Sem emoji, sem hashtag, sem número de telefone, sem preço. Comece com um gancho forte (pergunta ou "olha isso"), fale do detalhe da pedra/acabamento e termine chamando para pedir orçamento pelo WhatsApp. Responda SÓ o texto da fala.';
-  let txt = String(await chamarIA(env, sis, [], `Obra: ${o.desc || ''}${o.pedra ? ' · pedra: ' + o.pedra : ''}${o.cat ? ' · ambiente: ' + o.cat : ''}\nGancho na tela: ${pl.gancho || ''}\nTamanho: no máximo ${pal} palavras (o vídeo tem ${seg} segundos).`, { maxTokens: 300, timeoutMs: 20000, cat: 'voz' }) || '').replace(/["“”*#]/g, '').replace(/\s+/g, ' ').trim();
+  let txt = String(await chamarIA(env, sis2, [], `Obra: ${mista ? 'trabalhos recentes da HR' + (o.cat ? ' (principalmente ' + o.cat + ')' : '') : (o.desc || '')}${!mista && o.pedra ? ' · pedra: ' + o.pedra : ''}${o.cat ? ' · ambiente: ' + o.cat : ''}\nGancho na tela: ${pl.gancho || ''}\nTamanho: no máximo ${pal} palavras (o vídeo tem ${seg} segundos).`, { maxTokens: 300, timeoutMs: 20000, cat: 'voz' }) || '').replace(/["“”*#]/g, '').replace(/\s+/g, ' ').trim();
   if (txt.split(' ').length < 6) return null;
   txt = txt.split(' ').slice(0, pal + 6).join(' ');
   await vozEscolhaCarregar(env).catch(() => {}); const g = await gerarVoz(env, txt, globalThis.__voz || ''); if (!g || !g.audio) return null;
@@ -27102,7 +27106,12 @@ async function rotaEditor(req, env, url) {
   const j = await estLer(env, mm[2]); if (!j) return J({ ok: false, erro: 'post não existe' }, 404);
   if (mm[1] === 'plano' && j.montagem && j.cartao) { let logo = /^https:\/\//.test(String(env.LOGO_VIDEO_URL || env.LOGO_URL || '')) ? (env.LOGO_VIDEO_URL || env.LOGO_URL) : ''; return J({ ok: true, cartao: j.cartao, whats: await igWhatsFormatado(env).catch(() => ''), cidade: env.CIDADE || 'Pilão Arcado - BA', logo }); } // v91
   if (mm[1] === 'narr') { const b = await env.HR_KV.get('vdnarr:' + j.id, 'arrayBuffer'); return b ? new Response(b, { headers: { 'Content-Type': 'audio/ogg' } }) : J({ ok: false, erro: 'sem narração' }, 404); } // v365
-  if (mm[1] === 'plano' && j.montagem) { const pl = await vdPlano(env, j); if ((!j.mix || String(env.VD_NARRAR ?? '1') !== '0') && (j.pedidoDono || !(await econ(env)))) { const nr = await vdNarracao(env, j, pl).catch(e => { console.log('[VD] narração:', e.message); return null; }); if (nr) pl.narracao = nr; } return J(Object.assign({ ok: true }, pl)); } // v88: roteiro do vídeo do dia · v365: com a voz da Helena narrando
+  if (mm[1] === 'plano' && j.montagem) { // v393: o vídeo do dia sempre narrado com contexto (só para se o teto de gastos estourar); o editor diz se a obra é mista
+    let ctx = {}; try { ctx = await req.json(); } catch (_) {}
+    const pl = await vdPlano(env, j); if (ctx.mista) { if (pl.titulo && String(pl.gancho || '').toUpperCase().includes(String(pl.titulo).toUpperCase())) pl.gancho = 'DETALHE QUE FAZ A DIFERENÇA'; pl.titulo = ''; pl.subtitulo = 'HR Mármores e Granitos'; }
+    await tetoCarregar(env).catch(() => {});
+    if (String(env.VD_NARRAR ?? '1') !== '0' && !globalThis.__tetoEstourou) { const nr = await vdNarracao(env, j, { ...pl, duracao: ctx.duracao || pl.duracao }, ctx).catch(e => { console.log('[VD] narração:', e.message); return null; }); if (nr) pl.narracao = nr; }
+    return J(Object.assign({ ok: true }, pl)); } // v88: roteiro do vídeo do dia · v365: com a voz da Helena narrando
   if (mm[1] === 'plano') {
     let tr = null; try { tr = await estTranscreverComTempo(env, j.midias[0].md); } catch (e) { console.log('[ESTUDIO] transcrição:', e.message); }
     await estPrepararLegenda(env, j, tr ? tr.texto : '');
