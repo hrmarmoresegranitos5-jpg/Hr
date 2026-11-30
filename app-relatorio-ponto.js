@@ -725,6 +725,13 @@ var HR_RELATORIO_PONTO = (function () {
   // ─── Gerador PDF principal ───────────────────────────────────────────────────
 
   function gerarPDF(funcId, di, df) {
+    // v18: antes de gerar, puxa do celular o que ainda não entrou (no máx. 6 s) — o relatório sai com o ponto atualizado
+    if (gerarPDF._pula) { gerarPDF._pula = false; }
+    else if (!gerarPDF._sinc && window.HRPonto && typeof HRPonto.sincronizarAuto === 'function') {
+      gerarPDF._sinc = true; var feito = false, seguir = function () { if (feito) return; feito = true; gerarPDF._sinc = false; gerarPDF._pula = true; gerarPDF(funcId, di, df); };
+      try { Promise.resolve(HRPonto.sincronizarAuto(false)).then(seguir, seguir); } catch (e) { seguir(); }
+      setTimeout(seguir, 6000); return;
+    }
     _loadLibs(function() {
       var jsPDFClass = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
       if (!jsPDFClass) { if(typeof toast==='function') toast('jsPDF não carregado'); return; }

@@ -315,7 +315,7 @@
       var semErro = equipe ? alvo.filter(function (f) { return !grupos[f]; }).map(function (f) { return String(nomes[f] || '').split(' ')[0]; }).filter(Boolean) : [];
       var nCorr = problemas.filter(function (r) { return !r.vazio && !r.aguarda; }).length;
       var btn = function (attr, txt, cor, bg) { return '<button ' + attr + ' style="padding:7px 11px;border-radius:9px;border:1px solid ' + cor + ';background:' + (bg || 'none') + ';color:' + (bg ? '#000' : cor) + ';font-family:Outfit,sans-serif;font-size:.74rem;font-weight:700;white-space:nowrap;">' + txt + '</button>'; };
-      var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 10px;"><div style="font-size:.82rem;color:#fff;font-weight:700;">' + problemas.length + ' erro' + (problemas.length > 1 ? 's' : '') + ' no relatório</div>' + (nCorr > 1 ? btn('data-todos="1"', 'Corrigir todos (' + nCorr + ')', GOLD, GOLD) : '') + '</div>';
+      var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:2px 0 10px;"><div style="font-size:.82rem;color:#fff;font-weight:700;">' + problemas.length + ' erro' + (problemas.length > 1 ? 's' : '') + ' no relatório</div>' + btn('data-resolver="1"', '⚡ Resolver tudo', GOLD, GOLD) + '</div>' + '<div style="font-size:.68rem;color:' + T3 + ';margin:-6px 0 10px;line-height:1.4;">Aprova o que ele bateu no celular, lança os dias que estão no celular e pergunta a cada um, no WhatsApp, só o que não dá para saber.' + (nCorr > 1 ? ' ' + '<a data-todos="1" style="color:' + GOLD + ';text-decoration:underline;">Ou corrigir pelo horário de costume (' + nCorr + ')</a>' : '') + '</div>';
       Object.keys(grupos).forEach(function (f) {
         var g = grupos[f], bat = g.filter(function (r) { return !r.vazio && !r.aguarda; }), vz = g.filter(function (r) { return r.vazio; }), ag = g.filter(function (r) { return r.aguarda; });
         h += '<div style="border:1px solid ' + BD + ';border-radius:12px;padding:10px 11px;margin-bottom:10px;background:#12121a;">'
@@ -392,6 +392,52 @@
       if (er) { toastP(er); return; }
       toastP('✓ ' + r.data.slice(8) + '/' + r.data.slice(5, 7) + ' corrigido no relatório'); carregarProblemas(); recarregar();
     }
+    // v34: um toque resolve a lista inteira:
+    //  1) batida do celular aguardando → aprova   2) dia sem ponto ou com batida faltando que o CELULAR tem completo → lança do celular
+    //  3) o que sobrar (ninguém sabe o horário) → a Helena pergunta ao funcionário no WhatsApp; a resposta dele chega para o senhor confirmar
+    function resolverTudo(bt) {
+      if (!problemas.length) return;
+      var agu = problemas.filter(function (r) { return r.aguarda; }), resto = problemas.filter(function (r) { return !r.aguarda; });
+      if (!confirm('Resolver ' + problemas.length + ' erro(s)?\n\n'
+        + (agu.length ? '• Aprovar ' + agu.length + ' dia(s) com batida aguardando no celular\n' : '')
+        + (resto.length ? '• Conferir no celular ' + resto.length + ' dia(s) e lançar o que estiver lá\n• O que não estiver no celular: a Helena pergunta ao funcionário no WhatsApp\n' : '')
+        + '\nNada é descontado sem o senhor ver.')) return;
+      if (bt) { bt.disabled = true; bt.textContent = 'Resolvendo…'; }
+      var ok = 0, lan = 0, perg = 0, pergNomes = {};
+      var de = problemas.reduce(function (m, r) { return r.data < m ? r.data : m; }, problemas[0].data), ate = problemas.reduce(function (m, r) { return r.data > m ? r.data : m; }, problemas[0].data);
+      var fids = {}; problemas.forEach(function (r) { fids[r.fid] = 1; });
+      // batidas do celular de todos os dias da lista, de uma vez
+      Promise.all(Object.keys(fids).map(function (f) { return api('/bot/ponto/registros?leve=1&de=' + de + '&ate=' + ate + '&funcId=' + encodeURIComponent(f)).then(function (j) { return { f: f, dias: j.dias || {} }; }).catch(function () { return { f: f, dias: {} }; }); }))
+        .then(function (lst) {
+          var cel = {}; lst.forEach(function (x) { Object.keys(x.dias).forEach(function (dt) { cel[x.f + '|' + dt] = (x.dias[dt] || {})[x.f] || []; }); });
+          return problemas.reduce(function (p, r) {
+            return p.then(function () {
+              var l = (cel[r.fid + '|' + r.data] || []).filter(function (b) { return b.status !== 'recusada'; });
+              var pend = l.filter(function (b) { return b.status === 'pendente'; });
+              var porT = {}; l.forEach(function (b) { porT[b.tipo] = b.hora; });
+              var temDia = porT.entrada && porT.saida;
+              if (pend.length && temDia) {
+                return pend.reduce(function (q, b) { return q.then(function () { return api('/bot/ponto/ajuste', { funcId: r.fid, data: r.data, id: b.id, acao: 'ok', motivo: 'Conferido pelo responsável' }); }); }, Promise.resolve()).then(function () { ok += pend.length; });
+              }
+              if (temDia && (r.vazio || !r.reg || r.reg.entrada !== porT.entrada || r.reg.saida !== porT.saida)) {
+                var t = [mn(porT.entrada), porT.saida_almoco ? mn(porT.saida_almoco) : NaN, porT.volta_almoco ? mn(porT.volta_almoco) : NaN, mn(porT.saida)];
+                if (!gravarLocal(r.fid, r.data, t, 'Lançado do ponto do celular')) { lan++; return; }
+              }
+              // ninguém sabe o horário → pergunta a ele (uma vez por dia/funcionário)
+              return api('/bot/ponto/perguntar', { funcId: r.fid, data: r.data, falta: r.vazio ? ['entrada', 'saida_almoco', 'volta_almoco', 'saida'] : ((r.sug || []).map(function (x) { return x.tipo; })), troca: r.troca || {}, txt: r.txt })
+                .then(function (j) { if (j && j.ok) { perg++; pergNomes[r.nome || 'funcionário'] = 1; } }).catch(function () {});
+            });
+          }, Promise.resolve());
+        })
+        .then(function () { return Promise.resolve(typeof sincronizarAuto === 'function' ? sincronizarAuto(false) : null); })
+        .then(function () {
+          var partes = []; if (ok) partes.push(ok + ' batida(s) aprovada(s)'); if (lan) partes.push(lan + ' dia(s) lançado(s) do celular'); if (perg) partes.push('perguntei a ' + Object.keys(pergNomes).join(', ') + ' (' + perg + ' dia(s))');
+          toastP(partes.length ? '✓ ' + partes.join(' · ') : 'Nada para resolver automaticamente');
+          if (bt) { bt.disabled = false; bt.textContent = '⚡ Resolver tudo'; }
+          carregarProblemas(); carregar(); recarregar();
+        })
+        .catch(function (e) { if (bt) { bt.disabled = false; bt.textContent = '⚡ Resolver tudo'; } toastP(e.message); });
+    }
     function corrigirTodos() {
       var ok = problemas.filter(function (r) { return !r.vazio; }), vz = problemas.length - ok.length;
       if (!ok.length) { toastP('Os dias sem ponto precisam de você: toque em cada um (trabalhou ou faltou)'); return; }
@@ -444,7 +490,7 @@
     d.querySelector('#crP').onclick = function (ev) {
       var pv = ev.target.closest('[data-pv]'); if (pv) { var r = problemas[+pv.getAttribute('data-pv')]; try { var cD = d.querySelector('#crD'); if (cD && cD.value !== r.data) { cD.value = r.data; carregar(); } } catch (e0) {} var box = d.querySelector('[data-pvbox="' + r.fid + '"]'); if (box) box.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px;border-radius:10px;background:#1a1a24;"><span style="font-size:.74rem;color:#fff;margin-right:4px;"><b>' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '</b>:</span><button data-pb="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #4ade80;background:none;color:#4ade80;font-weight:700;font-size:.72rem;">✓ Trabalhou</button><button data-pf="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #f87171;background:none;color:#f87171;font-weight:700;font-size:.72rem;">✗ Faltou</button><button data-pq="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid ' + BD + ';background:none;color:#fff;font-size:.72rem;">📱 Perguntar</button></div>'; return; }
       var pa = ev.target.closest('[data-pa]'); if (pa) return aprovarDia(problemas[+pa.getAttribute('data-pa')], pa);
-      var b = ev.target.closest('[data-pb]'); if (b) return corrigirLocal(problemas[+b.getAttribute('data-pb')]); var pf = ev.target.closest('[data-pf]'); if (pf) return marcarFalta(problemas[+pf.getAttribute('data-pf')]); var q = ev.target.closest('[data-pq]'); if (q) return perguntar(problemas[+q.getAttribute('data-pq')]); if (ev.target.closest('[data-todos]')) corrigirTodos(); };
+      var b = ev.target.closest('[data-pb]'); if (b) return corrigirLocal(problemas[+b.getAttribute('data-pb')]); var pf = ev.target.closest('[data-pf]'); if (pf) return marcarFalta(problemas[+pf.getAttribute('data-pf')]); var q = ev.target.closest('[data-pq]'); if (q) return perguntar(problemas[+q.getAttribute('data-pq')]); if (ev.target.closest('[data-todos]')) corrigirTodos(); if (ev.target.closest('[data-resolver]')) resolverTudo(ev.target.closest('[data-resolver]')); };
     d.querySelector('#crL').addEventListener('change', function () { lerCampos(); avisoAoVivo(); });
     d.querySelector('#crL').onclick = function (ev) { var b = ev.target.closest('[data-rm]'); if (!b) return; lerCampos(); var x = linhas[+b.getAttribute('data-rm')]; if (x.id) x.remover = true; else linhas.splice(+b.getAttribute('data-rm'), 1); desenhar(); };
     d.querySelector('#crAdd').onclick = function () { lerCampos(); var tem = linhas.filter(function (x) { return !x.remover; }).map(function (x) { return x.tipo; }); var prox = TP_OPT.map(function (o) { return o[0]; }).filter(function (t) { return tem.indexOf(t) < 0; })[0] || 'saida'; linhas.push({ tipo: prox, hora: '' }); desenhar(); };
