@@ -133,6 +133,16 @@ var HR_RELATORIO_PONTO = (function () {
       });
     } catch(e) {}
 
+    // v17: até que dia o ponto já foi lançado no sistema (de qualquer funcionário).
+    // Dia depois disso, ou o dia de hoje, sem batida NÃO é falta: é ponto ainda
+    // não lançado (ex.: relatório gerado à tarde no último dia do período).
+    var _hoje = (function () { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    var _ultimoPonto = '';
+    try {
+      var _todos = (typeof HR_FUNC !== 'undefined' && HR_FUNC.getRegistros) ? HR_FUNC.getRegistros() : {};
+      Object.values(_todos).forEach(function (x) { if (x && x.data && x.data > _ultimoPonto && (x.entrada || x.horas)) _ultimoPonto = x.data; });
+    } catch (e) {}
+
     // Indexa registros por data para acesso O(1)
     var regPorData = {};
     meusRegs.forEach(function (r) { regPorData[r.data] = r; });
@@ -336,6 +346,14 @@ var HR_RELATORIO_PONTO = (function () {
           destinoBanco: r.destinoExtra === 'banco',
           excDescricao: exc ? (exc.descricao || '') : '',
           minNoturno: minNoturno,
+        });
+      } else if (dow !== 0 && (iso >= _hoje || (_ultimoPonto && iso > _ultimoPonto))) {
+        // v17: sem batida, mas o ponto deste dia ainda não entrou no sistema → não desconta
+        linhas.push({
+          data: iso, diaTxt: _labelDia(dow), entrada: '—', saidaAlm: '—', voltaAlm: '—', saida: '—',
+          trabMin: 0, esperadoMin: 0, saldoMin: 0, valorExtra: 0, extraMin: 0, tipoHE: 'normal',
+          obs: iso >= _hoje ? 'ponto de hoje ainda não fechado' : 'ponto ainda não lançado',
+          tipo: 'pendente', autoComp: false, destinoBanco: false, excDescricao: exc ? (exc.descricao || '') : ''
         });
       } else if (dow !== 0) {
         // Dia sem registro
@@ -811,6 +829,19 @@ var HR_RELATORIO_PONTO = (function () {
     linhas.forEach(function (l) {
       if (l.extraMin >= LIMIAR_HE_ANOMALA_MIN && (!diaAnomalo || l.extraMin > diaAnomalo.extraMin)) diaAnomalo = l;
     });
+    // v17: dia útil inteiro sem nenhuma batida vira falta — pede confirmação antes,
+    // pra não mandar ao funcionário um desconto de dia que só não foi lançado.
+    var _diasSemBatida = linhas.filter(function (l) { return !l.trabMin && l.esperadoMin > 0 && l.tipo === 'ausente'; });
+    if (_diasSemBatida.length && typeof window !== 'undefined' && window.confirm && !opts.semConfirmar && !opts.paraBot) {
+      var _lista = _diasSemBatida.map(function (l) { return _fmtData(l.data) + ' (' + (_SEMANA[l.diaTxt] || l.diaTxt) + ')'; }).join(', ');
+      var _okFalta = window.confirm(
+        (f.nome || 'Funcionário') + ' está sem NENHUMA batida em: ' + _lista + '.\n\n' +
+        'Esses dias vão ser descontados como falta (' + _hmC(_diasSemBatida.reduce(function (s, l) { return s + l.esperadoMin; }, 0)) + ').\n\n' +
+        'Se ele trabalhou e só falta lançar o ponto, toque em Cancelar e lance antes (ou marque folga/atestado).\n\n' +
+        'Confirma que foi falta?'
+      );
+      if (!_okFalta) return null;
+    }
     if (diaAnomalo && typeof window !== 'undefined' && window.confirm) {
       var confirmou = window.confirm(
         '⚠️ ' + (f.nome || 'Funcionário') + ' tem ' + _fmtMin(diaAnomalo.extraMin) +
@@ -989,6 +1020,7 @@ var HR_RELATORIO_PONTO = (function () {
       var alm = l.almocoDireta ? 'sem batida do almoço' : (l.almocoDiretoConf ? 'sem almoço' : (l.saidaAlm && l.saidaAlm !== '—' ? 'almoço ' + l.saidaAlm + '–' + l.voltaAlm : ''));
       v.detalhe = [alm, l.trabMin ? 'trabalhou ' + _hmC(l.trabMin) : ''].filter(Boolean).join(' · ');
     }
+    if (l.tipo === 'pendente') { v.horario = 'ponto não lançado'; v.res = 'não descontado'; v.res2 = l.obs; v.cor = [150, 120, 40]; v.bg = [255, 250, 232]; return v; }
     var semPonto = (!l.trabMin && l.esperadoMin > 0 && l.tipo !== 'abonado');
     if (l.tipo === 'abonado' || /abonad/.test(l.obs || '')) { v.res = 'atestado'; v.cor = [70, 110, 160]; v.bg = [238, 244, 251]; }
     else if (semPonto) { v.res = 'faltou ' + _hmC(l.esperadoMin); v.cor = [180, 50, 50]; v.bg = [255, 240, 240]; v.horario = v.horario || 'sem ponto'; }
