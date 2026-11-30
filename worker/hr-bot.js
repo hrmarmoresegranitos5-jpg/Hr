@@ -17394,7 +17394,7 @@ async function tratarPagamentoLinkUmaVez(env, pg, ref) {
   const desc = lk && lk.desc ? lk.desc : 'link de pagamento';
   const forma = FORMA_MP[pg.payment_type_id] || 'Mercado Pago';
   let quitou = false;
-  if (lk && lk.destino && !lk.qr && !lk.ol) await agendarAvaliacaoGoogle(env, lk.destino, lk.cli); // link pago (não é o QR do sinal nem a entrada pelo link)
+  if (lk && lk.destino && !lk.qr && !lk.ol && !lk.cn) await agendarAvaliacaoGoogle(env, lk.destino, lk.cli); // link pago (não é o QR do sinal nem a entrada pelo link)
   if (lk && lk.pedId) { try { const pd = await lerPedido(env, lk.pedId); if (pd) { pd.restantePago = true; pd.restantePagoEm = Date.now(); await salvarPedido(env, pd); quitou = true; } } catch (e) { console.log('[BOT] quitar restante:', e.message); } }
   if (lk && lk.destino) await enviar(env, lk.destino, `${nomeDeTratamento(lk.cli) ? nomeDeTratamento(lk.cli) + ', p' : 'P'}agamento de R$ ${reais(pago)} recebido. Obrigada!`).catch(e => falhou(env, 'tratarPagamentoLink: enviar', e)); // fora das 24 h não chega; sem problema
   let lancado = true;
@@ -17402,6 +17402,7 @@ async function tratarPagamentoLinkUmaVez(env, pg, ref) {
     await registrarLancamento(env, { type: 'in', value: pago, desc: `Recebido: ${desc} (${forma})`.slice(0, 80), date: dataBahia(), forma: pg.payment_type_id === 'bank_transfer' ? 'pix' : undefined, origem: 'mp', mpId: pg.id, semUltimo: true });
   } catch (e) { lancado = false; console.log('[BOT] lançamento do link:', e.message); }
   if (lk && lk.cli) await livAuto(env, { cliente: lk.cli, tel: lk.destino, desc, pagamento: { valor: pago, forma: FORMA_MP[pg.payment_type_id] || 'Pix', data: dataBahia(), ref: 'mp-' + pg.id, origem: 'mp', obs: lk.qr || lk.ol ? 'sinal' : '' } }, 'link');
+  if (lk && lk.cn) { await cnPagou(env, lk, pago, forma, lancado); return; } // v387: parcela do carnê
   if (lk && lk.ol) { await olPagou(env, lk, pago, forma, lancado); return; } // v380: entrada paga pela página do orçamento
   if (lk && lk.pg) await pgPagou(env, lk, pago, forma).catch(() => {}); // v386: página de pagamento avulsa
   if (lk && lk.qr) { await finalizarQRPago(env, lk, ref, pago, forma, lancado); return; } // QR do sinal: aviso e registro próprios
@@ -29772,6 +29773,7 @@ async function rotinaDiaria(env, opts = {}) {
   await passo('indicação', () => indRotina(e2, snap));
   await passo('validade do orçamento', () => olVencerRotina(e2, snap)); // v378
   await passo('saldo na véspera', () => saldoVesperaRotina(e2, snap)); // v380
+  await passo('carnê de boletos', () => cnRotina(e2)); // v387
   await passo('resumo do link', () => olResumoSemanaRotina(e2)); // v382
   await passo('avaliação no Google', () => gavPosEntregaRotina(e2)); // v382
   await passo('reconquista', () => reconqRotina(e2));
@@ -38611,7 +38613,7 @@ async function rotaOrcLink(req, env, ctx, url) {
     if (req.method === 'POST') { const b = await req.json().catch(() => ({})); return jr(await olFecharPost(env, d, b).catch(e => ({ ok: false, erro: 'Erro: ' + String(e.message).slice(0, 80) }))); }
     if (slug !== 'exemplo' && url.searchParams.get('d') !== '1') ctx.waitUntil(olEvento(env, slug, JSON.stringify({ ev: 'fechar', sid: 'fx' + Date.now().toString(36), seg: 1, vis: ['valor'] })).catch(() => {}));
     d.fat = await fatLer(env, d.r.tel).catch(() => null);
-    return new Response(olFecharHtml(d, await olFeLer(env, slug), url.searchParams.get('p'), mpAtivo(env)), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+    globalThis.__olEnv = env; return new Response(olFecharHtml(d, await olFeLer(env, slug), url.searchParams.get('p'), mpAtivo(env)), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
   }
   if (sub === '/estado') { const fe = await olFeLer(env, slug); return jr({ aceito: !!(fe && fe.aceitoEm), pago: !!(fe && fe.pago), dia: fe && fe.dia ? fe.dia.d : '', diaOk: !!(fe && fe.dia && fe.dia.ok) }); }
   if (sub === '/dia' && req.method === 'POST') { const b = await req.json().catch(() => ({})); return jr(slug === 'exemplo' ? { ok: false, erro: 'Página de exemplo.' } : await olDiaPost(env, d, String(b.dia || '')).catch(e => ({ ok: false, erro: String(e.message).slice(0, 80) }))); }
@@ -38841,17 +38843,19 @@ function olFecharHtml(d, fe, idx, pixOk) {
     `Garantia de 1 (um) ano a partir da entrega contra erros de instalação e defeitos de fabricação. Não cobre arranhões, manchas ou quebras que não sejam causados por instalação ou fabricação.`,
     'A pedra é entregue instalada, limpa e impermeabilizada.',
     ...(restoAntesInst() ? ['Os 50% restantes são pagos antes da instalação. A equipe só instala com o pagamento confirmado; sem ele, a instalação é remarcada conforme o cronograma.'] : ['Os 50% restantes são pagos no dia da entrega/instalação.']),
+    ...(pixOk ? ['Se o cliente escolher o boleto parcelado, os 50% restantes são pagos em boletos mensais, nas datas do carnê (o 1º vence 30 dias depois da entrada), em vez da regra acima.'] : []),
     `Valores não pagos na data combinada terão ${olEncargos(L)}, calculados até a data do pagamento.`];
   const pago = fe && fe.pago, aceito = fe && fe.aceitoEm;
   return olPgHead('Fechar o pedido') + `<div class="pg"><p class="eye">Orçamento ${e(r.orcNum || '')}</p><h1>${aceito ? (pago ? 'Pedido fechado' : 'Falta só o Pix da entrada') : 'Fechar o pedido'}</h1><p style="color:var(--mute);font-size:14.5px">${e(nome)}</p>
 <div class="cardx"><div class="lin"><span>Projeto</span><b>${e(proj)}</b></div>${pedra ? `<div class="lin"><span>Pedra</span><b>${e(pedra)}</b></div>` : ''}<div class="lin"><span>À vista</span><b>R$ ${reais(vista)}</b></div><div class="lin"><span>Entrada (50%)</span><b>R$ ${reais(ent)}</b></div><div class="lin"><span>${restoAntesInst() ? 'Antes da instalação' : 'Na entrega'}</span><b>R$ ${reais(Math.round((vista - ent) * 100) / 100)}</b></div><div class="lin"><span>Ou no cartão</span><b>10× de R$ ${reais(Math.round(parc / 10 * 100) / 100)}</b></div></div>
-${pago ? `<div class="ok">✓ Recebemos a entrada de R$ ${reais(fe.pago.valor)}. Obrigada!</div><a class="btn go" style="margin-top:14px" href="/o/${e(d.slug)}#dia">Escolher o dia da instalação</a>`
+${pago ? `<div class="ok">✓ Recebemos a entrada de R$ ${reais(fe.pago.valor)}. Obrigada!</div>${fe.carne ? `<a class="btn" style="margin-top:12px;display:block;text-align:center;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:14px;font-weight:700;text-decoration:none" href="/pg/${e(fe.carne.id)}">Ver o carnê (${fe.carne.qtd}× de R$ ${reais(fe.carne.parc)})</a>` : ''}<a class="btn go" style="margin-top:14px" href="/o/${e(d.slug)}#dia">Escolher o dia da instalação</a>`
   : aceito && fe.boleto ? boletoBlocoHtml(fe.boleto) + (pixOk ? `<p style="text-align:center;margin-top:12px"><button id="trPix" style="border:0;background:none;color:var(--ink2);font:600 14px Inter,sans-serif;text-decoration:underline;cursor:pointer">Prefiro pagar no Pix (cai na hora)</button></p>` : '')
-  : aceito && fe.pix ? `<div class="cardx" style="text-align:center"><p class="lbl">Pix da entrada · R$ ${reais(fe.pix.valor)}</p>${fe.pix.png ? `<img class="qr" alt="QR code Pix" src="data:image/png;base64,${fe.pix.png}">` : ''}<div class="cod" id="cod">${e(fe.pix.codigo)}</div><button class="btn go" style="margin-top:12px;width:100%;border:0;font:inherit;font-weight:700" id="cp">Copiar o código Pix</button><p style="font-size:13px;color:var(--mute);margin-top:10px" id="st">Assim que o Pix cair, esta página confirma sozinha.</p></div>`
+  : aceito && fe.pix ? `${fe.carne ? `<div class="cardx" style="font-size:14px;color:var(--ink2)">Depois da entrada, o restante fica em <b>${fe.carne.qtd} boleto${fe.carne.qtd > 1 ? 's' : ''} de R$ ${reais(fe.carne.parc)}</b>, um por mês. O 1º vence 30 dias depois do Pix.</div>` : ''}<div class="cardx" style="text-align:center"><p class="lbl">Pix da entrada · R$ ${reais(fe.pix.valor)}</p>${fe.pix.png ? `<img class="qr" alt="QR code Pix" src="data:image/png;base64,${fe.pix.png}">` : ''}<div class="cod" id="cod">${e(fe.pix.codigo)}</div><button class="btn go" style="margin-top:12px;width:100%;border:0;font:inherit;font-weight:700" id="cp">Copiar o código Pix</button><p style="font-size:13px;color:var(--mute);margin-top:10px" id="st">Assim que o Pix cair, esta página confirma sozinha.</p></div>`
   : aceito ? `<div class="ok">✓ Recebemos o seu aceite. A HR vai te chamar para combinar ${fe.forma === 'cartao' ? 'o cartão' : 'o pagamento'} e a medição final.</div>`
   : `<form id="f"><p class="eye" style="margin-top:26px">Forma de pagamento</p>
 <label class="fm on"><input type="radio" name="fp" value="pix" checked>${pixOk ? 'À vista: entrada de 50% agora no Pix' : 'À vista: 50% de entrada e 50% ' + (restoAntesInst() ? 'antes da instalação' : 'na entrega')}<small>R$ ${reais(ent)} ${pixOk ? 'agora' : 'de entrada'} e R$ ${reais(Math.round((vista - ent) * 100) / 100)} ${restoAntesInst() ? 'antes da instalação' : 'na entrega'}</small></label>
 ${pixOk ? `<label class="fm"><input type="radio" name="fp" value="boleto">À vista: entrada de 50% no boleto<small>R$ ${reais(ent)} · vence em 3 dias úteis · o banco confirma em 1 a 2 dias</small></label>` : ''}
+${pixOk ? (() => { const resto = Math.round((vista - ent) * 100) / 100, mx = cnMaxParc(globalThis.__olEnv, resto); return `<label class="fm"><input type="radio" name="fp" value="carne">Entrada no Pix + restante no boleto parcelado<small>R$ ${reais(ent)} agora no Pix e R$ ${reais(resto)} em até ${mx} boleto${mx > 1 ? 's' : ''} mensais</small><select class="inp" name="qtd" id="cnQ" style="display:none;margin-top:10px">${Array.from({ length: mx }, (_, i) => mx - i).map(k => `<option value="${k}">${k}× de R$ ${reais(cnValores(resto, k)[k - 1])}${k === 1 ? ' (1 boleto em 30 dias)' : ' por mês'}</option>`).join('')}</select></label>`; })() : ''}
 <label class="fm"><input type="radio" name="fp" value="cartao">Cartão em até 10× sem juros<small>R$ ${reais(parc)} · passamos o cartão na medição final</small></label>
 <p class="eye" style="margin-top:26px">Seus dados para o contrato</p>
 <label class="cp">Nome completo</label><input class="inp" name="nome" autocomplete="name" value="${e(nome)}" required>
@@ -38868,7 +38872,7 @@ document.querySelectorAll('.fm').forEach(function(l){l.addEventListener('click',
 var tp=document.getElementById('trPix');if(tp)tp.addEventListener('click',function(){tp.disabled=true;tp.textContent='Gerando o Pix…';fetch('/o/'+S+'/fechar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({trocar:'pix'})}).then(function(r){return r.json();}).then(function(j){if(j.ok)location.reload();else{tp.textContent=j.erro||'Não deu certo';}});});
 var c=document.querySelector('[name=cpf]');if(c)c.addEventListener('input',function(){var v=c.value.replace(/\\D/g,'').slice(0,11);c.value=v.replace(/(\\d{3})(\\d)/,'$1.$2').replace(/(\\d{3})(\\d)/,'$1.$2').replace(/(\\d{3})(\\d{1,2})$/,'$1-$2');});
 var f=document.getElementById('f');if(f)f.addEventListener('submit',function(ev){ev.preventDefault();var b=document.getElementById('bt'),er=document.getElementById('er');b.disabled=true;b.textContent='Enviando…';er.textContent='';
-fetch('/o/'+S+'/fechar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p:I,forma:f.fp.value,nome:f.nome.value,cpf:f.cpf.value,end:f.end.value,ok:f.ok.checked,cep:f.cep?f.cep.value:'',rua:f.rua?f.rua.value:'',num:f.num?f.num.value:'',bairro:f.bairro?f.bairro.value:'',cidade:f.cidade?f.cidade.value:'',uf:f.uf?f.uf.value:'',email:f.email?f.email.value:''})}).then(function(r){return r.json();}).then(function(j){if(j.ok)location.reload();else{er.textContent=j.erro||'Não deu certo. Tente de novo.';b.disabled=false;b.textContent='Aceitar e fechar';}}).catch(function(){er.textContent='Sem internet? Tente de novo.';b.disabled=false;b.textContent='Aceitar e fechar';});});
+fetch('/o/'+S+'/fechar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p:I,forma:f.fp.value,nome:f.nome.value,cpf:f.cpf.value,end:f.end.value,ok:f.ok.checked,qtd:f.qtd?f.qtd.value:'',cep:f.cep?f.cep.value:'',rua:f.rua?f.rua.value:'',num:f.num?f.num.value:'',bairro:f.bairro?f.bairro.value:'',cidade:f.cidade?f.cidade.value:'',uf:f.uf?f.uf.value:'',email:f.email?f.email.value:''})}).then(function(r){return r.json();}).then(function(j){if(j.ok)location.reload();else{er.textContent=j.erro||'Não deu certo. Tente de novo.';b.disabled=false;b.textContent='Aceitar e fechar';}}).catch(function(){er.textContent='Sem internet? Tente de novo.';b.disabled=false;b.textContent='Aceitar e fechar';});});
 var cp=document.getElementById('cp');if(cp)cp.addEventListener('click',function(){var t=document.getElementById('cod').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){cp.textContent='Código copiado ✓';},function(){var r=document.createRange();r.selectNode(document.getElementById('cod'));getSelection().removeAllRanges();getSelection().addRange(r);});});
 if(document.getElementById('st'))setInterval(function(){fetch('/o/'+S+'/estado').then(function(r){return r.json();}).then(function(j){if(j.pago)location.reload();}).catch(function(){});},6000);
 })();</script></body></html>`;
@@ -38884,12 +38888,12 @@ async function olFecharPost(env, d, b) {
     await olFeGravar(env, slug, fe); return { ok: true };
   }
   if (fe && fe.aceitoEm) return { ok: true };
-  const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80), cpf = String(b.cpf || '').replace(/\D/g, ''), end = String(b.end || '').replace(/\s+/g, ' ').trim().slice(0, 160), forma = b.forma === 'cartao' ? 'cartao' : b.forma === 'boleto' ? 'boleto' : 'pix';
+  const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80), cpf = String(b.cpf || '').replace(/\D/g, ''), end = String(b.end || '').replace(/\s+/g, ' ').trim().slice(0, 160), forma = b.forma === 'cartao' ? 'cartao' : b.forma === 'boleto' ? 'boleto' : b.forma === 'carne' ? 'carne' : 'pix';
   if (nome.split(' ').length < 2) return { ok: false, erro: 'Escreva o nome completo.' };
   if (!olCpfOk(cpf)) return { ok: false, erro: 'Confira o CPF: algum número está errado.' };
   if (end.length < 8) return { ok: false, erro: 'Escreva o endereço da obra.' };
   if (!b.ok) return { ok: false, erro: 'Marque que leu e aceita o contrato.' };
-  let fat = null; if (forma === 'boleto') { const fl = fatLimpo({ ...b, nome, cpf }); if (fl.falta.length) return { ok: false, erro: 'Para o boleto, confira: ' + fl.falta.join(', ') + '.' }; fat = fl.o; }
+  let fat = null; if (forma === 'boleto' || forma === 'carne') { const fl = fatLimpo({ ...b, nome, cpf }); if (fl.falta.length) return { ok: false, erro: 'Para o boleto, confira: ' + fl.falta.join(', ') + '.' }; fat = fl.o; }
   const o = olOpEscolhida(r, b.p), vista = o ? o.vista : (r.link && r.link.vista) || r.valor || 0, pedra = o ? o.nm : d.pedraNome;
   fe = { aceitoEm: Date.now(), nome, cpf, end, forma, pedra, vista, parc: o ? o.parc : (r.link && r.link.parc) || 0, opIdx: b.p };
   if (forma === 'boleto' && mpAtivo(env) && vista > 0) { // v386
@@ -38901,7 +38905,12 @@ async function olFecharPost(env, d, b) {
       await fatGuardar(env, r.tel, fat).catch(() => {});
     } catch (e) { console.log('[OL] boleto:', e.message); return { ok: false, erro: 'Não consegui gerar o boleto agora (' + String(e.message).replace(/^boleto \(\d+\): /, '').slice(0, 80) + '). Confira o endereço ou escolha o Pix.' }; }
   }
-  if (forma === 'pix' && mpAtivo(env) && vista > 0) {
+  if (forma === 'carne' && mpAtivo(env) && vista > 0) { // v387: restante no carnê; começa quando a entrada cair
+    const ent = Math.round(vista * 50) / 100, resto = Math.round((vista - ent) * 100) / 100, mx = cnMaxParc(env, resto), qtd = Math.max(1, Math.min(mx, +b.qtd || mx));
+    const cn = await cnCriar(env, { total: resto, qtd, cli: nome, tel: r.tel, desc: `Restante - ${(r.projeto || 'pedido').slice(0, 50)}`, fat, ol: slug, ativo: false });
+    fe.carne = { id: cn.id, qtd, parc: cnValores(resto, qtd)[qtd - 1], total: resto }; await fatGuardar(env, r.tel, fat).catch(() => {});
+  }
+  if ((forma === 'pix' || forma === 'carne') && mpAtivo(env) && vista > 0) {
     const ent = Math.round(vista * 50) / 100, ref = 'lk-ol' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), desc = `Entrada 50% - ${nome} - ${(r.projeto || 'pedido').slice(0, 40)}`;
     try {
       const px = await olPixCriar(env, ref, ent, desc, 48);
@@ -38910,15 +38919,16 @@ async function olFecharPost(env, d, b) {
     } catch (e) { console.log('[OL] pix:', e.message); }
   }
   await olFeGravar(env, slug, fe);
-  await olNotaHelena(env, r, `[${nome} aceitou o contrato pela página do orçamento ${r.orcNum || ''}${pedra ? ' (pedra ' + pedra + ')' : ''}, forma: ${forma === 'cartao' ? 'cartão em até 10x (passar na medição final)' : forma === 'boleto' ? 'à vista, entrada de 50% no boleto' : 'à vista, entrada de 50% no Pix'}. Endereço da obra: ${end}. Não peça esses dados de novo.]`).catch(() => {});
-  await enviarComBotoes(env, numeroDono(env), `${nome} aceitou o contrato pelo link do orçamento ${r.orcNum || ''}.\nPedra: ${pedra || '-'} · à vista R$ ${reais(vista)}\nForma: ${forma === 'cartao' ? 'cartão em até 10x (R$ ' + reais(fe.parc) + '), passar na medição final' : fe.pix ? 'Pix da entrada (R$ ' + reais(fe.pix.valor) + ') gerado; aviso quando cair' : fe.boleto ? 'boleto da entrada (R$ ' + reais(fe.boleto.valor) + ', vence ' + olDataBR(fe.boleto.venc).slice(0, 5) + ') gerado; aviso quando o banco confirmar' : 'à vista 50% + 50%; combinar a entrada'}\nCPF conferido (final ${cpf.slice(-2)}) · Obra: ${end}\nO aceite fica guardado com data e hora.`, [{ id: 'olk|l|' + slug, titulo: 'Eu ligo' }, { id: 'olk|n|' + slug, titulo: 'Ok' }]).catch(() => {});
+  await olNotaHelena(env, r, `[${nome} aceitou o contrato pela página do orçamento ${r.orcNum || ''}${pedra ? ' (pedra ' + pedra + ')' : ''}, forma: ${forma === 'carne' ? `entrada de 50% no Pix e o restante em ${fe.carne ? fe.carne.qtd : '?'} boletos mensais (carnê)` : forma === 'cartao' ? 'cartão em até 10x (passar na medição final)' : forma === 'boleto' ? 'à vista, entrada de 50% no boleto' : 'à vista, entrada de 50% no Pix'}. Endereço da obra: ${end}. Não peça esses dados de novo.]`).catch(() => {});
+  await enviarComBotoes(env, numeroDono(env), `${nome} aceitou o contrato pelo link do orçamento ${r.orcNum || ''}.\nPedra: ${pedra || '-'} · à vista R$ ${reais(vista)}\nForma: ${fe.carne ? `entrada no Pix (R$ ${reais(Math.round(vista * 50) / 100)}) + restante em ${fe.carne.qtd} boleto${fe.carne.qtd > 1 ? 's' : ''} de R$ ${reais(fe.carne.parc)} por mês (o 1º vence 30 dias depois da entrada; cada boleto sai 10 dias antes e eu pergunto se mando)` : forma === 'cartao' ? 'cartão em até 10x (R$ ' + reais(fe.parc) + '), passar na medição final' : fe.pix ? 'Pix da entrada (R$ ' + reais(fe.pix.valor) + ') gerado; aviso quando cair' : fe.boleto ? 'boleto da entrada (R$ ' + reais(fe.boleto.valor) + ', vence ' + olDataBR(fe.boleto.venc).slice(0, 5) + ') gerado; aviso quando o banco confirmar' : 'à vista 50% + 50%; combinar a entrada'}\nCPF conferido (final ${cpf.slice(-2)}) · Obra: ${end}\nO aceite fica guardado com data e hora.`, [{ id: 'olk|l|' + slug, titulo: 'Eu ligo' }, { id: 'olk|n|' + slug, titulo: 'Ok' }]).catch(() => {});
   return { ok: true };
 }
 async function olPagou(env, lk, pago, forma, lancado) {
   const slug = lk.ol, fe = (await olFeLer(env, slug)) || {}; fe.pago = { valor: pago, em: Date.now(), forma }; await olFeGravar(env, slug, fe);
+  if (fe.carne) await cnAtivar(env, fe.carne.id).catch(e => console.log('[CN] ativar:', e.message)); // v387
   if (lk.qId) await confEnfileirar(env, { tipo: 'orc_sinal', orcId: lk.qId, cliente: lk.cli || '', valor: pago, sinal: true }).catch(e => console.log('[OL] orc_sinal:', e.message));
   const url = 'https://' + (env.DOMINIO_SITE || DOMINIO_SITE) + '/o/' + slug;
-  await notificarDono(env, Date.now(), `*Entrada paga pelo link: R$ ${reais(pago)}* (${forma})\n${lk.cli || 'Cliente'}${fe.pedra ? ' · ' + fe.pedra : ''}\n${lancado ? 'Lancei a entrada nas finanças. ' : 'Lance a entrada nas finanças à mão. '}O orçamento vira Aceito e a obra entra no cronograma quando o app abrir. A página já mostra os dias livres para ${String(lk.cli || 'o cliente').split(' ')[0]} escolher a instalação: ${url}?d=1`).catch(() => {});
+  await notificarDono(env, Date.now(), `*Entrada paga pelo link: R$ ${reais(pago)}* (${forma})\n${lk.cli || 'Cliente'}${fe.pedra ? ' · ' + fe.pedra : ''}\n${lancado ? 'Lancei a entrada nas finanças. ' : 'Lance a entrada nas finanças à mão. '}${fe.carne ? `O restante (R$ ${reais(fe.carne.total)}) ficou em ${fe.carne.qtd} boleto${fe.carne.qtd > 1 ? 's' : ''} mensais; o 1º vence em 30 dias. ` : ''}O orçamento vira Aceito e a obra entra no cronograma quando o app abrir. A página já mostra os dias livres para ${String(lk.cli || 'o cliente').split(' ')[0]} escolher a instalação: ${url}?d=1`).catch(() => {});
 }
 async function olDiaPost(env, d, dia) {
   const fe = await olFeLer(env, d.slug); if (!fe || !fe.pago) return { ok: false, erro: 'Escolha o dia depois do Pix da entrada.' };
@@ -38936,7 +38946,7 @@ async function olDiaBotao(env, from, id) {
     fe.dia.ok = Date.now(); await olFeGravar(env, slug, fe);
     if (d.r.qId) await confEnfileirar(env, { tipo: 'orc_data', orcId: d.r.qId, dia }).catch(() => {});
     const resto = fe.vista && fe.pago ? Math.max(0, Math.round((fe.vista - fe.pago.valor) * 100) / 100) : 0;
-    const txt = `${pn}, instalação confirmada para ${olDiaTxt(dia)} (${olDataBR(dia)}). ${restoAntesInst(new Date(fe.aceitoEm || Date.now()).toISOString().slice(0, 10)) && resto > 0 ? `Como está no contrato, o restante (R$ ${reais(resto)}) é pago antes da instalação; mandamos o Pix uns dias antes. ` : ''}Na véspera a gente confirma o horário. Qualquer coisa, é só chamar.`;
+    const txt = `${pn}, instalação confirmada para ${olDiaTxt(dia)} (${olDataBR(dia)}). ${!fe.carne && restoAntesInst(new Date(fe.aceitoEm || Date.now()).toISOString().slice(0, 10)) && resto > 0 ? `Como está no contrato, o restante (R$ ${reais(resto)}) é pago antes da instalação; mandamos o Pix uns dias antes. ` : ''}Na véspera a gente confirma o horário. Qualquer coisa, é só chamar.`;
     if (/^55\d{10,11}$/.test(num) && await janela24h(env, num)) { await enviar(env, num, txt); await semearConversaProativa(env, num, txt).catch(() => {}); }
     return enviar(env, from, `Confirmado: ${d.r.cliente || pn} em ${olDataBR(dia)}. Mudei a entrega no cronograma do app (aplica quando o app abrir). A página dela já mostra a data confirmada.`);
   }
@@ -38973,6 +38983,7 @@ async function saldoVesperaRotina(env, snap) {
   let depois = isoSomaDias(amanha, 1); for (let k = 0; k < 4 && semExpediente(eF, {}, depois); k++) depois = isoSomaDias(depois, 1);
   const ag = ((snap && snap.dados && snap.dados.agenda) || []).filter(a => a && a.cliente && ehAberto(a) && (+a.valor || 0) - (+a.pago || 0) > 1 && (a.entrega === amanha || (a.entrega === depois && restoAntesInst(a.fechadoEm)))); // v381: regra nova avisa 2 dias antes
   for (const a of ag.slice(0, 6)) {
+    if (await env.HR_KV.get('cn:cli:' + normaliza(a.cliente))) continue; // v387: restante no carnê de boletos
     const saldo = Math.round(((+a.valor || 0) - (+a.pago || 0)) * 100) / 100, num = await telefoneDoClienteApp(env, a.cliente).catch(() => '');
     let px = null;
     if (mpAtivo(env)) { const ref = 'lk-sd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), desc = `Saldo na entrega - ${a.cliente}`.slice(0, 80);
@@ -39112,7 +39123,7 @@ function boletoCamposHtml(pre) {
 <label class="cp">E-mail (opcional, para receber o boleto)</label><input class="inp" name="email" type="email" autocomplete="email" value="${e(p.email || '')}"></div>`;
 }
 const BOLETO_JS = `function bolCep(f){var c=f.cep;if(!c)return;c.addEventListener('input',function(){var v=c.value.replace(/\\D/g,'').slice(0,8);c.value=v.length>5?v.slice(0,5)+'-'+v.slice(5):v;if(v.length===8)fetch('https://viacep.com.br/ws/'+v+'/json/').then(function(r){return r.json();}).then(function(j){if(j&&!j.erro){if(!f.rua.value)f.rua.value=j.logradouro||'';if(!f.bairro.value)f.bairro.value=j.bairro||'';f.cidade.value=j.localidade||f.cidade.value;f.uf.value=j.uf||f.uf.value;f.num.focus();}}).catch(function(){});});}
-function bolMostra(f){var b=document.getElementById('bolC');if(!b)return;var on=f.fp&&f.fp.value==='boleto';b.style.display=on?'block':'none';['cep','rua','num','bairro','cidade','uf'].forEach(function(n){if(f[n])f[n].required=on;});}`;
+function bolMostra(f){var b=document.getElementById('bolC');if(!b)return;var v=f.fp&&f.fp.value,on=v==='boleto'||v==='carne';b.style.display=on?'block':'none';var q=document.getElementById('cnQ');if(q)q.style.display=v==='carne'?'block':'none';['cep','rua','num','bairro','cidade','uf'].forEach(function(n){if(f[n])f[n].required=on;});}`;
 function boletoBlocoHtml(b) {
   const e = olEsc;
   return `<div class="cardx" style="text-align:center"><p class="lbl">Boleto · R$ ${reais(b.valor)} · vence ${olDataBR(b.venc).slice(0, 5)}</p>
@@ -39161,6 +39172,11 @@ async function rotaPg(req, env, url) {
   const id = String(url.pathname.split('/')[2] || '').replace(/[^a-z0-9]/gi, '').slice(0, 12); let p = await pgLer(env, id);
   const html = (h, st) => new Response(h, { status: st || 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
   if (!p) return html(olPgHead('Pagamento') + '<div class="pg"><h1>Link expirado</h1><p style="color:var(--mute)">Peça um novo link à HR Mármores e Granitos pelo WhatsApp.</p></div></div></body></html>', 404);
+  if (p.carne) { // v387: carnê
+    if (req.method === 'GET' && url.searchParams.get('estado')) return jsonR({ n: p.parcelas.filter(q => q.pago).length });
+    if (req.method === 'GET') return html(cnHtml(p, p.fat || await fatLer(env, p.tel).catch(() => null)));
+    return jsonR(await cnPost(env, p, await req.json().catch(() => ({}))));
+  }
   if (req.method === 'GET' && url.searchParams.get('estado')) return jsonR({ pago: !!p.pago });
   if (req.method === 'GET') {
     if (url.searchParams.get('trocar') === 'boleto' && p.pix && !p.pago) { await mpCancelar(env, p.pix.id).catch(() => {}); delete p.pix; await env.HR_KV.put('pg:' + id, JSON.stringify(p), { expirationTtl: 60 * 86400 }); }
@@ -39192,8 +39208,11 @@ async function pgPagou(env, lk, pago, forma) {
 }
 async function pgComandoDono(env, from, texto) {
   const t = String(texto || '').trim(), n = normaliza(t);
-  const m = /^(boleto|link de pagamento|link pra pagar|link para pagar|cobrar por boleto|cobranca por boleto)\b/.exec(n); if (!m) return false;
-  const ev = extrairValor(t), v = ev && ev.n; if (!v) return false; // sem valor: é outra conversa sobre boletos
+  const m = /^(boleto|carne|link de pagamento|link pra pagar|link para pagar|cobrar por boleto|cobranca por boleto)\b/.exec(n); if (!m) return false;
+  const mq = /\b(?:em\s+)?([1-5])\s*(?:x|vezes|parcelas?|boletos)\b/i.exec(t), parcelado = !!mq || /parcelad/i.test(t) || m[1] === 'carne';
+  const t2 = t.replace(/^\s*carn[eê]\s*(de\s+boletos?)?\s*/i, 'boleto ').replace(/\b(?:em\s+)?[1-5]\s*(?:x|vezes|parcelas?|boletos)\b/i, ' ').replace(/\s*parcelad[oa]s?\b/i, ' ').replace(/\s+/g, ' ').trim();
+  const ev = extrairValor(t2), v = ev && ev.n; if (!v) return false; // sem valor: é outra conversa sobre boletos
+  if (parcelado) return cnComandoDono(env, from, t2, v, mq ? +mq[1] : 0);
   let resto = t.replace(/^\s*(boleto|link (de|pra|para) pagar|link de pagamento|cobrar por boleto|cobran[cç]a por boleto)\s*/i, '').replace(/r\$\s*/i, '').replace(/^[\d.,]+\s*(reais)?\s*/i, '').replace(/^(para|pra|pro|da|do|de)\s+/i, '');
   let desc = ''; const md = /\s+(referente( a| ao| à)?|ref\.?|pelo|pela|do|da)\s+(.+)$/i.exec(resto); if (md && md[3].length > 3) { desc = md[3]; resto = resto.slice(0, md.index); }
   const nomeQ = resto.trim().slice(0, 60); if (!nomeQ) { await enviar(env, from, 'De quem é o pagamento? Ex.: *boleto 1500 Euci*.'); return true; }
@@ -39202,6 +39221,111 @@ async function pgComandoDono(env, from, texto) {
   const msgCli = `Olá, ${nomeDeTratamento(nomeQ) || nomeQ}! Segue o link para o pagamento de R$ ${reais(v)}${desc ? ' (' + desc + ')' : ''}. Dá para pagar no Pix ou no boleto: ${pg.url}`;
   await enviar(env, from, `Página de pagamento criada: R$ ${reais(v)} · ${nomeQ}${desc ? ' · ' + desc : ''}\n${pg.url}\nO cliente escolhe Pix ou boleto; quando pagar, lanço nas finanças e aviso o senhor.`);
   if (tel) await dpPerguntar(env, { chave: 'pg:' + pg.id, num: tel, nome: nomeQ, tipo: 'pg', sim: 'Mandar ao cliente', texto: msgCli, aviso: `Mando o link para ${nomeQ}?` });
+  else await enviar(env, from, `Não achei o WhatsApp de ${nomeQ} no app. Mande o link para ele pelo seu WhatsApp.`);
+  return true;
+}
+// ═══ v387: BOLETO PARCELADO (CARNÊ) — entrada de 50% e o restante em até 5 boletos mensais ═══
+// Nº de parcelas pelo valor: no máximo 5, e cada uma de pelo menos BOLETO_PARC_MIN (padrão R$ 300).
+// O Mercado Pago não deixa o boleto vencer muito longe; por isso cada boleto é gerado ~10 dias antes do vencimento
+// (rotina diária) e o dono recebe o botão "Mandar ao cliente". A página /pg/<id> mostra o carnê inteiro.
+function cnMaxParc(env, resto) { const min = +(env && env.BOLETO_PARC_MIN) || 300; return Math.max(1, Math.min(5, Math.floor((+resto || 0) / min))); }
+function cnValores(total, n) { const c = Math.round(total * 100), b = Math.floor(c / n), r = c - b * n; return Array.from({ length: n }, (_, i) => (b + (i === 0 ? r : 0)) / 100); }
+function isoSomaMes(iso, k) { const [y, m, d] = String(iso).split('-').map(Number), t = new Date(Date.UTC(y, m - 1 + k, 1)), ult = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); return t.toISOString().slice(0, 8) + String(Math.min(d, ult)).padStart(2, '0'); }
+function cnDatas(base, n) { return Array.from({ length: n }, (_, i) => isoSomaMes(base, i + 1)); }
+async function cnGravar(env, p) { await env.HR_KV.put('pg:' + p.id, JSON.stringify(p), { expirationTtl: 220 * 86400 }); }
+async function cnCriar(env, { total, qtd, cli, tel, desc, fat, ol, ativo }) {
+  const id = (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).slice(-10), n = Math.max(1, Math.min(5, +qtd || 1)), vs = cnValores(total, n), ds = cnDatas(dataBahia(), n);
+  const p = { id, carne: true, valor: Math.round(total * 100) / 100, desc: String(desc || 'Restante do pedido').slice(0, 80), cli: String(cli || '').slice(0, 80), tel: tel ? normalizarBR(String(tel).replace(/\D/g, '')) : '', em: Date.now(), fat: fat || null, ol: ol || '', ativo: ativo !== false, parcelas: vs.map((v, i) => ({ n: i + 1, valor: v, venc: ds[i] })) };
+  await cnGravar(env, p);
+  let idx = []; try { idx = JSON.parse((await env.HR_KV.get('cn:idx')) || '[]'); } catch (_) {} idx.push(id); await env.HR_KV.put('cn:idx', JSON.stringify(idx.slice(-300)));
+  if (p.cli) await env.HR_KV.put('cn:cli:' + normaliza(p.cli), id, { expirationTtl: 220 * 86400 });
+  if (p.ativo && p.fat) await cnGerarDaVez(env, p).catch(e => console.log('[CN] gerar:', e.message));
+  return { id, url: 'https://' + (env.DOMINIO_SITE || DOMINIO_SITE) + '/pg/' + id, p };
+}
+// a entrada caiu: o carnê começa a contar daqui (1º boleto 30 dias depois)
+async function cnAtivar(env, id) { const p = await pgLer(env, id); if (!p || p.ativo) return p; const ds = cnDatas(dataBahia(), p.parcelas.length); p.parcelas.forEach((x, i) => { x.venc = ds[i]; }); p.ativo = true; await cnGravar(env, p); return p; }
+async function cnBoleto(env, p, x, venc) {
+  const ref = 'lk-cn' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), desc = `Parcela ${x.n}/${p.parcelas.length} - ${p.desc}`.slice(0, 80);
+  const bo = await mpBoletoCriar(env, { ref, valor: x.valor, desc, fat: p.fat, venc });
+  if (x.bol && x.bol.id) await mpCancelar(env, x.bol.id).catch(() => {});
+  x.bol = { ref, valor: x.valor, linha: bo.linha, url: bo.url, venc: bo.venc, id: bo.id };
+  await env.HR_KV.put('lk:' + ref, JSON.stringify({ valor: x.valor, desc, em: Date.now(), pagId: bo.id, cli: p.cli, destino: p.tel || undefined, cn: p.id, n: x.n, boleto: true }), { expirationTtl: 60 * 86400 });
+}
+// gera o boleto da parcela que vence nos próximos 10 dias (só um por vez)
+async function cnGerarDaVez(env, p) {
+  if (!p.ativo || !p.fat || !mpAtivo(env)) return null; const hoje = dataBahia(), lim = isoSomaDias(hoje, 10);
+  const x = p.parcelas.find(q => !q.pago && !q.bol && q.venc <= lim); if (!x) return null;
+  await cnBoleto(env, p, x, x.venc > hoje ? x.venc : boletoVencISO(3)); await cnGravar(env, p); return x;
+}
+async function cnRotina(env) {
+  const hoje = dataBahia(); if (agoraBahia().min < 9 * 60 || await env.HR_KV.get('cn:dia:' + hoje)) return;
+  await env.HR_KV.put('cn:dia:' + hoje, '1', { expirationTtl: 3 * 86400 });
+  let idx = []; try { idx = JSON.parse((await env.HR_KV.get('cn:idx')) || '[]'); } catch (_) {}
+  const vivos = [];
+  for (const id of idx) {
+    const p = await pgLer(env, id); if (!p || !p.carne) continue; if (p.parcelas.every(q => q.pago)) continue; vivos.push(id);
+    const url = 'https://' + (env.DOMINIO_SITE || DOMINIO_SITE) + '/pg/' + id, pn = nomeDeTratamento(p.cli) || 'Olá', tot = p.parcelas.length;
+    try {
+      const x = await cnGerarDaVez(env, p);
+      if (x) { const txt = `${pn}, o boleto da parcela ${x.n} de ${tot} (R$ ${reais(x.valor)}, vence ${olDataBR(x.bol.venc).slice(0, 5)}) já está disponível: ${url}`;
+        if (p.tel) await dpPerguntar(env, { chave: 'cn:' + id + ':' + x.n, num: p.tel, nome: p.cli, tipo: 'cn', sim: 'Mandar ao cliente', texto: txt, aviso: `Boleto da parcela ${x.n}/${tot} de ${p.cli} gerado: R$ ${reais(x.valor)}, vence ${olDataBR(x.bol.venc).slice(0, 5)}. Mando para ${p.cli.split(' ')[0]}?` });
+        else await enviar(env, numeroDono(env), `Boleto da parcela ${x.n}/${tot} de ${p.cli} gerado (R$ ${reais(x.valor)}). Não achei o WhatsApp no app; mande este link: ${url}`).catch(() => {}); }
+      // vencida há 2 dias e não paga: boleto novo (3 dias úteis) e lembrete só com o toque do dono
+      const atr = p.parcelas.find(q => !q.pago && q.bol && q.bol.venc < isoSomaDias(hoje, -1) && !q.lembrou);
+      if (atr && mpAtivo(env)) { await cnBoleto(env, p, atr, boletoVencISO(3)); atr.lembrou = hoje; await cnGravar(env, p);
+        const txt = `${pn}, a parcela ${atr.n} de ${tot} (R$ ${reais(atr.valor)}) venceu em ${olDataBR(atr.venc).slice(0, 5)} e ainda não consta paga. Gerei um boleto novo, vence ${olDataBR(atr.bol.venc).slice(0, 5)}: ${url}\nSe já pagou, desconsidere. Lembrando que, pelo contrato, o atraso tem multa e juros.`;
+        if (p.tel) await dpPerguntar(env, { chave: 'cnA:' + id + ':' + atr.n + ':' + hoje, num: p.tel, nome: p.cli, tipo: 'cn', sim: 'Mandar lembrete', texto: txt, aviso: `Parcela ${atr.n}/${tot} de ${p.cli} (R$ ${reais(atr.valor)}) venceu em ${olDataBR(atr.venc).slice(0, 5)} sem pagamento. Gerei boleto novo; mando o lembrete?` });
+        else await enviar(env, numeroDono(env), `Parcela ${atr.n}/${tot} de ${p.cli} venceu sem pagamento. Boleto novo: ${url}`).catch(() => {}); }
+    } catch (e) { console.log('[CN] rotina', id, e.message); }
+  }
+  await env.HR_KV.put('cn:idx', JSON.stringify(vivos.slice(-300)));
+}
+async function cnPagou(env, lk, pago, forma, lancado) {
+  const p = await pgLer(env, lk.cn); if (!p) return; const x = p.parcelas.find(q => q.n === lk.n); if (x) x.pago = { valor: pago, em: Date.now(), forma };
+  await cnGravar(env, p); const tot = p.parcelas.length, faltam = p.parcelas.filter(q => !q.pago), aberto = faltam.reduce((s, q) => s + q.valor, 0);
+  await notificarDono(env, Date.now(), `*Parcela ${lk.n}/${tot} paga: R$ ${reais(pago)}* (${forma})\n${p.cli}\n${faltam.length ? `Faltam ${faltam.length} parcela${faltam.length > 1 ? 's' : ''} (R$ ${reais(aberto)}). Próxima vence ${olDataBR(faltam[0].venc).slice(0, 5)}.` : '*Carnê quitado.*'}\n${lancado ? 'Lancei nas finanças.' : 'Não consegui lançar; lance à mão.'}`).catch(() => {});
+  if (!faltam.length && p.tel) await agendarAvaliacaoGoogle(env, p.tel, p.cli).catch(() => {});
+}
+function cnHtml(p, fat) {
+  const e = olEsc, pn = String(p.cli || '').split(' ')[0], tot = p.parcelas.length, hoje = dataBahia(), pagas = p.parcelas.filter(q => q.pago).length;
+  const daVez = p.parcelas.find(q => !q.pago && q.bol);
+  const linhas = p.parcelas.map(q => `<div class="lin"><span>${q.n}ª · vence ${olDataBR(q.venc).slice(0, 5)}</span><b>${q.pago ? '<span style="color:var(--ok)">✓ paga</span> · ' : ''}R$ ${reais(q.valor)}</b></div>`).join('');
+  const precisaDados = !p.fat;
+  const corpo = pagas === tot ? `<div class="ok">✓ Carnê quitado. Obrigada!</div>`
+    : precisaDados ? `<form id="f"><input type="hidden" name="fp" value="boleto"><p class="eye" style="margin-top:22px">Dados para os boletos</p><label class="cp">Nome completo</label><input class="inp" name="nome" required value="${e((fat && fat.nome) || p.cli || '')}"><label class="cp">CPF</label><input class="inp" name="cpf" required inputmode="numeric" placeholder="000.000.000-00">${boletoCamposHtml(fat)}<div class="err" id="er"></div><button class="btn go" style="width:100%;border:0;font:inherit;font-weight:700;margin-top:10px" id="bt">Salvar e ver o boleto</button></form>`
+    : !p.ativo ? `<div class="cardx" style="text-align:center;color:var(--ink2);font-size:14px">O carnê começa quando a entrada for paga. O 1º boleto vence 30 dias depois.</div>`
+    : daVez ? `<p class="eye" style="margin-top:22px">Parcela ${daVez.n} de ${tot}</p>` + boletoBlocoHtml(daVez.bol)
+    : `<div class="cardx" style="text-align:center;color:var(--ink2);font-size:14px">O boleto da próxima parcela fica disponível aqui uns 10 dias antes do vencimento (${olDataBR((p.parcelas.find(q => !q.pago) || {}).venc).slice(0, 5)}).</div>`;
+  return olPgHead('Carnê') + `<div class="pg"><p class="eye">HR Mármores e Granitos</p><h1>${pn ? e(pn) + ', seu carnê' : 'Seu carnê'}</h1><p style="color:var(--mute);font-size:14.5px">${e(p.desc)}</p>
+<div class="cardx"><div class="lin"><span>Total parcelado</span><b style="font-family:Fraunces,Georgia,serif;font-size:22px">R$ ${reais(p.valor)}</b></div><div class="lin"><span>Boletos</span><b>${tot}× · ${pagas} paga${pagas === 1 ? '' : 's'}</b></div></div>${corpo}
+<p class="eye" style="margin-top:24px">Parcelas</p><div class="cardx">${linhas}</div>
+<p style="text-align:center;font-size:12.5px;color:var(--mute);margin:22px 0 10px">Boletos emitidos pelo Mercado Pago · CNPJ da HR Mármores e Granitos.<br>Parcela paga depois do vencimento tem multa e juros, conforme o contrato.</p></div></div>
+<script>${BOLETO_JS}
+(function(){var S=${JSON.stringify(p.id)},f=document.getElementById('f');if(f){bolCep(f);bolMostra(f);
+f.cpf.addEventListener('input',function(){var v=f.cpf.value.replace(/\\D/g,'').slice(0,11);f.cpf.value=v.replace(/(\\d{3})(\\d)/,'$1.$2').replace(/(\\d{3})(\\d)/,'$1.$2').replace(/(\\d{3})(\\d{1,2})$/,'$1-$2');});
+f.addEventListener('submit',function(ev){ev.preventDefault();var b=document.getElementById('bt'),er=document.getElementById('er');b.disabled=true;b.textContent='Salvando…';er.textContent='';var o={m:'fat'};['nome','cpf','cep','rua','num','bairro','cidade','uf','email'].forEach(function(n){if(f[n])o[n]=f[n].value;});
+fetch('/pg/'+S,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(function(r){return r.json();}).then(function(j){if(j.ok)location.reload();else{er.textContent=j.erro||'Não deu certo.';b.disabled=false;b.textContent='Salvar e ver o boleto';}}).catch(function(){er.textContent='Sem internet? Tente de novo.';b.disabled=false;b.textContent='Salvar e ver o boleto';});});}
+var cp=document.getElementById('cp');if(cp)cp.addEventListener('click',function(){var t=document.getElementById('cod').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){cp.textContent='Copiado ✓';},function(){});});
+if(document.getElementById('st'))setInterval(function(){fetch('/pg/'+S+'?estado=1').then(function(r){return r.json();}).then(function(j){if(j.n>${pagas})location.reload();}).catch(function(){});},8000);
+})();</script></body></html>`;
+}
+async function cnPost(env, p, b) {
+  if (b.m !== 'fat') return { ok: false, erro: 'Ação inválida.' };
+  const fl = fatLimpo({ ...b, nome: b.nome || p.cli }); if (fl.falta.length) return { ok: false, erro: 'Confira: ' + fl.falta.join(', ') + '.' };
+  p.fat = fl.o; await cnGravar(env, p); await fatGuardar(env, p.tel, fl.o).catch(() => {});
+  try { await cnGerarDaVez(env, p); } catch (e) { console.log('[CN] post:', e.message); return { ok: false, erro: 'Dados salvos, mas o boleto não saiu agora (' + String(e.message).replace(/^\w+ \(\d+\): /, '').slice(0, 80) + '). Confira o endereço.' }; }
+  return { ok: true };
+}
+async function cnComandoDono(env, from, t, v, qPedida) {
+  let resto = t.replace(/^\s*(boleto|link (de|pra|para) pagar|link de pagamento|cobrar por boleto|cobran[cç]a por boleto)\s*/i, '').replace(/r\$\s*/i, '').replace(/^[\d.,]+\s*(reais)?\s*/i, '').replace(/^(para|pra|pro|da|do|de)\s+/i, '');
+  let desc = ''; const md = /\s+(referente( a| ao| à)?|ref\.?|pelo|pela|do|da)\s+(.+)$/i.exec(resto); if (md && md[3].length > 3) { desc = md[3]; resto = resto.slice(0, md.index); }
+  const nomeQ = resto.trim().slice(0, 60); if (!nomeQ) { await enviar(env, from, 'De quem é o carnê? Ex.: *boleto 3000 em 5x Euci*.'); return true; }
+  const mx = cnMaxParc(env, v), qtd = qPedida ? Math.min(qPedida, 5) : mx, tel = await telefoneDoClienteApp(env, nomeQ).catch(() => ''), fat = await fatLer(env, tel).catch(() => null);
+  const cn = await cnCriar(env, { total: v, qtd, cli: nomeQ, tel, desc: desc ? desc[0].toUpperCase() + desc.slice(1) : 'Restante do pedido', fat, ativo: true });
+  const vs = cnValores(v, qtd), ds = cn.p.parcelas.map(q => olDataBR(q.venc).slice(0, 5)).join(', ');
+  await enviar(env, from, `Carnê criado: ${nomeQ}${desc ? ' (' + desc + ')' : ''} · R$ ${reais(v)} em ${qtd}× de R$ ${reais(vs[qtd - 1])}${qPedida && qPedida > mx ? ` (abaixo do mínimo de R$ ${reais(+(env.BOLETO_PARC_MIN) || 300)} por parcela, mas fiz como o senhor pediu)` : ''}\nVencimentos: ${ds}\n${cn.url}\n${fat ? 'Já tenho CPF e endereço do cliente; ' : 'Na primeira vez, o cliente preenche CPF e endereço na página; '}cada boleto sai uns 10 dias antes do vencimento e eu pergunto se mando. Quando pagar, lanço nas finanças.`);
+  const msgCli = `Olá, ${nomeDeTratamento(nomeQ) || nomeQ}! Segue o seu carnê: R$ ${reais(v)} em ${qtd} boleto${qtd > 1 ? 's' : ''} de R$ ${reais(vs[qtd - 1])}, um por mês (vencimentos: ${ds}). ${fat ? 'O boleto de cada parcela aparece nesta página uns 10 dias antes do vencimento' : 'Na página, preencha CPF e endereço uma vez só, para emitirmos os boletos'}: ${cn.url}`;
+  if (tel) await dpPerguntar(env, { chave: 'cn:' + cn.id + ':0', num: tel, nome: nomeQ, tipo: 'cn', sim: 'Mandar ao cliente', texto: msgCli, aviso: `Mando o carnê para ${nomeQ}?` });
   else await enviar(env, from, `Não achei o WhatsApp de ${nomeQ} no app. Mande o link para ele pelo seu WhatsApp.`);
   return true;
 }
