@@ -18346,7 +18346,7 @@ async function aidBotao(env, from, id) {
 // v236: pistas para lembrar de um gasto — dia da semana e hora, se o nome é de alguém da equipe ou de um cliente,
 // o que a equipe fez naquele dia (instalação/entrega) e a categoria mais provável pelo nome
 async function finPistas(env, r) {
-  const out = { sug: null, linhas: [] };
+  const out = { sug: null, sugs: [], linhas: [] };
   const dias = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   try { const dw = new Date(r.data + 'T12:00:00Z').getUTCDay(); const dd = dias[dw]; out.linhas.push(`${dd[0].toUpperCase() + dd.slice(1)}, ${dataBR(r.data).slice(0, 5)}${r.hora ? ' às ' + r.hora : ''}`); } catch (_) {}
   const nome = nomeBonitoMP(r.desc || '') || String(r.desc || '').replace(/^pix enviado( para)?\s*/i, '').trim();
@@ -18359,6 +18359,7 @@ async function finPistas(env, r) {
         out.linhas.push('Antes: ' + g.map(({ x, n }) => `${dataBR(x.date).slice(0, 5)} ${n > 1 ? n + '× ' : ''}R$ ${reais(x.value)}${x.cat ? ' (' + String(CATS[x.cat] || x.cat).replace(/\s*\(.*\)$/, '').toLowerCase() + ')' : ''}`).join(' · ')); } }
   } catch (_) {}
   if (!out.sug) { const c = categoriaDe(nome.replace(/\b(d[aeo]s?|e)\b/gi, ' ')); if (c !== 'outros') out.sug = c; } // "Maria das Graças" não é o imposto DAS
+  { const L = [out.sug, ...catsPorLoja(nome)].filter(c => c && CATS[c]); out.sugs = [...new Set(L)].slice(0, 2); if (!out.sug && out.sugs.length) out.sug = out.sugs[0]; } // v384: palpite pelo tipo de loja
   try {
     const ini = Date.parse(r.data + 'T00:00:00-03:00'), fim = ini + 86400000, fez = [];
     const peds = await pedidosProducao(env, p => Array.isArray(p.prodLog) && p.prodLog.some(x => x.ts >= ini && x.ts < fim));
@@ -18868,9 +18869,9 @@ async function perguntarDesconhecidosMPX(env, hs) {
   for (const r of vai) { // v236: um por vez, com pistas e 1 toque
     if (!(await travaEnvio(env, 'mpqenv:' + r.h))) continue; // v254: duas rotinas ao mesmo tempo mandavam a mesma pergunta duas vezes
     const pi = await finPistas(env, r).catch(() => ({ sug: null, linhas: [] }));
-    const bts = []; if (pi.sug && CATS[pi.sug]) bts.push({ id: `mpq|${r.h}|${pi.sug}`, titulo: CATS[pi.sug].slice(0, 20) });
+    const bts = (pi.sugs && pi.sugs.length ? pi.sugs : (pi.sug ? [pi.sug] : [])).filter(c => CATS[c]).slice(0, 2).map(c => ({ id: `mpq|${r.h}|${c}`, titulo: (CAT_CURTA[c] || CATS[c]).slice(0, 20) }));
     bts.push({ id: `mpq|${r.h}|nl`, titulo: 'Não lembro' });
-    const corpo = `*Gasto no Mercado Pago*\n*R$ ${reais(r.valor)}* · ${nome(r)}\n${pi.linhas.join('\n')}\n\nCom o que foi? Responda do seu jeito (ex.: _diesel_, _almoço da equipe_)${pi.sug ? ' ou toque na sugestão' : ''}.`;
+    const corpo = `*Gasto no Mercado Pago*\n*R$ ${reais(r.valor)}* · ${nome(r)}\n${pi.linhas.join('\n')}\n\nCom o que foi? Responda do seu jeito (ex.: _diesel_, _almoço da equipe_)${bts.length ? ' ou toque no palpite' : ''}.`;
     await env.HR_KV.put('mpq:ult', r.h, { expirationTtl: 7 * 86400 }).catch(() => {}); // v383: a resposta em texto vai para o último perguntado (sem código visível)
     await enviarComBotoes(env, numeroDono(env), corpo, bts).catch(() => notificarDono(env, Date.now(), corpo));
   }
@@ -39014,3 +39015,19 @@ function nomeBonitoMP(s) {
   if (t === t.toUpperCase()) t = t.toLowerCase().replace(/(^|[\s\-\/(])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(D[aeo]s?|E)\b/g, w => w.toLowerCase());
   return t.slice(0, 50);
 }
+// v384: palpite pelo TIPO DE LOJA no nome do favorecido do Mercado Pago (até 2 palpites, na ordem)
+const CAT_CURTA = { material: 'Material', mao_obra: 'Mão de obra', insumos: 'Insumos', fixo: 'Custo fixo', combustivel: 'Combustível', ferramentas: 'Ferramentas', prolabore: 'Pessoal (retirada)', outros: 'Outros' };
+const LOJA_CATS = [
+  [/\b(auto\s*)?posto\b|combust[ií]ve|petro|ipiranga|\bshell\b|\bbr\s*mania|raizen|ale\s*combust|\bgnv\b|abastec/i, ['combustivel']],
+  [/materia(l|is)\s*(de\s*)?constru|constru(c|ç)(a|ã)o|construtor|madeireira|ferrage(m|ns)|ferragista|home\s*center|leroy|telhas?|tintas?\b|\beletric|hidraul|depositos?\b|cimento|casa\s*do\s*(construtor|pedreiro)|loja\s*de\s*material/i, ['insumos', 'material']],
+  [/marmor|granito|pedras?\b|minera(c|ç)|quartzo|rochas?\b/i, ['material']],
+  [/ferrament|maquinas?\b|makita|bosch|dewalt|tramontina/i, ['ferramentas', 'insumos']],
+  [/auto\s*pe(c|ç)as|pneu|mec[aâ]nic|oficina|borrachar|lava\s*jato|autocenter|retifica/i, ['outros', 'combustivel']],
+  [/restaurante|lanchonete|ifood|i\s*food|pizzar|churrasc|padaria|panifica|marmit|self\s*service|\bbar\b|cafe(teria)?\b|sorvet|a(c|ç)a[ií]|lanches?\b|espetinho|food/i, ['mao_obra', 'prolabore']],
+  [/supermercado|mercadinho|mercado\b|atacad|assa[ií]|atacarejo|hortifrut|a(c|ç)ougue|frigor[ií]fico|mercearia/i, ['prolabore', 'insumos']],
+  [/farm[aá]cia|drogaria|drogasil|pague\s*menos|cl[ií]nica|hospital|laborat[oó]rio|odonto/i, ['prolabore']],
+  [/coelba|neoenergia|energia|embasa|saneamento|\bvivo\b|\bclaro\b|\btim\b|\boi\b|internet|telecom|fibra|net\s*virtua|starlink/i, ['fixo']],
+  [/transport|frete|logistic|correios|jadlog|mudan(c|ç)/i, ['material', 'outros']],
+  [/contabil|contador|advoca|cart[oó]rio|prefeitura|receita\s*federal|detran|sefaz/i, ['fixo']],
+];
+function catsPorLoja(nome) { const t = normaliza(String(nome || '')); for (const [re, cs] of LOJA_CATS) if (re.test(t)) return cs; return []; }
