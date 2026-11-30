@@ -11665,6 +11665,7 @@ async function v151ComandoDono(env, from, msg, texto) {
   if (/^(sobras?|retalhos?|sobras guardadas)$/.test(msg)) { await enviar(env, from, await sobrasTexto(env)); return true; }
   if (/^(previsao( do mes| de caixa)?|quanto vai entrar( esse mes| este mes| no mes)?\??|vai entrar quanto( esse mes)?\??)$/.test(msg)) { await enviar(env, from, await previsaoTexto(env)); return true; }
   if (/^(plano( do dia| de hoje)?)$/.test(msg)) { await planoDiaEnviar(env, true); return true; }
+  if (await pgComandoDono(env, from, texto)) return true; // v386: boleto / link de pagamento
   if (/^(resumo (do|dos) (link|links|orcamentos? (pelo|do) link)|funil do link|como (estao|tao|ta) os links)\??$/.test(msg)) { await enviar(env, from, (await olResumoSemanaTexto(env)) || 'Nenhum orçamento foi enviado com link nos últimos 7 dias.'); return true; } // v382
   const g = String(texto || '').match(/^\s*link (?:do|da|de)? ?(?:google|avalia[cç][aã]o)[^h]*(https:\/\/\S+)/i);
   if (g) { await env.HR_KV.put('cfg:google_link', g[1]); globalThis.__gLink = g[1]; globalThis.__gLinkEm = Date.now(); await enviar(env, from, '⭐ Link da avaliação no Google guardado. Clientes que disserem que ficou tudo ótimo no pós-venda já recebem esse link.'); return true; }
@@ -17402,6 +17403,7 @@ async function tratarPagamentoLinkUmaVez(env, pg, ref) {
   } catch (e) { lancado = false; console.log('[BOT] lançamento do link:', e.message); }
   if (lk && lk.cli) await livAuto(env, { cliente: lk.cli, tel: lk.destino, desc, pagamento: { valor: pago, forma: FORMA_MP[pg.payment_type_id] || 'Pix', data: dataBahia(), ref: 'mp-' + pg.id, origem: 'mp', obs: lk.qr || lk.ol ? 'sinal' : '' } }, 'link');
   if (lk && lk.ol) { await olPagou(env, lk, pago, forma, lancado); return; } // v380: entrada paga pela página do orçamento
+  if (lk && lk.pg) await pgPagou(env, lk, pago, forma).catch(() => {}); // v386: página de pagamento avulsa
   if (lk && lk.qr) { await finalizarQRPago(env, lk, ref, pago, forma, lancado); return; } // QR do sinal: aviso e registro próprios
   await notificarDono(env, Date.now(), `*Pagamento recebido pelo link: R$ ${reais(pago)}* (${forma})\nReferente a: ${desc}\n${quitou ? '*Pedido quitado: o restante foi pago.*\n' : ''}${lancado ? 'Lancei a entrada nas finanças.' : 'Não consegui lançar nas finanças; lance à mão.'}${lk && lk.valor && pago + 0.009 < lk.valor ? `\n_Atenção: o link era de R$ ${reais(lk.valor)}._` : ''}`);
 }
@@ -37169,7 +37171,7 @@ async function siteLeadsLista(env) {
   return { ok: true, leads: out.slice(0, 60) };
 }
 // link pessoal do site: /portfolio?c=<token> já sabe quem é o cliente (o bot manda esse link na conversa)
-const SLUG_RESERVADO = new Set(['o', 'i', 'exemplo', 'p', 'projeto', 'site', 'portfolio', 'obras', 'bot', 'webhook', 'mp', 'gpix', 'img', 'cam', 'editor', 'pagar', 'pix', 'ponto', 'admin', 'api', 'login', 'robots', 'favicon', 'tv', 'app', 'loja', 'catalogo']);
+const SLUG_RESERVADO = new Set(['o', 'i', 'pg', 'exemplo', 'p', 'projeto', 'site', 'portfolio', 'obras', 'bot', 'webhook', 'mp', 'gpix', 'img', 'cam', 'editor', 'pagar', 'pix', 'ponto', 'admin', 'api', 'login', 'robots', 'favicon', 'tv', 'app', 'loja', 'catalogo']);
 async function siteLinkPessoal(env, numero, nome) {
   const base = await urlPublica(env).catch(() => ''); // v359c: domínio próprio quando estiver no ar
   if (!/^https:/.test(base)) return '';
@@ -38323,6 +38325,7 @@ export default {
     if (req.method === 'POST' && url.pathname === '/webhook' || url.pathname === '/bot/pedidos') ctx.waitUntil(estTickLeve(comKV(env)).catch(() => {})); // v71b: publicações em processamento não dependem só da rotina agendada
     if (url.pathname === '/gpix' || url.pathname === '/gpix/script' || url.pathname === '/gpix/cfg') return gpixRota(req, env, url, ctx); // v361/v362
     if (req.method === 'GET' && /^\/i\/[A-Za-z0-9]{3,12}\/?$/.test(url.pathname)) return rotaIndicacaoPagina(req, env, url); // v378: página de indicação
+    if (/^\/pg\/[a-z0-9]{4,12}\/?$/i.test(url.pathname)) return rotaPg(req, env, url); // v386: página de pagamento (Pix ou boleto)
     if (/^\/o\/[a-z0-9]{2,30}(\/(v|pdf|fechar|estado|dia|foto|img\/\d))?\/?$/i.test(url.pathname)) return rotaOrcLink(req, env, ctx, url); // v377: página do orçamento
     if (url.pathname.startsWith('/bot/')) return rotaBot(req, env, url);
     if (url.pathname === '/mp/webhook') return rotaMercadoPago(req, env, ctx, url);
@@ -38546,7 +38549,7 @@ ${OL_CSS}</style></head><body><div class="wrap">
  ${temVista ? `<div class="vista"><div><div class="v1">Pagando à vista</div><div class="v2">R$ <span id="vV">${reais(vista)}</span></div><div class="v3">50% na entrada e 50% ${restoAntesInst() ? 'antes da instalação' : 'na entrega'}</div></div><span class="tag"><span id="vT">${pct}</span>% de desconto</span></div>` : `<div class="vista"><div><div class="v1">Pagando à vista</div><div class="v3" style="font-size:13.5px;color:var(--ink2)">Tem desconto. 50% na entrada e 50% ${restoAntesInst() ? 'antes da instalação' : 'na entrega'}.</div></div><span class="tag">Desconto</span></div>`}
  ${L.ate ? `<p class="vale${venceu ? ' venceu' : ''}">${ic.rel}${venceu ? 'Este valor venceu em ' + olDataBR(L.ate) + '. Fale com a gente que atualizamos.' : 'Valor garantido até ' + olDiaSemana(L.ate) + ', ' + olDataBR(L.ate).slice(0, 5)}</p>` : ''}
 </section>
-${(() => { const fe = d.fe; if (!fe || !fe.aceitoEm) return ''; if (!fe.pago) return `<section class="sec"><div class="vista" style="margin:0"><div><div class="v1">Você aceitou o contrato</div><div class="v3" style="font-size:13.5px;color:var(--ink2)">${fe.pix ? 'Falta o Pix da entrada (R$ ' + reais(fe.pix.valor) + ').' : 'A HR vai te chamar para combinar o pagamento.'}</div></div>${fe.pix ? `<a class="tag" style="text-decoration:none" href="/o/${e(d.slug)}/fechar">Pagar</a>` : ''}</div></section>`;
+${(() => { const fe = d.fe; if (!fe || !fe.aceitoEm) return ''; if (!fe.pago) return `<section class="sec"><div class="vista" style="margin:0"><div><div class="v1">Você aceitou o contrato</div><div class="v3" style="font-size:13.5px;color:var(--ink2)">${fe.pix ? 'Falta o Pix da entrada (R$ ' + reais(fe.pix.valor) + ').' : fe.boleto ? 'Boleto da entrada (R$ ' + reais(fe.boleto.valor) + ') vence ' + olDataBR(fe.boleto.venc).slice(0, 5) + '.' : 'A HR vai te chamar para combinar o pagamento.'}</div></div>${fe.pix || fe.boleto ? `<a class="tag" style="text-decoration:none" href="/o/${e(d.slug)}/fechar">Pagar</a>` : ''}</div></section>`;
   if (fe.dia && fe.dia.ok) return `<section class="sec" id="dia"><div class="ok" style="background:#eef5ef;color:#24603e;border-radius:14px;padding:14px;font-weight:600">✓ Instalação confirmada: ${e(olDiaTxt(fe.dia.d))}</div></section>`;
   if (fe.dia) return `<section class="sec" id="dia"><div class="vista" style="margin:0"><div><div class="v1">Dia escolhido</div><div class="v2" style="text-transform:capitalize">${e(olDiaTxt(fe.dia.d))}</div><div class="v3">Aguardando a HR confirmar</div></div></div></section>`;
   return d.dias.length ? `<section class="sec" id="dia"><p class="eye">Entrada recebida ✓</p><h2>Escolha o dia da instalação</h2><p class="opx">Estes são os próximos dias livres no nosso cronograma${fe.diaRecusado ? ' (o dia anterior não deu, desculpe)' : ''}.</p><div class="dias" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${d.dias.map(x => `<button class="dia" data-d="${x}" style="font:600 14px Inter,sans-serif;padding:12px 8px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);text-transform:capitalize;cursor:pointer">${e(olDiaTxt(x))}</button>`).join('')}</div><p class="err" id="dEr" style="color:#a2482f;font-size:13.5px;margin-top:8px"></p></section>` : ''; })()}
@@ -38607,6 +38610,7 @@ async function rotaOrcLink(req, env, ctx, url) {
     if (slug === 'exemplo' && req.method === 'POST') return jr({ ok: false, erro: 'Esta é uma página de exemplo.' });
     if (req.method === 'POST') { const b = await req.json().catch(() => ({})); return jr(await olFecharPost(env, d, b).catch(e => ({ ok: false, erro: 'Erro: ' + String(e.message).slice(0, 80) }))); }
     if (slug !== 'exemplo' && url.searchParams.get('d') !== '1') ctx.waitUntil(olEvento(env, slug, JSON.stringify({ ev: 'fechar', sid: 'fx' + Date.now().toString(36), seg: 1, vis: ['valor'] })).catch(() => {}));
+    d.fat = await fatLer(env, d.r.tel).catch(() => null);
     return new Response(olFecharHtml(d, await olFeLer(env, slug), url.searchParams.get('p'), mpAtivo(env)), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
   }
   if (sub === '/estado') { const fe = await olFeLer(env, slug); return jr({ aceito: !!(fe && fe.aceitoEm), pago: !!(fe && fe.pago), dia: fe && fe.dia ? fe.dia.d : '', diaOk: !!(fe && fe.dia && fe.dia.ok) }); }
@@ -38842,38 +38846,61 @@ function olFecharHtml(d, fe, idx, pixOk) {
   return olPgHead('Fechar o pedido') + `<div class="pg"><p class="eye">Orçamento ${e(r.orcNum || '')}</p><h1>${aceito ? (pago ? 'Pedido fechado' : 'Falta só o Pix da entrada') : 'Fechar o pedido'}</h1><p style="color:var(--mute);font-size:14.5px">${e(nome)}</p>
 <div class="cardx"><div class="lin"><span>Projeto</span><b>${e(proj)}</b></div>${pedra ? `<div class="lin"><span>Pedra</span><b>${e(pedra)}</b></div>` : ''}<div class="lin"><span>À vista</span><b>R$ ${reais(vista)}</b></div><div class="lin"><span>Entrada (50%)</span><b>R$ ${reais(ent)}</b></div><div class="lin"><span>${restoAntesInst() ? 'Antes da instalação' : 'Na entrega'}</span><b>R$ ${reais(Math.round((vista - ent) * 100) / 100)}</b></div><div class="lin"><span>Ou no cartão</span><b>10× de R$ ${reais(Math.round(parc / 10 * 100) / 100)}</b></div></div>
 ${pago ? `<div class="ok">✓ Recebemos a entrada de R$ ${reais(fe.pago.valor)}. Obrigada!</div><a class="btn go" style="margin-top:14px" href="/o/${e(d.slug)}#dia">Escolher o dia da instalação</a>`
+  : aceito && fe.boleto ? boletoBlocoHtml(fe.boleto) + (pixOk ? `<p style="text-align:center;margin-top:12px"><button id="trPix" style="border:0;background:none;color:var(--ink2);font:600 14px Inter,sans-serif;text-decoration:underline;cursor:pointer">Prefiro pagar no Pix (cai na hora)</button></p>` : '')
   : aceito && fe.pix ? `<div class="cardx" style="text-align:center"><p class="lbl">Pix da entrada · R$ ${reais(fe.pix.valor)}</p>${fe.pix.png ? `<img class="qr" alt="QR code Pix" src="data:image/png;base64,${fe.pix.png}">` : ''}<div class="cod" id="cod">${e(fe.pix.codigo)}</div><button class="btn go" style="margin-top:12px;width:100%;border:0;font:inherit;font-weight:700" id="cp">Copiar o código Pix</button><p style="font-size:13px;color:var(--mute);margin-top:10px" id="st">Assim que o Pix cair, esta página confirma sozinha.</p></div>`
   : aceito ? `<div class="ok">✓ Recebemos o seu aceite. A HR vai te chamar para combinar ${fe.forma === 'cartao' ? 'o cartão' : 'o pagamento'} e a medição final.</div>`
   : `<form id="f"><p class="eye" style="margin-top:26px">Forma de pagamento</p>
 <label class="fm on"><input type="radio" name="fp" value="pix" checked>${pixOk ? 'À vista: entrada de 50% agora no Pix' : 'À vista: 50% de entrada e 50% ' + (restoAntesInst() ? 'antes da instalação' : 'na entrega')}<small>R$ ${reais(ent)} ${pixOk ? 'agora' : 'de entrada'} e R$ ${reais(Math.round((vista - ent) * 100) / 100)} ${restoAntesInst() ? 'antes da instalação' : 'na entrega'}</small></label>
+${pixOk ? `<label class="fm"><input type="radio" name="fp" value="boleto">À vista: entrada de 50% no boleto<small>R$ ${reais(ent)} · vence em 3 dias úteis · o banco confirma em 1 a 2 dias</small></label>` : ''}
 <label class="fm"><input type="radio" name="fp" value="cartao">Cartão em até 10× sem juros<small>R$ ${reais(parc)} · passamos o cartão na medição final</small></label>
 <p class="eye" style="margin-top:26px">Seus dados para o contrato</p>
 <label class="cp">Nome completo</label><input class="inp" name="nome" autocomplete="name" value="${e(nome)}" required>
 <label class="cp">CPF</label><input class="inp" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" required>
 <label class="cp">Endereço da obra</label><input class="inp" name="end" autocomplete="street-address" placeholder="Rua, número, bairro e cidade" required>
+${pixOk ? boletoCamposHtml(d.fat) : ''}
 <p class="eye" style="margin-top:26px">Contrato de prestação de serviço</p><div class="cardx"><ol class="cl">${cls.map(x => `<li>${e(x)}</li>`).join('')}</ol></div>
 <label class="ac"><input type="checkbox" name="ok" required><span>Li e aceito o contrato e as condições deste orçamento.</span></label>
 <div class="err" id="er"></div><button class="btn go" style="width:100%;border:0;font:inherit;font-weight:700;margin-top:6px" id="bt">Aceitar e fechar</button></form>`}
 <p style="text-align:center;margin:22px 0 10px"><a class="mais" href="/o/${e(d.slug)}">Voltar ao orçamento</a></p></div></div>
-<script>(function(){var S=${JSON.stringify(d.slug)},I=${JSON.stringify(String(idx == null ? '' : idx))};
-document.querySelectorAll('.fm').forEach(function(l){l.addEventListener('click',function(){document.querySelectorAll('.fm').forEach(function(x){x.classList.remove('on');});l.classList.add('on');});});
+<script>${BOLETO_JS}
+(function(){var S=${JSON.stringify(d.slug)},I=${JSON.stringify(String(idx == null ? '' : idx))};var f0=document.getElementById('f');if(f0){bolCep(f0);bolMostra(f0);}
+document.querySelectorAll('.fm').forEach(function(l){l.addEventListener('click',function(){document.querySelectorAll('.fm').forEach(function(x){x.classList.remove('on');});l.classList.add('on');if(f0)setTimeout(function(){bolMostra(f0);},0);});});
+var tp=document.getElementById('trPix');if(tp)tp.addEventListener('click',function(){tp.disabled=true;tp.textContent='Gerando o Pix…';fetch('/o/'+S+'/fechar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({trocar:'pix'})}).then(function(r){return r.json();}).then(function(j){if(j.ok)location.reload();else{tp.textContent=j.erro||'Não deu certo';}});});
 var c=document.querySelector('[name=cpf]');if(c)c.addEventListener('input',function(){var v=c.value.replace(/\\D/g,'').slice(0,11);c.value=v.replace(/(\\d{3})(\\d)/,'$1.$2').replace(/(\\d{3})(\\d)/,'$1.$2').replace(/(\\d{3})(\\d{1,2})$/,'$1-$2');});
 var f=document.getElementById('f');if(f)f.addEventListener('submit',function(ev){ev.preventDefault();var b=document.getElementById('bt'),er=document.getElementById('er');b.disabled=true;b.textContent='Enviando…';er.textContent='';
-fetch('/o/'+S+'/fechar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p:I,forma:f.fp.value,nome:f.nome.value,cpf:f.cpf.value,end:f.end.value,ok:f.ok.checked})}).then(function(r){return r.json();}).then(function(j){if(j.ok)location.reload();else{er.textContent=j.erro||'Não deu certo. Tente de novo.';b.disabled=false;b.textContent='Aceitar e fechar';}}).catch(function(){er.textContent='Sem internet? Tente de novo.';b.disabled=false;b.textContent='Aceitar e fechar';});});
+fetch('/o/'+S+'/fechar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p:I,forma:f.fp.value,nome:f.nome.value,cpf:f.cpf.value,end:f.end.value,ok:f.ok.checked,cep:f.cep?f.cep.value:'',rua:f.rua?f.rua.value:'',num:f.num?f.num.value:'',bairro:f.bairro?f.bairro.value:'',cidade:f.cidade?f.cidade.value:'',uf:f.uf?f.uf.value:'',email:f.email?f.email.value:''})}).then(function(r){return r.json();}).then(function(j){if(j.ok)location.reload();else{er.textContent=j.erro||'Não deu certo. Tente de novo.';b.disabled=false;b.textContent='Aceitar e fechar';}}).catch(function(){er.textContent='Sem internet? Tente de novo.';b.disabled=false;b.textContent='Aceitar e fechar';});});
 var cp=document.getElementById('cp');if(cp)cp.addEventListener('click',function(){var t=document.getElementById('cod').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){cp.textContent='Código copiado ✓';},function(){var r=document.createRange();r.selectNode(document.getElementById('cod'));getSelection().removeAllRanges();getSelection().addRange(r);});});
 if(document.getElementById('st'))setInterval(function(){fetch('/o/'+S+'/estado').then(function(r){return r.json();}).then(function(j){if(j.pago)location.reload();}).catch(function(){});},6000);
 })();</script></body></html>`;
 }
 async function olFecharPost(env, d, b) {
   const { r } = d, slug = d.slug; let fe = await olFeLer(env, slug);
+  if (fe && fe.aceitoEm && b.trocar === 'pix' && fe.boleto && !fe.pago && mpAtivo(env)) { // v386: trocou o boleto pelo Pix
+    const ref = 'lk-ol' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), desc = `Entrada 50% - ${fe.nome} - ${(r.projeto || 'pedido').slice(0, 40)}`;
+    const px = await olPixCriar(env, ref, fe.boleto.valor, desc, 48);
+    await mpCancelar(env, fe.boleto.id).catch(() => {});
+    await env.HR_KV.put('lk:' + ref, JSON.stringify({ valor: fe.boleto.valor, desc, em: Date.now(), pagId: px.id, codigo: px.codigo, cli: fe.nome, destino: normalizarBR(String(r.tel || '').replace(/\D/g, '')) || undefined, ol: slug, qId: r.qId || '', total: fe.vista }), { expirationTtl: 40 * 24 * 3600 });
+    fe.pix = { ref, valor: fe.boleto.valor, codigo: px.codigo, png: px.png, id: px.id }; fe.boletoCancelado = fe.boleto; delete fe.boleto; fe.forma = 'pix';
+    await olFeGravar(env, slug, fe); return { ok: true };
+  }
   if (fe && fe.aceitoEm) return { ok: true };
-  const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80), cpf = String(b.cpf || '').replace(/\D/g, ''), end = String(b.end || '').replace(/\s+/g, ' ').trim().slice(0, 160), forma = b.forma === 'cartao' ? 'cartao' : 'pix';
+  const nome = String(b.nome || '').replace(/\s+/g, ' ').trim().slice(0, 80), cpf = String(b.cpf || '').replace(/\D/g, ''), end = String(b.end || '').replace(/\s+/g, ' ').trim().slice(0, 160), forma = b.forma === 'cartao' ? 'cartao' : b.forma === 'boleto' ? 'boleto' : 'pix';
   if (nome.split(' ').length < 2) return { ok: false, erro: 'Escreva o nome completo.' };
   if (!olCpfOk(cpf)) return { ok: false, erro: 'Confira o CPF: algum número está errado.' };
   if (end.length < 8) return { ok: false, erro: 'Escreva o endereço da obra.' };
   if (!b.ok) return { ok: false, erro: 'Marque que leu e aceita o contrato.' };
+  let fat = null; if (forma === 'boleto') { const fl = fatLimpo({ ...b, nome, cpf }); if (fl.falta.length) return { ok: false, erro: 'Para o boleto, confira: ' + fl.falta.join(', ') + '.' }; fat = fl.o; }
   const o = olOpEscolhida(r, b.p), vista = o ? o.vista : (r.link && r.link.vista) || r.valor || 0, pedra = o ? o.nm : d.pedraNome;
   fe = { aceitoEm: Date.now(), nome, cpf, end, forma, pedra, vista, parc: o ? o.parc : (r.link && r.link.parc) || 0, opIdx: b.p };
+  if (forma === 'boleto' && mpAtivo(env) && vista > 0) { // v386
+    const ent = Math.round(vista * 50) / 100, ref = 'lk-ol' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), desc = `Entrada 50% - ${nome} - ${(r.projeto || 'pedido').slice(0, 40)}`;
+    try {
+      const bo = await mpBoletoCriar(env, { ref, valor: ent, desc, fat, venc: boletoVencISO(3) });
+      fe.boleto = { ref, valor: ent, linha: bo.linha, url: bo.url, venc: bo.venc, id: bo.id };
+      await env.HR_KV.put('lk:' + ref, JSON.stringify({ valor: ent, desc, em: Date.now(), pagId: bo.id, cli: nome, destino: normalizarBR(String(r.tel || '').replace(/\D/g, '')) || undefined, ol: slug, qId: r.qId || '', total: vista, boleto: true }), { expirationTtl: 40 * 24 * 3600 });
+      await fatGuardar(env, r.tel, fat).catch(() => {});
+    } catch (e) { console.log('[OL] boleto:', e.message); return { ok: false, erro: 'Não consegui gerar o boleto agora (' + String(e.message).replace(/^boleto \(\d+\): /, '').slice(0, 80) + '). Confira o endereço ou escolha o Pix.' }; }
+  }
   if (forma === 'pix' && mpAtivo(env) && vista > 0) {
     const ent = Math.round(vista * 50) / 100, ref = 'lk-ol' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), desc = `Entrada 50% - ${nome} - ${(r.projeto || 'pedido').slice(0, 40)}`;
     try {
@@ -38883,8 +38910,8 @@ async function olFecharPost(env, d, b) {
     } catch (e) { console.log('[OL] pix:', e.message); }
   }
   await olFeGravar(env, slug, fe);
-  await olNotaHelena(env, r, `[${nome} aceitou o contrato pela página do orçamento ${r.orcNum || ''}${pedra ? ' (pedra ' + pedra + ')' : ''}, forma: ${forma === 'cartao' ? 'cartão em até 10x (passar na medição final)' : 'à vista, entrada de 50% no Pix'}. Endereço da obra: ${end}. Não peça esses dados de novo.]`).catch(() => {});
-  await enviarComBotoes(env, numeroDono(env), `${nome} aceitou o contrato pelo link do orçamento ${r.orcNum || ''}.\nPedra: ${pedra || '-'} · à vista R$ ${reais(vista)}\nForma: ${forma === 'cartao' ? 'cartão em até 10x (R$ ' + reais(fe.parc) + '), passar na medição final' : fe.pix ? 'Pix da entrada (R$ ' + reais(fe.pix.valor) + ') gerado; aviso quando cair' : 'à vista 50% + 50%; combinar a entrada'}\nCPF conferido (final ${cpf.slice(-2)}) · Obra: ${end}\nO aceite fica guardado com data e hora.`, [{ id: 'olk|l|' + slug, titulo: 'Eu ligo' }, { id: 'olk|n|' + slug, titulo: 'Ok' }]).catch(() => {});
+  await olNotaHelena(env, r, `[${nome} aceitou o contrato pela página do orçamento ${r.orcNum || ''}${pedra ? ' (pedra ' + pedra + ')' : ''}, forma: ${forma === 'cartao' ? 'cartão em até 10x (passar na medição final)' : forma === 'boleto' ? 'à vista, entrada de 50% no boleto' : 'à vista, entrada de 50% no Pix'}. Endereço da obra: ${end}. Não peça esses dados de novo.]`).catch(() => {});
+  await enviarComBotoes(env, numeroDono(env), `${nome} aceitou o contrato pelo link do orçamento ${r.orcNum || ''}.\nPedra: ${pedra || '-'} · à vista R$ ${reais(vista)}\nForma: ${forma === 'cartao' ? 'cartão em até 10x (R$ ' + reais(fe.parc) + '), passar na medição final' : fe.pix ? 'Pix da entrada (R$ ' + reais(fe.pix.valor) + ') gerado; aviso quando cair' : fe.boleto ? 'boleto da entrada (R$ ' + reais(fe.boleto.valor) + ', vence ' + olDataBR(fe.boleto.venc).slice(0, 5) + ') gerado; aviso quando o banco confirmar' : 'à vista 50% + 50%; combinar a entrada'}\nCPF conferido (final ${cpf.slice(-2)}) · Obra: ${end}\nO aceite fica guardado com data e hora.`, [{ id: 'olk|l|' + slug, titulo: 'Eu ligo' }, { id: 'olk|n|' + slug, titulo: 'Ok' }]).catch(() => {});
   return { ok: true };
 }
 async function olPagou(env, lk, pago, forma, lancado) {
@@ -39046,4 +39073,135 @@ function palpiteHorarioMP(r) { // dia útil entre 10h30 e 14h30 → almoço da e
   if (min >= 630 && min <= 870) return 'mao_obra';
   if (min >= 0 && (min >= 1110 || min < 360)) return 'prolabore';
   return '';
+}
+// ═══ v386: BOLETO PELO MERCADO PAGO ═══
+// mpBoletoCriar: boleto registrado (bolbradesco) com CPF e endereço do pagador. A baixa vem pelo mesmo webhook dos links
+// (lk:<ref>): finanças, livro, "pagamento recebido" ao cliente. A tarifa do boleto pago é cobrada pelo Mercado Pago.
+function boletoVencISO(diasUteis) { let d = dataBahia(), n = 0; while (n < diasUteis) { d = isoSomaDias(d, 1); const w = diaSemanaISO(d); if (w !== 0 && w !== 6) n++; } return d; }
+function fatLimpo(f) {
+  const s = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+  const o = { nome: s(f.nome, 80), cpf: String(f.cpf || '').replace(/\D/g, '').slice(0, 11), cep: String(f.cep || '').replace(/\D/g, '').slice(0, 8), rua: s(f.rua, 80), num: s(f.num, 10), bairro: s(f.bairro, 60), cidade: s(f.cidade, 60), uf: s(f.uf, 2).toUpperCase(), email: s(f.email, 80) };
+  const falta = [];
+  if (o.nome.split(' ').length < 2) falta.push('nome completo'); if (!olCpfOk(o.cpf)) falta.push('CPF'); if (o.cep.length !== 8) falta.push('CEP');
+  if (!o.rua) falta.push('rua'); if (!o.num) falta.push('número'); if (!o.bairro) falta.push('bairro'); if (!o.cidade) falta.push('cidade'); if (!/^[A-Z]{2}$/.test(o.uf)) falta.push('UF');
+  if (o.email && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(o.email)) falta.push('e-mail');
+  return { o, falta };
+}
+async function mpBoletoCriar(env, { ref, valor, desc, fat, venc }) {
+  const base = await urlDoWorker(env), partes = fat.nome.split(' ');
+  const corpo = { transaction_amount: Math.round(valor * 100) / 100, description: `${desc} - ${env.EMPRESA || 'HR Mármores e Granitos'}`.slice(0, 200), payment_method_id: env.MP_BOLETO_METODO || 'bolbradesco', external_reference: ref,
+    date_of_expiration: `${venc}T23:59:00.000-03:00`,
+    payer: { email: fat.email || env.MP_EMAIL_PADRAO || 'cliente+cobranca@example.com', first_name: partes[0], last_name: partes.slice(1).join(' '), identification: { type: 'CPF', number: fat.cpf },
+      address: { zip_code: fat.cep, street_name: fat.rua, street_number: fat.num, neighborhood: fat.bairro, city: fat.cidade, federal_unit: fat.uf } } };
+  if (base) corpo.notification_url = base + '/mp/webhook';
+  const r = await fetch(`${MP_API}/v1/payments`, { method: 'POST', headers: { 'Authorization': `Bearer ${env.MP_ACCESS_TOKEN}`, 'Content-Type': 'application/json', 'X-Idempotency-Key': 'hrb-' + ref }, body: JSON.stringify(corpo) });
+  const j = await r.json().catch(() => null), td = (j && j.transaction_details) || {};
+  if (!r.ok || !j || !j.id) throw new Error(`boleto (${r.status}): ${String((j && (j.message || (j.cause && j.cause[0] && j.cause[0].description) || j.error)) || 'sem detalhe').slice(0, 140)}`);
+  return { id: String(j.id), url: td.external_resource_url || '', linha: td.digitable_line || (j.barcode && j.barcode.content) || '', venc };
+}
+async function fatGuardar(env, tel, fat) { const u = ultimos8(tel || ''); if (u) await env.HR_KV.put('fat:' + u, JSON.stringify(fat), { expirationTtl: 400 * 86400 }); }
+async function fatLer(env, tel) { const u = ultimos8(tel || ''); if (!u) return null; try { return JSON.parse((await env.HR_KV.get('fat:' + u)) || 'null'); } catch (_) { return null; } }
+// campos de endereço com busca do CEP (ViaCEP, no navegador do cliente)
+function boletoCamposHtml(pre) {
+  const e = olEsc, p = pre || {};
+  return `<div id="bolC" style="display:none"><p class="eye" style="margin-top:22px">Endereço para o boleto</p>
+<label class="cp">CEP</label><input class="inp" name="cep" inputmode="numeric" placeholder="00000-000" value="${e(p.cep || '')}">
+<label class="cp">Rua</label><input class="inp" name="rua" value="${e(p.rua || '')}">
+<div style="display:grid;grid-template-columns:1fr 2fr;gap:10px"><div><label class="cp">Número</label><input class="inp" name="num" value="${e(p.num || '')}"></div><div><label class="cp">Bairro</label><input class="inp" name="bairro" value="${e(p.bairro || '')}"></div></div>
+<div style="display:grid;grid-template-columns:3fr 1fr;gap:10px"><div><label class="cp">Cidade</label><input class="inp" name="cidade" value="${e(p.cidade || '')}"></div><div><label class="cp">UF</label><input class="inp" name="uf" maxlength="2" value="${e(p.uf || '')}" style="text-transform:uppercase"></div></div>
+<label class="cp">E-mail (opcional, para receber o boleto)</label><input class="inp" name="email" type="email" autocomplete="email" value="${e(p.email || '')}"></div>`;
+}
+const BOLETO_JS = `function bolCep(f){var c=f.cep;if(!c)return;c.addEventListener('input',function(){var v=c.value.replace(/\\D/g,'').slice(0,8);c.value=v.length>5?v.slice(0,5)+'-'+v.slice(5):v;if(v.length===8)fetch('https://viacep.com.br/ws/'+v+'/json/').then(function(r){return r.json();}).then(function(j){if(j&&!j.erro){if(!f.rua.value)f.rua.value=j.logradouro||'';if(!f.bairro.value)f.bairro.value=j.bairro||'';f.cidade.value=j.localidade||f.cidade.value;f.uf.value=j.uf||f.uf.value;f.num.focus();}}).catch(function(){});});}
+function bolMostra(f){var b=document.getElementById('bolC');if(!b)return;var on=f.fp&&f.fp.value==='boleto';b.style.display=on?'block':'none';['cep','rua','num','bairro','cidade','uf'].forEach(function(n){if(f[n])f[n].required=on;});}`;
+function boletoBlocoHtml(b) {
+  const e = olEsc;
+  return `<div class="cardx" style="text-align:center"><p class="lbl">Boleto · R$ ${reais(b.valor)} · vence ${olDataBR(b.venc).slice(0, 5)}</p>
+<div class="cod" id="cod" style="margin-top:10px;font-size:13px;letter-spacing:.02em">${e(b.linha || 'Linha digitável no PDF')}</div>
+<button class="btn go" style="margin-top:12px;width:100%;border:0;font:inherit;font-weight:700" id="cp">Copiar a linha digitável</button>
+${b.url ? `<a class="pdf" style="margin-top:10px" href="${e(b.url)}" target="_blank" rel="noopener">Abrir o boleto (PDF)</a>` : ''}
+<p style="font-size:12.5px;color:var(--mute);margin-top:10px" id="st">O banco leva de 1 a 2 dias úteis para confirmar o boleto. Quando confirmar, esta página atualiza sozinha.</p></div>`;
+}
+// ═══ v386: PÁGINA DE PAGAMENTO AVULSA (/pg/<id>) — Pix ou boleto, para qualquer valor que o dono mandar cobrar ═══
+// Comando do dono: "boleto 1500 Euci", "link de pagamento 800 para Maria referente ao saldo da bancada".
+// O dono recebe o link na hora e um botão para a Helena mandar ao cliente (só com o toque dele).
+async function pgCriar(env, { valor, desc, cli, tel }) {
+  const id = (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).slice(-10);
+  await env.HR_KV.put('pg:' + id, JSON.stringify({ id, valor: Math.round(valor * 100) / 100, desc: String(desc || 'Serviço HR Mármores e Granitos').slice(0, 80), cli: String(cli || '').slice(0, 80), tel: tel ? normalizarBR(String(tel).replace(/\D/g, '')) : '', em: Date.now() }), { expirationTtl: 60 * 86400 });
+  return { id, url: 'https://' + (env.DOMINIO_SITE || DOMINIO_SITE) + '/pg/' + id };
+}
+async function pgLer(env, id) { try { return JSON.parse((await env.HR_KV.get('pg:' + id)) || 'null'); } catch (_) { return null; } }
+function pgHtml(p, pixOk, fat) {
+  const e = olEsc, pn = String(p.cli || '').split(' ')[0];
+  const corpo = p.pago ? `<div class="ok">✓ Pagamento de R$ ${reais(p.pago.valor)} recebido. Obrigada!</div>`
+    : p.boleto ? boletoBlocoHtml(p.boleto) + (pixOk ? `<p style="text-align:center;margin-top:12px"><button id="trPix" style="border:0;background:none;color:var(--ink2);font:600 14px Inter,sans-serif;text-decoration:underline;cursor:pointer">Prefiro pagar no Pix (cai na hora)</button></p>` : '')
+    : p.pix ? `<div class="cardx" style="text-align:center"><p class="lbl">Pix · R$ ${reais(p.valor)}</p>${p.pix.png ? `<img class="qr" alt="QR code Pix" src="data:image/png;base64,${p.pix.png}">` : ''}<div class="cod" id="cod">${e(p.pix.codigo)}</div><button class="btn go" style="margin-top:12px;width:100%;border:0;font:inherit;font-weight:700" id="cp">Copiar o código Pix</button><p style="font-size:13px;color:var(--mute);margin-top:10px" id="st">Assim que o Pix cair, esta página confirma sozinha.</p></div>${pixOk ? `<p style="text-align:center;margin-top:12px"><button id="trBol" style="border:0;background:none;color:var(--ink2);font:600 14px Inter,sans-serif;text-decoration:underline;cursor:pointer">Prefiro boleto</button></p>` : ''}`
+    : `<form id="f"><p class="eye" style="margin-top:22px">Como prefere pagar?</p>
+<label class="fm on"><input type="radio" name="fp" value="pix" checked>Pix<small>Cai na hora · QR code ou copia e cola</small></label>
+<label class="fm"><input type="radio" name="fp" value="boleto">Boleto bancário<small>Vence em 3 dias úteis · o banco confirma em 1 a 2 dias</small></label>
+<div id="bolD" style="display:none"><p class="eye" style="margin-top:22px">Dados para o boleto</p><label class="cp">Nome completo</label><input class="inp" name="nome" value="${e((fat && fat.nome) || p.cli || '')}"><label class="cp">CPF</label><input class="inp" name="cpf" inputmode="numeric" placeholder="000.000.000-00" value=""></div>
+${boletoCamposHtml(fat)}
+<div class="err" id="er"></div><button class="btn go" style="width:100%;border:0;font:inherit;font-weight:700;margin-top:10px" id="bt">Continuar</button></form>`;
+  return olPgHead('Pagamento') + `<div class="pg"><p class="eye">HR Mármores e Granitos</p><h1>${pn ? e(pn) + ', seu pagamento' : 'Pagamento'}</h1><p style="color:var(--mute);font-size:14.5px">${e(p.desc)}</p>
+<div class="cardx"><div class="lin"><span>Valor</span><b style="font-family:Fraunces,Georgia,serif;font-size:22px">R$ ${reais(p.valor)}</b></div></div>${corpo}
+<p style="text-align:center;font-size:12.5px;color:var(--mute);margin:22px 0 10px">Pagamento processado pelo Mercado Pago · CNPJ da HR Mármores e Granitos</p></div></div>
+<script>${BOLETO_JS}
+(function(){var S=${JSON.stringify(p.id)},f=document.getElementById('f');
+function vis(){if(!f)return;bolMostra(f);var d=document.getElementById('bolD'),on=f.fp.value==='boleto';d.style.display=on?'block':'none';f.nome.required=on;f.cpf.required=on;}
+if(f){bolCep(f);vis();document.querySelectorAll('.fm').forEach(function(l){l.addEventListener('click',function(){document.querySelectorAll('.fm').forEach(function(x){x.classList.remove('on');});l.classList.add('on');setTimeout(vis,0);});});
+f.cpf.addEventListener('input',function(){var v=f.cpf.value.replace(/\\D/g,'').slice(0,11);f.cpf.value=v.replace(/(\\d{3})(\\d)/,'$1.$2').replace(/(\\d{3})(\\d)/,'$1.$2').replace(/(\\d{3})(\\d{1,2})$/,'$1-$2');});
+f.addEventListener('submit',function(ev){ev.preventDefault();var b=document.getElementById('bt'),er=document.getElementById('er');b.disabled=true;b.textContent='Gerando…';er.textContent='';var o={m:f.fp.value};['nome','cpf','cep','rua','num','bairro','cidade','uf','email'].forEach(function(n){if(f[n])o[n]=f[n].value;});
+fetch('/pg/'+S,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(function(r){return r.json();}).then(function(j){if(j.ok)location.reload();else{er.textContent=j.erro||'Não deu certo.';b.disabled=false;b.textContent='Continuar';}}).catch(function(){er.textContent='Sem internet? Tente de novo.';b.disabled=false;b.textContent='Continuar';});});}
+function tr(id,m){var t=document.getElementById(id);if(t)t.addEventListener('click',function(){if(m==='boleto'){location.href='/pg/'+S+'?trocar=boleto';return;}t.disabled=true;t.textContent='Gerando…';fetch('/pg/'+S,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({m:m,trocar:1})}).then(function(r){return r.json();}).then(function(j){if(j.ok)location.reload();else t.textContent=j.erro||'Não deu certo';});});}
+tr('trPix','pix');tr('trBol','boleto');
+var cp=document.getElementById('cp');if(cp)cp.addEventListener('click',function(){var t=document.getElementById('cod').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){cp.textContent='Copiado ✓';},function(){});});
+if(document.getElementById('st'))setInterval(function(){fetch('/pg/'+S+'?estado=1').then(function(r){return r.json();}).then(function(j){if(j.pago)location.reload();}).catch(function(){});},6000);
+})();</script></body></html>`;
+}
+async function rotaPg(req, env, url) {
+  const id = String(url.pathname.split('/')[2] || '').replace(/[^a-z0-9]/gi, '').slice(0, 12); let p = await pgLer(env, id);
+  const html = (h, st) => new Response(h, { status: st || 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
+  if (!p) return html(olPgHead('Pagamento') + '<div class="pg"><h1>Link expirado</h1><p style="color:var(--mute)">Peça um novo link à HR Mármores e Granitos pelo WhatsApp.</p></div></div></body></html>', 404);
+  if (req.method === 'GET' && url.searchParams.get('estado')) return jsonR({ pago: !!p.pago });
+  if (req.method === 'GET') {
+    if (url.searchParams.get('trocar') === 'boleto' && p.pix && !p.pago) { await mpCancelar(env, p.pix.id).catch(() => {}); delete p.pix; await env.HR_KV.put('pg:' + id, JSON.stringify(p), { expirationTtl: 60 * 86400 }); }
+    return html(pgHtml(p, mpAtivo(env), await fatLer(env, p.tel).catch(() => null)));
+  }
+  if (p.pago) return jsonR({ ok: true });
+  const b = await req.json().catch(() => ({})); if (!mpAtivo(env)) return jsonR({ ok: false, erro: 'Pagamento online indisponível agora. Fale com a HR.' });
+  const ref = 'lk-pg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), lkBase = { valor: p.valor, desc: p.desc, em: Date.now(), cli: p.cli, destino: p.tel || undefined, pg: id };
+  try {
+    if (b.m === 'boleto') {
+      const fl = fatLimpo({ ...b, nome: b.nome || p.cli }); if (fl.falta.length) return jsonR({ ok: false, erro: 'Confira: ' + fl.falta.join(', ') + '.' });
+      const bo = await mpBoletoCriar(env, { ref, valor: p.valor, desc: p.desc, fat: fl.o, venc: boletoVencISO(3) });
+      if (p.pix) await mpCancelar(env, p.pix.id).catch(() => {});
+      p.boleto = { ref, valor: p.valor, linha: bo.linha, url: bo.url, venc: bo.venc, id: bo.id }; delete p.pix;
+      await env.HR_KV.put('lk:' + ref, JSON.stringify({ ...lkBase, pagId: bo.id, boleto: true }), { expirationTtl: 40 * 86400 });
+      await fatGuardar(env, p.tel, fl.o).catch(() => {});
+    } else {
+      const px = await olPixCriar(env, ref, p.valor, p.desc, 48);
+      if (p.boleto) await mpCancelar(env, p.boleto.id).catch(() => {});
+      p.pix = { ref, codigo: px.codigo, png: px.png, id: px.id }; delete p.boleto;
+      await env.HR_KV.put('lk:' + ref, JSON.stringify({ ...lkBase, pagId: px.id, codigo: px.codigo }), { expirationTtl: 40 * 86400 });
+    }
+  } catch (e) { console.log('[PG]', e.message); return jsonR({ ok: false, erro: 'Não consegui gerar agora (' + String(e.message).replace(/^\w+ \(\d+\): /, '').slice(0, 80) + ').' }); }
+  await env.HR_KV.put('pg:' + id, JSON.stringify(p), { expirationTtl: 60 * 86400 });
+  return jsonR({ ok: true });
+}
+async function pgPagou(env, lk, pago, forma) {
+  const p = await pgLer(env, lk.pg); if (!p) return; p.pago = { valor: pago, em: Date.now(), forma }; await env.HR_KV.put('pg:' + p.id, JSON.stringify(p), { expirationTtl: 60 * 86400 });
+}
+async function pgComandoDono(env, from, texto) {
+  const t = String(texto || '').trim(), n = normaliza(t);
+  const m = /^(boleto|link de pagamento|link pra pagar|link para pagar|cobrar por boleto|cobranca por boleto)\b/.exec(n); if (!m) return false;
+  const ev = extrairValor(t), v = ev && ev.n; if (!v) return false; // sem valor: é outra conversa sobre boletos
+  let resto = t.replace(/^\s*(boleto|link (de|pra|para) pagar|link de pagamento|cobrar por boleto|cobran[cç]a por boleto)\s*/i, '').replace(/r\$\s*/i, '').replace(/^[\d.,]+\s*(reais)?\s*/i, '').replace(/^(para|pra|pro|da|do|de)\s+/i, '');
+  let desc = ''; const md = /\s+(referente( a| ao| à)?|ref\.?|pelo|pela|do|da)\s+(.+)$/i.exec(resto); if (md && md[3].length > 3) { desc = md[3]; resto = resto.slice(0, md.index); }
+  const nomeQ = resto.trim().slice(0, 60); if (!nomeQ) { await enviar(env, from, 'De quem é o pagamento? Ex.: *boleto 1500 Euci*.'); return true; }
+  const tel = await telefoneDoClienteApp(env, nomeQ).catch(() => '');
+  const pg = await pgCriar(env, { valor: v, desc: desc ? desc[0].toUpperCase() + desc.slice(1) : 'Pagamento - HR Mármores e Granitos', cli: nomeQ, tel });
+  const msgCli = `Olá, ${nomeDeTratamento(nomeQ) || nomeQ}! Segue o link para o pagamento de R$ ${reais(v)}${desc ? ' (' + desc + ')' : ''}. Dá para pagar no Pix ou no boleto: ${pg.url}`;
+  await enviar(env, from, `Página de pagamento criada: R$ ${reais(v)} · ${nomeQ}${desc ? ' · ' + desc : ''}\n${pg.url}\nO cliente escolhe Pix ou boleto; quando pagar, lanço nas finanças e aviso o senhor.`);
+  if (tel) await dpPerguntar(env, { chave: 'pg:' + pg.id, num: tel, nome: nomeQ, tipo: 'pg', sim: 'Mandar ao cliente', texto: msgCli, aviso: `Mando o link para ${nomeQ}?` });
+  else await enviar(env, from, `Não achei o WhatsApp de ${nomeQ} no app. Mande o link para ele pelo seu WhatsApp.`);
+  return true;
 }
