@@ -19415,16 +19415,17 @@ async function ingerirRelatorioMP(env, csv, de, ate, max = 0) {
 async function perguntarMPX(env, para, h) {
   const r = JSON.parse((await env.HR_KV.get('mpx:p:' + h)) || 'null');
   if (!r) return false;
-  const corpo = [`${r.sentido === 'in' ? '*Entrada no Mercado Pago sem lançamento:*' : '*Saída no Mercado Pago:*'} R$ ${reais(r.valor)}`,
-    `${dataBR(r.data)} | ${tipoFaladoMPX(r)}${r.metodo ? ' | ' + r.metodo : ''}`,
-    r.desc ? `Descrição: ${r.desc.slice(0, 120)}` : null, r.alerta ? `*Atenção:* ${r.alerta}` : null, r.ref ? `Ref.: ${r.ref.slice(0, 60)}` : null].filter(Boolean).join('\n');
+  const pi = r.sentido === 'in' ? { linhas: [], sugs: [] } : await finPistas(env, r).catch(() => ({ linhas: [], sugs: [] })); // v385: mesmo formato limpo do aviso de gasto
+  const nm = nomeBonitoMP(r.desc) || tipoFaladoMPX(r);
+  const corpo = [r.sentido === 'in' ? '*Entrada no Mercado Pago sem lançamento*' : '*Gasto no Mercado Pago*', `*R$ ${reais(r.valor)}* · ${nm}`,
+    ...(pi.linhas.length ? pi.linhas : [dataBR(r.data).slice(0, 5)]), r.alerta ? `*Atenção:* ${r.alerta}` : null].filter(Boolean).join('\n');
   await env.HR_KV.put('mpx:a:' + h, '1', { expirationTtl: MPX_PEND_TTL });
   if (r.sentido === 'in') {
     await enviarComBotoes(env, para, corpo + '\n\nLanço como entrada?', [{ id: 'ext_i|' + h, titulo: 'Lançar entrada' }, { id: 'ext_n|' + h, titulo: 'Ignorar' }]);
   } else {
-    const sug = categoriaDe(r.desc || '');
-    const ordem = [...(sug !== 'outros' ? [sug] : []), ...Object.keys(CATS).filter(k => k !== sug)];
-    const linhas = ordem.map(k => ({ id: `ext_c|${h}|${k}`, titulo: CATS[k], descricao: k === sug ? 'Sugerida pela descrição' : undefined }));
+    const sugs = (pi.sugs || []).filter(k => CATS[k]);
+    const ordem = [...sugs, ...Object.keys(CATS).filter(k => !sugs.includes(k))];
+    const linhas = ordem.map(k => ({ id: `ext_c|${h}|${k}`, titulo: (CAT_CURTA[k] || CATS[k]).slice(0, 24), descricao: sugs[0] === k ? 'Palpite' : sugs.includes(k) ? 'Segundo palpite' : undefined }));
     linhas.push({ id: `ext_c|${h}|nao`, titulo: 'Não é gasto', descricao: 'Transferência minha, saque, etc.' });
     await enviarLista(env, para, corpo + '\n\nQual a categoria?', 'Escolher categoria', linhas, true);
   }
@@ -19595,11 +19596,11 @@ async function extratoMPTick(env, opts = {}) {
   const linhas = [`*Extrato do Mercado Pago, ${dataBR(est.de)} a ${dataBR(est.ate)}*`, '',
     `Movimentações lidas: ${res.total}`, `Já lançadas nas finanças: ${res.jaLancados}`,
     res.novos ? `Para o senhor decidir: ${res.novos} (${res.entradas} entrada(s), ${res.saidas} saída(s))` : 'Nada novo para lançar.'];
-  const jaAn = res.autos.filter(a => a.ja); if (jaAn.length) linhas.push('', `Já estavam anotados pelo senhor (não lancei de novo): ${jaAn.length}`, ...jaAn.slice(0, 6).map(a => `• R$ ${reais(a.valor)} ${a.nome}`));
+  const jaAn = res.autos.filter(a => a.ja); if (jaAn.length) linhas.push('', `Já estavam anotados pelo senhor (não lancei de novo): ${jaAn.length}`, ...jaAn.slice(0, 6).map(a => `• R$ ${reais(a.valor)} ${nomeBonitoMP(a.nome) || a.nome}`));
   res.autos = res.autos.filter(a => !a.ja);
   if (res.autos.length) {
     const soma = res.autos.reduce((s, a) => s + a.valor, 0);
-    linhas.push('', `Lancei sozinho (regras aprendidas): ${res.autos.length}, R$ ${reais(soma)}`, ...res.autos.slice(0, 8).map(a => `• R$ ${reais(a.valor)} ${a.nome} → ${CATS[a.cat] || a.cat}`));
+    linhas.push('', `Lancei sozinho (regras aprendidas): ${res.autos.length}, R$ ${reais(soma)}`, ...res.autos.slice(0, 8).map(a => `• R$ ${reais(a.valor)} ${nomeBonitoMP(a.nome) || a.nome} → ${CAT_CURTA[a.cat] || CATS[a.cat] || a.cat}`));
     if (res.autos.length > 8) linhas.push(`• e mais ${res.autos.length - 8}`);
     linhas.push('_Para rever ou apagar: *regras mp*_');
   }
