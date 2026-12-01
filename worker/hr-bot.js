@@ -10923,6 +10923,7 @@ async function diagnosticoFinanceiro(env) {
   return parecer ? [corpo, ('*Parecer*\n' + String(parecer).trim()).slice(0, 3900)] : corpo; // v397b: o parecer vinha cortado pelo limite de tamanho → vai em mensagem separada
 }
 async function equipeExtrasComando(env, from, msg, bruto) {
+  if (await etpcProcurarComando(env, from, msg).catch(e => { console.log('[ETPC] procurar:', e.message); return false; })) return true; // v398b
   if (await desempComandoDono(env, from, msg, bruto).catch(e => { console.log('[DSM]', e.message); return false; })) return true; // v179
   if (/^(desempenho|desempenho (da equipe|do mes)|ranking( da equipe)?|produtividade)$/.test(msg)) { await enviar(env, from, await desempenhoTexto(env)); return true; }
   if (/^(resumo( da)? semana|resumo semanal|como foi a semana\??)$/.test(msg)) { await enviar(env, from, await resumoSemanaTexto(env)); return true; }
@@ -18580,12 +18581,8 @@ async function etapaPedirConfirmacao(env, fone, nomeFunc, quem, mid, leg) {
   await env.HR_KV.put('etpconf:' + cid, JSON.stringify({ from: fone, func: nomeFunc, cliente: orc ? orc.cliente : quem, etapa, item, mid, leg, em: Date.now(), orc }), { expirationTtl: 3 * 86400 });
   if (mid) try { await postarMsg(env, numeroDono(env), { type: 'image', image: { id: mid, caption: `📷 ${nomeFunc}${String(leg || '').trim() ? `: "${String(leg).slice(0, 160)}"` : ''} · serviço de *${quem}*` } }); } catch (_) {}
   const o = etapa ? `o *${ETAPA_NOME2[etapa]}*${item ? ' do ' + item : ''} de *${quem}*` : `a foto do serviço de *${quem}*`;
-  if (orc) {
-    const stTxt = /aceit|aprov|fech/i.test(orc.status) ? 'aceito' : (orc.status || 'aguardando');
-    await enviarComBotoes(env, numeroDono(env), `${nomeFunc} mandou ${etapa ? 'que fez ' + o : o}. Esse serviço não está aberto na produção, mas achei este orçamento no app (está como *${stTxt}*):\n\n${[orc.orcNum, [orc.projeto, orc.material].filter(Boolean).join(' em '), orc.valor ? 'R$ ' + reais(orc.valor) : '', orc.data ? dataBR(String(orc.data).slice(0, 10)) : ''].filter(Boolean).join(' · ')}\n\nÉ esse? Se for, marco como *aceito*, abro na produção e registro ${etapa ? 'o ' + ETAPA_NOME2[etapa] : 'o andamento'} para o ${nomeFunc}.`,
-      [{ id: `etpc|${cid}|o`, titulo: 'Sim, é esse' }, { id: `etpc|${cid}|s`, titulo: 'Outro, só registrar' }, { id: `etpc|${cid}|n`, titulo: 'Não registrar' }]);
-    return;
-  }
+  await env.HR_KV.put('etpconf:ult', cid, { expirationTtl: 2 * 86400 });
+  if (orc) return etpcMostrarOrc(env, cid, { func: nomeFunc, etapa, orc, o });
   await enviarComBotoes(env, numeroDono(env), `${nomeFunc} mandou ${etapa ? 'que fez ' + o : o}. Esse serviço não está aberto na produção.\n\n${etapa ? `Registro ${o} para o ${nomeFunc}?` : 'Registro como andamento desse serviço?'}`,
     [{ id: `etpc|${cid}|s`, titulo: 'Sim, registrar' }, { id: `etpc|${cid}|n`, titulo: 'Não' }]);
 }
@@ -18961,6 +18958,32 @@ async function etapaConfBotao(env, from, id) {
   if (!(r && r.erro) && x.etapa && x.etapa !== 'inicio') await etpcPerguntarAjudante(env, from, x).catch(e => console.log('[ETPC] ajudante:', e.message)); // v398: alguém ajudou? (os pontos dividem)
   if (!(r && r.erro)) await enviar(env, x.from, `✅ O Sr. Hangel confirmou: ${x.etapa ? ETAPA_NOME2[x.etapa] + (x.item ? (/^(soleira|bancada|cozinha|pia|escada|mesa|prateleira|cuba)/i.test(x.item) ? ' da ' : ' do ') + x.item : '') : 'andamento'} de *${x.cliente}* registrado para você. Valeu, ${x.func}!`).catch(() => {});
   return true;
+}
+// v398b: mostra ao dono o PDF do orçamento MAIS RECENTE do cliente e pergunta se é esse
+async function etpcMostrarOrc(env, cid, x) {
+  const orc = x.orc, etapa = x.etapa, nomeFunc = x.func;
+  const stTxt = /aceit|aprov|fech/i.test(orc.status) ? 'aceito' : (orc.status || 'aguardando');
+  const rot = [orc.orcNum, [orc.projeto, orc.material].filter(Boolean).join(' em '), orc.valor ? 'R$ ' + reais(orc.valor) : '', orc.data ? dataBR(String(orc.data).slice(0, 10)) : ''].filter(Boolean).join(' · ');
+  let foiPdf = false;
+  try { const r = await orcPdfLer(env, orc.orcNum, orc.id); const mid = r ? await orcPdfMedia(env, r) : null;
+    if (mid) { await postarMsg(env, numeroDono(env), { type: 'document', document: { id: mid, filename: (r && r.arquivo) || 'Orcamento.pdf', caption: `Último orçamento de ${orc.cliente} (${stTxt}) · ${rot}` } }); foiPdf = true; } } catch (e) { console.log('[ETPC] pdf:', e.message); }
+  const o = x.o || (etapa ? `o *${ETAPA_NOME2[etapa]}* de *${orc.cliente}*` : `o serviço de *${orc.cliente}*`);
+  await enviarComBotoes(env, numeroDono(env), `${nomeFunc} mandou ${etapa ? 'que fez ' + o : o}. ${foiPdf ? 'O último orçamento dele no app é o PDF acima' : 'O último orçamento dele no app é este'} (está como *${stTxt}*)${foiPdf ? '' : ':\n' + rot}.\n\nÉ esse? Se for, marco como *aceito*, abro na produção e registro ${etapa ? 'o ' + ETAPA_NOME2[etapa] : 'o andamento'} para o ${nomeFunc}.`,
+    [{ id: `etpc|${cid}|o`, titulo: 'Sim, é esse' }, { id: `etpc|${cid}|s`, titulo: 'Não, só registrar' }, { id: `etpc|${cid}|n`, titulo: 'Não registrar' }]);
+}
+// dono: "procure esse orçamento" logo depois do aviso de serviço fora da produção → refaz a busca e mostra o PDF
+async function etpcProcurarComando(env, from, msg) {
+  if (!/\b(procur\w*|ach\w*|busc\w*|ve|veja|olh\w*)\b.*\borcamento\b/.test(msg) || msg.split(' ').length > 9) return false;
+  let cid = await env.HR_KV.get('etpconf:ult'), x = null;
+  if (cid) { try { x = JSON.parse((await env.HR_KV.get('etpconf:' + cid)) || 'null'); } catch (_) {} }
+  if (!x) { // avisos de antes desta versão: pega o mais recente pendente
+    const l = await listarTodas(env, 'etpconf:').catch(() => ({ keys: [] }));
+    for (const k of l.keys) { if (k.name === 'etpconf:ult') continue; let y = null; try { y = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {} if (y && (!x || (y.em || 0) > (x.em || 0))) { x = y; cid = k.name.slice(8); } }
+  }
+  if (!x) return false;
+  if (!x.orc) { try { const r0 = await orcsDoCliente(env, x.cliente); const l0 = (r0.lista || []).filter(o => !/perdid|cancel|recus/i.test(o.status || '')); if (l0.length) { const o = l0[0]; x.orc = { id: String(o.id || ''), orcNum: o.orcNum || '', cliente: o.cliente || x.cliente, valor: +o.valor || 0, projeto: o.projeto || '', material: o.material || '', status: o.status || '', data: o.data || '', tel: o.tel || '' }; x.cliente = x.orc.cliente; await env.HR_KV.put('etpconf:' + cid, JSON.stringify(x), { expirationTtl: 3 * 86400 }); } } catch (_) {} }
+  if (!x.orc) { await enviar(env, from, `Não achei orçamento de *${x.cliente}* no app.`); return true; }
+  await etpcMostrarOrc(env, cid, x); return true;
 }
 // v398: depois de registrar a etapa, pergunta se alguém ajudou → entra junto (os pontos da etapa se dividem entre os dois)
 async function etpcPerguntarAjudante(env, from, x) {
