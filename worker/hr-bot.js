@@ -27931,6 +27931,9 @@ async function igComandoDono(env, from, msg) {
     if (env._waitUntil) env._waitUntil(tarefa); else await tarefa;
     return true;
   }
+  if (/^(instagram|insta|ig) bruto$/.test(msg)) { // v406: formato da última mensagem com anexo (para ajustar o reconhecimento)
+    let r = (await env.HR_KV.get('ig:raw:anexo')) || 'nada guardado'; r = r.replace(/https?:\/\/[^"\s]+/g, '[link]');
+    await enviar(env, from, 'Última mensagem do Instagram com anexo:\n' + r.slice(0, 1500)); return true; }
   const m = msg.match(/^(?:instagram|insta|ig)\s+(pausar|parar|desligar|ligar|voltar|religar|resumo|status)$/) || msg.match(/^(pausar|parar|desligar|ligar|voltar|religar|resumo) (?:o )?(?:instagram|insta)$/);
   if (!m) return false;
   const a = m[1];
