@@ -8860,7 +8860,7 @@ async function fimDiaBotao(env, f, from, idB, nome) {
 }
 // v323: peça e pedra que o funcionário falou × o que o pedido tem. "soleira Branco Itaúnas" não pode virar o lavatório Pinta Verde de outro cliente só porque era a única tarefa dele
 const ITEM_RX = [/\bsoleir/, /\bpeitor/, /\b(lavat|banheir|cuba)/, /\b(cozinh\w*|pias?|bancad\w*|balca\w*|balcoes|gourmet|churrasq\w*|ilhas?)\b/, /\b(escad|degra)/, /\brodap/, /\bnich/, /\b(mesa|tampo)\b/, /\bfront[ao]/]; // v329: cozinha = pia = bancada = balcão = área gourmet (o funcionário chama a área gourmet de "cozinha")
-const PEDRA_PAL = new Set(['branco', 'branca', 'preto', 'preta', 'verde', 'cinza', 'marrom', 'bege', 'itaunas', 'gabriel', 'absoluto', 'ubatuba', 'dallas', 'siena', 'andorinha', 'corumba', 'travertino', 'pinta', 'carrara', 'quartzo', 'nanoglass', 'marfim', 'fortaleza', 'arabesco', 'aqualux', 'juparana', 'iracema', 'giallo', 'crema', 'galaxy', 'kinawa', 'ornamental', 'polar', 'dourado', 'amendoa']);
+const PEDRA_PAL = new Set(['branco', 'branca', 'preto', 'preta', 'verde', 'cinza', 'marrom', 'bege', 'itaunas', 'gabriel', 'absoluto', 'ubatuba', 'dallas', 'siena', 'andorinha', 'corumba', 'travertino', 'pinta', 'carrara', 'quartzo', 'nanoglass', 'marfim', 'fortaleza', 'arabesco', 'aqualux', 'juparana', 'iracema', 'giallo', 'crema', 'galaxy', 'kinawa', 'ornamental', 'polar', 'dourado', 'amendoa', 'prime', 'calacata', 'dolomita', 'cristal', 'ceara', 'prata', 'imperial', 'bianco']);
 const PEDRA_EQ = w => w === 'branca' ? 'branco' : w === 'preta' ? 'preto' : w;
 function pedTxtItens(p) { const r = p.resumoApp || {}; return normaliza([p.interesse, INTERESSES[p.interesse], p.projetoApp, p.cor, r.pedra, ...(r.itens || []).map(it => `${it.ambiente || ''} ${it.pedra || ''} ${(it.pecas || []).map(x => `${x.tipo || ''} ${x.rot || ''} ${x.desc || ''}`).join(' ')}`), ...(p.pecas || []).map(x => `${x.tipo || ''} ${x.rot || ''} ${x.desc || ''}`)].filter(Boolean).join(' ')); }
 function pedConflitoTxt(p, texto) { // '' = combina ou não dá para saber; 'item' / 'pedra' = o texto fala de outra coisa
@@ -10924,6 +10924,7 @@ async function diagnosticoFinanceiro(env) {
 }
 async function equipeExtrasComando(env, from, msg, bruto) {
   if (await etpcProcurarComando(env, from, msg).catch(e => { console.log('[ETPC] procurar:', e.message); return false; })) return true; // v398b
+  if (await etpcCorrigirCliente(env, from, bruto, msg).catch(e => { console.log('[ETPC] corrigir:', e.message); return false; })) return true; // v403
   { // v398d: "o Lucas ajudou no corte do Raimundo" → entra junto na etapa (pontos divididos)
     const mA = /^(?:o |a )?([a-z]+) (?:tambem )?ajudou (?:o [a-z]+ )?(?:n[oa] |a )?(corte|acabamento|polimento|fabricacao|instalacao|entrega)\s+(?:d[oae]s? |de )?(?:servico d[oae] |cliente )?(.{3,40})$/.exec(msg);
     if (mA) {
@@ -19031,6 +19032,20 @@ async function etpcMostrarOrc(env, cid, x) {
     [{ id: `etpc|${cid}|o`, titulo: 'Sim, é esse' }, { id: `etpc|${cid}|s`, titulo: 'Não, só registrar' }, { id: `etpc|${cid}|n`, titulo: 'Não registrar' }]);
 }
 // dono: "procure esse orçamento" logo depois do aviso de serviço fora da produção → refaz a busca e mostra o PDF
+// v403: o Sr. Hangel responde à pergunta da etapa dizendo de quem é ("esses são os dois lavatórios de Romário Santana Ramos") → troca o cliente e mostra o orçamento certo
+async function etpcCorrigirCliente(env, from, bruto, msg) {
+  const cid = await env.HR_KV.get('etpconf:ult'); if (!cid) return false;
+  let x = null; try { x = JSON.parse((await env.HR_KV.get('etpconf:' + cid)) || 'null'); } catch (_) {}
+  if (!x || Date.now() - (x.em || 0) > 45 * 60000) return false;
+  const m = msg.match(/\b(?:e|sao|eh|era|foi|foram|esse|essa|esses|essas|isso)\b.*?\b(?:d[aeo]s?|pra|para)\s+(?:dona |seu |sr |sra )?([a-z][a-z ]{2,60})$/) || msg.match(/^(?:e |sao |eh )?(?:d[aeo]s?|pra|para)\s+(?:dona |seu |sr |sra )?([a-z][a-z ]{2,60})$/);
+  if (!m || msg.split(' ').length > 16) return false;
+  const nomeT = m[1].replace(/\b(cliente|servico|obra|orcamento)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (!nomeClienteValido(nomeT)) return false;
+  const orc = await orcDoClienteServico(env, nomeT, `${x.item || ''} ${x.pedra || ''} ${x.leg || ''}`).catch(() => null);
+  if (!orc) { await enviar(env, from, `Não achei orçamento de *${nomeT}* no app. Confira o nome ou cadastre o orçamento, e me diga de novo.`); return true; }
+  x.cliente = orc.cliente; x.orc = orc; x.novo = false;
+  await env.HR_KV.put('etpconf:' + cid, JSON.stringify(x), { expirationTtl: 3 * 86400 });
+  await etpcMostrarOrc(env, cid, x); return true;
+}
 async function etpcProcurarComando(env, from, msg) {
   if (!/\b(procur\w*|ach\w*|busc\w*|ve|veja|olh\w*)\b.*\borcamento\b/.test(msg) || msg.split(' ').length > 9) return false;
   let cid = await env.HR_KV.get('etpconf:ult'), x = null;
