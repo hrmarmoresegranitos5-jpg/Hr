@@ -69,6 +69,12 @@
       var v = +p.valor, perto = lista.filter(function (x) { return Math.abs(totalDe(x) - v) <= Math.max(2, v * 0.02); });
       if (perto.length === 1) return { q: perto[0] };
     }
+    if (lista.length > 1 && +p.valor > 0) { // v10: o valor pode ser de outro jeito de pagar (à vista × total) → olha todos os totais do orçamento
+      var v2 = +p.valor, tots = function (x) { return [x.vista, x.total, x.valorTotal, x.prazo, x.cartao].map(function (n) { return +n || 0; }).filter(function (n) { return n > 0; }); };
+      var perto2 = lista.filter(function (x) { return tots(x).some(function (t) { return Math.abs(t - v2) <= Math.max(2, v2 * 0.02); }); });
+      if (perto2.length === 1) return { q: perto2[0] };
+    }
+    if (lista.length > 1 && p._recente) return { q: lista[0] }; // v10: aceitar sem id → o orçamento MAIS RECENTE do cliente (regra do Sr. Hangel: "o último feito")
     if (lista.length > 1) {
       return { erro: 'há mais de um orçamento de "' + p.cliente + '": ' + lista.slice(0, 3).map(function (x) { return x.cli + ' R$ ' + fm(totalDe(x)) + ' (id ' + x.id + ')'; }).join('; ') + '. Peça de novo com o id.' };
     }
@@ -99,7 +105,7 @@
 
   // ───────── 2. comandos ─────────
   function exAceitar(p) {
-    var l = localizar(p); if (!l.q) return { ok: false, mensagem: l.erro };
+    var l = localizar(Object.assign({}, p, { _recente: true })); if (!l.q) return { ok: false, mensagem: l.erro };
     var q = l.q, st = statusDe(q);
     if (st === 'aceito') return { ok: true, mensagem: 'Orçamento de ' + q.cli + ' já estava aceito.' };
     if (st !== 'pendente') return { ok: false, mensagem: 'o orçamento de ' + q.cli + ' está como "' + st + '" e não pode ser aceito.' };
