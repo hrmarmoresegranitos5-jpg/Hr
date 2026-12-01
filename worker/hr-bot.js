@@ -2683,6 +2683,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^mpig\|/.test(id)) return mpigBotao(env, from, id); // v269
   if (/^fimc\|/.test(id)) return fimConfBotao(env, from, id); // v274
   if (/^etpc\|/.test(id)) return etapaConfBotao(env, from, id); // v279
+  if (/^etpaj\|/.test(id)) return etpcAjudanteBotao(env, from, id); // v398
   if (/^apv\|/.test(id)) return aprovBotao(env, from, id); // v339
   if (/^audf\|/.test(id)) return auditFaltBotao(env, from, id); // v365
   if (id === 'apv_tudo') return aprovComandoDono(env, from, 'aprovar tudo'); // v346
@@ -18573,9 +18574,18 @@ async function etapaPedirConfirmacao(env, fone, nomeFunc, quem, mid, leg) {
   if (!String(leg || '').trim()) { try { const tx = await txLer(env, fone).catch(() => null); const ul = ((tx && tx.f) || []).filter(x => x && x.q === 'c' && Date.now() - (x.t || 0) < 6 * 3600000 && etapaDaLegenda(String(x.x || '').replace(/^\[[^\]]*\]\s*/, ''))).pop(); if (ul) leg = String(ul.x).replace(/^\[[^\]]*\]\s*/, '').slice(0, 200); } catch (_) {} } // v338: a legenda se perdeu → a última fala dele com etapa
   let etapa = etapaDaLegenda(leg); const item = itemDaLegenda(leg), cid = estId(8);
   if (['finalizado', 'instalacao'].includes(etapa)) { const cfg = await pontoCfg(env).catch(() => null), f = cfg && pontoFuncPorFone(cfg, fone); if (f && await papelFuncionario(env, f, fone).catch(() => '') === 'fabrica') etapa = 'acabamento'; } // v323: "finalizado" na fábrica é acabamento, não entrega (não sai mural de "serviço entregue")
-  await env.HR_KV.put('etpconf:' + cid, JSON.stringify({ from: fone, func: nomeFunc, cliente: quem, etapa, item, mid, leg, em: Date.now() }), { expirationTtl: 3 * 86400 });
+  // v398: o serviço não está na produção, mas pode ter orçamento no app esquecido em rascunho/aguardando → oferece esse orçamento
+  let orc = null;
+  try { const r0 = await orcsDoCliente(env, quem); const l0 = (r0.lista || []).filter(o => !/perdid|cancel|recus/i.test(o.status || '')); if (l0.length) { const o = l0[0]; orc = { id: String(o.id || ''), orcNum: o.orcNum || '', cliente: o.cliente || quem, valor: +o.valor || 0, projeto: o.projeto || '', material: o.material || '', status: o.status || '', data: o.data || '', tel: o.tel || '' }; } } catch (_) {}
+  await env.HR_KV.put('etpconf:' + cid, JSON.stringify({ from: fone, func: nomeFunc, cliente: orc ? orc.cliente : quem, etapa, item, mid, leg, em: Date.now(), orc }), { expirationTtl: 3 * 86400 });
   if (mid) try { await postarMsg(env, numeroDono(env), { type: 'image', image: { id: mid, caption: `📷 ${nomeFunc}${String(leg || '').trim() ? `: "${String(leg).slice(0, 160)}"` : ''} · serviço de *${quem}*` } }); } catch (_) {}
   const o = etapa ? `o *${ETAPA_NOME2[etapa]}*${item ? ' do ' + item : ''} de *${quem}*` : `a foto do serviço de *${quem}*`;
+  if (orc) {
+    const stTxt = /aceit|aprov|fech/i.test(orc.status) ? 'aceito' : (orc.status || 'aguardando');
+    await enviarComBotoes(env, numeroDono(env), `${nomeFunc} mandou ${etapa ? 'que fez ' + o : o}. Esse serviço não está aberto na produção, mas achei este orçamento no app (está como *${stTxt}*):\n\n${[orc.orcNum, [orc.projeto, orc.material].filter(Boolean).join(' em '), orc.valor ? 'R$ ' + reais(orc.valor) : '', orc.data ? dataBR(String(orc.data).slice(0, 10)) : ''].filter(Boolean).join(' · ')}\n\nÉ esse? Se for, marco como *aceito*, abro na produção e registro ${etapa ? 'o ' + ETAPA_NOME2[etapa] : 'o andamento'} para o ${nomeFunc}.`,
+      [{ id: `etpc|${cid}|o`, titulo: 'Sim, é esse' }, { id: `etpc|${cid}|s`, titulo: 'Outro, só registrar' }, { id: `etpc|${cid}|n`, titulo: 'Não registrar' }]);
+    return;
+  }
   await enviarComBotoes(env, numeroDono(env), `${nomeFunc} mandou ${etapa ? 'que fez ' + o : o}. Esse serviço não está aberto na produção.\n\n${etapa ? `Registro ${o} para o ${nomeFunc}?` : 'Registro como andamento desse serviço?'}`,
     [{ id: `etpc|${cid}|s`, titulo: 'Sim, registrar' }, { id: `etpc|${cid}|n`, titulo: 'Não' }]);
 }
@@ -18935,11 +18945,51 @@ async function etapaConfBotao(env, from, id) {
   const [, cid, c] = id.split('|'); let x = null; try { x = JSON.parse((await env.HR_KV.get('etpconf:' + cid)) || 'null'); } catch (_) {}
   if (!x) { await enviar(env, from, 'Essa confirmação já foi resolvida ou expirou.'); return true; }
   await env.HR_KV.delete('etpconf:' + cid);
-  if (c !== 's') { await enviar(env, from, 'Certo, não registrei.'); return true; }
+  if (c !== 's' && c !== 'o') { await enviar(env, from, 'Certo, não registrei.'); return true; }
+  const comOrc = c === 'o' && x.orc;
   env._agBruto = `${x.func} ${x.leg || ''} ${x.cliente}`;
-  const r = await producaoStatusTool(env, { cliente: x.cliente, etapa: x.etapa || 'inicio', funcionarios: [x.func], ...(x.item ? { item: x.item } : {}), ...(x.novo ? { novo_servico: true, pedra: x.pedra || '' } : {}) }).catch(e => ({ erro: true, texto: e.message }));
+  if (comOrc && !/aceit|aprov|fech/i.test(x.orc.status || '') && x.orc.id) await confEnfileirar(env, { tipo: 'orc_aceito', orcId: x.orc.id, cliente: x.orc.cliente, valor: x.orc.valor }).catch(() => {}); // o app marca o orçamento como aceito
+  const r = await producaoStatusTool(env, { cliente: x.cliente, etapa: x.etapa || 'inicio', funcionarios: [x.func], ...(x.item ? { item: x.item } : {}), ...((x.novo || comOrc) ? { novo_servico: true, pedra: x.pedra || (comOrc ? x.orc.material : '') || '' } : {}) }).catch(e => ({ erro: true, texto: e.message }));
+  if (comOrc && !(r && r.erro)) { // liga o pedido aberto ao orçamento (valor, nº, projeto) — assim entra nos números e nas metas
+    try { const tk = tokensPedra(x.cliente); const ps = await pedidosProducao(env, p => !p.entregueEm && nomeTodos(p.nome, tk) && Date.now() - (p.criado || 0) < 10 * 60000); const p = ps[ps.length - 1];
+      if (p) { p.qId = p.qId || x.orc.id || null; p.orcNum = p.orcNum || x.orc.orcNum || ''; if (!(+p.valor > 0) && x.orc.valor) p.valor = x.orc.valor; p.projetoApp = p.projetoApp || x.orc.projeto || ''; if (!p.numero && x.orc.tel) { const d = String(x.orc.tel).replace(/\D/g, ''); if (d.length >= 10) p.numero = normalizarBR(d.startsWith('55') ? d : '55' + d); }
+        if (!p.resumoApp && (x.orc.orcNum || x.orc.id)) { const pf = await orcPdfLer(env, x.orc.orcNum, x.orc.id).catch(() => null); if (pf && pf.resumo) { p.resumoApp = pf.resumo; if (!(p.pecas || []).length) p.pecas = pecasDoResumo(pf.resumo); } }
+        await salvarPedido(env, p); x.pid = p.id; } } catch (e) { console.log('[ETPC] ligar orçamento:', e.message); }
+  }
   await enviar(env, from, (r && (r.texto || r.resposta)) ? semInstrucaoIA(String(r.texto || r.resposta)) : `✅ Registrei ${x.etapa ? ETAPA_NOME2[x.etapa] : 'o andamento'} de ${x.cliente} para o ${x.func}.`);
+  if (comOrc) await enviar(env, from, `📋 Orçamento ${x.orc.orcNum || 'de ' + x.orc.cliente} marcado como *aceito* (o app atualiza quando abrir).`).catch(() => {});
+  if (!(r && r.erro) && x.etapa && x.etapa !== 'inicio') await etpcPerguntarAjudante(env, from, x).catch(e => console.log('[ETPC] ajudante:', e.message)); // v398: alguém ajudou? (os pontos dividem)
   if (!(r && r.erro)) await enviar(env, x.from, `✅ O Sr. Hangel confirmou: ${x.etapa ? ETAPA_NOME2[x.etapa] + (x.item ? (/^(soleira|bancada|cozinha|pia|escada|mesa|prateleira|cuba)/i.test(x.item) ? ' da ' : ' do ') + x.item : '') : 'andamento'} de *${x.cliente}* registrado para você. Valeu, ${x.func}!`).catch(() => {});
+  return true;
+}
+// v398: depois de registrar a etapa, pergunta se alguém ajudou → entra junto (os pontos da etapa se dividem entre os dois)
+async function etpcPerguntarAjudante(env, from, x) {
+  const cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return;
+  const f0 = pontoFuncPorFone(cfg, x.from); const outros = cfg.funcs.filter(f => f.ativo !== false && (!f0 || String(f.id) !== String(f0.id)));
+  const papel = f0 ? await papelFuncionario(env, f0, x.from).catch(() => '') : '';
+  const mesmos = []; for (const f of outros) { const pp = await papelFuncionario(env, f, normalizarBR(String(f.tel || ''))).catch(() => ''); if (!papel || pp === papel) mesmos.push(f); }
+  const cands = (mesmos.length ? mesmos : outros).slice(0, 2); if (!cands.length) return;
+  const aid = estId(8); await env.HR_KV.put('etpaj:' + aid, JSON.stringify({ ...x, f0: f0 ? String(f0.id) : '' }), { expirationTtl: 2 * 86400 });
+  const nm = f => apelidoFunc(cfg, f) || String(f.nome).split(' ')[0];
+  await enviarComBotoes(env, from, `Alguém ajudou o ${x.func} ${x.etapa ? 'no ' + ETAPA_NOME2[x.etapa] : ''} de *${x.cliente}*? (os pontos se dividem)`,
+    [...cands.map(f => ({ id: `etpaj|${aid}|${f.id}`, titulo: (nm(f) + ' ajudou').slice(0, 20) })), { id: `etpaj|${aid}|n`, titulo: 'Só ele' }]);
+}
+async function etpcAjudanteBotao(env, from, id) {
+  const [, aid, fid] = id.split('|'); let x = null; try { x = JSON.parse((await env.HR_KV.get('etpaj:' + aid)) || 'null'); } catch (_) {}
+  if (!x) { await enviar(env, from, 'Essa pergunta já foi respondida ou expirou.'); return true; }
+  await env.HR_KV.delete('etpaj:' + aid);
+  if (fid === 'n') { await enviar(env, from, `Certo, os pontos ficam só com o ${x.func}.`); return true; }
+  const cfg = await pontoCfg(env).catch(() => null), f = cfg && cfg.funcs.find(y => String(y.id) === String(fid)); if (!f) { await enviar(env, from, 'Não achei esse funcionário.'); return true; }
+  const tk = tokensPedra(x.cliente); let ps = []; try { ps = await pedidosProducao(env, p => nomeTodos(p.nome, tk) && Date.now() - (p.atualizado || p.criado || 0) < 3 * 86400000); } catch (_) {}
+  const p = (x.pid && ps.find(y => String(y.id) === String(x.pid))) || ps[ps.length - 1];
+  const lg = p && (p.prodLog || []).filter(y => y.e === x.etapa).pop();
+  if (!lg) { await enviar(env, from, `Não achei o registro do ${ETAPA_NOME2[x.etapa] || 'serviço'} de ${x.cliente} para incluir o ${String(f.nome).split(' ')[0]}. Lance pelo app em Produção.`); return true; }
+  lg.por = [...new Set([...(lg.por || []).map(String), String(f.id)])];
+  if (x.etapa === 'corte' && !p.corteFeitoPor) p.corteFeitoPor = lg.por[0];
+  p.atualizado = Date.now(); await salvarPedido(env, p);
+  const nf = apelidoFunc(cfg, f) || String(f.nome).split(' ')[0];
+  await enviar(env, from, `✅ ${nf} entrou junto no ${ETAPA_NOME2[x.etapa]} de *${x.cliente}*: os pontos ficam divididos entre ${x.func} e ${nf}.`);
+  if (f.tel) await enviar(env, normalizarBR(String(f.tel)), `✅ O Sr. Hangel registrou que você ajudou no ${ETAPA_NOME2[x.etapa]} de *${x.cliente}*. Os pontos entram para você também.`).catch(() => {});
   return true;
 }
 async function fimConfBotao(env, from, id) {
