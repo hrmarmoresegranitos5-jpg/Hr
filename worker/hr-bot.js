@@ -13168,6 +13168,36 @@ async function rotaBonus(req, env, url) {
 }
 
 // v165: foto da equipe sem legenda → "de qual serviço?" (lista com as tarefas dele) e o que foi: começou, terminou ou só registro
+
+// v398c: orçamentos do app que têm a PEÇA e a PEDRA que o funcionário falou ("os 3 nicho do branco Fortaleza") — para perguntar de qual cliente é
+async function orcsPorItemPedra(env, texto, dias = 150) {
+  const h = await lerHistorico(env).catch(() => null), t = normaliza(texto || '');
+  const its = ITEM_RX.filter(rx => rx.test(t)), pedras = t.split(/[^a-z0-9]+/).map(PEDRA_EQ).filter(w => PEDRA_PAL.has(w));
+  if (!h || !its.length) return [];
+  const lim = isoSomaDias(dataBahia(), -dias), vistos = new Set(), out = [];
+  const l = (h.orcamentos || []).filter(o => o && !o.arquivado && !/perdid|cancel|recus/i.test(o.status || '') && String(o.data || '') >= lim)
+    .filter(o => { const hay = normaliza([o.projeto, o.amb, o.material, o.resumo].filter(Boolean).join(' ')); const hw = new Set(hay.split(/[^a-z0-9]+/).map(PEDRA_EQ)); return its.every(rx => rx.test(hay)) && pedras.every(w => hw.has(w)); })
+    .sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
+  for (const o of l) { const k = normaliza(o.cliente || ''); if (!k || vistos.has(k)) continue; vistos.add(k); out.push({ id: String(o.id || ''), orcNum: o.orcNum || '', cliente: o.cliente, valor: +o.valor || 0, projeto: o.projeto || '', material: o.material || '', status: o.status || '', data: o.data || '', tel: o.tel || '' }); if (out.length >= 6) break; }
+  return out;
+}
+// o orçamento (mais recente) de um cliente, preferindo o que tem a peça/pedra citada
+async function orcDoClienteServico(env, cliente, texto) {
+  const r0 = await orcsDoCliente(env, cliente).catch(() => ({ lista: [] })); let l0 = (r0.lista || []).filter(o => !/perdid|cancel|recus/i.test(o.status || ''));
+  const ft = appToks(texto || '').filter(w => w.length >= 4 && (PEDRA_PAL.has(PEDRA_EQ(w)) || ITEM_RX.some(rx => rx.test(w))));
+  if (ft.length && l0.length > 1) { const f1 = l0.filter(o => ft.every(w => appCasaTexto({ projeto: o.projeto, material: o.material, amb: o.amb }, [w]))); if (f1.length) l0 = f1; }
+  const o = l0[0]; return o ? { id: String(o.id || ''), orcNum: o.orcNum || '', cliente: o.cliente || cliente, valor: +o.valor || 0, projeto: o.projeto || '', material: o.material || '', status: o.status || '', data: o.data || '', tel: o.tel || '' } : null;
+}
+async function fotcEscolha(env, f, from, idB, nome) { // funcionário escolheu o cliente de um orçamento com a peça/pedra que ele falou
+  const k8 = ultimos8(from); let st = null; try { st = JSON.parse((await env.HR_KV.get('prod:fotc:' + k8)) || 'null'); } catch (_) {}
+  if (!st) { await enviar(env, from, `${nome}, essa pergunta expirou. Mande a foto de novo com o nome do cliente.`); return true; }
+  const i = idB.split('|')[1];
+  if (i === 'x') { await env.HR_KV.delete('prod:fotc:' + k8); await enviar(env, from, `Certo, ${nome}. Me diga o nome do cliente (ex.: _é do Raimundo_).`); return true; }
+  const o = st.os[+i]; if (!o) { await enviar(env, from, 'Não achei essa opção.'); return true; }
+  await env.HR_KV.delete('prod:fotc:' + k8);
+  const etapa = etapaDaLegenda(st.leg) || 'corte', item = itemDaLegenda(st.leg) || '', pedra = (normaliza(st.leg).split(/[^a-z0-9]+/).map(PEDRA_EQ).filter(w => PEDRA_PAL.has(w)).join(' ')) || o.material || '';
+  return prodPedirDono(env, f, from, { cliente: o.cliente, etapa: etapa === 'finalizado' ? 'acabamento' : etapa, item, pedra, orc: o }, st.leg, nome);
+}
 async function prodFotoPerguntar(env, f, from, m, nome, leg) {
   const k8 = ultimos8(from); let fp0 = null; try { fp0 = JSON.parse((await env.HR_KV.get('prod:fotopend:' + k8)) || 'null'); } catch (_) {}
   if (fp0 && fp0.listaEm && Date.now() - fp0.listaEm < 5 * 60000 && !(leg && fp0.leg !== leg)) { // v176: várias fotos seguidas → uma pergunta só; as outras vão junto
@@ -13198,6 +13228,17 @@ async function prodFotoPerguntar(env, f, from, m, nome, leg) {
         return prodPedirDono(env, f, from, xD, leg, nome);
       }
       l = [...comNome, ...l.filter(p => !comNome.includes(p))].slice(0, 4); env._legCliente = tkL;
+    }
+  }
+  // v398c: a legenda fala a peça e a pedra ("os 3 nicho do branco Fortaleza") sem nome, e nenhum serviço aberto tem isso → pergunta pelos clientes dos orçamentos com essa peça/pedra
+  if (leg && !nomesNaLeg(leg).length && ITEM_RX.some(rx => rx.test(normaliza(leg))) && !pedPorItemPedra(l, leg).length) {
+    const os = await orcsPorItemPedra(env, leg).catch(() => []);
+    if (os.length) {
+      await env.HR_KV.put('prod:fotc:' + k8, JSON.stringify({ os, leg, em: Date.now() }), { expirationTtl: 6 * 3600 });
+      const rows = os.map((o, i) => ({ id: `fotc|${i}`, titulo: String(o.cliente).split(' ').slice(0, 3).join(' ').slice(0, 24), descricao: [[o.projeto, o.material].filter(Boolean).join(' em '), o.data ? dataBR(String(o.data).slice(0, 10)).slice(0, 5) : ''].filter(Boolean).join(' · ').slice(0, 72) }));
+      rows.push({ id: 'fotc|x', titulo: 'Outro cliente', descricao: 'Vou dizer o nome' });
+      await enviarLista(env, from, `📸 Recebi, ${nome}! De qual cliente é? Estes orçamentos têm ${normaliza(leg).match(/\bnich\w*|soleir\w*|peitor\w*|bancad\w*|lavat\w*|escad\w*|cozinh\w*|balca\w*|mesa|tampo|front\w*|rodap\w*/)?.[0] || 'essa peça'}${(normaliza(leg).split(/[^a-z0-9]+/).map(PEDRA_EQ).filter(w => PEDRA_PAL.has(w)).join(' ')) ? ' em ' + normaliza(leg).split(/[^a-z0-9]+/).map(PEDRA_EQ).filter(w => PEDRA_PAL.has(w)).join(' ') : ''}:`, 'Escolher', rows.slice(0, 10), true);
+      return true;
     }
   }
   const linhas = [], fmap = (await funcoesEquipe(env)).map[id] || [], instala = fmap.some(x => /instal|entrega/.test(x));
@@ -24916,8 +24957,12 @@ async function prodPedirDono(env, f, from, x, texto, nome) {
   const cid = estId(8), leg = `${x.etapa === 'corte' ? 'cortei' : x.etapa === 'fabricacao' || x.etapa === 'acabamento' ? 'terminei' : 'fiz'} ${x.item || ''} ${x.pedra || ''}`.trim();
   let fpD = null; try { fpD = JSON.parse((await env.HR_KV.get('prod:fotopend:' + ultimos8(from))) || 'null'); } catch (_) {} // v338: a foto vai junto para o dono
   const midD = fpD && fpD.mid && Date.now() - (fpD.em || 0) < 3 * 3600000 ? fpD.mid : '';
-  await env.HR_KV.put('etpconf:' + cid, JSON.stringify({ from, func: nome, cliente: x.cliente, etapa: etp, item: x.item || '', pedra: x.pedra || '', novo: !!x.novo, mid: midD, leg: String(texto || leg).slice(0, 200), em: Date.now() }), { expirationTtl: 3 * 86400 });
+  const orcP = x.novo ? null : (x.orc || await orcDoClienteServico(env, x.cliente, `${x.item || ''} ${x.pedra || ''} ${texto || ''}`).catch(() => null)); // v398c
+  await env.HR_KV.put('etpconf:' + cid, JSON.stringify({ from, func: nome, cliente: orcP ? orcP.cliente : x.cliente, etapa: etp, item: x.item || '', pedra: x.pedra || '', novo: !!x.novo, mid: midD, leg: String(texto || leg).slice(0, 200), em: Date.now(), orc: orcP }), { expirationTtl: 3 * 86400 });
+  await env.HR_KV.put('etpconf:ult', cid, { expirationTtl: 2 * 86400 });
   if (midD) { await env.HR_KV.delete('prod:fotopend:' + ultimos8(from)); try { await postarMsg(env, numeroDono(env), { type: 'image', image: { id: midD, caption: `📷 ${f.nome}: "${String(texto).slice(0, 160)}" · serviço de *${x.cliente}*` } }); } catch (_) {} }
+  if (orcP) { await etpcMostrarOrc(env, cid, { func: f.nome, etapa: etp, orc: orcP });
+    await enviar(env, from, `Entendi, ${nome}: ${art} ${o.replace(/\*/g, '')}. Esse serviço não estava aberto na produção; mandei o orçamento para o Sr. Hangel confirmar. Quando ele confirmar, os pontos entram e eu te aviso.`); return true; }
   await enviarComBotoes(env, numeroDono(env), `${f.nome} disse que fez ${art} ${o}: "${String(texto).slice(0, 220)}"\n\n${x.novo ? 'Essa peça/pedra não está no projeto aberto de ' + x.cliente + ' (é outro serviço dele).' : 'Esse serviço não está aberto na produção.'} Registro para ele (os pontos entram pelo tamanho do orçamento do app)?`,
     [{ id: `etpc|${cid}|s`, titulo: 'Sim, registrar' }, { id: `etpc|${cid}|n`, titulo: 'Não' }]);
   await enviar(env, from, `Entendi, ${nome}: ${art} ${o.replace(/\*/g, '')}. ${x.novo ? 'Essa peça não está no projeto aberto de ' + x.cliente + ', por isso ainda não entrou ponto.' : 'Esse serviço não estava aberto na produção, por isso não entrou ponto.'} Já mandei para o Sr. Hangel confirmar; quando ele confirmar, os pontos entram e eu te aviso.`);
@@ -34879,6 +34924,7 @@ async function rhAtenderFuncionario(env, from, m, ctx) {
   if (m.type === 'image' && await prodFotoRecebida(env, f, from, m, nome).catch(e => { console.log('[FOTO]', e.message); return false; })) return true; // v146
   if (m.type === 'image') return prodFotoPerguntar(env, f, from, m, nome); // v165: foto sem legenda e sem pedido aberto → pergunta de qual serviço
   if (idB && /^fot\|/.test(idB)) return prodFotoEscolha(env, f, from, idB, nome); // v165
+  if (idB && /^fotc\|/.test(idB)) return fotcEscolha(env, f, from, idB, nome); // v398c
   if (idB && /^cnt\|/.test(idB)) return contarBotao(env, f, from, idB, nome); // v174
   if (!idB && m.type === 'text' && /^\s*\d{1,3}\s*(pecas?|peças?|unidades?)?\s*$/i.test(String(m.text?.body || ''))) { let c = null; try { c = JSON.parse((await env.HR_KV.get('prod:contar:' + ultimos8(from))) || 'null'); } catch (_) {} if (c) return contarFinalizar(env, f, from, c, parseInt(String(m.text.body), 10), nome); } // v174
   if (!texto && idB && /^(fpr|fen|fgr|fgs|fgn|frs|acb|fdia)\|/.test(idB) && await producaoFuncionario(env, f, from, '', idB, nome).catch(() => false)) return true; // v133
