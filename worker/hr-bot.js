@@ -37415,14 +37415,14 @@ function siteFoto(it) {
 // v359: DETALHES COM FOTO REAL no site (sainha 45°, reta, slim, rebaixo americano...) — o Sr. Hangel manda as fotos quando a Helena pede
 const SITE_BANC = ['cozinha', 'banheiro', 'lavabo', 'area_servico', 'varanda'];
 const SITE_DET = [
-  { k: 's45', n: 'Sainha 45°', ic: '◢', g: 'borda', amb: SITE_BANC, d: 'A borda é emendada em 45°: parece uma pedra grossa e maciça. É a mais pedida em cozinhas.', rx: /\b(45|meia esquadria|sainha 45)\b/ },
-  { k: 'sreta', n: 'Sainha reta', ic: '▭', g: 'borda', amb: SITE_BANC, d: 'Faixa de pedra colada reta na frente: simples, resistente e mais em conta.', rx: /\b(sainha reta|saia reta|reta)\b/ },
-  { k: 'slim', n: 'Borda slim', ic: '▬', g: 'borda', amb: SITE_BANC, d: 'Sem sainha: só a espessura da pedra, polida. Visual fino e moderno.', rx: /\b(slim|sem sainha|borda fina)\b/ },
-  { k: 'reb_a', n: 'Rebaixo americano', ic: '⌄', g: 'extra', amb: ['cozinha', 'area_servico', 'varanda'], d: 'A parte da pia fica mais baixa, com canaletas que levam a água para a cuba.', rx: /\b(rebaixo|americano)\b/ },
-  { k: 'cook', n: 'Recorte para cooktop', ic: '◎', g: 'extra', amb: ['cozinha', 'varanda'], d: 'Recorte sob medida para o cooktop ficar embutido na pedra.', rx: /\b(cooktop|cook top|fogao)\b/ },
-  { k: 'frontao', n: 'Frontão', ic: '▔', g: 'extra', amb: SITE_BANC, d: 'Faixa de pedra na parede, atrás da bancada: protege da água e da gordura.', rx: /\b(frontao|rodabanca)\b/ },
-  { k: 'esculpida', n: 'Cuba esculpida', ic: '◡', g: 'extra', amb: ['banheiro', 'lavabo'], d: 'A cuba é feita na própria pedra, com o ralo escondido. Fica tudo numa peça só.', rx: /\b(esculpid\w*)\b/ },
-  { k: 'nicho', n: 'Nicho', ic: '▢', g: 'extra', amb: ['banheiro'], d: 'Prateleira embutida na parede do box, na mesma pedra.', rx: /\b(nicho)\b/ },
+  { k: 's45', foto: 'de lado, mostrando a quina da frente (a emenda em 45° quase não aparece)', n: 'Sainha 45°', ic: '◢', g: 'borda', amb: SITE_BANC, d: 'A borda é emendada em 45°: parece uma pedra grossa e maciça. É a mais pedida em cozinhas.', rx: /\b(45|meia esquadria|sainha 45)\b/ },
+  { k: 'sreta', foto: 'de frente, mostrando a faixa colada na borda', n: 'Sainha reta', ic: '▭', g: 'borda', amb: SITE_BANC, d: 'Faixa de pedra colada reta na frente: simples, resistente e mais em conta.', rx: /\b(sainha reta|saia reta|reta)\b/ },
+  { k: 'slim', foto: 'de lado, mostrando que a borda é fina, sem sainha', n: 'Borda slim', ic: '▬', g: 'borda', amb: SITE_BANC, d: 'Sem sainha: só a espessura da pedra, polida. Visual fino e moderno.', rx: /\b(slim|sem sainha|borda fina)\b/ },
+  { k: 'reb_a', foto: 'de cima, mostrando a parte rebaixada com as canaletas', n: 'Rebaixo americano', ic: '⌄', g: 'extra', amb: ['cozinha', 'area_servico', 'varanda'], d: 'A parte da pia fica mais baixa, com canaletas que levam a água para a cuba.', rx: /\b(rebaixo|americano)\b/ },
+  { k: 'cook', foto: 'de cima, com o cooktop já encaixado na pedra', n: 'Recorte para cooktop', ic: '◎', g: 'extra', amb: ['cozinha', 'varanda'], d: 'Recorte sob medida para o cooktop ficar embutido na pedra.', rx: /\b(cooktop|cook top|fogao)\b/ },
+  { k: 'frontao', foto: 'de frente, mostrando a faixa de pedra na parede atrás da bancada', n: 'Frontão', ic: '▔', g: 'extra', amb: SITE_BANC, d: 'Faixa de pedra na parede, atrás da bancada: protege da água e da gordura.', rx: /\b(frontao|rodabanca)\b/ },
+  { k: 'esculpida', foto: 'de cima, mostrando a cuba feita na pedra e o ralo escondido', n: 'Cuba esculpida', ic: '◡', g: 'extra', amb: ['banheiro', 'lavabo'], d: 'A cuba é feita na própria pedra, com o ralo escondido. Fica tudo numa peça só.', rx: /\b(esculpid\w*)\b/ },
+  { k: 'nicho', foto: 'de frente, mostrando o nicho na parede do box', n: 'Nicho', ic: '▢', g: 'extra', amb: ['banheiro'], d: 'Prateleira embutida na parede do box, na mesma pedra.', rx: /\b(nicho)\b/ },
 ];
 async function siteDetLer(env) { try { return JSON.parse((await env.HR_KV.get('site:det')) || '{}') || {}; } catch (_) { return {}; } }
 async function siteDetalhes(env) { const c = await siteDetLer(env); return SITE_DET.map(x => ({ k: x.k, n: x.n, ic: x.ic, g: x.g, amb: x.amb, d: (c[x.k] && c[x.k].d) || x.d, fotos: ((c[x.k] && c[x.k].fotos) || []).slice(-8) })); }
@@ -37436,10 +37436,10 @@ async function siteDetAddFoto(env, k, buf) {
 async function siteDetPedir(env, from, pular) {
   const c = await siteDetLer(env), pul = new Set(pular || []);
   const x = SITE_DET.find(d => !pul.has(d.k) && !((c[d.k] && c[d.k].fotos) || []).length) || SITE_DET.find(d => !pul.has(d.k) && ((c[d.k] && c[d.k].fotos) || []).length < 3);
-  if (!x) { await env.HR_KV.delete('det:pede'); await enviar(env, from, '✅ Todos os detalhes do site já têm foto real. Quando tiver uma foto melhor, mande com a legenda *site: sainha 45* (ou o nome do detalhe).'); return; }
+  if (!x) { await env.HR_KV.delete('det:pede'); await enviar(env, from, 'Todos os detalhes do site já têm foto real. Quando tiver uma foto melhor, mande com a legenda *site: sainha 45* (ou o nome do detalhe).'); return; }
   const n = ((c[x.k] && c[x.k].fotos) || []).length;
   await env.HR_KV.put('det:pede', JSON.stringify({ k: x.k, em: Date.now(), pular: [...pul] }), { expirationTtl: 6 * 3600 });
-  await enviarComBotoes(env, from, `📸 *Site · ${x.n}*${n ? ` (já tem ${n} foto${n > 1 ? 's' : ''})` : ''}\nMe mande uma foto REAL de uma obra nossa que mostre bem ${/^(sainha|borda)/i.test(x.n) ? 'a ' : 'o '}*${x.n.toLowerCase()}*. Ela aparece no site para o cliente escolher.`, [{ id: 'det|pul|' + x.k, titulo: 'Não tenho agora' }, { id: 'det|fim|x', titulo: 'Parar' }]);
+  await enviarComBotoes(env, from, `*Site · ${x.n}*${n ? ` (já tem ${n} foto${n > 1 ? 's' : ''})` : ''}\nMe mande uma foto REAL de uma obra nossa que mostre bem ${/^(sainha|borda)/i.test(x.n) ? 'a ' : 'o '}*${x.n.toLowerCase()}*${x.foto ? `\nDe preferência ${x.foto}.` : '.'}\nEla aparece no site no lugar da ilustração, para o cliente entender o que está escolhendo. Pode mandar mais de uma.`, [{ id: 'det|pul|' + x.k, titulo: 'Não tenho agora' }, { id: 'det|fim|x', titulo: 'Parar' }]);
 }
 async function siteDetImagem(env, from, m) { // foto do dono: pedida pela Helena, ou com legenda "site: <detalhe>"
   if (m.type !== 'image' || !m.image || !m.image.id) return false;
@@ -37453,7 +37453,7 @@ async function siteDetImagem(env, from, m) { // foto do dono: pedida pela Helena
   const n = await siteDetAddFoto(env, k, new Uint8Array(b.buf)), x = SITE_DET.find(d => d.k === k), c = await siteDetLer(env);
   await env.HR_KV.put('det:ult', JSON.stringify({ k, em: Date.now() }), { expirationTtl: 3600 });
   const kd = 'det:conf:' + k; if (await env.HR_KV.get(kd)) return true; await env.HR_KV.put(kd, '1', { expirationTtl: 60 }); // álbum: confirma uma vez
-  await enviarComBotoes(env, from, `✅ Guardei como exemplo de *${x.n}* (${n} foto${n > 1 ? 's' : ''} no site).\nTexto que o cliente lê:\n_${(c[k] && c[k].d) || x.d}_`, [{ id: 'det|ok|' + k, titulo: 'Texto bom · próxima' }, { id: 'det|txt|' + k, titulo: 'Mudar o texto' }, { id: 'det|fim|x', titulo: 'Parar' }]);
+  await enviarComBotoes(env, from, `Guardei como exemplo de *${x.n}* (${n} foto${n > 1 ? 's' : ''} no site).\nTexto que o cliente lê:\n_${(c[k] && c[k].d) || x.d}_`, [{ id: 'det|ok|' + k, titulo: 'Texto bom · próxima' }, { id: 'det|txt|' + k, titulo: 'Mudar o texto' }, { id: 'det|fim|x', titulo: 'Parar' }]);
   return true;
 }
 async function siteDetBotao(env, from, id) {
@@ -38612,6 +38612,7 @@ export default {
     if (req.method === 'GET' && url.pathname === '/voz-video2-dados') { const pc = await premioCfg(env).catch(() => ({ valor: 150, lider: 50 })); return new Response(JSON.stringify({ premio: +pc.valor || 0, lider: +pc.lider || 0, meta: MES100, folga: pc.folga ? +pc.folgaPct || 130 : 0 }), { headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' } }); }
     if (ctx && ctx.waitUntil && !globalThis.__fix353) { globalThis.__fix353 = 1; ctx.waitUntil(fix353Fabricio(env).catch(e => console.log('[FIX353]', e.message))); } // v353
     if (ctx && ctx.waitUntil && !globalThis.__fix356) { globalThis.__fix356 = 1; ctx.waitUntil(fix356Renata(env).catch(e => console.log('[FIX356]', e.message))); } // v356
+    if (ctx && ctx.waitUntil && !globalThis.__det399) { globalThis.__det399 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det399') || !(await travaEnvio(env, 'det399'))) return; await env.HR_KV.put('fix:det399', '1', { expirationTtl: 30 * 86400 }); await env.HR_KV.delete('det:pede'); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET399]', e.message))); } // v399: dono pediu para a Helena pedir as fotos de cada acabamento agora
     if (ctx && ctx.waitUntil && !globalThis.__det359) { globalThis.__det359 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det359') || !(await travaEnvio(env, 'det359'))) return; await env.HR_KV.put('fix:det359', '1', { expirationTtl: 30 * 86400 }); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET359]', e.message))); } // v359: começa a pedir as fotos ao Sr. Hangel agora
     if (ctx && ctx.waitUntil && !globalThis.__fix374) { globalThis.__fix374 = 1; ctx.waitUntil(fix374Site(env).catch(e => console.log('[FIX374]', e.message))); } // v374
     if (ctx && ctx.waitUntil && globalThis.__fix365 !== 6) { globalThis.__fix365 = 6; ctx.waitUntil((async () => { // v365: as correções de hoje rodam já (não esperam a rotina)
