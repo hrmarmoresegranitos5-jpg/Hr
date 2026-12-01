@@ -27938,7 +27938,8 @@ async function igComandoDono(env, from, msg) {
   if (/ligar|voltar|religar/.test(a)) { await env.HR_KV.delete('ig:pausa'); await enviar(env, from, 'Pronto, Sr. Hangel: a assistente do Instagram voltou a atender o Direct e os comentários.'); return true; }
   const t = await igResumoTexto(env, igSemana(), 'desta semana');
   let p = ''; try { p = (JSON.parse((await env.HR_KV.get('ig:preparo')) || '[]') || []).join('\n'); } catch (_) {}
-  await enviar(env, from, `${t}\n\nSituação: ${(await igPausado(env)) ? '⏸️ pausada' : '✅ atendendo'}${p ? '\n' + p : ''}`);
+  const me = await env.HR_KV.get('ig:men:erro');
+  await enviar(env, from, `${t}\n\nSituação: ${(await igPausado(env)) ? '⏸️ pausada' : '✅ atendendo'}${p ? '\n' + p : ''}${me ? '\nÚltimo erro ao responder voto em comentário: ' + me : ''}`);
   return true;
 }
 // ═════════════════════════════════════════════════════════════════════════════
