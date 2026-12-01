@@ -27936,6 +27936,7 @@ async function igComandoDono(env, from, msg) {
   const a = m[1];
   if (/pausar|parar|desligar/.test(a)) { await env.HR_KV.put('ig:pausa', '1'); await enviar(env, from, 'Certo, Sr. Hangel: a assistente do Instagram está *pausada*. Eu só aviso quando chegar mensagem nova. Para voltar: *instagram ligar*.'); return true; }
   if (/ligar|voltar|religar/.test(a)) { await env.HR_KV.delete('ig:pausa'); await enviar(env, from, 'Pronto, Sr. Hangel: a assistente do Instagram voltou a atender o Direct e os comentários.'); return true; }
+  if (!(await env.HR_KV.get('ig:preparado:v401'))) { await env.HR_KV.put('ig:preparado:v401', '1'); const pp = await igPreparar(env).catch(e => ['Preparar: ' + e.message]); await env.HR_KV.put('ig:preparo', JSON.stringify(pp), { expirationTtl: 30 * 86400 }); } // v405: liga os avisos (menções) na hora
   const t = await igResumoTexto(env, igSemana(), 'desta semana');
   let p = ''; try { p = (JSON.parse((await env.HR_KV.get('ig:preparo')) || '[]') || []).join('\n'); } catch (_) {}
   const me = await env.HR_KV.get('ig:men:erro');
