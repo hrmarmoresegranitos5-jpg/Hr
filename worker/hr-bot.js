@@ -10910,14 +10910,14 @@ async function diagnosticoFinanceiro(env) {
     const dadosTxt = L.join('\n').replace(/[*_]/g, '');
     parecer = await chamarIA(env, 'Você é um gerente financeiro experiente de pequenas marmorarias no Brasil. Recebe um diagnóstico com números REAIS. Escreva em português simples, sem emojis, sem markdown além de *negrito*, no máximo 8 linhas: (1) os 3 maiores erros que esses números mostram, cada um com o valor que comprova; (2) as 3 ações mais urgentes desta semana, concretas. Use SÓ os números do texto; se faltar dado para concluir algo, diga qual dado falta. Não invente valores.', [], dadosTxt, { maxTokens: 600, cat: 'diag' });
   } catch (_) {}
-  if (parecer) L.push('*Parecer*', String(parecer).trim());
-  return L.join('\n').slice(0, 3900);
+  const corpo = L.join('\n').slice(0, 3900);
+  return parecer ? [corpo, ('*Parecer*\n' + String(parecer).trim()).slice(0, 3900)] : corpo; // v397b: o parecer vinha cortado pelo limite de tamanho → vai em mensagem separada
 }
 async function equipeExtrasComando(env, from, msg, bruto) {
   if (await desempComandoDono(env, from, msg, bruto).catch(e => { console.log('[DSM]', e.message); return false; })) return true; // v179
   if (/^(desempenho|desempenho (da equipe|do mes)|ranking( da equipe)?|produtividade)$/.test(msg)) { await enviar(env, from, await desempenhoTexto(env)); return true; }
   if (/^(resumo( da)? semana|resumo semanal|como foi a semana\??)$/.test(msg)) { await enviar(env, from, await resumoSemanaTexto(env)); return true; }
-  if (/^(diagnostico( financeiro)?|onde (estamos|to|tou|estou) errando\??|raio.?x( financeiro)?|analise financeira|para onde (vai|foi) (o|meu) dinheiro\??)$/.test(msg)) { await enviar(env, from, '🩺 Analisando os números do app…'); await enviar(env, from, await diagnosticoFinanceiro(env)); return true; } // v397
+  if (/^(diagnostico( financeiro)?|onde (estamos|to|tou|estou) errando\??|raio.?x( financeiro)?|analise financeira|para onde (vai|foi) (o|meu) dinheiro\??)$/.test(msg)) { await enviar(env, from, '🩺 Analisando os números do app…'); { const dg = await diagnosticoFinanceiro(env); for (const t of [].concat(dg)) await enviar(env, from, t); } return true; } // v397
   if (/^(lucro|lucro do mes|lucro por (pedra|servico)|margem|quanto (eu )?lucrei( no mes| esse mes)?\??)$/.test(msg)) { await enviar(env, from, await lucroTexto(env)); return true; }
   if (/^(funcoes|funcoes da equipe|quem faz o que|equipe funcoes)$/.test(msg)) {
     const { map, cfg } = await funcoesEquipe(env);
