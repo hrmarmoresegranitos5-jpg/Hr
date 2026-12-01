@@ -23938,10 +23938,10 @@ async function igEntender(env, msg, postback) {
   for (const a of atts.slice(0, 3)) {
     const url = a.payload && a.payload.url;
     if (a.type === 'story_mention') { mencao = true; continue; }
-    if (a.type === 'image' && url) { const d = await igDescreverFoto(env, url); extras.push(d ? `[mandou uma foto: ${d}]` : '[mandou uma foto]'); }
+    if (a.type === 'image' && url) { const d = await igDescreverFoto(env, url); if (!texto && /destak|pr[eê]mio|marcas em|\bvote\b|vota[cç][aã]o/i.test(d || '')) voto = true; extras.push(d ? `[mandou uma foto: ${d}]` : '[mandou uma foto]'); }
     else if (a.type === 'audio' && url) { const t = await igTranscrever(env, url); extras.push(t ? `[áudio] ${t}` : '[mandou um áudio que não deu para ouvir]'); }
     else if (a.type === 'video') extras.push('[mandou um vídeo]');
-    else if (/share|reel|post/.test(String(a.type))) extras.push('[compartilhou uma publicação]');
+    else if (/share|reel|post/.test(String(a.type))) { if (!texto && /destak|pr[eê]mio|marcas em/i.test(JSON.stringify(a.payload || {}))) voto = true; extras.push('[compartilhou uma publicação]'); }
     else extras.push('[mandou um anexo]');
   }
   if (msg.reply_to && msg.reply_to.story) extras.unshift('[respondeu a um story da HR]');
