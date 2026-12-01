@@ -23910,9 +23910,17 @@ async function igTranscrever(env, url) {
 // transforma o que chegou (texto, botão, foto, áudio, story, compartilhamento) em texto para a IA
 async function igEntender(env, msg, postback) {
   if (postback) { const ib = IG_ICE_BREAKERS.find(x => x.payload === postback.payload); return { texto: (ib && ib.question) || postback.title || '' }; }
-  let texto = String(msg.text || '').trim(), mencao = false;
+  let texto = String(msg.text || '').trim(), mencao = false, voto = false;
   const extras = [];
-  for (const a of (Array.isArray(msg.attachments) ? msg.attachments : []).slice(0, 3)) {
+  const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
+  if (atts.length) await env.HR_KV.put('ig:raw:anexo', JSON.stringify(msg).slice(0, 4000), { expirationTtl: 7 * 86400 }).catch(() => {}); // v402: para conferir o formato
+  { // v402: "Mencionou você em um comentário" chega como mensagem → é voto no prêmio, não pergunta
+    const eu = await igEu(env).catch(() => null), me = '@' + String((eu && eu.username) || 'hrmarmoregranito').toLowerCase();
+    const bruto = JSON.stringify(msg).toLowerCase();
+    if (!texto && atts.length && (bruto.includes(me) || /mention|comment/.test(atts.map(a => a.type).join(' ')))) voto = true;
+    if (texto && igEhVoto(texto, eu)) voto = true;
+  }
+  for (const a of atts.slice(0, 3)) {
     const url = a.payload && a.payload.url;
     if (a.type === 'story_mention') { mencao = true; continue; }
     if (a.type === 'image' && url) { const d = await igDescreverFoto(env, url); extras.push(d ? `[mandou uma foto: ${d}]` : '[mandou uma foto]'); }
@@ -23923,7 +23931,7 @@ async function igEntender(env, msg, postback) {
   }
   if (msg.reply_to && msg.reply_to.story) extras.unshift('[respondeu a um story da HR]');
   texto = [extras.join(' '), texto].filter(Boolean).join(' ').trim();
-  return { texto, mencao };
+  return { texto, mencao, voto };
 }
 async function igSalvarConversa(env, de, c) {
   c.hist = (c.hist || []).slice(-20); c.em = Date.now();
@@ -23949,7 +23957,17 @@ async function igResponderDM(env, ev) {
   const quem = c.user ? '@' + c.user : (c.nome || 'Alguém');
   const linkPerfil = c.user ? `\ninstagram.com/${c.user}` : '';
   const pagina = c.ver || c.seg >= 3000;
-  const { texto, mencao } = await igEntender(env, msg, pb);
+  const { texto, mencao, voto } = await igEntender(env, msg, pb);
+  if (voto && !mencao) { // v402: alguém votou/marcou a HR num comentário → agradece no Direct, sem fazer pergunta
+    await igStat(env, 'votosDirect');
+    const kv = 'ig:votodm:' + de; if (await env.HR_KV.get(kv)) return;
+    await env.HR_KV.put(kv, '1', { expirationTtl: 3 * 86400 });
+    await igReagir(env, de, mid).catch(() => {});
+    const pn = c.nome && !pagina ? ', ' + c.nome.split(' ')[0] : '';
+    await igEnviarDM(env, de, `Muito obrigado pelo voto${pn}! 🙏 Seu apoio no Prêmio Marcas em Destak 2026 faz toda a diferença para a HR Mármores e Granitos.`).catch(() => {});
+    c.hist = [...(c.hist || []), { role: 'assistant', content: 'Muito obrigado pelo voto no Prêmio Marcas em Destak!' }]; await igSalvarConversa(env, de, c).catch(() => {});
+    return;
+  }
   // menção em story: agradece (se não for página) e avisa o dono para repostar
   if (mencao && !texto) {
     await igStat(env, 'mencoes');
