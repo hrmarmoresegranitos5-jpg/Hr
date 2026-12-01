@@ -27935,6 +27935,25 @@ async function igComandoDono(env, from, msg) {
     if (env._waitUntil) env._waitUntil(tarefa); else await tarefa;
     return true;
   }
+  if (/^(?:instagram |insta |ig )?agradece(?:r)? (?:os |todos os |todo mundo d?os? )?votos?$|^responder? (?:todo mundo|todos)(?: agora)?$|^(?:instagram|insta|ig) votos$/.test(msg)) { // v409: agradece no Direct quem votou hoje e ficou sem resposta certa
+    const l = await env.HR_KV.list({ prefix: 'ig:c:', limit: 1000 }).catch(() => ({ keys: [] }));
+    const lim = Date.now() - 23 * 3600000; let n = 0, ja = 0; const nomes = [];
+    for (const k of l.keys) {
+      if (k.metadata && k.metadata.em && k.metadata.em < lim) continue;
+      let c = null; try { c = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
+      if (!c || (c.em || 0) < lim) continue;
+      const de = k.name.slice(5);
+      const votou = (c.hist || []).some(h => { const t = String(h.content || ''); return h.role === 'user' && (/^\[(mandou um anexo|compartilhou uma publica)\]$/.test(t) || /^\[mandou uma foto\]$/.test(t) || (/^\[mandou uma foto:/.test(t) && /destak|pr[eê]mio|marcas em|vote|marmoraria|pil[aã]o arcado|categoria/i.test(t))); });
+      if (!votou) continue;
+      if (await env.HR_KV.get('ig:votodm:' + de)) { ja++; continue; }
+      await env.HR_KV.put('ig:votodm:' + de, '1', { expirationTtl: 3 * 86400 });
+      const pn = c.nome && !(c.ver || c.seg >= 3000) ? ', ' + c.nome.split(' ')[0] : '';
+      try { await igEnviarDM(env, de, `Muito obrigado pelo voto${pn}! 🙏 Seu apoio no Prêmio Marcas em Destak 2026 faz toda a diferença para a HR Mármores e Granitos.`); n++; if (c.user) nomes.push('@' + c.user); c.hist = [...(c.hist || []), { role: 'assistant', content: 'Muito obrigado pelo voto no Prêmio Marcas em Destak!' }]; await igSalvarConversa(env, de, c).catch(() => {}); } catch (e) { console.log('[IG] agradecer:', e.message); }
+      await new Promise(r => setTimeout(r, 1200));
+    }
+    await enviar(env, from, n ? `Agradeci no Direct ${n} pessoa(s) que votaram hoje: ${nomes.join(', ').slice(0, 1500)}${ja ? `\n${ja} já tinham recebido o agradecimento.` : ''}` : `Não achei ninguém novo para agradecer no Direct${ja ? ` (${ja} já tinham recebido)` : ''}.`);
+    return true;
+  }
   if (/^(instagram|insta|ig) bruto$/.test(msg)) { // v406: formato da última mensagem com anexo (para ajustar o reconhecimento)
     let r = 'Com anexo: ' + ((await env.HR_KV.get('ig:raw:anexo')) || 'nada') + '\n\nÚltima de todas: ' + ((await env.HR_KV.get('ig:raw:ultimo')) || 'nada') + '\n\nÚltimo aviso de menção em comentário: ' + ((await env.HR_KV.get('ig:raw:mencao')) || 'nenhum chegou') + '\nErro: ' + ((await env.HR_KV.get('ig:men:erro')) || 'nenhum'); r = r.replace(/https?:\/\/[^"\s]+/g, '[link]');
     await enviar(env, from, r.slice(0, 3000)); return true; }
