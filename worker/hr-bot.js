@@ -23929,11 +23929,13 @@ async function igEntender(env, msg, postback) {
   const extras = [];
   const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
   if (atts.length) await env.HR_KV.put('ig:raw:anexo', JSON.stringify(msg).slice(0, 4000), { expirationTtl: 7 * 86400 }).catch(() => {}); // v402: para conferir o formato
+  await env.HR_KV.put('ig:raw:ultimo', JSON.stringify(msg).slice(0, 4000), { expirationTtl: 7 * 86400 }).catch(() => {}); // v408
   { // v402: "Mencionou você em um comentário" chega como mensagem → é voto no prêmio, não pergunta
     const eu = await igEu(env).catch(() => null), me = '@' + String((eu && eu.username) || 'hrmarmoregranito').toLowerCase();
     const bruto = JSON.stringify(msg).toLowerCase();
     if (!texto && atts.length && (bruto.includes(me) || /mention|comment/.test(atts.map(a => a.type).join(' ')))) voto = true;
     if (texto && igEhVoto(texto, eu)) voto = true;
+    if (texto && Date.now() < Date.UTC(2027, 0, 1) && /mencionou|mentioned|em um coment|in a comment|destak|pr[eê]mio/i.test(texto) && texto.length < 160) voto = true; // v408
   }
   const premioAtivo = Date.now() < Date.UTC(2027, 0, 1) && String(env.IG_VOTO || '1') !== '0'; // v407: durante a votação, anexo sem texto ("mencionou você em um comentário") = voto
   for (const a of atts.slice(0, 3)) {
@@ -24111,6 +24113,7 @@ async function igVotoPodeResponder(env) { // limite por hora para o Instagram n�
   if (n >= 40) return false; await env.HR_KV.put(h, String(n + 1), { expirationTtl: 7200 }); return true;
 }
 async function igTratarMencao(env, v) {
+  await env.HR_KV.put('ig:raw:mencao', JSON.stringify(v || {}).slice(0, 1000) + ' @' + new Date().toISOString(), { expirationTtl: 7 * 86400 }).catch(() => {});
   if (await igPausado(env)) return;
   const cid = v && v.comment_id, mid = v && v.media_id; if (!cid || !mid) return;
   if (await env.HR_KV.get('ig:men:' + cid)) return; await env.HR_KV.put('ig:men:' + cid, '1', { expirationTtl: 30 * 86400 });
@@ -27933,8 +27936,8 @@ async function igComandoDono(env, from, msg) {
     return true;
   }
   if (/^(instagram|insta|ig) bruto$/.test(msg)) { // v406: formato da última mensagem com anexo (para ajustar o reconhecimento)
-    let r = (await env.HR_KV.get('ig:raw:anexo')) || 'nada guardado'; r = r.replace(/https?:\/\/[^"\s]+/g, '[link]');
-    await enviar(env, from, 'Última mensagem do Instagram com anexo:\n' + r.slice(0, 1500)); return true; }
+    let r = 'Com anexo: ' + ((await env.HR_KV.get('ig:raw:anexo')) || 'nada') + '\n\nÚltima de todas: ' + ((await env.HR_KV.get('ig:raw:ultimo')) || 'nada') + '\n\nÚltimo aviso de menção em comentário: ' + ((await env.HR_KV.get('ig:raw:mencao')) || 'nenhum chegou') + '\nErro: ' + ((await env.HR_KV.get('ig:men:erro')) || 'nenhum'); r = r.replace(/https?:\/\/[^"\s]+/g, '[link]');
+    await enviar(env, from, r.slice(0, 3000)); return true; }
   const m = msg.match(/^(?:instagram|insta|ig)\s+(pausar|parar|desligar|ligar|voltar|religar|resumo|status)$/) || msg.match(/^(pausar|parar|desligar|ligar|voltar|religar|resumo) (?:o )?(?:instagram|insta)$/);
   if (!m) return false;
   const a = m[1];
