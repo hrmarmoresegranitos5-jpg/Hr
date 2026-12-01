@@ -10851,10 +10851,73 @@ async function lucroTexto(env, mes) {
     `💵 Caixa do mês até hoje: entrou R$ ${reais(ent)} · saiu R$ ${reais(sai)} · *resultado R$ ${reais(ent - sai)}*`,
     '_A margem bruta desconta só a pedra; mão de obra, frete e custos fixos estão no resultado do caixa._'].join('\n');
 }
+
+// ══════════════════════════════════════════════════════════════════════
+// v397 · DIAGNÓSTICO FINANCEIRO ("diagnóstico", "onde estamos errando", "raio-x")
+// Lê o retrato do app (cfg:snapshot: finanças, boletos, agenda, orçamentos, resumo do mês) e mostra ONDE o dinheiro
+// está indo. Os números saem só das contas abaixo; a IA só escreve o parecer em cima deles.
+// ══════════════════════════════════════════════════════════════════════
+function diagGrupoSaida(desc) {
+  const d = normaliza(desc || '');
+  if (/pro.?labore|retirad|pessoal|casa\b|mercado\b|feira|escola|farmacia|lanche/.test(d)) return 'Retiradas / pessoal';
+  if (/salari|decendi|funcionari|diaria|vale\b|folha|ajudante|pagamento (do|de|ao) (hugo|fabricio|gibson|lucas|jefferson|ellen|cassio)/.test(d)) return 'Equipe (salários, vales)';
+  if (/brito|chapa|pedra|granito|marmore|quartzo|porcelanato|material/.test(d)) return 'Pedra / material';
+  if (/diesel|gasolina|combust|posto|oleo/.test(d)) return 'Combustível';
+  if (/disco|serra|ferrament|broca|cola|massa|resina|epox|silicone|insumo|lixa/.test(d)) return 'Insumos / ferramentas';
+  if (/aluguel|energia|luz|agua|internet|telefone|contador|imposto|das\b|simples|cloudflare|meta|anuncio|tráfego|trafego/.test(d)) return 'Custos fixos';
+  if (/emprestim|parcela|financiament|cartao|juros|banco/.test(d)) return 'Dívidas / cartão / juros';
+  return 'Outros';
+}
+async function diagnosticoFinanceiro(env) {
+  const snap = await lerSnapshotCompleto(env).catch(() => null), D = snap && snap.dados;
+  if (!D) return 'Ainda não tenho os dados do app. Abra o app no celular por 1 minuto (ele manda tudo) e me peça *diagnóstico* de novo.';
+  const hoje = dataBahia(), mes = hoje.slice(0, 7), r = v => 'R$ ' + reais(Math.round(+v || 0)), L = [];
+  const meses = Object.keys((D.financas && D.financas.totaisPorMes) || {}).sort().slice(-6), tm = (D.financas && D.financas.totaisPorMes) || {};
+  // 1) entra x sai por mês
+  const linhasMes = meses.map(m => { const x = tm[m] || {}; const sd = (+x.entradas || 0) - (+x.saidas || 0); return `• ${m.slice(5)}/${m.slice(2, 4)}: entrou ${r(x.entradas)} · saiu ${r(x.saidas)} · ${sd >= 0 ? 'sobrou' : '*faltou*'} ${r(Math.abs(sd))}`; });
+  const soma = k => meses.reduce((t, m) => t + (+(tm[m] || {})[k] || 0), 0), entT = soma('entradas'), saiT = soma('saidas');
+  // 2) para onde foi o dinheiro (lançamentos da janela)
+  const lanc = (D.financas && D.financas.lancamentos) || [], ini3 = isoSomaDias(hoje, -92);
+  const sai3 = lanc.filter(l => l.tipo === 'saida' && l.data >= ini3), ent3 = lanc.filter(l => l.tipo === 'entrada' && l.data >= ini3);
+  const grp = {}; for (const l of sai3) { const g = l.categoria === 'pro-labore' ? 'Retiradas / pessoal' : diagGrupoSaida(l.descricao); grp[g] = (grp[g] || 0) + (+l.valor || 0); }
+  const totSai3 = Object.values(grp).reduce((t, v) => t + v, 0), totEnt3 = ent3.reduce((t, l) => t + (+l.valor || 0), 0);
+  const gOrd = Object.entries(grp).sort((a, b) => b[1] - a[1]);
+  // 3) contas a pagar / a receber (boletos)
+  const bol = D.boletos || [], abertoP = bol.filter(b => b.tipo !== 'receber' && !['pago', 'cancelado'].includes(b.status));
+  const vencP = abertoP.filter(b => String(b.vencimento || '') < hoje), prox30 = abertoP.filter(b => String(b.vencimento || '') >= hoje && String(b.vencimento || '') <= isoSomaDias(hoje, 30));
+  const somaV = l => l.reduce((t, b) => t + (+b.valor || 0), 0);
+  // 4) serviços com saldo para receber (agenda)
+  const ag = D.agenda || [], aRec = ag.map(j => ({ j, sd: (+j.valor || 0) - (+j.pago || 0) })).filter(o => o.sd > 1 && o.j.valor > 0);
+  const aRecEntregue = aRec.filter(o => o.j.concluido || o.j.etapa === 'entregue'), aRecAndamento = aRec.filter(o => !(o.j.concluido || o.j.etapa === 'entregue'));
+  const andSemEntrada = ag.filter(j => !(j.concluido || j.etapa === 'entregue') && j.valor > 0 && (+j.pago || 0) < j.valor * 0.3);
+  // 5) orçamentos (90 dias)
+  const orc = (D.orcamentos || []).filter(o => String(o.data || '') >= isoSomaDias(hoje, -90));
+  const fech = orc.filter(o => /aprov|aceit|fech|entreg|conclu/.test(normaliza(o.status || ''))), abertos = orc.filter(o => /abert|pend/.test(normaliza(o.status || '')));
+  const vOrc = l => l.reduce((t, o) => t + (+o.valor || 0), 0);
+  const rf = D.resumoFinanceiro || {}, ma = rf.mesAnterior || {}, mat = rf.mesAtual || {};
+  // ── texto
+  L.push('🩺 *Diagnóstico financeiro da HR*', `_dados do app de ${dataBR(String(D.hoje || hoje).slice(0, 10))}_`, '');
+  L.push('*1. Entrou × saiu (últimos meses)*', ...linhasMes, `Total: entrou ${r(entT)} · saiu ${r(saiT)} · ${entT - saiT >= 0 ? 'sobrou' : '*faltou*'} ${r(Math.abs(entT - saiT))}`, '');
+  if (gOrd.length) L.push('*2. Para onde foi o dinheiro (últimos 3 meses)*', ...gOrd.map(([g, v]) => `• ${g}: ${r(v)} (${totSai3 ? Math.round(v / totSai3 * 100) : 0}%)`), `Total lançado: saiu ${r(totSai3)} · entrou ${r(totEnt3)}`, '');
+  if (rf.saldoCaixa != null) L.push(`*3. Caixa segundo o app:* ${r(rf.saldoCaixa)}`, '_Se na conta tem bem menos que isso, tem saída que não foi lançada no app (fornecedor, cartão, retirada). Esse é o primeiro furo a fechar._', '');
+  L.push('*4. Contas a pagar lançadas no app*', `• Vencidas: ${vencP.length} · ${r(somaV(vencP))}`, `• Próximos 30 dias: ${prox30.length} · ${r(somaV(prox30))}`, ...(vencP.length + prox30.length === 0 ? ['_A dívida com o fornecedor (J.C. Brito) não está no app: lance as parcelas em Finanças → Boletos para eu acompanhar._'] : []), '');
+  L.push('*5. Dinheiro para receber*', `• Serviços entregues com saldo: ${aRecEntregue.length} · ${r(aRecEntregue.reduce((t, o) => t + o.sd, 0))}`, ...aRecEntregue.sort((a, b) => b.sd - a.sd).slice(0, 6).map(o => `   - ${String(o.j.cliente || '').slice(0, 28)}: ${r(o.sd)}`), `• Em andamento (falta receber): ${aRecAndamento.length} · ${r(aRecAndamento.reduce((t, o) => t + o.sd, 0))}`, ...(andSemEntrada.length ? [`• ⚠️ ${andSemEntrada.length} serviço(s) em andamento com menos de 30% pago: ${andSemEntrada.slice(0, 5).map(j => String(j.cliente || '').split(' ')[0]).join(', ')}`] : []), '');
+  L.push('*6. Vendas (últimos 90 dias)*', `• Orçamentos: ${orc.length} · fechados ${fech.length} (${orc.length ? Math.round(fech.length / orc.length * 100) : 0}%) · ${r(vOrc(fech))}`, `• Esperando resposta: ${abertos.length} · ${r(vOrc(abertos))}`, '');
+  if (ma.mes) L.push(`*7. Lucro real de ${ma.mes.slice(5)}/${ma.mes.slice(2, 4)} (tela Pró-labore)*`, `recebido ${r(ma.recebido)} − material ${r(ma.custoMaterial)} − despesas ${r(ma.despesasReais)} = *${r(ma.lucroLiquido)}* · retirado ${r(ma.retirado)}${(+ma.retirado || 0) > Math.max(0, +ma.lucroLiquido || 0) ? ' ⚠️ *retirou mais do que lucrou*' : ''}`, '');
+  // parecer da IA (só em cima destes números)
+  let parecer = '';
+  try {
+    const dadosTxt = L.join('\n').replace(/[*_]/g, '');
+    parecer = await chamarIA(env, 'Você é um gerente financeiro experiente de pequenas marmorarias no Brasil. Recebe um diagnóstico com números REAIS. Escreva em português simples, sem emojis, sem markdown além de *negrito*, no máximo 8 linhas: (1) os 3 maiores erros que esses números mostram, cada um com o valor que comprova; (2) as 3 ações mais urgentes desta semana, concretas. Use SÓ os números do texto; se faltar dado para concluir algo, diga qual dado falta. Não invente valores.', [], dadosTxt, { maxTokens: 600, cat: 'diag' });
+  } catch (_) {}
+  if (parecer) L.push('*Parecer*', String(parecer).trim());
+  return L.join('\n').slice(0, 3900);
+}
 async function equipeExtrasComando(env, from, msg, bruto) {
   if (await desempComandoDono(env, from, msg, bruto).catch(e => { console.log('[DSM]', e.message); return false; })) return true; // v179
   if (/^(desempenho|desempenho (da equipe|do mes)|ranking( da equipe)?|produtividade)$/.test(msg)) { await enviar(env, from, await desempenhoTexto(env)); return true; }
   if (/^(resumo( da)? semana|resumo semanal|como foi a semana\??)$/.test(msg)) { await enviar(env, from, await resumoSemanaTexto(env)); return true; }
+  if (/^(diagnostico( financeiro)?|onde (estamos|to|tou|estou) errando\??|raio.?x( financeiro)?|analise financeira|para onde (vai|foi) (o|meu) dinheiro\??)$/.test(msg)) { await enviar(env, from, '🩺 Analisando os números do app…'); await enviar(env, from, await diagnosticoFinanceiro(env)); return true; } // v397
   if (/^(lucro|lucro do mes|lucro por (pedra|servico)|margem|quanto (eu )?lucrei( no mes| esse mes)?\??)$/.test(msg)) { await enviar(env, from, await lucroTexto(env)); return true; }
   if (/^(funcoes|funcoes da equipe|quem faz o que|equipe funcoes)$/.test(msg)) {
     const { map, cfg } = await funcoesEquipe(env);
