@@ -10836,6 +10836,13 @@ async function lucroTexto(env, mes) {
   const agrup = k => { const g = {}; for (const o of l) { const c = String(o[k] || '—').split('+')[0].trim() || '—'; g[c] = g[c] || { v: 0, c: 0, n: 0 }; g[c].v += o.valor; g[c].c += +o.custo || 0; g[c].n++; } return Object.entries(g).sort((a, b) => (b[1].v - b[1].c) - (a[1].v - a[1].c)).slice(0, 5); };
   let ent = 0, sai = 0; try { const u = await lancamentosUnificados(env, mes + '-01', dataBahia()); for (const r of u.itens) { if (r.type === 'in') ent += r.value; else sai += r.value; } } catch (_) {}
   const pct = (v, c) => v ? Math.round((v - c) / v * 100) + '%' : '—';
+  if (l.length && semCusto === l.length) { // v396: sem nenhum custo cadastrado a "margem 100%" engana → mostra só o vendido e o caixa
+    return [`📈 *Resultado de ${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+mes.slice(5) - 1]}/${mes.slice(0, 4)}*`, '',
+      `Serviços fechados: *${l.length}* · R$ ${reais(vend)}`,
+      ...agrup('projeto').map(([k, x]) => `• ${k}: ${x.n} · R$ ${reais(x.v)}`), '',
+      `💵 Caixa do mês até hoje: entrou R$ ${reais(ent)} · saiu R$ ${reais(sai)} · *resultado R$ ${reais(ent - sai)}*`, '',
+      '_A margem por pedra aparece quando o custo da chapa estiver nos orçamentos._'].join('\n');
+  }
   return [`📈 *Lucro de ${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+mes.slice(5) - 1]}/${mes.slice(0, 4)}*`, '',
     `Serviços fechados: *${l.length}* · R$ ${reais(vend)}`, `Custo da pedra (orçamentos): R$ ${reais(cust)}${semCusto ? ` _(${semCusto} sem custo cadastrado)_` : ''}`,
     `*Margem bruta: R$ ${reais(vend - cust)} (${pct(vend, cust)})*`, '',
@@ -13531,7 +13538,8 @@ function dsmLinhas(x, detalhe) {
   if (x.dias) L.push(`⏰ ${x.dias} dia(s) · ${String(x.horas).replace('.', ',')} h · chega ${dsmHH(x.entMed)} · sai ${dsmHH(x.saiMed)}${x.atrasos ? ` · ${x.atrasos} atraso(s)` : ' · sem atraso'}`);
   for (const [et, t] of Object.entries(x.tempos)) L.push(`⏱️ ${DSM_ET[et] || et}: ${dsmDur(t.med)} por serviço · ${t.minPt} min/ponto${x.antes && x.antes.tempos[et] ? dsmSeta(t.minPt, x.antes.tempos[et].minPt, true) : ''} (${t.n})`);
   const tp = x.noPrazo + x.atraso; L.push(`⭐ ${x.nota != null ? 'nota ' + String(x.nota).replace('.', ',') + ` (${x.nAval})` : 'sem avaliação'} · ${x.retrab} retrabalho(s)${tp ? ` · no prazo ${Math.round(x.noPrazo / tp * 100)}%` : ''}${x.perdas ? ' · perdas ' + dsmBRL(x.perdas) : ''}`);
-  if (x.salario) L.push(`💰 gerou ${dsmBRL(x.receita)} · salário do período ${dsmBRL(x.custo)} → *${String(x.retorno).replace('.', ',')}×* ${x.retorno >= x.mult ? '✅ se paga' : x.retorno >= 1 ? '🟡 abaixo da referência ' + x.mult + '×' : '🔴 não está se pagando'}`);
+  if (x.salario && !(x.receita > 0)) L.push(`💰 salário do período ${dsmBRL(x.custo)} · _as tarefas dele não têm valor de obra ligado, então não dá para dizer quanto gerou_`); // v396: "gerou R$ 0 · não está se pagando" era injusto
+  else if (x.salario) L.push(`💰 gerou ${dsmBRL(x.receita)} · salário do período ${dsmBRL(x.custo)} → *${String(x.retorno).replace('.', ',')}×* ${x.retorno >= x.mult ? '✅ se paga' : x.retorno >= 1 ? '🟡 abaixo da referência ' + x.mult + '×' : '🔴 não está se pagando'}`);
   else L.push(`💰 gerou ${dsmBRL(x.receita)} em serviços · _salário não cadastrado_`);
   if (detalhe) { const a = avaliarAumento(x); L.push('', `*Aumento?* ${a.veredito}`, ...a.criterios.map(c => `${c.ok ? '✅' : '❌'} ${c.txt}`)); }
   return L;
@@ -16486,7 +16494,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
   if (nome === 'desempenho_equipe') { const t = a.aumento && !a.funcionario ? await aumentoTexto(env) : await desempenhoEquipeTexto(env, a.dias || (a.funcionario ? 30 : 30), a.funcionario || ''); return { texto: t + '\n\nRepasse ao Sr. Hangel este relatório como está (pode resumir se ele pediu algo específico). Não invente números.' }; } // v179
   if (nome === 'folha_funcionarios') return await ferrFolhaFuncionarios(env, a); // v80
   if (nome === 'ponto_funcionario') return await ferrPontoFuncionario(env, a); // v80b
-  if (nome === 'enviar_relatorio_ponto') return { texto: await relEnviarAgora(env, String(a.funcionario || '')) + ' Repita isso ao Sr. Hangel em uma frase.' }; // v237
+  if (nome === 'enviar_relatorio_ponto') return { texto: await relEnviarAgora(env, String(a.funcionario || '')) + ' Repita isso ao Sr. Hangel em uma frase. NÃO acrescente avisos nem regras de pagamento que o relatório não aplica (ex.: "não será pago extra"): o relatório só muda pelo app. Se ele falou de extra não paga de outro período, diga que ela entra como "Restante não pago de período anterior" quando estiver lançada no app (RH → pagamento como pendente).' }; // v237 · v396
   if (nome === 'pagar_folha') return await rhFolhaPreparar(env, from, a); // v81
   if (nome === 'ponto_agora') { const a = await pontoAgora(env); return { texto: pontoAgoraTexto(a).replace(/\*/g, '') }; } // v85
   if (nome === 'revisar_boletos') { await bolRevIniciar(env, from); return { texto: 'A revisão dos boletos já começou com botões. Responda apenas: "Vamos lá."' }; } // v84
@@ -19114,6 +19122,7 @@ async function gctaTratar(env, it) {
   if (!o || !o.cobranca || !(Number(o.valor) > 0)) return;
   const linha = String(o.linha || '').replace(/\D/g, '').slice(0, 60), forn = String(o.fornecedor || 'Fornecedor').slice(0, 60), venc = /^\d{4}-\d{2}-\d{2}$/.test(String(o.vencimento || '')) ? o.vencimento : '';
   const kd = 'gcta:' + (linha || normaliza(forn + '|' + o.valor + '|' + venc).replace(/[^a-z0-9|.]/g, '').slice(0, 80)); if (await env.HR_KV.get(kd)) return; await env.HR_KV.put(kd, '1', { expirationTtl: 120 * 86400 });
+  { const k2 = 'gcta2:' + normaliza(forn).replace(/[^a-z0-9]/g, '').slice(0, 30) + '|' + Number(o.valor).toFixed(2); if (await env.HR_KV.get(k2)) return; await env.HR_KV.put(k2, '1', { expirationTtl: 5 * 86400 }); } // v396: o mesmo boleto em 2 e-mails (um com vencimento, outro sem) vinha 2 vezes
   await env.HR_KV.put('gx:c' + it.id, JSON.stringify({ forn, desc: String(o.descricao || '').slice(0, 80), valor: Number(o.valor), venc, linha, cat: o.categoria || '' }), { expirationTtl: 15 * 86400 });
   await enviarComBotoes(env, numeroDono(env), `🧾 *Cobrança no e-mail:* ${forn}${o.descricao ? ' — ' + String(o.descricao).slice(0, 60) : ''}\n*R$ ${reais(Number(o.valor))}*${venc ? ` · vence ${dataBR(venc)}` : ''}${linha ? '\nLinha digitável: ' + linha : ''}\nCadastro como conta a pagar no app (eu lembro antes de vencer)?`, [{ id: `gcta|${it.id}|s`, titulo: 'Cadastrar' }, { id: `gcta|${it.id}|n`, titulo: 'Ignorar' }]);
 }
@@ -34392,8 +34401,34 @@ async function tratarRecadoFuncionario(env, from, bruto, msg) {
   // v159b: pedido de áudio ou de mensagem com tom/estilo ("descontraído", "chamando de farofinha", "incentivando") → a IA escreve a mensagem (avisar_equipe)
   if (/\b(audio|audios|voz|descontraid\w*|engracad\w*|brincadeira|brincando|zoando|chamando|incentiv\w*|motiv\w*|elogi\w*|animad\w*|carinhos\w*|serio|seria|formal|criativ\w*|estilo|tom|caprich\w* na mensagem|escreve|escreva|crie|cria)\b/.test(msg)) return false;
   const cfg = await pontoCfg(env); if (!cfg.funcs.length) return false;
-  const alvo = funcsDoTexto(cfg, m[2].slice(0, 60)); if (!alvo.length) return false;
+  // v396: "manda o comprovante/a foto pro Gibson" → a foto que o dono acabou de mandar vai junto; "envie a foto pra ele" → o último que recebeu recado
+  const querMidia = /\b(comprovante|foto|fotos|imagem|print|recibo|arquivo|pdf|documento)\b/.test(msg);
+  let alvo = funcsDoTexto(cfg, m[2].slice(0, 60));
+  if (!alvo.length && querMidia && /\b(ele|ela|dele|dela)\b/.test(msg)) { try { const u = JSON.parse(await env.HR_KV.get('rec:ultalvo') || 'null'); if (u && Date.now() - u.em < 2 * 3600e3) alvo = cfg.funcs.filter(f => u.ids.includes(String(f.id))); } catch (_) {} }
+  if (!alvo.length) return false;
   const orig = String(bruto).trim();
+  if (querMidia) {
+    const fotos = await mrDesde(env, from, Date.now() - 30 * 60000).catch(() => []);
+    const ult = fotos.length ? fotos[fotos.length - 1] : null;
+    if (!ult) { await enviar(env, from, `Me mande a foto aqui e depois repita: *manda a foto pro ${String(alvo[0].nome).split(' ')[0]}*.`); return true; }
+    let leg = /comprovante|recibo/.test(msg) ? 'Comprovante do seu pagamento.' : '';
+    { const cm = /(?:\s(?:que|q)\s|:)\s*(.+)$/i.exec(orig); if (cm && cm[1].length > 3 && !/^(e|é)?\s*(o|a)?\s*(comprovante|foto)/i.test(cm[1])) leg = cm[1].charAt(0).toUpperCase() + cm[1].slice(1); }
+    let up = null; try { const b = await baixarMidia(env, ult.id); up = await subirMidiaMeta(env, b.buf, b.tipo || 'image/jpeg', 'foto.jpg'); } catch (e) { console.log('[RECADO FOTO]', e.message); }
+    const res = [];
+    for (const f of alvo) {
+      const n = String(f.nome).split(' ')[0];
+      if (!f.tel || !up) { res.push(`${n}: ${!f.tel ? 'sem telefone no RH' : 'não consegui pegar a foto'}`); continue; }
+      try { await postarMsg(env, normalizarBR(f.tel), { type: 'image', image: { id: up, caption: leg || undefined } }); res.push(`${n}: foto entregue ✅`); }
+      catch (e) { // fora das 24 h: chama pelo recado (modelo) e avisa
+        const via = await falarComFuncionario(env, f, (leg || 'Tenho uma foto para você') + ' — me responda aqui que eu mando.', { recado: true, titulo: 'Recado do Sr. Hangel', cfg }).catch(() => '');
+        res.push(`${n}: a foto não foi (ele não fala com a Helena há mais de 24 h); ${via ? 'chamei ele; quando ele responder, repita o pedido' : 'não consegui chamar'}`);
+      }
+    }
+    await mrUsar(env, from, [ult.id]).catch(() => {});
+    await env.HR_KV.put('rec:ultalvo', JSON.stringify({ ids: alvo.map(f => String(f.id)), em: Date.now() }), { expirationTtl: 7200 });
+    await enviar(env, from, res.join('\n'));
+    return true;
+  }
   let rec = '';
   { // v45: "fala pro Farofinha vir aqui", "manda o Gibson trazer a serra": verbo logo depois do nome vira "Vem aqui", "Traz a serra"
     const f0 = alvo[0], nomes = alvo.length === 1 ? [String(f0.nome).split(' ')[0], (cfg.apelidos || {})[f0.id] || ''].filter(Boolean) : [];
@@ -34423,6 +34458,7 @@ async function tratarRecadoFuncionario(env, from, bruto, msg) {
     } catch (_) {}
   }
   const res = await recadoEquipe(env, cfg, recadoVocativo(cfg, rec, alvo), rec);
+  await env.HR_KV.put('rec:ultalvo', JSON.stringify({ ids: alvo.map(f => String(f.id)), em: Date.now() }), { expirationTtl: 7200 }).catch(() => {});
   await enviar(env, from, `Recado: _${rec}_\n\n${res.join('\n')}` + (res.some(x => /guardado|app de ponto/.test(x)) && !env.TEMPLATE_FUNCIONARIO && !env.TEMPLATE_RECADO ? `\n\nPara chegar sempre no WhatsApp deles, falta o modelo aprovado (TEMPLATE_RECADO).` : ''));
   return true;
 }
@@ -34787,6 +34823,9 @@ Responda SÓ com JSON: {"resposta":"texto para o ${nome}","escalar":false,"resum
   if (rel && out.aprovou) await pontoRelDecidir(env, cfg, f, rel.df, 'ok');
   else if (doPonto && rel && rel.status !== 'aprovado' && out.escalar) await pontoRelDecidir(env, cfg, f, rel.df, 'duvida', texto);
   if (out.escalar) await env.HR_KV.put('dono:ultfunc', String(f.id), { expirationTtl: 6 * 3600 }).catch(() => {});
+  // v396: funcionário que manda 2-3 mensagens seguidas sobre o mesmo assunto gerava 2-3 avisos iguais ao dono → um aviso a cada 5 min por funcionário
+  if (out.escalar && await env.HR_KV.get('rh:escal:' + f.id)) out.escalar = false;
+  else if (out.escalar) await env.HR_KV.put('rh:escal:' + f.id, '1', { expirationTtl: 300 }).catch(() => {});
   if (out.escalar) await pontoAvisarDono(env, doPonto ? `❓ *${f.nome}* (RH${rel && rel.status !== 'aprovado' ? ', relatório do ' + rel.label : ''}): ${String(out.resumo_para_dono || texto).slice(0, 600)}\n\nCorrija em RH → Ponto e ajustes e toque em *Reenviar relatório*.` : `💬 *${f.nome}* disse: "${String(texto).slice(0, 500)}"`);
   return true;
 }
