@@ -24052,6 +24052,44 @@ async function igClassificarComentario(env, txt, legenda) {
       [], `Legenda do post: "${String(legenda || '').slice(0, 200)}"\nComentário: "${String(txt).slice(0, 400)}"`, { maxTokens: 200, model: env.AI_MODEL_IG || 'claude-haiku-5-5', timeoutMs: 20000 }));
   } catch (e) { console.log('[IG] comentário IA:', e.message); return null; }
 }
+// v401: PRÊMIO MARCAS EM DESTAK — quem comenta "@hrmarmoregranito" (voto) recebe agradecimento, no post da HR ou no post de outra página (webhook "mentions")
+const IG_VOTO_MSGS = [
+  'Muito obrigado pelo voto{u}! 🙏 Seu apoio no Prêmio Marcas em Destak é muito importante para a HR.',
+  'Obrigado demais{u}! 💛 Cada voto faz a diferença para a HR Mármores e Granitos.',
+  'Valeu pelo apoio{u}! 🙌 A equipe da HR agradece de coração.',
+  'Gratidão pelo voto{u}! ✨ Juntos vamos levar o prêmio para Pilão Arcado.',
+  'Muito obrigado{u}! 🙏 Seu voto ajuda a HR a crescer ainda mais.',
+  'Obrigado pela força{u}! 💪 Conte sempre com a HR Mármores e Granitos.',
+];
+function igEhVoto(txt, eu) {
+  const t = String(txt || '').toLowerCase().replace(/[\u{1F000}-\u{1FFFF}☀-➿️]/gu, '').replace(/\s+/g, ' ').trim();
+  const me = '@' + String((eu && eu.username) || 'hrmarmoregranito').toLowerCase();
+  if (!t.includes(me)) return false;
+  const resto = t.split(me).join(' ').replace(/[@#]\S+/g, ' ').replace(/[^a-zà-ú0-9 ]/gi, ' ').replace(/\s+/g, ' ').trim();
+  return resto.split(' ').filter(Boolean).length <= 6 && !/\b(quanto|preco|preço|valor|orcamento|orçamento|whats|contato)\b/.test(resto);
+}
+async function igVotoMsg(env, user) {
+  const n = (Number(await env.HR_KV.get('ig:voto:n')) || 0) + 1; await env.HR_KV.put('ig:voto:n', String(n));
+  return IG_VOTO_MSGS[n % IG_VOTO_MSGS.length].replace('{u}', user ? ', @' + user : '');
+}
+async function igVotoPodeResponder(env) { // limite por hora para o Instagram não achar que é spam
+  const h = 'ig:voto:h:' + new Date().toISOString().slice(0, 13), n = Number(await env.HR_KV.get(h)) || 0;
+  if (n >= 40) return false; await env.HR_KV.put(h, String(n + 1), { expirationTtl: 7200 }); return true;
+}
+async function igTratarMencao(env, v) {
+  if (await igPausado(env)) return;
+  const cid = v && v.comment_id, mid = v && v.media_id; if (!cid || !mid) return;
+  if (await env.HR_KV.get('ig:men:' + cid)) return; await env.HR_KV.put('ig:men:' + cid, '1', { expirationTtl: 30 * 86400 });
+  const eu = await igEu(env).catch(() => null); if (!eu) return;
+  let c = null; try { const j = await igApi(env, `/${eu.id}?fields=mentioned_comment.comment_id(${cid}){text,username,timestamp}`); c = j && j.mentioned_comment; } catch (e) { console.log('[IG] menção ler:', e.message); }
+  const user = String((c && c.username) || ''), txt = String((c && c.text) || '');
+  if (user && user.toLowerCase() === String(eu.username || '').toLowerCase()) return;
+  await igStat(env, 'mencoesComentario');
+  if (c && !igEhVoto(txt, eu)) { await notificarDono(env, Date.now(), `*Instagram — @${user || 'alguém'} citou a HR num comentário:* "${txt.slice(0, 200)}"\nNão respondi (não parece voto); vale o senhor olhar.`, { rotina: true }).catch(() => {}); return; }
+  if (!(await igVotoPodeResponder(env))) return;
+  try { await igApi(env, `/${eu.id}/mentions`, { method: 'POST', body: { comment_id: cid, media_id: mid, message: await igVotoMsg(env, user) } }); await igStat(env, 'votosAgradecidos'); }
+  catch (e) { console.log('[IG] menção responder:', e.message); await env.HR_KV.put('ig:men:erro', e.message.slice(0, 200), { expirationTtl: 7 * 86400 }); }
+}
 async function igTratarComentario(env, v) {
   if (String(env.IG_COMENTARIOS || '1') === '0' || await igPausado(env)) return;
   const eu = await igEu(env).catch(() => null);
@@ -24064,6 +24102,10 @@ async function igTratarComentario(env, v) {
   if (nCom >= 80) return;
   await env.HR_KV.put('ig:comdia:' + hoje, String(nCom + 1), { expirationTtl: 2 * 86400 });
   const nomeU = quem.username ? '@' + quem.username : '';
+  if (igEhVoto(txt, eu)) { // v401: voto no prêmio → agradece no comentário
+    if (await igVotoPodeResponder(env)) { try { await igApi(env, `/${v.id}/replies`, { method: 'POST', body: { message: await igVotoMsg(env, quem.username || '') } }); await igStat(env, 'votosAgradecidos'); } catch (e) { console.log('[IG] voto:', e.message); } }
+    return;
+  }
   if (await igEhPalavra(env, txt)) { await igPalavraComentario(env, v, quem, nomeU); return; } // v87: "Comente QUERO", sem IA
   const o = (await igClassificarComentario(env, txt, v.media && v.media.caption)) || { tipo: IG_RE_INTERESSE.test(txt) ? 'interesse' : 'outro' };
   const tipo = String(o.tipo || 'outro').toLowerCase();
@@ -24100,18 +24142,18 @@ async function igTratarPayload(env, payload) {
   if (!igAtivo(env) || !(await igToken(env))) return;
   for (const e of (payload.entry || [])) {
     for (const ev of (e.messaging || [])) { if (ev.message || ev.postback) await igResponderDM(env, ev).catch(err => falhou(env, 'Instagram: Direct', err)); }
-    for (const ch of (e.changes || [])) { if (ch.field === 'comments' && ch.value) await igTratarComentario(env, ch.value).catch(err => falhou(env, 'Instagram: comentário', err)); }
+    for (const ch of (e.changes || [])) { if (ch.field === 'comments' && ch.value) await igTratarComentario(env, ch.value).catch(err => falhou(env, 'Instagram: comentário', err)); else if (ch.field === 'mentions' && ch.value) await igTratarMencao(env, ch.value).catch(err => falhou(env, 'Instagram: menção', err)); }
   }
 }
 // liga os avisos (mensagens, comentários, botões) e as perguntas frequentes do Direct
 async function igPreparar(env) {
   const passos = [];
   let ok = false;
-  for (const campos of [['messages', 'comments', 'messaging_postbacks'], ['messages', 'comments']]) {
+  for (const campos of [['messages', 'comments', 'messaging_postbacks', 'mentions'], ['messages', 'comments', 'messaging_postbacks'], ['messages', 'comments']]) {
     try { const j = await igApi(env, '/me/subscribed_apps', { method: 'POST', body: { subscribed_fields: campos } }); if (j && j.success) { passos.push('Avisos ligados: ' + campos.join(', ')); ok = true; break; } }
     catch (e) { passos.push('Avisos (' + campos.length + '): ' + e.message.slice(0, 100)); }
   }
-  if (!ok) { try { const tk = await igToken(env); const r = await fetch(`${IG_API}/me/subscribed_apps?subscribed_fields=messages,comments,messaging_postbacks&access_token=${encodeURIComponent(tk)}`, { method: 'POST' }); const j = await r.json().catch(() => ({})); passos.push('Avisos: ' + (j.success ? 'ligados' : String((j.error && j.error.message) || r.status).slice(0, 120))); } catch (_) {} }
+  if (!ok) { try { const tk = await igToken(env); const r = await fetch(`${IG_API}/me/subscribed_apps?subscribed_fields=messages,comments,messaging_postbacks,mentions&access_token=${encodeURIComponent(tk)}`, { method: 'POST' }); const j = await r.json().catch(() => ({})); passos.push('Avisos: ' + (j.success ? 'ligados' : String((j.error && j.error.message) || r.status).slice(0, 120))); } catch (_) {} }
   try { const j = await igApi(env, '/me/messenger_profile', { method: 'POST', body: { platform: 'instagram', ice_breakers: [{ call_to_actions: IG_ICE_BREAKERS, locale: 'default' }] } }); passos.push('Perguntas frequentes do Direct: ' + (j && j.result === 'success' || j && j.success ? 'ligadas' : JSON.stringify(j).slice(0, 80))); }
   catch (e) { passos.push('Perguntas frequentes do Direct: ' + e.message.slice(0, 120)); }
   return passos;
@@ -24119,10 +24161,11 @@ async function igPreparar(env) {
 // rotina (cron): prepara uma vez, lembrete para quem parou no meio, resumo semanal
 async function igRotina(env) {
   if (!igAtivo(env) || !(await igToken(env))) return;
-  if (!(await env.HR_KV.get('ig:preparado:v65'))) {
-    await env.HR_KV.put('ig:preparado:v65', '1');
+  if (!(await env.HR_KV.get('ig:preparado:v401'))) {
+    await env.HR_KV.put('ig:preparado:v401', '1');
     const p = await igPreparar(env);
     await env.HR_KV.put('ig:preparo', JSON.stringify(p), { expirationTtl: 30 * 86400 });
+    if (!p.some(x => /mentions/.test(x) && /ligados/.test(x))) await notificarDono(env, Date.now(), `*Instagram:* não consegui ligar o aviso de menções (para agradecer os votos em posts de outras páginas). ${p.join(' | ').slice(0, 300)}`).catch(() => {});
   }
   const { min } = agoraBahia();
   if (String(env.IG_LEMBRETE || '1') !== '0' && min >= 8 * 60 && min < 20 * 60 && !(await igPausado(env))) {
