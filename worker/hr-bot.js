@@ -23953,8 +23953,15 @@ async function igResponderDM(env, ev) {
   // menção em story: agradece (se não for página) e avisa o dono para repostar
   if (mencao && !texto) {
     await igStat(env, 'mencoes');
-    if (!pagina) { await igReagir(env, de, mid); await igEnviarDM(env, de, `Que alegria ver a HR no seu story${c.nome ? ', ' + c.nome.split(' ')[0] : ''}! Muito obrigada pela confiança e pela indicação. 🙏`).catch(() => {}); }
-    await notificarDono(env, Date.now(), `*Instagram — ${quem} marcou a HR num story.* ${pagina ? '(é uma página)' : 'Agradeci no Direct.'} Vale o senhor abrir o Direct e repostar no story da HR.${linkPerfil}`).catch(() => {});
+    // v400: campanha do Prêmio Marcas em Destak 2026 — agradece TODOS que marcam (pessoas e páginas), 1 vez por dia por perfil
+    const pn = c.nome && !pagina ? ', ' + c.nome.split(' ')[0] : '';
+    const premio = Date.now() < Date.UTC(2027, 0, 1);
+    const txt = premio
+      ? `Muito obrigado por marcar a HR${pn}! 🙏 Seu apoio no Prêmio Marcas em Destak 2026 (categoria Marmoraria, Pilão Arcado) faz toda a diferença para nós. Conte sempre com a HR Mármores e Granitos!`
+      : `Que alegria ver a HR no seu story${pn}! Muito obrigado pela confiança e pela indicação. 🙏`;
+    const kAg = 'ig:agrad:' + de + ':' + dataBahia(); let ag = false;
+    if (!(await env.HR_KV.get(kAg))) { await env.HR_KV.put(kAg, '1', { expirationTtl: 2 * 86400 }); await igReagir(env, de, mid).catch(() => {}); ag = await igEnviarDM(env, de, txt).then(() => true).catch(() => false); }
+    await notificarDono(env, Date.now(), `*Instagram — ${quem} marcou a HR num story.* ${pagina ? '(é uma página) ' : ''}${ag ? 'Agradeci no Direct.' : 'Já tinha agradecido hoje.'} Vale o senhor repostar no story da HR.${linkPerfil}`).catch(() => {});
     return;
   }
   if (!texto) return;
