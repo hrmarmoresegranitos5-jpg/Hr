@@ -10904,6 +10904,14 @@ async function diagnosticoFinanceiro(env) {
   L.push('*5. Dinheiro para receber*', `• Serviços entregues com saldo: ${aRecEntregue.length} · ${r(aRecEntregue.reduce((t, o) => t + o.sd, 0))}`, ...aRecEntregue.sort((a, b) => b.sd - a.sd).slice(0, 6).map(o => `   - ${String(o.j.cliente || '').slice(0, 28)}: ${r(o.sd)}`), `• Em andamento (falta receber): ${aRecAndamento.length} · ${r(aRecAndamento.reduce((t, o) => t + o.sd, 0))}`, ...(andSemEntrada.length ? [`• ⚠️ ${andSemEntrada.length} serviço(s) em andamento com menos de 30% pago: ${andSemEntrada.slice(0, 5).map(j => String(j.cliente || '').split(' ')[0]).join(', ')}`] : []), '');
   L.push('*6. Vendas (últimos 90 dias)*', `• Orçamentos: ${orc.length} · fechados ${fech.length} (${orc.length ? Math.round(fech.length / orc.length * 100) : 0}%) · ${r(vOrc(fech))}`, `• Esperando resposta: ${abertos.length} · ${r(vOrc(abertos))}`, '');
   if (ma.mes) L.push(`*7. Lucro real de ${ma.mes.slice(5)}/${ma.mes.slice(2, 4)} (tela Pró-labore)*`, `recebido ${r(ma.recebido)} − material ${r(ma.custoMaterial)} − despesas ${r(ma.despesasReais)} = *${r(ma.lucroLiquido)}* · retirado ${r(ma.retirado)}${(+ma.retirado || 0) > Math.max(0, +ma.lucroLiquido || 0) ? ' ⚠️ *retirou mais do que lucrou*' : ''}`, '');
+  // 8) v397c: retiradas que a Helena registrou × o que o app conta como "já retirado"
+  try {
+    const u = await lancamentosUnificados(env, isoSomaDias(hoje, -92), hoje), ehRet = x => x.type === 'out' && (/labore|retirada/i.test(String(x.cat || '')) || /^retirada\b/i.test(String(x.desc || '')));
+    const porMes = {}; for (const x of u.itens.filter(ehRet)) { const m = String(x.date).slice(0, 7); porMes[m] = (porMes[m] || 0) + (+x.value || 0); }
+    const pend = (u.pendentes || []).filter(x => x.type === 'out'), pendRet = pend.filter(ehRet);
+    L.push('*8. Suas retiradas*', ...Object.keys(porMes).sort().map(m => `• ${m.slice(5)}/${m.slice(2, 4)}: Helena registrou ${r(porMes[m])}`), ...(mat.mes ? [`• No app (Pró-labore) neste mês: ${r(mat.retirado)}`] : []), ...(ma.mes ? [`• No app (Pró-labore) mês passado: ${r(ma.retirado)}`] : []),
+      pend.length ? `• ⚠️ ${pend.length} gasto(s) que a Helena lançou ainda NÃO entraram no app (${r(pend.reduce((t, x) => t + (+x.value || 0), 0))}${pendRet.length ? `, sendo ${r(pendRet.reduce((t, x) => t + (+x.value || 0), 0))} de retirada` : ''}). Abra o app e toque em Finanças → 🧠 Sincronizar com o bot.` : '• Tudo o que a Helena lançou já está no app.', '');
+  } catch (e) { console.log('[DIAG] retiradas:', e.message); }
   // parecer da IA (só em cima destes números)
   let parecer = '';
   try {
