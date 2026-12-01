@@ -23935,14 +23935,15 @@ async function igEntender(env, msg, postback) {
     if (!texto && atts.length && (bruto.includes(me) || /mention|comment/.test(atts.map(a => a.type).join(' ')))) voto = true;
     if (texto && igEhVoto(texto, eu)) voto = true;
   }
+  const premioAtivo = Date.now() < Date.UTC(2027, 0, 1) && String(env.IG_VOTO || '1') !== '0'; // v407: durante a votação, anexo sem texto ("mencionou você em um comentário") = voto
   for (const a of atts.slice(0, 3)) {
     const url = a.payload && a.payload.url;
     if (a.type === 'story_mention') { mencao = true; continue; }
-    if (a.type === 'image' && url) { const d = await igDescreverFoto(env, url); if (!texto && /destak|pr[eê]mio|marcas em|\bvote\b|vota[cç][aã]o/i.test(d || '')) voto = true; extras.push(d ? `[mandou uma foto: ${d}]` : '[mandou uma foto]'); }
+    if (a.type === 'image' && url) { const d = await igDescreverFoto(env, url); if (!texto && premioAtivo && (!d || /destak|pr[eê]mio|marcas em|\bvote\b|vota[cç][aã]o|marmoraria|pil[aã]o arcado|categoria|2026|trof[eé]u|dourad/i.test(d))) voto = true; extras.push(d ? `[mandou uma foto: ${d}]` : '[mandou uma foto]'); }
     else if (a.type === 'audio' && url) { const t = await igTranscrever(env, url); extras.push(t ? `[áudio] ${t}` : '[mandou um áudio que não deu para ouvir]'); }
     else if (a.type === 'video') extras.push('[mandou um vídeo]');
-    else if (/share|reel|post/.test(String(a.type))) { if (!texto && /destak|pr[eê]mio|marcas em/i.test(JSON.stringify(a.payload || {}))) voto = true; extras.push('[compartilhou uma publicação]'); }
-    else extras.push('[mandou um anexo]');
+    else if (/share|reel|post/.test(String(a.type))) { if (!texto && premioAtivo) voto = true; extras.push('[compartilhou uma publicação]'); }
+    else { if (!texto && premioAtivo) voto = true; extras.push('[mandou um anexo]'); }
   }
   if (msg.reply_to && msg.reply_to.story) extras.unshift('[respondeu a um story da HR]');
   texto = [extras.join(' '), texto].filter(Boolean).join(' ').trim();
