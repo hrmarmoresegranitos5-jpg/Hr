@@ -10924,6 +10924,22 @@ async function diagnosticoFinanceiro(env) {
 }
 async function equipeExtrasComando(env, from, msg, bruto) {
   if (await etpcProcurarComando(env, from, msg).catch(e => { console.log('[ETPC] procurar:', e.message); return false; })) return true; // v398b
+  { // v398d: "o Lucas ajudou no corte do Raimundo" → entra junto na etapa (pontos divididos)
+    const mA = /^(?:o |a )?([a-z]+) (?:tambem )?ajudou (?:o [a-z]+ )?(?:n[oa] |a )?(corte|acabamento|polimento|fabricacao|instalacao|entrega)\s+(?:d[oae]s? |de )?(?:servico d[oae] |cliente )?(.{3,40})$/.exec(msg);
+    if (mA) {
+      const cfg = await pontoCfg(env).catch(() => null), f = cfg && cfg.funcs.find(y => normaliza(String(y.nome).split(' ')[0]) === mA[1] || normaliza((cfg.apelidos || {})[y.id] || '') === mA[1]);
+      if (f) {
+        const tk = tokensPedra(mA[3]); const ps = (await pedidosProducao(env, q => nomeTodos(q.nome, tk)).catch(() => [])).sort((a, b) => (+b.id || 0) - (+a.id || 0));
+        const p = ps.find(q => (q.prodLog || []).some(y => y.e === mA[2])), lg = p && (p.prodLog || []).filter(y => y.e === mA[2]).pop();
+        if (!lg) { await enviar(env, from, `Não achei ${mA[2]} registrado de ${mA[3]}.`); return true; }
+        lg.por = [...new Set([...(lg.por || []).map(String), String(f.id)])]; p.atualizado = Date.now(); await salvarPedido(env, p);
+        const nf = apelidoFunc(cfg, f) || String(f.nome).split(' ')[0];
+        await enviar(env, from, `✅ ${nf} entrou junto no ${mA[2]} de *${p.nome}*: os pontos ficam divididos.`);
+        if (f.tel) await enviar(env, normalizarBR(String(f.tel)), `✅ O Sr. Hangel registrou que você ajudou no ${mA[2]} de *${p.nome}*. Os pontos entram para você também.`).catch(() => {});
+        return true;
+      }
+    }
+  }
   if (await desempComandoDono(env, from, msg, bruto).catch(e => { console.log('[DSM]', e.message); return false; })) return true; // v179
   if (/^(desempenho|desempenho (da equipe|do mes)|ranking( da equipe)?|produtividade)$/.test(msg)) { await enviar(env, from, await desempenhoTexto(env)); return true; }
   if (/^(resumo( da)? semana|resumo semanal|como foi a semana\??)$/.test(msg)) { await enviar(env, from, await resumoSemanaTexto(env)); return true; }
@@ -11569,7 +11585,8 @@ async function producaoStatusTool(env, a) {
   if (etapa === 'instalacao' || etapa === 'entrega' || etapa === 'retirada') { ped.entregueEm = ped.entregueEm || ts; ped.entFeitoPor = ped.entFeitoPor || ids[0]; if (!ped.fabProntoEm) ped.fabProntoEm = ts; }
   if (etapa === 'finalizado' && ids.length) ped.prodLog.push({ e: 'fabricacao', por: ids, ts, dono: 1 });
   if (etapa === 'instalacao' || etapa === 'entrega' || etapa === 'retirada' || (etapa === 'finalizado' && /instal|cozinha|bancada|banheiro|lavat|montag|obra/.test(normaliza(env._agBruto || '') + ' ' + normaliza(ped.projetoApp || '')))) await appMarcarEntregue(env, ped); // v276
-  await salvarPedido(env, ped);
+  if (!ped.criado) ped.criado = Date.now(); ped.atualizado = Date.now(); // v398d: registro aberto agora tem data (a lista acha ele)
+  await salvarPedido(env, ped); env._prodUltPid = String(ped.id); // v398d: quem chamou sabe qual pedido foi
   if ((etapa === 'instalacao' || etapa === 'entrega') && ped.numero) await garDoPedido(env, ped).catch(() => {});
   for (const id of ids) await metaChecar(env, id);
   const nomes = []; for (const id of ids) nomes.push(await respNome(env, id));
@@ -18988,8 +19005,9 @@ async function etapaConfBotao(env, from, id) {
   env._agBruto = `${x.func} ${x.leg || ''} ${x.cliente}`;
   if (comOrc && !/aceit|aprov|fech/i.test(x.orc.status || '') && x.orc.id) await confEnfileirar(env, { tipo: 'orc_aceito', orcId: x.orc.id, cliente: x.orc.cliente, valor: x.orc.valor }).catch(() => {}); // o app marca o orçamento como aceito
   const r = await producaoStatusTool(env, { cliente: x.cliente, etapa: x.etapa || 'inicio', funcionarios: [x.func], ...(x.item ? { item: x.item } : {}), ...((x.novo || comOrc) ? { novo_servico: true, pedra: x.pedra || (comOrc ? x.orc.material : '') || '' } : {}) }).catch(e => ({ erro: true, texto: e.message }));
+  if (!(r && r.erro) && env._prodUltPid) x.pid = env._prodUltPid; // v398d
   if (comOrc && !(r && r.erro)) { // liga o pedido aberto ao orçamento (valor, nº, projeto) — assim entra nos números e nas metas
-    try { const tk = tokensPedra(x.cliente); const ps = await pedidosProducao(env, p => !p.entregueEm && nomeTodos(p.nome, tk) && Date.now() - (p.criado || 0) < 10 * 60000); const p = ps[ps.length - 1];
+    try { const p = x.pid ? await lerPedido(env, x.pid).catch(() => null) : null;
       if (p) { p.qId = p.qId || x.orc.id || null; p.orcNum = p.orcNum || x.orc.orcNum || ''; if (!(+p.valor > 0) && x.orc.valor) p.valor = x.orc.valor; p.projetoApp = p.projetoApp || x.orc.projeto || ''; if (!p.numero && x.orc.tel) { const d = String(x.orc.tel).replace(/\D/g, ''); if (d.length >= 10) p.numero = normalizarBR(d.startsWith('55') ? d : '55' + d); }
         if (!p.resumoApp && (x.orc.orcNum || x.orc.id)) { const pf = await orcPdfLer(env, x.orc.orcNum, x.orc.id).catch(() => null); if (pf && pf.resumo) { p.resumoApp = pf.resumo; if (!(p.pecas || []).length) p.pecas = pecasDoResumo(pf.resumo); } }
         await salvarPedido(env, p); x.pid = p.id; } } catch (e) { console.log('[ETPC] ligar orçamento:', e.message); }
@@ -19044,8 +19062,8 @@ async function etpcAjudanteBotao(env, from, id) {
   await env.HR_KV.delete('etpaj:' + aid);
   if (fid === 'n') { await enviar(env, from, `Certo, os pontos ficam só com o ${x.func}.`); return true; }
   const cfg = await pontoCfg(env).catch(() => null), f = cfg && cfg.funcs.find(y => String(y.id) === String(fid)); if (!f) { await enviar(env, from, 'Não achei esse funcionário.'); return true; }
-  const tk = tokensPedra(x.cliente); let ps = []; try { ps = await pedidosProducao(env, p => nomeTodos(p.nome, tk) && Date.now() - (p.atualizado || p.criado || 0) < 3 * 86400000); } catch (_) {}
-  const p = (x.pid && ps.find(y => String(y.id) === String(x.pid))) || ps[ps.length - 1];
+  let p = x.pid ? await lerPedido(env, x.pid).catch(() => null) : null; // v398d: pelo id (a lista do KV demora a mostrar um registro novo)
+  if (!p) { const tk = tokensPedra(x.cliente); let ps = []; try { ps = await pedidosProducao(env, q => nomeTodos(q.nome, tk) && Date.now() - (q.atualizado || q.criado || +q.id || 0) < 3 * 86400000); } catch (_) {} p = ps.sort((a, b) => (+b.id || 0) - (+a.id || 0))[0] || null; }
   const lg = p && (p.prodLog || []).filter(y => y.e === x.etapa).pop();
   if (!lg) { await enviar(env, from, `Não achei o registro do ${ETAPA_NOME2[x.etapa] || 'serviço'} de ${x.cliente} para incluir o ${String(f.nome).split(' ')[0]}. Lance pelo app em Produção.`); return true; }
   lg.por = [...new Set([...(lg.por || []).map(String), String(f.id)])];
