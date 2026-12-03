@@ -97,6 +97,7 @@
       }
 
       document.getElementById('pdfPrazoDias').value = '';
+      _extrasPrazo(); // v2: botão "Entrega hoje" + horário
       window._pdfModo = 'agenda';
       showMd('pdfPrazoMd');
       setTimeout(function(){ if(typeof pdfSetModo==='function') pdfSetModo('agenda'); }, 50);
@@ -105,8 +106,11 @@
 
   // Confirmar prazo no modal
   window.pdfConfirmPrazo = function () {
-    var dias = parseInt(document.getElementById('pdfPrazoDias').value, 10);
-    if (!dias || dias < 1) { toast('Informe os dias de produção'); return; }
+    var _vd = String(document.getElementById('pdfPrazoDias').value || '').trim();
+    var dias = parseInt(_vd, 10);
+    if (_vd === '' || isNaN(dias) || dias < 0) { toast('Informe os dias de produção (0 = entrega hoje)'); return; }
+    var _hEl = document.getElementById('pdfPrazoHora'), hora = _hEl ? String(_hEl.value || '') : '';
+    if (dias === 0) window._pdfModo = 'manual'; // entrega hoje: conta de hoje, sem fila
 
     var hoje = td();
     var last = lastEnd();
@@ -116,13 +120,13 @@
     // Urgente: também conta do hoje (fura a fila)
     // Agenda: espera o fim da fila
     var base = (isModoManual || isUrgent) ? hoje : ((last && last > hoje) ? last : hoje);
-    var dataEst = addD(base, dias);
+    var dataEst = dias === 0 ? hoje : addD(base, dias);
 
     var emProd = (DB.j || []).filter(function (j) { return !j.done; }).length;
 
     window._pdfPrazoData = {
       dias: dias, base: base, dataEst: dataEst,
-      lastEnd: last, emProd: emProd, hoje: hoje, isUrgent: isUrgent
+      lastEnd: last, emProd: emProd, hoje: hoje, isUrgent: isUrgent, hora: hora
     };
 
     // Guarda o prazo no próprio orçamento — ao ACEITAR no Histórico o app usa isso
@@ -138,6 +142,7 @@
           o.prazoEntrega = dataEst;
           o.prazoModo = isModoManual ? 'manual' : 'agenda';
           o.prazoUrgente = isUrgent;
+          o.prazoHora = hora || o.prazoHora || '';
           o.pdfGerado = true;
           o.pdfData = hoje;
         });
@@ -148,6 +153,18 @@
     closeAll();
     setTimeout(function () { _originalGerarPDF(); }, 150);
   };
+
+  // v2 (03/12/2026): "Entrega hoje" (0 dias) e horário de entrega no modal do PDF
+  function _extrasPrazo() {
+    var inp = document.getElementById('pdfPrazoDias'); if (!inp) return;
+    try { inp.setAttribute('min', '0'); } catch (e) {}
+    if (document.getElementById('pdfPrazoExtras')) { var h0 = document.getElementById('pdfPrazoHora'); if (h0) h0.value = ''; return; }
+    var box = document.createElement('div'); box.id = 'pdfPrazoExtras'; box.style.cssText = 'margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px';
+    box.innerHTML = '<button type="button" id="pdfHojeBt" style="padding:12px;border-radius:12px;border:1px solid var(--gold);background:rgba(201,168,76,.12);color:var(--gold);font-weight:800">🚚 Entrega hoje</button>'
+      + '<label style="display:flex;flex-direction:column;gap:4px;font-size:.72rem;color:var(--t3);font-weight:700;letter-spacing:.04em">HORÁRIO (opcional)<input type="time" id="pdfPrazoHora" style="padding:10px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2,#1a1a1a);color:var(--t1,#fff);font-size:1rem"></label>';
+    inp.parentNode.insertBefore(box, inp.nextSibling);
+    document.getElementById('pdfHojeBt').addEventListener('click', function () { inp.value = '0'; if (typeof pdfSetModo === 'function') pdfSetModo('manual'); try { document.getElementById('pdfPrazoHora').focus(); } catch (e) {} });
+  }
 
   // Limpa após uso (chamado dentro do template)
   window._pdfClearPrazo = function () {
