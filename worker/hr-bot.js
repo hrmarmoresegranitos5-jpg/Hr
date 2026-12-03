@@ -1581,6 +1581,135 @@ async function rhAvisos(env) {
 //   e botão "Já paguei"). "pagar 2" manda o código do boleto 2 em mensagem separada (fácil de copiar).
 //   Todo dia às 7h, se houver vencido / vencendo hoje ou amanhã, ela avisa sozinha.
 // ═════════════════════════════════════════════════════════════════════════════
+// ═════════════════════════════════════════════════════════════════════════════
+// v418: PERFIL DA EMPRESA NO GOOGLE — a Helena coloca as fotos das obras e responde as avaliações.
+//   Precisa: API liberada pelo Google (caso 7-1569000042656) + secrets GBP_CLIENT_ID e GBP_CLIENT_SECRET (OAuth "Aplicativo da Web",
+//   URI de redirecionamento: <site>/google/callback). Pelo WhatsApp: "conectar google" · "google status" · "avaliações google" · "google fotos agora".
+//   Avaliações 4–5 estrelas: responde sozinha. 1–3 estrelas: manda a resposta pronta ao Sr. Hangel para aprovar (botões).
+//   Fotos: toda segunda 10h publica até 3 fotos novas de obras do portfólio (tipo trabalho).
+// ═════════════════════════════════════════════════════════════════════════════
+const GBP_ON = env => !!(env.GBP_CLIENT_ID && env.GBP_CLIENT_SECRET);
+async function gbpToken(env) {
+  const c = await env.HR_KV.get('gbp:at'); if (c) return c;
+  const rt = await env.HR_KV.get('gbp:rt'); if (!rt || !GBP_ON(env)) return '';
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: env.GBP_CLIENT_ID, client_secret: env.GBP_CLIENT_SECRET, refresh_token: rt, grant_type: 'refresh_token' }) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.access_token) { console.log('[GBP] token:', JSON.stringify(j).slice(0, 200)); return ''; }
+  await env.HR_KV.put('gbp:at', j.access_token, { expirationTtl: Math.max(60, (j.expires_in || 3600) - 120) });
+  return j.access_token;
+}
+async function gbpApi(env, url, opt = {}) {
+  const t = await gbpToken(env); if (!t) throw new Error('Google não conectado');
+  const r = await fetch(url, { ...opt, headers: { authorization: 'Bearer ' + t, 'content-type': 'application/json', ...(opt.headers || {}) } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Google ${r.status}: ${String((j.error && j.error.message) || '').slice(0, 160)}`);
+  return j;
+}
+async function gbpLocal(env) { try { return JSON.parse((await env.HR_KV.get('gbp:loc')) || 'null'); } catch (_) { return null; } } // {acc:'accounts/1', loc:'locations/2', nome}
+async function gbpLinkConectar(env) {
+  const k = estId(16); await env.HR_KV.put('gbp:state:' + k, '1', { expirationTtl: 3600 });
+  return `${await urlPublica(env)}/google/conectar?k=${k}`;
+}
+async function rotaGoogle(req, env, url) {
+  const base = await urlPublica(env), redir = base + '/google/callback';
+  const pag = (t, x) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#0d0d0e;color:#f2efe8;font:16px system-ui;padding:30px;text-align:center"><h2 style="color:#d9b86a">${t}</h2><p>${x}</p></body>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  if (url.pathname === '/google/conectar') {
+    const k = url.searchParams.get('k') || ''; if (!(await env.HR_KV.get('gbp:state:' + k))) return pag('Link vencido', 'Mande "conectar google" para a Helena e use o link novo.');
+    if (!GBP_ON(env)) return pag('Falta configurar', 'As chaves GBP_CLIENT_ID e GBP_CLIENT_SECRET ainda não foram colocadas no Cloudflare.');
+    const q = new URLSearchParams({ client_id: env.GBP_CLIENT_ID, redirect_uri: redir, response_type: 'code', scope: 'https://www.googleapis.com/auth/business.manage', access_type: 'offline', prompt: 'consent', state: k });
+    return Response.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q.toString(), 302);
+  }
+  if (url.pathname === '/google/callback') {
+    const k = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '';
+    if (!(await env.HR_KV.get('gbp:state:' + k)) || !code) return pag('Não deu certo', 'Link vencido ou acesso negado. Mande "conectar google" de novo.');
+    await env.HR_KV.delete('gbp:state:' + k);
+    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, client_id: env.GBP_CLIENT_ID, client_secret: env.GBP_CLIENT_SECRET, redirect_uri: redir, grant_type: 'authorization_code' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.refresh_token) return pag('Não deu certo', 'O Google não devolveu a autorização. Tente de novo com a conta dona do perfil.');
+    await env.HR_KV.put('gbp:rt', j.refresh_token); if (j.access_token) await env.HR_KV.put('gbp:at', j.access_token, { expirationTtl: Math.max(60, (j.expires_in || 3600) - 120) });
+    let msg = '';
+    try {
+      const a = await gbpApi(env, 'https://mybusinessaccountmanagement.googleapis.com/v1/accounts');
+      let achou = null;
+      for (const acc of (a.accounts || [])) {
+        const l = await gbpApi(env, `https://mybusinessbusinessinformation.googleapis.com/v1/${acc.name}/locations?readMask=name,title&pageSize=20`).catch(() => ({}));
+        for (const loc of (l.locations || [])) if (!achou || /hr|m[aá]rmore/i.test(loc.title || '')) achou = { acc: acc.name, loc: loc.name, nome: loc.title || '' };
+      }
+      if (achou) { await env.HR_KV.put('gbp:loc', JSON.stringify(achou)); msg = `✅ Google conectado: *${achou.nome}*. A partir de agora eu respondo as avaliações e coloco as fotos das obras.`; }
+      else msg = '⚠️ Conectei a conta, mas não achei o perfil da empresa nela. Conecte com a conta dona do perfil (hrproplay).';
+    } catch (e) { msg = '⚠️ Conectei, mas o Google recusou ler o perfil: ' + e.message + '. Se a API ainda não foi liberada, espere o e-mail de aprovação.'; }
+    await pontoAvisarDono(env, msg).catch(() => {});
+    return pag(msg.startsWith('✅') ? 'Pronto! ✅' : 'Quase lá', msg.replace(/\*/g, ''));
+  }
+  return null;
+}
+const GBP_ESTRELAS = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+async function gbpRespostaIA(env, rv) {
+  const nota = GBP_ESTRELAS[rv.starRating] || 0, nome = String((rv.reviewer && rv.reviewer.displayName) || '').split(' ')[0];
+  const sis = `Você responde avaliações do Google da HR Mármores e Granitos (marmoraria em Pilão Arcado-BA). Escreva a RESPOSTA PÚBLICA da empresa, em português do Brasil, 1 a 3 frases, calorosa e profissional, sem emojis em excesso (no máximo 1), chamando o cliente pelo primeiro nome se houver. Nota ${nota}/5. Se for elogio: agradeça citando algo do que ele escreveu. Se for crítica: peça desculpas sem discutir, diga que quer resolver e convide a falar no WhatsApp (74) 99148-4460. Nunca invente fatos, preços ou promessas. Responda só o texto.`;
+  const t = await chamarIA(env, sis, [], `Cliente: ${nome || '(sem nome)'}\nAvaliação: ${String(rv.comment || '(só nota, sem texto)').slice(0, 1500)}`, { maxTokens: 220, cat: 'google' }).catch(() => '');
+  return String(t || '').replace(/^["“]|["”]$/g, '').trim().slice(0, 1000) || (nota >= 4 ? `Muito obrigado${nome ? ', ' + nome : ''}! Ficamos felizes em fazer parte do seu projeto. Conte sempre com a HR Mármores e Granitos.` : '');
+}
+async function gbpResponder(env, reviewName, texto) { return gbpApi(env, `https://mybusiness.googleapis.com/v4/${reviewName}/reply`, { method: 'PUT', body: JSON.stringify({ comment: texto }) }); }
+async function gbpAvaliacoes(env, manual) {
+  const L = await gbpLocal(env); if (!L) { if (manual) await pontoAvisarDono(env, 'Google ainda não conectado. Mande *conectar google*.'); return; }
+  const j = await gbpApi(env, `https://mybusiness.googleapis.com/v4/${L.acc}/${L.loc}/reviews?pageSize=20&orderBy=updateTime%20desc`);
+  let auto = 0, pend = 0;
+  for (const rv of (j.reviews || [])) {
+    if (rv.reviewReply || await env.HR_KV.get('gbp:rv:' + rv.reviewId)) continue;
+    const nota = GBP_ESTRELAS[rv.starRating] || 0, txt = await gbpRespostaIA(env, rv);
+    if (!txt) continue;
+    if (nota >= 4) { await gbpResponder(env, rv.name, txt); await env.HR_KV.put('gbp:rv:' + rv.reviewId, 'auto', { expirationTtl: 400 * 86400 }); auto++;
+      await pontoAvisarDono(env, `⭐ Nova avaliação ${'★'.repeat(nota)} de *${(rv.reviewer && rv.reviewer.displayName) || 'cliente'}*: "${String(rv.comment || '').slice(0, 200)}"\n\nRespondi no Google: _${txt}_`).catch(() => {}); }
+    else { const id = estId(8); await env.HR_KV.put('gbp:rvp:' + id, JSON.stringify({ name: rv.name, rid: rv.reviewId, txt }), { expirationTtl: 15 * 86400 }); await env.HR_KV.put('gbp:rv:' + rv.reviewId, 'pend', { expirationTtl: 15 * 86400 }); pend++;
+      await enviarComBotoes(env, numeroDono(env), `⚠️ Avaliação ${nota}★ no Google de *${(rv.reviewer && rv.reviewer.displayName) || 'cliente'}*:\n"${String(rv.comment || '(sem texto)').slice(0, 400)}"\n\nResposta que preparei:\n_${txt}_\n\nPublico? (para mudar, responda: *google resposta:* seu texto)`, [{ id: 'gbprv|' + id + '|s', titulo: 'Publicar' }, { id: 'gbprv|' + id + '|n', titulo: 'Não responder' }]);
+      await env.HR_KV.put('gbp:rvult', id, { expirationTtl: 2 * 86400 }); }
+  }
+  if (manual && !auto && !pend) await pontoAvisarDono(env, '✅ Nenhuma avaliação nova sem resposta no Google.');
+}
+async function gbpBotao(env, from, id) {
+  const [, k, c] = id.split('|'); let x = null; try { x = JSON.parse((await env.HR_KV.get('gbp:rvp:' + k)) || 'null'); } catch (_) {}
+  if (!x) { await enviar(env, from, 'Essa avaliação já foi resolvida.'); return true; }
+  await env.HR_KV.delete('gbp:rvp:' + k);
+  if (c !== 's') { await env.HR_KV.put('gbp:rv:' + x.rid, 'nao', { expirationTtl: 400 * 86400 }); await enviar(env, from, 'Certo, não respondi.'); return true; }
+  try { await gbpResponder(env, x.name, x.txt); await env.HR_KV.put('gbp:rv:' + x.rid, 'ok', { expirationTtl: 400 * 86400 }); await enviar(env, from, '✅ Resposta publicada no Google.'); }
+  catch (e) { await enviar(env, from, 'Não consegui publicar: ' + e.message); }
+  return true;
+}
+async function gbpFotos(env, manual) {
+  const L = await gbpLocal(env); if (!L) { if (manual) await pontoAvisarDono(env, 'Google ainda não conectado. Mande *conectar google*.'); return; }
+  const base = await urlPublica(env), lista = (await lerPortfolio(env)).filter(i => i && i.tipo === 'trabalho' && !i.semFoto).reverse();
+  const feitas = [];
+  for (const it of lista) {
+    if (feitas.length >= 3) break;
+    if (await env.HR_KV.get('gbp:ft:' + it.id)) continue;
+    try { await gbpApi(env, `https://mybusiness.googleapis.com/v4/${L.acc}/${L.loc}/media`, { method: 'POST', body: JSON.stringify({ mediaFormat: 'PHOTO', locationAssociation: { category: 'AT_WORK' }, sourceUrl: `${base}/portfolio/foto/${encodeURIComponent(it.id)}`, description: String(it.nome || it.texto || 'Obra HR Mármores e Granitos').slice(0, 300) }) });
+      await env.HR_KV.put('gbp:ft:' + it.id, String(Date.now())); feitas.push(String(it.nome || it.texto || 'obra').slice(0, 40)); }
+    catch (e) { console.log('[GBP] foto:', e.message); if (manual) await pontoAvisarDono(env, 'O Google recusou uma foto: ' + e.message).catch(() => {}); break; }
+  }
+  if (feitas.length) await pontoAvisarDono(env, `📸 Coloquei ${feitas.length} foto(s) de obras no Google: ${feitas.join(', ')}.`).catch(() => {});
+  else if (manual) await pontoAvisarDono(env, 'Não há foto nova de obra no portfólio para colocar no Google. Mande fotos com a legenda *portfólio:*.').catch(() => {});
+}
+async function gbpRotina(env) {
+  if (!GBP_ON(env) || !(await env.HR_KV.get('gbp:loc'))) return;
+  const ag = agoraBahia();
+  if (ag.min >= 8 * 60 && ag.min < 21 * 60 && !(await env.HR_KV.get('gbp:chkrv'))) { await env.HR_KV.put('gbp:chkrv', '1', { expirationTtl: 3 * 3600 }); await gbpAvaliacoes(env).catch(e => console.log('[GBP] avaliações:', e.message)); }
+  if (ag.dia === 1 && ag.min >= 10 * 60 && ag.min < 12 * 60 && await umaVez(env, 'gbpfotos:' + dataBahia(), 2)) await gbpFotos(env).catch(e => console.log('[GBP] fotos:', e.message));
+}
+async function gbpComando(env, from, msg, bruto) {
+  if (/^conectar (o )?google$|^ligar (o )?google$/.test(msg)) {
+    if (!GBP_ON(env)) { await enviar(env, from, 'Para conectar o Google falta colocar no Cloudflare as chaves *GBP_CLIENT_ID* e *GBP_CLIENT_SECRET* (o Claude te guia quando a API for aprovada).'); return true; }
+    await enviar(env, from, `Abra este link e entre com a conta *dona do perfil* (hrproplay), depois toque em *Permitir*:\n${await gbpLinkConectar(env)}`); return true; }
+  if (/^google status$|^status (do )?google$/.test(msg)) { const L = await gbpLocal(env); await enviar(env, from, !GBP_ON(env) ? 'Google: falta configurar as chaves no Cloudflare.' : L ? `Google conectado: *${L.nome}*. Avaliações conferidas a cada 3 h; fotos novas toda segunda.` : 'Google: chaves ok, falta conectar. Mande *conectar google*.'); return true; }
+  if (/^(avaliacoes|avaliações|responder avaliacoes|responder avaliações) (do )?google$/.test(msg)) { await gbpAvaliacoes(env, true).catch(e => enviar(env, from, 'Erro no Google: ' + e.message)); return true; }
+  if (/^google fotos( agora)?$|^(colocar|postar) fotos no google$/.test(msg)) { await gbpFotos(env, true).catch(e => enviar(env, from, 'Erro no Google: ' + e.message)); return true; }
+  const mr = String(bruto || '').match(/^\s*google resposta:\s*([\s\S]{3,1000})$/i);
+  if (mr) { const k = await env.HR_KV.get('gbp:rvult'); let x = null; try { x = k ? JSON.parse((await env.HR_KV.get('gbp:rvp:' + k)) || 'null') : null; } catch (_) {}
+    if (!x) { await enviar(env, from, 'Não há avaliação esperando resposta.'); return true; }
+    try { await gbpResponder(env, x.name, mr[1].trim()); await env.HR_KV.delete('gbp:rvp:' + k); await env.HR_KV.put('gbp:rv:' + x.rid, 'ok', { expirationTtl: 400 * 86400 }); await enviar(env, from, '✅ Sua resposta foi publicada no Google.'); } catch (e) { await enviar(env, from, 'Não consegui publicar: ' + e.message); }
+    return true; }
+  return false;
+}
 async function bolAbertos(env) {
   const snap = await lerSnapshotCompleto(env).catch(() => null);
   const bs = (snap && snap.dados && Array.isArray(snap.dados.boletos)) ? snap.dados.boletos.filter(b => b && b.tipo !== 'receber' && (b.status === 'pendente' || b.status === 'vencido')) : [];
@@ -2726,6 +2855,7 @@ async function tratarBotao(env, from, id, F) {
   if (id === 'folha_ok' || id === 'folha_no' || id === 'folha_prep' || id === 'folha_ja') return rhFolhaBotao(env, from, id); // v81
   if (id.startsWith('bolrev|')) return bolRevBotao(env, from, id); // v84
   if (id.startsWith('bolpg|')) return bolPgBotao(env, from, id); // v417
+  if (id.startsWith('gbprv|')) return gbpBotao(env, from, id); // v418
   if (id.startsWith('igq|')) return igAgendarBotao(env, from, id); // v87
   if (id.startsWith('fer|')) return feriadoBotao(env, from, id); // v90e
   if (id.startsWith('feravc|')) return feriadoAvisarClientesBotao(env, from, id); // v91
@@ -14969,6 +15099,7 @@ async function despachoComandoDono(env, from, bruto, msg) {
     if (mj) { const nomes = mj[1] ? mj[1].split(/,| e /).map(x => x.trim()).filter(Boolean) : null; const cfg = await pontoCfg(env);
       if (!nomes || nomes.every(n => cfg.funcs.some(f => normaliza(f.nome).split(' ').includes(normaliza(n).split(' ')[0])))) return rhFolhaJaPaguei(env, from, nomes); } } // v86: "Lucas saiu agora" sem precisar da IA
   if (/^(quem (esta|ta|tá|está) (trabalhando|na oficina|ai|aí)|ponto (de )?hoje|como (esta|ta) o ponto|quem (bateu|chegou|faltou)( o ponto)?( hoje)?)\??$/.test(msg)) { await enviar(env, from, pontoAgoraTexto(await pontoAgora(env))); return true; } // v85
+  if (await gbpComando(env, from, msg, bruto).catch(e => { console.log('[GBP] cmd:', e.message); return false; })) return true; // v418
   if (/^(?:(?:meus|os|quais|ver|mostra|mostrar|me mostra)\s+)?(?:boletos?|contas a pagar|contas pra pagar)(?:\s+(?:vencidos?|a pagar|em aberto|da semana|de hoje|hoje|pendentes?|atrasados?))?\??$|^quais boletos (?:estao|tao|tão) vencidos\??$|^(?:tem )?boletos? vencidos?\??$/.test(msg)) { await bolPainel(env, from); return true; } // v417
   { const mp = msg.match(/^(?:pagar|codigo|código|link|pix)\s+(?:o\s+|do\s+)?(\d{1,2})$/); if (mp && await env.HR_KV.get('bol:lista')) return bolPagarN(env, from, +mp[1]); } // v417
   if (/^(arrumar|arruma|organizar|organiza|revisar|revisa|conferir|confere|atualizar|atualiza|ajeitar|faxina( n?os)?)( (os|meus|nos|dos))? boletos?$|^boletos? (baguncado|baguncados|desatualizado|desatualizados)/.test(msg)) { await bolRevIniciar(env, from); return true; } // v84
@@ -36034,6 +36165,7 @@ async function pontoRotina(env) {
   }
   await aidPerguntar(env, false).catch(e => console.log('aid', e && e.message)); // v249
   if (await umaVez(env, 'telfix:v246', 3650)) { const cfgT = await pontoCfg(env); for (const f of cfgT.funcs) if (f.tel) await eqTelGravar(env, f.id, f.tel, 'já cadastrado').catch(() => {}); } // v246
+  await gbpRotina(env).catch(e => console.log('[GBP] rotina:', e.message)); // v418
   { const agB = agoraBahia(); if (agB.min >= 7 * 60 && agB.min < 9 * 60 && await umaVez(env, 'bolavis:' + dataBahia(), 1)) await bolPainel(env, numeroDono(env), true).catch(e => console.log('boletos aviso', e && e.message)); } // v417: aviso diário dos boletos
   if (await umaVez(env, 'eqfix:v414hugo', 30)) { try { const c0 = await pontoCfg(env), fz = c0.funcs.find(f => f.tel && ultimos8(f.tel) === '88722812'); if (fz) { const r = await eqDesfazerTel(env, fz.id, fz.tel); if (r) await pontoAvisarDono(env, `🔧 Me corrigi: o número (74) 98872-2812 é do *cliente* Hugo (peitoris), não do funcionário. O cadastro do funcionário *${r.nome}* voltou ${r.velho ? 'para ' + fmtNumero(r.velho) : 'para sem número (mande o contato dele com "esse é o funcionário Hugo")'}.`); } } catch (e) { console.log('fix hugo', e && e.message); } } // v414
   if (await umaVez(env, 'eqctth:v226', 30)) await eqContatosHistorico(env).then(r => { if (r.feitos.filter(x => !x.ja).length) return pontoAvisarDono(env, `✅ Cadastrei na equipe pelos contatos que o senhor me mandou:\n${eqResumoCadastro(r.cfg, r.feitos.filter(x => !x.ja))}`); }).catch(e => console.log('hist contatos', e && e.message)); // v225
@@ -39051,6 +39183,7 @@ export default {
     if (url.pathname === '/totem' || url.pathname.startsWith('/totem/')) { const r = await rotaTotem(req, env, ctx, url); if (r) return r; } // v312: totem do balcão
     if (url.pathname.startsWith('/balcao/')) { const r = await balcaoRota(req, env, url); if (r) return r; } // v320: parear o tablet
     if (url.pathname.startsWith('/cam/')) { const r = await rotaCam(req, env, url); if (r) return r; } // v317: câmeras (agente do PC)
+    if (url.pathname === '/google/conectar' || url.pathname === '/google/callback') { const r = await rotaGoogle(req, comKV(env), url); if (r) return r; } // v418
     if (url.pathname === '/boletos' || url.pathname === '/boletos/pago') { const r = await rotaBoletos(req, comKV(env), url); if (r) return r; } // v417
     if (url.pathname === '/tela' || url.pathname === '/tela/dados' || url.pathname.startsWith('/tela/img/') || url.pathname.startsWith('/tela/insp/') || url.pathname.startsWith('/tela/arq/') || url.pathname.startsWith('/tela/vid/')) { const r = await rotaTela(req, env, url); if (r) return r; } // v277
     if (url.pathname === '/painel' || url.pathname.startsWith('/painel/')) { const r = await rotaPainelVendas(req, comKV(env), url, ctx); if (r) return r; } // v103
