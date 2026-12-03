@@ -198,6 +198,7 @@
     var linha = String(p.linhaDig || '').replace(/\D/g, '');
     if (!DB.b) DB.b = [];
     var ja = DB.b.find(function (x) { if (!x || x.status === 'cancelado') return false; var l = String(x.linhaDig || '').replace(/\D/g, ''); if (linha && l && l === linha) return true; return Math.abs((+x.valor || 0) - valor) < 0.01 && String(x.venc || '') === venc && norm(x.cli || '') === norm(p.cli || ''); });
+    if (ja && linha && !String(ja.linhaDig || '').replace(/\D/g, '')) { ja.linhaDig = linha; DB.sv(); try { if (typeof _bRerender === 'function') _bRerender(); } catch (e) {} return { ok: true, mensagem: 'Código de barras salvo no boleto de ' + (ja.cli || ja.desc || '') + ' (R$ ' + fm(ja.valor) + ').' }; } // v417d: PDF do boleto encaminhado à Helena
     if (ja) return { ok: true, mensagem: 'Esse boleto de ' + (ja.cli || ja.desc || '') + ' (R$ ' + fm(valor) + ') já estava cadastrado.' };
     var cli = String(p.cli || 'Fornecedor').slice(0, 60);
     var hoje = typeof td === 'function' ? td() : new Date().toISOString().slice(0, 10);
