@@ -10925,6 +10925,7 @@ async function diagnosticoFinanceiro(env) {
 async function equipeExtrasComando(env, from, msg, bruto) {
   if (await etpcProcurarComando(env, from, msg).catch(e => { console.log('[ETPC] procurar:', e.message); return false; })) return true; // v398b
   if (await etpcCorrigirCliente(env, from, bruto, msg).catch(e => { console.log('[ETPC] corrigir:', e.message); return false; })) return true; // v403
+  await eqCorrigirCadastroTexto(env, from, msg).catch(e => console.log('[EQ] corrigir cad:', e.message)); // v414
   { // v398d: "o Lucas ajudou no corte do Raimundo" → entra junto na etapa (pontos divididos)
     const mA = /^(?:o |a )?([a-z]+) (?:tambem )?ajudou (?:o [a-z]+ )?(?:n[oa] |a )?(corte|acabamento|polimento|fabricacao|instalacao|entrega)\s+(?:d[oae]s? |de )?(?:servico d[oae] |cliente )?(.{3,40})$/.exec(msg);
     if (mA) {
@@ -12887,10 +12888,21 @@ async function eqManualPara(env, fid) {
   return r;
 }
 async function eqContatoDono(env, from, m) { // v225: cadastra direto, sem botão de confirmação
-  const itens = eqContatosDe(m); if (!itens.length) return false;
+  let itens = eqContatosDe(m); if (!itens.length) return false;
   const cfg0 = await pontoCfg(env);
-  const algum = itens.some(it => eqFuncPorNomeTexto(cfg0, it.nm));
+  await env.HR_KV.put('dono:cttult', JSON.stringify({ itens: itens.map(x => ({ nm: x.nm, tel: x.tel })), em: Date.now() }), { expirationTtl: 6 * 3600 }).catch(() => {}); // v414: último contato que o dono mandou (para falar com o cliente certo)
   const legenda = String(m._legenda || '');
+  { // v413: contato com o MESMO NOME de um funcionário que JÁ TEM outro telefone = é cliente xará (ex.: Hugo cliente × Hugo funcionário). Não troca o telefone do funcionário.
+    const so8 = t => String(t || '').replace(/\D/g, '').slice(-8);
+    const xara = [];
+    for (const it of itens) { const f = eqFuncPorNomeTexto(cfg0, it.nm); if (!f || (f.tel && so8(f.tel) === so8(it.tel))) continue;
+      if (f.tel) { xara.push(it); continue; } // funcionário já tem outro número
+      const oc = await orcsDoCliente(env, it.nm).catch(() => null); if (oc && (oc.lista || []).length && !legenda.match(/funcionari|equipe|trabalha/i)) xara.push(it); } // tem orçamento com esse nome = cliente
+    if (xara.length) { itens = itens.filter(it => !xara.includes(it));
+      await enviar(env, from, `ℹ️ ${xara.map(x => `*${x.nm}* ${fmtNumero(x.tel)}`).join(', ')}: tem o mesmo nome de alguém da equipe, mas é *cliente* (tem orçamento ou o funcionário já tem outro número). Não mexi no cadastro da equipe. Se for o funcionário, mande o contato de novo com a legenda _funcionário_.`).catch(() => {});
+      if (!itens.length) return false; }
+  }
+  const algum = itens.some(it => eqFuncPorNomeTexto(cfg0, it.nm));
   if (!algum && !(legenda && eqFuncPorNomeTexto(cfg0, legenda))) {
     // nome do contato não é de ninguém da equipe: guarda 30 min; se o dono disser "esse é o Lucas", cadastra
     if (!cfg0.funcs.some(f => !f.tel)) return false;
@@ -12898,6 +12910,7 @@ async function eqContatoDono(env, from, m) { // v225: cadastra direto, sem botã
     return false; // segue o fluxo normal do contato
   }
   const r = await eqRegistrarContatos(env, itens, legenda);
+  { const nf = r.feitos.filter(x => !x.ja); if (nf.length === 1) await env.HR_KV.put('eq:ultcad', JSON.stringify({ fid: String(nf[0].f.id), tel: nf[0].tel, em: Date.now() }), { expirationTtl: 3 * 3600 }); } // v414: para desfazer se era cliente
   if (r.sobra.length) await env.HR_KV.put('eq:cttpend', JSON.stringify({ itens: r.sobra, em: Date.now() }), { expirationTtl: 1800 });
   const linhas = [r.feitos.length ? `✅ Cadastrei na equipe:\n${eqResumoCadastro(r.cfg, r.feitos)}` : '', r.sobra.length ? `Não sei de quem é: ${r.sobra.map(x => `${x.nm || 'sem nome'} ${fmtNumero(x.tel)}`).join(', ')}. Se for da equipe, me diga o nome (ex.: _esse é o Lucas_).` : ''].filter(Boolean);
   if (linhas.length) await enviar(env, from, linhas.join('\n\n'));
@@ -15976,7 +15989,7 @@ const FERRAMENTAS = [
   },
   {
     name: 'producao_status',
-    description: 'ATUALIZA A PRODUÇÃO pelo que o Sr. Hangel conta: quem fez qual etapa de qual serviço (soma pontos na meta). Uma chamada por etapa; vários funcionários na mesma etapa dividem os pontos. Ex.: "hoje Fabrício e Lucas começaram a fabricação da Maria" (etapa inicio), "Fabrício terminou a fabricação da Maria" (fabricacao), "Hugo finalizou o serviço da Maria" (finalizado), "Gibson e Jefferson instalaram a bancada da Maria" (instalacao), "Fabrício cortou e Lucas fez os acabamentos dos peitoris da Maria" (duas chamadas: corte com Fabrício; acabamento com Lucas). ATENÇÃO AO TEMPO DO VERBO: só marque como feito o que ele disse no PASSADO ("instalaram", "terminou"). Futuro ou presente ("vão instalar", "hoje instalam", "estão instalando", "amanhã entrega") é vai_fazer=true — marcar antes da hora emite a garantia e dá pontos sem o serviço existir. Para algo que a pessoa VAI fazer use vai_fazer=true: "hoje Gibson vai acabar a cozinha da Maria, que Fabrício terminou de cortar ontem" = duas chamadas: corte com Fabrício e data de ontem; depois etapa fabricacao, funcionarios [Gibson], vai_fazer true, tarefa "acabamento". Etapas: inicio, corte, acabamento, fabricacao, finalizado, instalacao, entrega, retirada.',
+    description: 'ATUALIZA A PRODUÇÃO pelo que o Sr. Hangel conta: quem fez qual etapa de qual serviço (soma pontos na meta). Uma chamada por etapa; vários funcionários na mesma etapa dividem os pontos. Ex.: "hoje Fabrício e Lucas começaram a fabricação da Maria" (etapa inicio), "Fabrício terminou a fabricação da Maria" (fabricacao), "Hugo finalizou o serviço da Maria" (finalizado), "Gibson e Jefferson instalaram a bancada da Maria" (instalacao), "Fabrício cortou e Lucas fez os acabamentos dos peitoris da Maria" (duas chamadas: corte com Fabrício; acabamento com Lucas). ATENÇÃO AO TEMPO DO VERBO: só marque como feito o que ele disse no PASSADO ("instalaram", "terminou"). Futuro ou presente ("vão instalar", "hoje instalam", "estão instalando", "amanhã entrega") é vai_fazer=true — marcar antes da hora emite a garantia e dá pontos sem o serviço existir. Para algo que a pessoa VAI fazer use vai_fazer=true: "hoje Gibson vai acabar a cozinha da Maria, que Fabrício terminou de cortar ontem" = duas chamadas: corte com Fabrício e data de ontem; depois etapa fabricacao, funcionarios [Gibson], vai_fazer true, tarefa "acabamento". Etapas: inicio, corte, acabamento, fabricacao, finalizado, instalacao, entrega, retirada. v413: NUNCA peça medidas, tamanho, acabamento (1 lado/2 lados/45°) nem quantidade para registrar etapa ou pontos: chame a ferramenta com o que ele disse (os pontos saem do orçamento do app; sem orçamento a ferramenta pergunta pelos botões). Se a peça é só parte do serviço ("só duas peças de várias"), passe pecas com o número dito. "Fulano fechou" quando Fulano é CLIENTE com orçamento = venda fechada (não é etapa de produção).',
     input_schema: { type: 'object', properties: { novo_servico: { type: 'boolean', description: 'true quando a peça/pedra é de OUTRO projeto do mesmo cliente que não está aberto (ex.: o Cássio tem lavatórios abertos e o Fabrício cortou soleiras Branco Siena dele): abre um registro separado e os pontos entram pelo orçamento dessa peça. Use também quando a ferramenta disser JÁ ESTAVA COMPLETO e o Sr. Hangel explicar que é outra peça.' }, pedra: { type: 'string', description: 'pedra da peça, quando ele disser (ex.: Branco Siena)' }, cliente: { type: 'string' }, etapa: { type: 'string', enum: ['inicio', 'corte', 'polimento', 'acabamento', 'fabricacao', 'finalizado', 'instalacao', 'entrega', 'retirada'] }, funcionarios: { type: 'array', items: { type: 'string' } }, item: { type: 'string', description: 'ex.: bancada, peitoris, soleiras (se ele disse)' }, pecas: { type: 'number', description: 'quantidade de peças, se ele disse' }, forcar: { type: 'boolean', description: 'true só se o Sr. Hangel confirmar que é OUTRA peça/serviço depois de o bot avisar que já estava registrado' }, data: { type: 'string', description: 'AAAA-MM-DD; omita para hoje' }, vai_fazer: { type: 'boolean', description: 'true quando é algo que a pessoa VAI fazer (designar a tarefa a ela, ex.: "hoje Gibson vai acabar a cozinha da Maria"), não algo já feito' }, tarefa: { type: 'string', description: 'o que ela vai fazer, nas palavras dele (ex.: 45°, rebaixo americano, recorte de cuba e acabamento)' } }, required: ['cliente', 'etapa', 'funcionarios'] },
   },
   {
@@ -16046,7 +16059,7 @@ const FERRAMENTAS = [
   },
   {
     name: 'avisar_equipe',
-    description: 'ENVIA de verdade um aviso/recado aos funcionários, no WhatsApp privado de cada um, em TEXTO ou em ÁUDIO (voz da secretária; audio=true quando ele pedir áudio/voz). Use SEMPRE que o Sr. Hangel pedir para avisar, comunicar, mandar mensagem ou áudio à equipe ou a um funcionário ("avise os funcionários", "manda um áudio pro Lucas..."). Em "texto" vai a MENSAGEM FINAL que o funcionário vai ler/ouvir, já escrita por você no tom pedido (descontraído, sério, motivador), falando DIRETO com ele (2ª pessoa), usando apelidos e o contexto; NUNCA a instrução do Sr. Hangel. Ex.: pedido "manda um áudio descontraído pro Lucas chamando de farofinha, incentivando a trabalhar mais e cuidar" → texto: "Ô farofinha! Bora que hoje o dia promete, hein? Capricha no corte, se cuida e mostra pra essa equipe quem manda! Tamo junto!", audio true. Você CONSEGUE mandar áudio: nunca diga que não. Sem saudação inicial (o bot já cumprimenta no texto; no áudio, comece direto). Nunca diga que avisou sem chamar esta ferramenta. O número oficial do bot NÃO entra em grupos de WhatsApp: se ele falar de grupo, explique isso e use esta ferramenta (manda no privado de cada um).',
+    description: 'v413: QUANDO ELE MANDAR PERGUNTAR A UM FUNCIONÁRIO ("pergunta ao Jefferson", "tem que perguntar a Jefferson", "vê com o Hugo"), use esta ferramenta NA HORA com a pergunta que estava pendente, escrita direto para o funcionário (ex.: "Jefferson, quais as medidas das duas peças do nicho do Fábio que você fez o acabamento?"), e responda ao Sr. Hangel: "Perguntei ao Jefferson." Nunca fique esperando o Sr. Hangel responder por ele. ENVIA de verdade um aviso/recado aos funcionários, no WhatsApp privado de cada um, em TEXTO ou em ÁUDIO (voz da secretária; audio=true quando ele pedir áudio/voz). Use SEMPRE que o Sr. Hangel pedir para avisar, comunicar, mandar mensagem ou áudio à equipe ou a um funcionário ("avise os funcionários", "manda um áudio pro Lucas..."). Em "texto" vai a MENSAGEM FINAL que o funcionário vai ler/ouvir, já escrita por você no tom pedido (descontraído, sério, motivador), falando DIRETO com ele (2ª pessoa), usando apelidos e o contexto; NUNCA a instrução do Sr. Hangel. Ex.: pedido "manda um áudio descontraído pro Lucas chamando de farofinha, incentivando a trabalhar mais e cuidar" → texto: "Ô farofinha! Bora que hoje o dia promete, hein? Capricha no corte, se cuida e mostra pra essa equipe quem manda! Tamo junto!", audio true. Você CONSEGUE mandar áudio: nunca diga que não. Sem saudação inicial (o bot já cumprimenta no texto; no áudio, comece direto). Nunca diga que avisou sem chamar esta ferramenta. O número oficial do bot NÃO entra em grupos de WhatsApp: se ele falar de grupo, explique isso e use esta ferramenta (manda no privado de cada um).',
     input_schema: { type: 'object', properties: { texto: { type: 'string', description: 'a mensagem final, pronta, falando com o funcionário' }, funcionarios: { type: 'array', items: { type: 'string' }, description: 'nomes; vazio = todos' }, audio: { type: 'boolean', description: 'true = manda em áudio (voz)' } }, required: ['texto'] },
   },
   {
@@ -16661,6 +16674,12 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
       num = numeroCliente(d.numero) || d.numero; nomeDest = d.nome || '';
     }
     if (!num) return { erro: true, texto: 'Não sei a qual cliente se refere. Pergunte ao Sr. Hangel o nome ou o número, em uma frase. Nada foi preparado.' }; // v167: nunca supõe o último cliente
+    { // v414: o número achado é de FUNCIONÁRIO (xará do cliente, ex.: Hugo) → usa o contato que o dono acabou de mandar; senão não manda
+      const cfgF = await pontoCfg(env).catch(() => null), fF = cfgF && pontoFuncPorFone(cfgF, num);
+      if (fF) { let ct = null; try { ct = JSON.parse((await env.HR_KV.get('dono:cttult')) || 'null'); } catch (_) {}
+        const alvo = normaliza(String(a.cliente || fF.nome)).split(' ')[0], it = ct && (ct.itens || []).find(x => normaliza(x.nm || '').split(' ')[0] === alvo && !pontoFuncPorFone(cfgF, normalizarBR(x.tel)));
+        if (it) { num = normalizarBR(it.tel); nomeDest = it.nm; }
+        else return { erro: true, texto: `O número que achei (${fmtNumero(num)}) é do FUNCIONÁRIO ${fF.nome}, não do cliente. Nada foi enviado. Peça ao Sr. Hangel o contato do cliente em uma frase.` }; } }
     const nm = nomeDest || (a.cliente ? String(a.cliente).slice(0, 40) : '') || await nomeParaDono(env, num);
     let midia = null; { // v358f: vídeo/foto que o Sr. Hangel acabou de mandar + "use esse modelo como exemplo" → vai junto para o cliente (antes ficava só no acervo)
       let mu = null; try { mu = JSON.parse((await env.HR_KV.get('dono:midiault')) || 'null'); } catch (_) {}
@@ -18604,8 +18623,9 @@ async function fotosNoPedido(env, pid, mids, fid) {
 function etapaDaLegenda(t) {
   const n = normaliza(t || '');
   if (/\b(instalad\w*|instalei|instalamos|montad\w*)\b/.test(n)) return 'instalacao';
+  if (/\b(acabad\w*|acabamento|acabei)\b/.test(n)) return 'acabamento'; // v412: "acabamento finalizado" é acabamento, não finalização
+  if (/\b(polid\w*|polimento)\b/.test(n) && /\b(finaliz\w*|conclu\w*)\b/.test(n)) return 'polimento';
   if (/\b(finaliz\w*|conclu\w*|entregue|entregamos)\b/.test(n)) return 'finalizado';
-  if (/\b(acabad\w*|acabamento|acabei)\b/.test(n)) return 'acabamento';
   if (/\b(polid\w*|polimento|poli)\b/.test(n)) return 'polimento';
   if (/\b(cortad\w*|cortei|cortamos|corte)\b/.test(n)) return 'corte';
   if (/\b(pront\w*|fabricad\w*|terminad\w*|terminei|terminamos)\b/.test(n)) return 'fabricacao';
@@ -19037,6 +19057,16 @@ async function etpcCorrigirCliente(env, from, bruto, msg) {
   const cid = await env.HR_KV.get('etpconf:ult'); if (!cid) return false;
   let x = null; try { x = JSON.parse((await env.HR_KV.get('etpconf:' + cid)) || 'null'); } catch (_) {}
   if (!x || Date.now() - (x.em || 0) > 45 * 60000) return false;
+  { // v412: "Ele fez o acabamento de duas peças do nicho de Fábio" → é a resposta do dono: corrige etapa/cliente/item e registra na hora
+    const et = etapaDaLegenda(msg), mc = msg.match(/\b(?:d[aeo]s?|pra|para)\s+(?:dona |seu |sr |sra )?([a-z][a-z ]{2,40})$/), mi = msg.match(/\b(?:d[ao]s?)\s+(nichos?|peitoris?|soleiras?|bancadas?|lavatorios?|cozinhas?|balcao|balcoes|escadas?|rodapes?|prateleiras?|mesas?|tampos?)\b/);
+    if (et && et !== 'inicio' && /\b(ele|ela|fez|fizeram|foi|terminou|cortou|finalizou|acabou|instalou|polius?)\b/.test(msg) && msg.split(' ').length <= 20) {
+      if (et !== 'finalizado') x.etapa = et;
+      if (mi) x.item = mi[1];
+      if (mc) { const nomeT = limparNomeQtd(mc[1].replace(/\b(cliente|servico|obra|orcamento|distribuidora)\b/g, ' ').replace(/\s+/g, ' ').trim()); if (nomeClienteValido(nomeT)) { const orc = await orcDoClienteServico(env, nomeT, `${x.item || ''} ${x.pedra || ''}`).catch(() => null); x.cliente = orc ? orc.cliente : nomeT.replace(/\b\w/g, c => c.toUpperCase()); x.orc = orc || null; x.novo = false; } }
+      await env.HR_KV.put('etpconf:' + cid, JSON.stringify(x), { expirationTtl: 3 * 86400 });
+      await etapaConfBotao(env, from, `etpc|${cid}|${x.orc ? 'o' : 's'}`); return true;
+    }
+  }
   const m = msg.match(/\b(?:e|sao|eh|era|foi|foram|esse|essa|esses|essas|isso)\b.*?\b(?:d[aeo]s?|pra|para)\s+(?:dona |seu |sr |sra )?([a-z][a-z ]{2,60})$/) || msg.match(/^(?:e |sao |eh )?(?:d[aeo]s?|pra|para)\s+(?:dona |seu |sr |sra )?([a-z][a-z ]{2,60})$/);
   if (!m || msg.split(' ').length > 16) return false;
   const nomeT = m[1].replace(/\b(cliente|servico|obra|orcamento)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (!nomeClienteValido(nomeT)) return false;
@@ -25034,6 +25064,8 @@ async function inspFotoColeta(env, from, m) {
 }
 // v284: SERVIÇO QUE O FUNCIONÁRIO DIZ QUE FEZ E NÃO ESTÁ NA PRODUÇÃO / RECLAMAÇÃO DE PONTOS
 // Nunca fica pedindo "dia e horário" (isso é do ponto de horas): extrai cliente e etapa, confere e, se não estiver registrado, o dono confirma com um toque.
+const QTD_PAL = /^(um|uma|dois|duas|tres|três|quatro|cinco|seis|sete|oito|nove|dez|\d+|pe[cç]as?|pedras?|peitoris?|soleiras?|bancadas?|nichos?|rodap[eé]s?|o|a|os|as|do|da|dos|das|de)$/i;
+function limparNomeQtd(n) { const w = String(n || '').trim().split(/\s+/); while (w.length > 1 && QTD_PAL.test(w[0])) w.shift(); return w.join(' ').slice(0, 40); } // v412
 async function servicoExtrair(env, f, texto) {
   const cfg = await pontoCfg(env).catch(() => ({ funcs: [] }));
   const cli = (await pedidosProducao(env, p => !p.entregueEm || Date.now() - p.entregueEm < 5 * 86400000).catch(() => [])).map(p => p.nome).filter(Boolean).slice(0, 40);
@@ -25043,7 +25075,9 @@ Clientes na produção: ${cli.join(', ') || '(nenhum)'}. Clientes de orçamentos
 Nomes de pedra (não são clientes): Preto São Gabriel, Branco Dallas, Branco Itaúnas, Verde Ubatuba, Cinza Andorinha, Marrom Absoluto, Preto Absoluto, Branco pinta verde.
 Corrija nomes mal transcritos para o cliente mais parecido da lista (ex.: "Osmarilto"→"Osmailton"). Etapa: corte, acabamento, fabricacao, polimento, instalacao ou inicio.
 Responda SÓ JSON: {"cliente":"nome do cliente ou vazio","item":"cozinha/balcão/... ou vazio","pedra":"","etapa":"corte","feito":true}`;
-  try { const r = lerJsonIA(await chamarIA(env, sis, [], String(texto).slice(0, 600), { maxTokens: 150, model: env.AI_MODEL_RH || 'claude-haiku-5-5', cat: 'equipe' })); return r && typeof r === 'object' ? r : null; } catch (_) { return null; }
+  try { const r = lerJsonIA(await chamarIA(env, sis + `\nQuantidades e peças ("duas peças", "dois peitoris", "3 soleiras") NUNCA fazem parte do nome do cliente. "acabamento finalizado" = etapa acabamento.`, [], String(texto).slice(0, 600), { maxTokens: 150, model: env.AI_MODEL_RH || 'claude-haiku-5-5', cat: 'equipe' })); if (!r || typeof r !== 'object') return null;
+    r.cliente = limparNomeQtd(r.cliente); const et = etapaDaLegenda(texto); if (et && et !== 'finalizado' && et !== 'inicio') r.etapa = et; // v412: "Duas peças acabamento finalizado, Fábio" virava cliente "Duas Fabio" e etapa instalação
+    return r; } catch (_) { return null; }
 }
 async function prodServicoForaDaLista(env, f, from, texto, nome) {
   const x = await servicoExtrair(env, f, texto); if (!x || !x.cliente || x.feito === false) return false;
@@ -34295,6 +34329,28 @@ function eqContatosDeTexto(txt) { // texto gravado no CRM: "Nome +55 74 98800-11
   for (const l of String(txt || '').split('\n')) { const mm = l.match(/^(.*?)(\+?[\d][\d\s().-]{8,})\s*$/); if (!mm) continue; const dig = mm[2].replace(/\D/g, ''); if (dig.length >= 10) out.push({ nm: mm[1].trim(), tel: normalizarBR(dig.length <= 11 ? '55' + dig : dig) }); }
   return out;
 }
+// v414: desfaz um cadastro errado de telefone (cliente xará gravado como funcionário): volta ao número anterior do funcionário (histórico eq:tels2) ou deixa sem número
+async function eqDesfazerTel(env, fid, telErrado) {
+  fid = String(fid); const ue = ultimos8(telErrado), cfg = await pontoCfg(env), cf = cfg.funcs.find(x => String(x.id) === fid); if (!cf) return null;
+  let t2 = {}, tf = {}; try { t2 = JSON.parse((await env.HR_KV.get('eq:tels2')) || '{}') || {}; } catch (_) {} try { tf = JSON.parse((await env.HR_KV.get('eq:telfix')) || '{}') || {}; } catch (_) {}
+  const cands = Object.keys(t2).filter(k => !k.startsWith('n:') && String(t2[k]) === fid && k !== ue && t2['n:' + k]);
+  const velho = cands.length ? t2['n:' + cands[cands.length - 1]] : '';
+  delete t2[ue]; delete t2['n:' + ue]; if (velho) tf[fid] = velho; else delete tf[fid];
+  cf.tel = velho || ''; await pontoCfgSalvar(env, cfg);
+  await env.HR_KV.put('eq:tels2', JSON.stringify(t2)); await env.HR_KV.put('eq:telfix', JSON.stringify(tf));
+  await equipeAtualizar(env, { funcionario: cf.nome, telefone: velho || '' }).catch(() => null);
+  await env.HR_KV.delete('eq:ultcad').catch(() => {});
+  return { nome: apelidoFunc(cfg, cf) || cf.nome, velho };
+}
+// v414: o Sr. Hangel avisa logo depois que o contato era de CLIENTE ("esse é o cliente", "não é funcionário", "desfazer cadastro") → a Helena se corrige sozinha
+async function eqCorrigirCadastroTexto(env, from, msg) {
+  if (!/\b(e|eh|era) (o |a )?cliente\b|\bnao (e|eh|era) (o |a )?funcionari|\bdesfaz\w* (o )?cadastro|\bcadastr\w* errad/.test(msg)) return false;
+  let u = null; try { u = JSON.parse((await env.HR_KV.get('eq:ultcad')) || 'null'); } catch (_) {}
+  if (!u || Date.now() - (u.em || 0) > 3 * 3600000) return false;
+  const r = await eqDesfazerTel(env, u.fid, u.tel); if (!r) return false;
+  await enviar(env, from, `🔧 Corrigido: ${fmtNumero(u.tel)} é *cliente*. O cadastro do funcionário *${r.nome}* voltou ${r.velho ? 'para o número ' + fmtNumero(r.velho) : 'para sem número'}. Desculpe a confusão.`);
+  return false; // segue: a IA ainda faz o resto do pedido (ex.: falar com o cliente)
+}
 async function eqRegistrarContatos(env, itens, textoJunto) { // itens [{nm, tel}] → cadastra quem casar
   const cfg = await pontoCfg(env), feitos = [], sobra = [];
   const usados = new Set(cfg.funcs.filter(f => f.tel).map(f => ultimos8(f.tel)));
@@ -35280,7 +35336,8 @@ async function rotaPonto(req, env, ctx, url) {
       const descs = Array.isArray(b.descs) ? b.descs.filter(pontoDescOk).slice(0, 8) : [];
       if (descs.length < 3) return J({ erro: 'Não consegui ler bem o seu rosto. Tente num lugar mais claro.' }, 400);
       const passos = Array.isArray(b.prova && b.prova.passos) ? b.prova.passos.map(String) : [];
-      for (const k of ['frente', 'perto', 'longe', 'lado1', 'lado2', 'frente2']) if (!passos.includes(k)) return J({ erro: 'A prova de vida não foi completada. Faça todos os passos.' }, 400);
+      const passivoOk = !!(b.prova && b.prova.modo === 'passivo' && b.prova.vivo === true); // v410: cadastro rápido (olhar + leve movimento)
+      if (!passivoOk) for (const k of ['frente', 'perto', 'longe', 'lado1', 'lado2', 'frente2']) if (!passos.includes(k)) return J({ erro: 'A prova de vida não foi completada. Faça todos os passos.' }, 400);
       let pior = 0; for (let i = 0; i < descs.length; i++) for (let j = i + 1; j < descs.length; j++) pior = Math.max(pior, pontoDescDist(descs[i], descs[j]));
       if (pior > 0.55) return J({ erro: 'O rosto mudou durante o cadastro. Faça de novo, só você na câmera.' }, 400);
       const foto = String(b.foto || '');
@@ -35311,6 +35368,30 @@ async function rotaPonto(req, env, ctx, url) {
     if (p === '/ponto/pedido') { // v85: funcionário pede ajuste (esqueceu de bater) ou justifica falta (com foto do atestado)
       const r = await pontoPedidoCriar(env, cfg, dev.funcId, nome, b);
       return r.erro ? J({ erro: r.erro }, 400) : J({ ok: true, pedido: r.pedido });
+    }
+    if (p === '/ponto/tarefas') { // v411: tarefas do funcionário no app (mesma regra do plano do dia)
+      const id = String(dev.funcId), hojeT = dataBahia(), l = await pedidosProducao(env, ativoProd), itens = [];
+      for (const q of l) {
+        const base = { pid: q.id, nome: String(q.nome || 'cliente'), pecas: resumoPecas(q) };
+        if (q.fichaEnviadaEm && !q.fabProntoEm) {
+          if (!q.corteEm && String(q.fabResp) === id) itens.push({ ...base, etapa: 'corte', iniciado: !!q.corteIniEm });
+          else if (q.corteEm && q.acabResp && !q.acabEm && String(q.acabResp) === id) itens.push({ ...base, etapa: 'acabamento', iniciado: !!q.acabIniEm });
+          else if (q.fab2Resp && String(q.fab2Resp) === id && String(q.fab2Resp) !== String(q.fabResp)) itens.push({ ...base, etapa: 'fabricacao', iniciado: !!q.corteEm });
+        }
+        if (naEntrega(q) && (String(q.entResp) === id || (q.entAjud || []).map(String).includes(id))) itens.push({ ...base, etapa: pedComplexo(q) ? 'instalacao' : 'entrega', iniciado: false, quando: q.janela && q.janela.ini ? dataBR(diaIso(q.janela.ini)) + ' ' + horaTs(q.janela.ini) : '' });
+      }
+      return J({ ok: true, itens: itens.slice(0, 12), hoje: hojeT });
+    }
+    if (p === '/ponto/tarefa') { // v411: botão Comecei / Terminei / Entreguei do app (sem IA, sem adivinhar o cliente)
+      const id = String(dev.funcId), tel = await respTel(env, id), acao = String(b.acao || '');
+      if (acao === 'semservico') { await pontoAvisarDono(env, `🙋 *${nome}* está sem serviço e pediu tarefa pelo app.`).catch(() => {}); return J({ ok: true, titulo: 'Pedido enviado', texto: 'Avisei o Sr. Hangel que você está sem serviço.' }); }
+      const ped = await lerPedido(env, String(b.pid || '')).catch(() => null);
+      if (!ped) return J({ erro: 'Não achei esse serviço. Atualize a tela.' }, 404);
+      if (![ped.fabResp, ped.fab2Resp, ped.acabResp, ped.entResp, ...(ped.entAjud || [])].map(String).includes(id)) return J({ erro: 'Esse serviço não está com você. Fale com o Sr. Hangel.' }, 403);
+      if (acao === 'inicio') { const k = b.etapa === 'acabamento' ? 'acabIni' : 'corteIni'; ped[k + 'Em'] = Date.now(); ped[k + 'Por'] = id; await salvarPedido(env, ped); return J({ ok: true, titulo: 'Começou', texto: (b.etapa === 'acabamento' ? 'Acabamento' : 'Corte') + ' anotado. Quando terminar, toque em Terminei.' }); }
+      if (acao === 'pronto') { await prodMarcarPronto(env, ped, tel, nome); return J({ ok: true, titulo: 'Terminado ✓', texto: 'Anotado. Os pontos entram quando o Sr. Hangel aprovar.' }); }
+      if (acao === 'entregue') { await prodMarcarEntregue(env, ped, tel, nome, ''); return J({ ok: true, titulo: 'Entrega anotada ✓', texto: 'Se a Helena pedir foto ou o recebimento, responda no WhatsApp.' }); }
+      return J({ erro: 'Ação inválida.' }, 400);
     }
     if (p === '/ponto/metas') { const mp = await metaPainel(env, dev.funcId); mp.premio = await premioPainelFunc(env, dev.funcId).catch(() => null); return J(mp); } // v147/v148
     if (p === '/ponto/meu') {
@@ -35364,7 +35445,12 @@ async function rotaPonto(req, env, ctx, url) {
       if (rost) {
         const r = b.rosto || {};
         vivo = r.vivo === true;
-        if (pontoDescOk(r.d)) rostoDist = Math.round(Math.min(...rost.descs.map(x => pontoDescDist(x, r.d))) * 100) / 100;
+        if (pontoDescOk(r.d)) {
+          const cand = [r.d, ...(Array.isArray(r.ds) ? r.ds.filter(pontoDescOk).slice(0, 6) : [])]; // v410: média de vários quadros + cada quadro
+          rostoDist = Math.round(Math.min(...cand.map(c => Math.min(...rost.descs.map(x => pontoDescDist(x, c))))) * 100) / 100;
+          // v410: aprende com o tempo (como o Face ID): batida que confere bem guarda a assinatura nova (até 20; as do cadastro ficam)
+          if (rostoDist <= 0.42 && vivo) { const base = rost.base || Math.min(rost.descs.length, 8); rost.base = base; rost.descs = rost.descs.slice(0, base).concat(rost.descs.slice(base).concat([r.d]).slice(-(20 - base))); await env.HR_KV.put('ponto:face:' + dev.funcId, JSON.stringify(rost)).catch(() => {}); }
+        }
       }
       const limOk = Number(env.PONTO_ROSTO_OK) || 0.52, limMax = Number(env.PONTO_ROSTO_MAX) || 0.6;
       let status, motivo = '';
@@ -35385,7 +35471,7 @@ async function rotaPonto(req, env, ctx, url) {
       }
       let alertaRosto = '';
       if (rost) { // o rosto só piora o status: nunca libera o que o Wi-Fi/GPS seguraram
-        const prob = rostoDist == null ? 'o rosto não foi conferido (câmera ou internet fraca)' : rostoDist > limMax ? 'ROSTO NÃO CONFERE com o cadastro' : rostoDist > limOk ? 'rosto parecido, mas não igual: confira a foto' : !vivo ? 'não fez o movimento do rosto' : '';
+        const prob = rostoDist == null ? 'o rosto não foi conferido (câmera ou internet fraca)' : rostoDist > limMax ? 'ROSTO NÃO CONFERE com o cadastro' : rostoDist > limOk ? 'rosto parecido, mas não igual: confira a foto' : (!vivo && rostoDist > 0.42) ? 'sem prova de vida e rosto só razoável' : ''; // v410: rosto que confere bem não segura a batida por falta de movimento
         if (prob) { status = 'pendente'; motivo = motivo ? motivo + '; ' + prob : prob; if (rostoDist != null && rostoDist > limMax) alertaRosto = prob; }
       }
       const id = ts.toString(36) + pontoHex(3);
@@ -35771,6 +35857,7 @@ async function pontoRotina(env) {
   }
   await aidPerguntar(env, false).catch(e => console.log('aid', e && e.message)); // v249
   if (await umaVez(env, 'telfix:v246', 3650)) { const cfgT = await pontoCfg(env); for (const f of cfgT.funcs) if (f.tel) await eqTelGravar(env, f.id, f.tel, 'já cadastrado').catch(() => {}); } // v246
+  if (await umaVez(env, 'eqfix:v414hugo', 30)) { try { const c0 = await pontoCfg(env), fz = c0.funcs.find(f => f.tel && ultimos8(f.tel) === '88722812'); if (fz) { const r = await eqDesfazerTel(env, fz.id, fz.tel); if (r) await pontoAvisarDono(env, `🔧 Me corrigi: o número (74) 98872-2812 é do *cliente* Hugo (peitoris), não do funcionário. O cadastro do funcionário *${r.nome}* voltou ${r.velho ? 'para ' + fmtNumero(r.velho) : 'para sem número (mande o contato dele com "esse é o funcionário Hugo")'}.`); } } catch (e) { console.log('fix hugo', e && e.message); } } // v414
   if (await umaVez(env, 'eqctth:v226', 30)) await eqContatosHistorico(env).then(r => { if (r.feitos.filter(x => !x.ja).length) return pontoAvisarDono(env, `✅ Cadastrei na equipe pelos contatos que o senhor me mandou:\n${eqResumoCadastro(r.cfg, r.feitos.filter(x => !x.ja))}`); }).catch(e => console.log('hist contatos', e && e.message)); // v225
 
   await eqAutoCadastroRotina(env).catch(e => console.log('autocadastro equipe', e && e.message)); // v224
@@ -36131,6 +36218,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
 .linha .nm{flex:1;font-size:.95rem}.linha .nm small{display:block;font-size:.72rem;color:var(--t2)}.linha .hr{font-size:1.1rem;font-weight:800;font-variant-numeric:tabular-nums}.linha .prox .nm{color:var(--claro);font-weight:700}.linha .vazio .hr{color:var(--t2);font-weight:600}
 .trabhj{margin-top:6px;padding-top:10px;border-top:1px solid var(--bd);display:flex;justify-content:space-between;font-size:.9rem;color:var(--t2)}.trabhj b{color:var(--t1);font-size:1.05rem;font-variant-numeric:tabular-nums}
 .tres{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tres div{background:var(--s2);border-radius:12px;padding:10px 4px;text-align:center;font-size:.68rem;color:var(--t2)}.tres b{display:block;font-size:1.15rem;color:var(--t1);margin-top:3px;font-variant-numeric:tabular-nums}.tres .x b{color:var(--ok)}
+.tar .tk{padding:12px 0;border-bottom:1px solid var(--bd)}.tar .tk:last-child{border-bottom:0}.tar .tk b{font-size:1rem}.tar .tk small{display:block;color:var(--t2);font-size:.78rem;margin-top:2px}.tar .tk .et{display:inline-block;font-size:.66rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:rgba(196,164,106,.16);color:var(--claro);margin-bottom:6px}.tar .tk .et.and{background:rgba(76,195,138,.16);color:var(--ok)}.tar .bts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.tar .bts button{padding:14px 6px;border-radius:12px;border:1px solid var(--bd);background:var(--s2);color:var(--t1);font:800 .95rem inherit}.tar .bts button.fim{background:linear-gradient(180deg,var(--claro),var(--ouro));color:#141415;border:0}.tar .bts button:disabled{opacity:.5}.tar .vz{color:var(--t2);font-size:.88rem;padding:6px 0}
 .det{margin-top:10px}.det summary{cursor:pointer;font-size:.82rem;color:var(--claro);padding:6px 0}
 .pbts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pbts button{padding:14px 6px;border-radius:12px;border:1px solid var(--bd);background:var(--s2);color:var(--t1);font-size:.88rem;font-weight:700;font-family:inherit}
 .ped{margin-top:8px;padding:9px 11px;border-radius:11px;background:var(--s2);font-size:.82rem;line-height:1.4}.ped small{color:var(--t2)}
@@ -36155,7 +36243,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
 
 <div id="telaRosto" hidden>
   <h2 style="margin:16px 0 6px;font-size:1.3rem;text-align:center;">Cadastrar seu rosto</h2>
-  <p style="color:var(--t2);font-size:.9rem;line-height:1.45;margin:0 0 12px;text-align:center;">Só uma vez. Fique num lugar claro, sem boné e sem óculos escuros, e siga as instruções.</p>
+  <p style="color:var(--t2);font-size:.9rem;line-height:1.45;margin:0 0 12px;text-align:center;">Só uma vez, leva uns 5 segundos. Fique num lugar claro, sem boné e sem óculos escuros, e olhe para a câmera.</p>
   <div class="cam r" id="camR"><video id="vidR" playsinline muted autoplay></video></div>
   <div class="passos" id="rDots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="rinst" id="rInst">Toque em COMEÇAR</div>
@@ -36178,6 +36266,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
   <button type="button" class="outro" id="btOutro">Bater outro tipo</button>
   <div class="tipos" id="tipos" hidden></div>
   <div class="card"><h3>Hoje</h3><div class="linha" id="hoje"></div><div class="trabhj" id="trabHj"></div></div>
+  <div class="card tar" id="tarCard" hidden><h3>Minhas tarefas</h3><div id="tarL"></div></div>
   <div class="card meta" id="metaCard" hidden></div>
   <div class="card" id="resCard" hidden><h3 id="resT">Meu período</h3><div class="tres" id="resNum"></div><details class="det"><summary>Ver dia a dia</summary><div id="res"></div></details></div>
   <div class="card" id="saiCard"><h3>Precisa sair no expediente?</h3><div id="saiBox"></div></div>
@@ -36351,8 +36440,30 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
       requestAnimationFrame(function(){var a=document.getElementById('mArc');if(a)a.style.strokeDashoffset=String(L*(1-pc/100));var e=document.getElementById('mPts'),n=0,alvo=m.pts,st=Math.max(1,Math.ceil(alvo/30));var iv=setInterval(function(){n=Math.min(alvo,n+st);if(e)e.textContent=n;if(n>=alvo)clearInterval(iv)},30)});
     }).catch(function(){});
   }
+  // ── v411: minhas tarefas de hoje (botões, sem precisar escrever no WhatsApp) ──
+  function escT(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  var ETQ={corte:'Corte',acabamento:'Acabamento',fabricacao:'Fabricação',entrega:'Entrega',instalacao:'Instalação'};
+  function carregarTarefas(){
+    api('/ponto/tarefas',{token:TOKEN}).then(function(j){
+      var C=$('tarCard');if(!C||!j||!j.ok)return;var L=$('tarL');
+      if(!j.itens.length){L.innerHTML='<div class="vz">Nenhuma tarefa sua no sistema agora. Se estiver parado, toque em <b>Pedir serviço</b>.</div><div class="bts" style="grid-template-columns:1fr"><button type="button" data-a="semservico">Pedir serviço</button></div>';}
+      else L.innerHTML=j.itens.map(function(t){var ent=t.etapa==='entrega'||t.etapa==='instalacao';
+        return '<div class="tk"><span class="et'+(t.iniciado?' and':'')+'">'+escT(ETQ[t.etapa]||t.etapa)+(t.iniciado?' · em andamento':'')+'</span><br><b>'+escT(t.nome)+'</b><small>'+escT(t.pecas)+(t.quando?' · '+escT(t.quando):'')+'</small>'
+          +'<div class="bts">'+(ent||t.iniciado?'':'<button type="button" data-a="inicio" data-p="'+escT(t.pid)+'" data-e="'+escT(t.etapa)+'">▶ Comecei</button>')+'<button type="button" class="fim" data-a="'+(ent?'entregue':'pronto')+'" data-p="'+escT(t.pid)+'" data-e="'+escT(t.etapa)+'"'+(ent||t.iniciado?' style="grid-column:1/-1"':'')+'>'+(ent?'✓ '+(t.etapa==='instalacao'?'Instalei':'Entreguei'):'✓ Terminei')+'</button></div></div>'}).join('');
+      C.hidden=false;
+    }).catch(function(){});
+  }
+  document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#tarL button');if(!b)return;
+    var a=b.getAttribute('data-a'),nm=(b.closest('.tk')||{}).querySelector?b.closest('.tk').querySelector('b'):null,nome=nm?nm.textContent:'';
+    if(a!=='inicio'&&a!=='semservico'&&!confirm((a==='entregue'?'Confirmar a entrega de ':'Confirmar que terminou ')+(nome||'este serviço')+'?'))return;
+    b.disabled=true;var t0=b.textContent;b.textContent='…';
+    api('/ponto/tarefa',{token:TOKEN,pid:b.getAttribute('data-p')||'',etapa:b.getAttribute('data-e')||'',acao:a}).then(function(r){
+      if(r&&r.ok){bip(true);mostra('','✅',r.titulo||'Anotado',nome,r.texto||'');carregarTarefas();carregarMeta();}
+      else{bip(false);b.disabled=false;b.textContent=t0;alert((r&&r.erro)||'Não deu certo. Tente de novo.')}
+    }).catch(function(){b.disabled=false;b.textContent=t0;alert('Sem internet. Tente de novo.')});
+  });
   function carregar(){
-    carregarMeta();
+    carregarMeta();carregarTarefas();
     api('/ponto/meu?t='+encodeURIComponent(TOKEN)).then(function(j){
       ONLINE=true;
       if(j.desativado){try{localStorage.removeItem('hrponto_token')}catch(e){}TOKEN='';telaAtivar();$('erroAtivar').textContent=j.erro||'';return}
@@ -36467,13 +36578,34 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
     IA.catch(function(){IA=null});
     return IA;
   }
-  var OPT=null;function opt(){return OPT||(OPT=new faceapi.TinyFaceDetectorOptions({inputSize:256,scoreThreshold:0.45}))}
+  var OPT=null;function opt(){return OPT||(OPT=new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.4}))}
   function ler(v,comDesc){var q=faceapi.detectAllFaces(v,opt()).withFaceLandmarks();if(comDesc)q=q.withFaceDescriptors();return q.then(function(l){
     if(!l||!l.length)return{n:0};
     var f=l[0],p=f.landmarks.positions,jl=p[0],jr=p[16],na=p[30],b=f.detection.box,W=v.videoWidth||1,H=v.videoHeight||1;
     var yaw=(na.x-jl.x)/Math.max(1,(jr.x-jl.x));
     var cx=(b.x+b.width/2)/W,cy=(b.y+b.height/2)/H;
-    return{n:l.length,yaw:yaw,w:b.width/W,centro:Math.abs(cx-0.5)<0.2&&Math.abs(cy-0.5)<0.24,d:comDesc&&f.descriptor?Array.prototype.slice.call(f.descriptor).map(function(x){return Math.round(x*10000)/10000}):null}})}
+    var ear=function(a){var e=function(i,j){return Math.hypot(p[i].x-p[j].x,p[i].y-p[j].y)};return (e(a+1,a+5)+e(a+2,a+4))/(2*Math.max(1,e(a,a+3)))};
+    return{n:l.length,yaw:yaw,w:b.width/W,ear:(ear(36)+ear(42))/2,forma:[p[48],p[54],p[57],p[19],p[24]].map(function(q){return [(q.x-b.x)/b.width,(q.y-b.y)/b.height]}),centro:Math.abs(cx-0.5)<0.26&&Math.abs(cy-0.5)<0.3,d:comDesc&&f.descriptor?Array.prototype.slice.call(f.descriptor).map(function(x){return Math.round(x*10000)/10000}):null}})}
+  // v410: RECONHECIMENTO RÁPIDO (como no celular): só olhar para a câmera ~1 s. Junta vários quadros, tira a média e confere
+  // prova de vida sem pedir movimento: piscada natural OU micro-movimento do rosto (foto parada não tem). Luz branca na tela no escuro.
+  function luz(on){var d=$('luzSelfie');if(!d){d=document.createElement('div');d.id='luzSelfie';d.style.cssText='position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 0 9999px rgba(255,255,255,0);transition:box-shadow .2s;z-index:5';document.body.appendChild(d)}d.style.boxShadow=on?'inset 0 0 0 70px rgba(255,255,255,.96)':'inset 0 0 0 9999px rgba(255,255,255,0)'}
+  function claro(v){try{var c=document.createElement('canvas');c.width=32;c.height=32;var x=c.getContext('2d');x.drawImage(v,0,0,32,32);var d=x.getImageData(0,0,32,32).data,s=0;for(var i=0;i<d.length;i+=4)s+=d[i]*.3+d[i+1]*.59+d[i+2]*.11;return s/(d.length/4)}catch(e){return 128}}
+  function lerPassivo(v,maxMs,minQ,cb){
+    var ini=Date.now(),ds=[],ears=[],formas=[],yaws=[],ok=false;if(claro(v)<75)luz(true);
+    function media(){var m=new Array(128).fill(0);ds.forEach(function(d){for(var i=0;i<128;i++)m[i]+=d[i]/ds.length});return m.map(function(x){return Math.round(x*10000)/10000})}
+    function vivoAgora(){if(ears.length<3)return false;var mx=Math.max.apply(null,ears),mn=Math.min.apply(null,ears);if(mx>0.18&&mn<mx*0.72)return true;if(yaws.length>=4&&Math.max.apply(null,yaws)-Math.min.apply(null,yaws)>0.14)return true;
+      if(formas.length<4)return false;var t=0;for(var k=0;k<5;k++)for(var e=0;e<2;e++){var vs=formas.map(function(f){return f[k][e]}),m=vs.reduce(function(a,b){return a+b},0)/vs.length;t+=Math.sqrt(vs.reduce(function(a,b){return a+(b-m)*(b-m)},0)/vs.length)}return t/10>0.012}
+    function volta(){
+      var fim=Date.now()-ini>maxMs;
+      if(fim||(ds.length>=minQ&&vivoAgora())){luz(false);return ds.length?{d:media(),ds:ds.slice(0,6),vivo:vivoAgora(),q:ds.length,ms:Date.now()-ini}:null}
+      return ler(v,true).then(function(r){
+        if(r.n===1&&r.d&&r.yaw>0.25&&r.yaw<0.75){ds.push(r.d);ears.push(r.ear);formas.push(r.forma);yaws.push(r.yaw);if(yaws.length>30)yaws.shift();if(ds.length>12){ds.shift();formas.shift()}if(ears.length>30)ears.shift();if(cb)cb(ds.length)}
+        else if(cb)cb(-1,r);
+        return volta();
+      });
+    }
+    return volta();
+  }
   function dist(a,b){var s=0;for(var i=0;i<a.length;i++){var t=a[i]-b[i];s+=t*t}return Math.sqrt(s)}
   function espera(ms){return new Promise(function(r){setTimeout(r,ms)})}
   // tela de cadastro
@@ -36486,59 +36618,27 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
     var v=$('vidR'),inst=function(t){$('rInst').textContent=t};
     inst('Abrindo a câmera…');
     abrirCamera().then(function(){v.srcObject=stream;return v.play().catch(function(){})}).then(function(){inst('Preparando…');return carregarIA()}).then(function(){
-      var PASSOS=['frente','perto','longe','lado1','lado2','frente2'],TXT={frente:'Olhe para a frente, rosto no círculo',perto:'Aproxime o celular do rosto',longe:'Agora afaste o celular',lado1:'Vire o rosto devagar para um lado',lado2:'Agora vire para o outro lado',frente2:'Olhe para a frente de novo'};
-      var i=0,base=0,lado=0,descs=[],feitos=[],foto='',firme=0,semRosto=0,ini=Date.now();
-      function passo(){
-        if(Date.now()-ini>90000)return Promise.reject(new Error('Demorou demais. Toque em TENTAR DE NOVO.'));
-        var k=PASSOS[i],cap=(k==='frente'||k==='frente2');
-        inst(TXT[k]);
-        return ler(v,cap).then(function(r){
-          $('camR').className='cam r';
-          if(r.n===0){if(++semRosto>12)inst('Não estou vendo seu rosto. Chegue mais para a luz.');firme=0;return espera(120).then(passo)}
-          semRosto=0;
-          if(r.n>1){inst('Só você na câmera, por favor');firme=0;return espera(200).then(passo)}
-          var ok=false;
-          if(cap)ok=r.centro&&r.yaw>0.4&&r.yaw<0.6&&r.d;
-          else if(k==='perto')ok=r.w>=base*1.3;
-          else if(k==='longe')ok=r.w<=base*0.85;
-          else if(k==='lado1'){if(r.yaw<0.32){lado=-1;ok=true}else if(r.yaw>0.68){lado=1;ok=true}}
-          else if(k==='lado2')ok=lado<0?r.yaw>0.68:r.yaw<0.32;
-          if(!ok){firme=0;return espera(90).then(passo)}
-          if(cap){
-            if(descs.length&&dist(descs[0],r.d)>0.55)return Promise.reject(new Error('O rosto mudou no meio do cadastro. Só você na câmera, por favor.'));
-            descs.push(r.d);if(++firme<2)return espera(250).then(passo);
-            if(k==='frente'){base=r.w;foto=fotoDe(v)}
-          }
-          firme=0;$('camR').className='cam r bom';feitos.push(k);i++;dots(i);
-          if(i>=PASSOS.length)return null;
-          return espera(450).then(passo);
-        });
-      }
-      return passo().then(function(){inst('Salvando…');return api('/ponto/rosto',{token:TOKEN,descs:descs,foto:foto,prova:{passos:feitos,ms:Date.now()-ini}})});
+      // v410: cadastro como no celular: olhar para a câmera e mexer a cabeça de leve, ~5 s
+      var ini=Date.now(),foto='';inst('Olhe para a câmera e mexa a cabeça devagar, em círculo');
+      return lerPassivo(v,9000,8,function(n,r){if(n>0){$('camR').className='cam r bom';dots(Math.min(6,Math.ceil(n*6/8)));if(n===1)foto=fotoDe(v)}else{$('camR').className='cam r';if(r&&r.n>1)inst('Só você na câmera, por favor')}}).then(function(res){
+        if(!res||res.q<5)throw new Error('Não consegui ler bem o seu rosto. Fique num lugar mais claro e tente de novo.');
+        if(!res.vivo)throw new Error('Não percebi movimento. Mexa a cabeça de leve ou pisque e tente de novo.');
+        var descs=res.ds.slice(0,6);descs.push(res.d);
+        inst('Salvando…');return api('/ponto/rosto',{token:TOKEN,descs:descs,foto:foto||fotoDe(v),prova:{modo:'passivo',vivo:true,q:res.q,ms:Date.now()-ini}});
+      });
+
     }).then(function(j){
       if(j&&j.ok){bip(true);inst('Rosto cadastrado ✓');TEMROSTO=true;setTimeout(function(){$('telaRosto').hidden=true;carregar()},1200);return}
       throw new Error((j&&j.erro)||'Não deu certo.');
     }).catch(function(e){bip(false);$('rErro').textContent=e.message||'Não deu certo.';bt.hidden=false;bt.textContent='TENTAR DE NOVO';inst('')})
     .then(function(){rodandoR=false});
   };
-  // conferência na batida: virar para um lado e olhar de frente
+  // conferência na batida (v410): só olhar para a câmera, sem virar o rosto
   function conferirRosto(bt){
     return carregarIA().then(function(){
-      var v=$('vid'),ini=Date.now(),virou=false,ult=null;
-      function volta(){
-        var vencido=Date.now()-ini>15000;
-        if(vencido)return ult?{d:ult,vivo:false}:null;
-        bt.textContent=virou?'OLHE PARA A FRENTE':'VIRE O ROSTO PARA UM LADO';
-        return ler(v,virou).then(function(r){
-          if(r.n!==1)return espera(100).then(volta);
-          if(!virou){if(r.yaw<0.32||r.yaw>0.68)virou=true;return espera(80).then(volta)}
-          if(r.d)ult=r.d;
-          if(r.centro&&r.yaw>0.4&&r.yaw<0.6&&r.d)return{d:r.d,vivo:true};
-          return espera(100).then(volta);
-        });
-      }
-      return volta();
-    }).catch(function(){return null});
+      bt.textContent='OLHE PARA A CÂMERA';
+      return lerPassivo($('vid'),3000,3,function(n){if(n>0)bt.textContent='RECONHECENDO…'});
+    }).catch(function(){luz(false);return null});
   }
   // v39: aviso de versão nova
   var VERSAO='__VERSAO__',novaVer=false,ultVer=0;

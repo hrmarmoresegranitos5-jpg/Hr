@@ -849,7 +849,10 @@ var HR_RELATORIO_PONTO = (function () {
       );
       if (!_okFalta) return null;
     }
-    if (diaAnomalo && typeof window !== 'undefined' && window.confirm) {
+    // v18 (03/12): só pergunta quando o senhor mesmo gera o relatório, e UMA vez por funcionário+dia (antes aparecia sem parar, nas gerações automáticas)
+    var _kAn = 'hr_he_anom_ok:' + funcId + ':' + (diaAnomalo && diaAnomalo.data) + ':' + (diaAnomalo && diaAnomalo.extraMin);
+    var _jaOk = false; try { _jaOk = !!localStorage.getItem(_kAn); } catch (e) {}
+    if (diaAnomalo && !_jaOk && !opts.semConfirmar && !opts.paraBot && typeof document !== 'undefined' && !document.hidden && typeof window !== 'undefined' && window.confirm) {
       var confirmou = window.confirm(
         '⚠️ ' + (f.nome || 'Funcionário') + ' tem ' + _fmtMin(diaAnomalo.extraMin) +
         ' de hora extra no dia ' + _fmtData(diaAnomalo.data) + '.\n\n' +
@@ -857,6 +860,7 @@ var HR_RELATORIO_PONTO = (function () {
         'Confirma que está certo e quer gerar o relatório mesmo assim?'
       );
       if (!confirmou) return null;
+      try { localStorage.setItem(_kAn, '1'); } catch (e) {}
     }
 
     var fin = _calcularFinanceiroDecendio(funcId, f, di, df, totalValorExtra, totalDeficitMin, valorHora, meusPags);

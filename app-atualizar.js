@@ -20,8 +20,12 @@
 //   • a tela em que o senhor estava (e a rolagem) fica guardada; depois de recarregar, o app volta exatamente nela;
 //   • versão nova entra quando o app fica 2 min ou mais em segundo plano (ou ao voltar depois disso);
 //   • se o Android fechar o app para liberar memória, ao abrir ele também volta para a mesma tela (até 30 min).
+// v7 (03/12/2026): SEM botão e SEM aviso. Versão nova entra sozinha: ao abrir o app (antes de mexer)
+//   e assim que o senhor SAI do app ou fecha (vai para o segundo plano) — nunca enquanto está mexendo.
+//   Também expõe window.HRMexendo() para as telas não se redesenharem enquanto o senhor usa.
 (function () {
   'use strict';
+  try { var st = document.createElement('style'); st.textContent = '#hrAtualizarBt,#hrAtuAviso{display:none!important}'; (document.head || document.documentElement).appendChild(st); } catch (e) {}
   var abriuEm = Date.now(), saiuEm = 0;
   var K = 'hr_tela_salva';
   function telaAtual() {
@@ -53,10 +57,12 @@
   var mostrado = false, conferindo = false, ultima = 0, mexeu = 0, indo = false; // ao abrir, ainda não mexeu: atualiza direto
   ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove'].forEach(function (ev) { document.addEventListener(ev, function () { mexeu = Date.now(); }, { passive: true, capture: true }); });
   function digitando() { var a = document.activeElement; return !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable) && String(a.value || a.textContent || '').length); }
-  function podeSozinho() { return (!document.hidden && !mexeu && Date.now() - abriuEm < 30000 && !digitando()) || (document.hidden && saiuEm && Date.now() - saiuEm > 2 * 60000 && !digitouAoSair); } // v6: ao abrir, ou 2 min em segundo plano
+  function podeSozinho() { return (!document.hidden && !mexeu && Date.now() - abriuEm < 30000 && !digitando()) || (document.hidden && !digitouAoSair); } // v7: ao abrir, ou assim que sair do app
+  window.HRMexendo = function () { return !document.hidden && (digitando() || (mexeu && Date.now() - mexeu < 20000)); }; // v7: true = o senhor está usando agora (não redesenhar a tela)
   function recentes() { try { return JSON.parse(sessionStorage.getItem('hr_atu_auto') || '[]').filter(function (t) { return Date.now() - t < 10 * 60000; }); } catch (e) { return []; } }
   function novaVersao() { // até 2 atualizações sozinhas em 10 min (se o GitHub ainda não terminou de publicar, não fica recarregando)
     var r = recentes();
+    if (document.hidden && !digitouAoSair && r.length < 2) { r.push(Date.now()); try { sessionStorage.setItem('hr_atu_auto', JSON.stringify(r)); } catch (e) {} atualizar(); return; } // v7
     if (podeSozinho() && r.length < 2) { r.push(Date.now()); try { sessionStorage.setItem('hr_atu_auto', JSON.stringify(r)); } catch (e) {} atualizar(); }
     else if (r.length < 2) mostrar(); // v3: só marca pendente (sem botão); atualiza assim que parar de mexer
   }
@@ -91,8 +97,8 @@
     try { navigator.serviceWorker && navigator.serviceWorker.getRegistration().then(function (r) { r && r.update().catch(function () {}); }); } catch (e) {}
   }
 
-  function mostrar() { // v4: aviso discreto; atualiza ao tocar ou quando o app for para o segundo plano
-    mostrado = true;
+  function mostrar() { // v7: só marca pendente — entra quando o senhor sair do app
+    mostrado = true; return;
     if (document.getElementById('hrAtuAviso')) return;
     try { var b = document.createElement('button'); b.id = 'hrAtuAviso'; b.type = 'button'; b.textContent = '⬆️ Nova versão · Atualizar';
       b.style.cssText = 'position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:99999;padding:7px 14px;border-radius:20px;border:1px solid rgba(201,168,76,.5);background:rgba(20,17,12,.94);color:#f0d78c;font-size:.75rem;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.4)';
@@ -127,9 +133,8 @@
   setInterval(conferir, 2 * 60000);
   setInterval(function () { if (mostrado && podeSozinho()) atualizar(); else if (document.hidden && saiuEm && Date.now() - saiuEm > 2 * 60000) conferir(); }, 30000); // v6: em segundo plano também confere e atualiza // v4: podeSozinho só vale em segundo plano / ao abrir
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { saiuEm = Date.now(); digitouAoSair = digitando(); salvarTela(); return; } // v6: guarda a tela; só atualiza depois de 2 min fora
-    var longe = saiuEm && Date.now() - saiuEm > 2 * 60000 && !digitouAoSair; saiuEm = 0;
-    if (mostrado && longe && !digitando()) { atualizar(); return; } // ficou 30 min ou mais fora: pode trazer a versão nova
+    if (document.hidden) { saiuEm = Date.now(); digitouAoSair = digitando(); salvarTela(); if (mostrado && !digitouAoSair) atualizar(); else { ultima = 0; conferir(); } return; } // v7: saiu do app → versão nova entra na hora (a tela volta igual)
+    saiuEm = 0;
     ultima = 0; conferir();
   });
   window.addEventListener('online', conferir);
