@@ -1347,7 +1347,31 @@ async function orcEnvFechamento(env, from, texto, forcar) {
   if (!forcar && !pixPede && !pagCurto && /\b(nao|ainda nao|talvez|depois|vou pensar|desconto|mais barato|quanto|se eu)\b/.test(msg) && !/\b(pode confirmar|quero que fa[cz]a|pode fazer)\b/.test(msg)) return false;
   if (o.fechado) o.reentrada = true; // já tinha confirmado: não repete "seu pedido está confirmado"
   o.fechado = o.fechado || Date.now(); await env.HR_KV.put(k, JSON.stringify(o), { expirationTtl: 15 * 86400 });
+  if (!o.reentrada && await onbAutoCliente(env, from, o, forma).catch(e => { console.log('[ONB] auto:', e.message); return false; })) return true; // v422: compra grande ou com instalação → cadastro completo + contrato
   await orcEnvIniciarFluxo(env, from, o, texto, forma);
+  return true;
+}
+// v422: NA HORA DE PAGAR — compra pequena segue simples (forma de pagamento, entrega/retirada, Pix);
+//   compra com INSTALAÇÃO ou ALTA (≥ limite, padrão R$ 2.000; "limite do cadastro 3000" muda) → a Helena pega nome completo, CPF e endereço,
+//   refaz o PDF com o nome completo e reenvia, manda o contrato (garantia de 1 ano) e depois segue com o pagamento. A garantia sai na entrega.
+async function onbLimite(env) { const v = +(await env.HR_KV.get('cfg:onb_limite').catch(() => null)) || +env.ONB_LIMITE || 2000; return v; }
+async function onbAutoCliente(env, from, o, forma) {
+  if (String(env.ONB_AUTO ?? '1') === '0') return false;
+  const num = normalizarBR(from), ja = await onbLer(env, num); if (ja && !['fim'].includes(ja.etapa)) return false;
+  let h = null; if (o.qId || o.orcNum) h = await orcDoHistPorId(env, o.qId, o.orcNum).catch(() => null);
+  const ped = o.pedId ? await lerPedido(env, o.pedId).catch(() => null) : null;
+  const valor = Number(o.valor) || (h && Number(h.valor)) || (ped && Number(ped.valor)) || 0;
+  const info = { projeto: (h && h.projeto) || (ped && (ped.projeto || ped.tipo)) || '', material: (h && h.material) || (ped && ped.material) || '' };
+  const inst = fechTemInstalacao(info), limite = await onbLimite(env);
+  if (!(inst || valor >= limite) || !valor) return false;
+  const nome = (await lerNomeSalvo(env, from).catch(() => '')) || o.nome || (h && h.cliente) || '';
+  const ob = { num, nome, pix: forma === 'pix', formaPag: forma === 'pix' ? 'vista' : '?', fechForma: forma === 'pix' ? 'pix' : forma === 'entrega' ? 'ent' : '', etapa: 'dados', pediuEm: Date.now(), dados: {}, em: Date.now(), cands: [], retirada: false, auto: true,
+    orc: { qId: (h && h.id) || o.qId || '', orcNum: (h && h.orcNum) || o.orcNum || '', valor, projeto: info.projeto, material: info.material, prazo: (h && h.prazo) || 0 } };
+  await onbSalvar(env, ob);
+  const pn = nomeDeTratamento(nome);
+  await enviar(env, num, `Que ótimo${pn ? ', ' + pn : ''}! 🎉 ${inst ? 'Como o seu projeto tem instalação' : 'Como é um pedido maior'}, vou deixar tudo formalizado: orçamento com o seu nome completo, contrato e garantia de 1 ano.\n\n${ONB_PEDE}`);
+  await anotarNoHistorico(env, num, `[O cliente APROVOU o orçamento ${ob.orc.orcNum || ''} (R$ ${reais(valor)}${info.projeto ? ', ' + info.projeto : ''}). Estou pegando nome completo, CPF e endereço para o orçamento definitivo e o contrato; depois vem o pagamento.]`).catch(() => {});
+  await pontoAvisarDono(env, `✅ *${nome || 'Cliente'}* aprovou${ob.orc.orcNum ? ' o ' + ob.orc.orcNum : ''} · R$ ${reais(valor)}${info.projeto ? ' · ' + info.projeto : ''}.\n${inst ? 'Tem instalação' : 'Valor acima de R$ ' + reais(limite)}: estou pegando nome completo, CPF e endereço, vou refazer o PDF, mandar o contrato e depois o pagamento${forma === 'pix' ? ' (Pix)' : ''}.\nwa.me/${num}`).catch(() => {});
   return true;
 }
 // v78b: o pedido fechado segue o MESMO passo a passo dos pedidos do bot: pagamento (Pix agora ou na entrega / sinal),
@@ -9741,7 +9765,7 @@ function pecasDoResumo(rs) { const out = []; for (const it of ((rs && rs.itens) 
 async function fechExecutar(env, from, st) {
   if (!st.num) return fechSeguir(env, from, st);
   if (!st.forma) return fechSeguir(env, from, st);
-  if (!st.continuacao && st.sel && st.receb !== 'retirada' && fechTemInstalacao(st.sel)) return onbDoFech(env, from, st); // v145: serviço com instalação → dados completos + contrato antes
+  if (!st.continuacao && st.sel && ((st.receb !== 'retirada' && fechTemInstalacao(st.sel)) || (+st.sel.valor || 0) >= await onbLimite(env))) return onbDoFech(env, from, st); // v145 · v422: ou compra alta: serviço com instalação → dados completos + contrato antes
   await env.HR_KV.delete(FECH_K);
   const c = st.sel, num = st.num, forma = st.forma;
   let base = c.pid ? await lerPedido(env, c.pid).catch(() => null) : null;
@@ -10422,7 +10446,7 @@ async function onbDoFech(env, from, st) {
   await onbSalvar(env, o);
   await onbContatoCliente(env, o);
   await enviar(env, from, `✅ *${c.nome}* · ${fechRotulo(c)}
-Como tem instalação, eu assumo: já falei com ele (áudio de apresentação), vou pegar *nome completo, CPF e endereço da obra*, refazer o PDF com esses dados, mandar o *contrato* para ele aceitar e depois sigo com ${st.forma === 'pix' ? 'a chave Pix' : st.forma === 'din' ? 'o pagamento já recebido em dinheiro' : 'o pagamento na entrega'}, a ficha ao ${nomeFabrica(env)} e a entrega. Te aviso em cada etapa.`);
+${fechTemInstalacao(c) ? 'Como tem instalação' : 'Como é um pedido maior'}, eu assumo: já falei com ele (áudio de apresentação), vou pegar *nome completo, CPF e endereço da obra*, refazer o PDF com esses dados, mandar o *contrato* para ele aceitar e depois sigo com ${st.forma === 'pix' ? 'a chave Pix' : st.forma === 'din' ? 'o pagamento já recebido em dinheiro' : 'o pagamento na entrega'}, a ficha ao ${nomeFabrica(env)} e a entrega. Te aviso em cada etapa.`);
   return true;
 }
 async function onbLer(env, num) { try { return JSON.parse((await env.HR_KV.get(ONB_C + num)) || 'null'); } catch (_) { return null; } }
@@ -15111,6 +15135,7 @@ async function despachoComandoDono(env, from, bruto, msg) {
       if (!nomes || nomes.every(n => cfg.funcs.some(f => normaliza(f.nome).split(' ').includes(normaliza(n).split(' ')[0])))) return rhFolhaJaPaguei(env, from, nomes); } } // v86: "Lucas saiu agora" sem precisar da IA
   if (/^(quem (esta|ta|tá|está) (trabalhando|na oficina|ai|aí)|ponto (de )?hoje|como (esta|ta) o ponto|quem (bateu|chegou|faltou)( o ponto)?( hoje)?)\??$/.test(msg)) { await enviar(env, from, pontoAgoraTexto(await pontoAgora(env))); return true; } // v85
   if (await gbpComando(env, from, msg, bruto).catch(e => { console.log('[GBP] cmd:', e.message); return false; })) return true; // v418
+  { const ml = msg.match(/^limite (?:do |de )?(?:cadastro|contrato|cpf)\s*(?:r\$\s*)?([\d.]+)(?:,\d+)?$/); if (ml) { const v = +ml[1].replace(/\./g, ''); if (v >= 0) { await env.HR_KV.put('cfg:onb_limite', String(v)); await enviar(env, from, `✅ A partir de *R$ ${reais(v)}* (ou com instalação) eu peço nome completo, CPF e endereço, refaço o PDF e mando o contrato antes do pagamento.`); return true; } } } // v422
   if (/^(?:(?:meus|os|quais|ver|mostra|mostrar|me mostra)\s+)?(?:boletos?|contas a pagar|contas pra pagar)(?:\s+(?:vencidos?|a pagar|em aberto|da semana|de hoje|hoje|pendentes?|atrasados?))?\??$|^quais boletos (?:estao|tao|tão) vencidos\??$|^(?:tem )?boletos? vencidos?\??$/.test(msg)) { await bolPainel(env, from); return true; } // v417
   { const mp = msg.match(/^(?:pagar|codigo|código|link|pix)\s+(?:o\s+|do\s+)?(\d{1,2})$/); if (mp && await env.HR_KV.get('bol:lista')) return bolPagarN(env, from, +mp[1]); } // v417
   if (/^(arrumar|arruma|organizar|organiza|revisar|revisa|conferir|confere|atualizar|atualiza|ajeitar|faxina( n?os)?)( (os|meus|nos|dos))? boletos?$|^boletos? (baguncado|baguncados|desatualizado|desatualizados)/.test(msg)) { await bolRevIniciar(env, from); return true; } // v84
