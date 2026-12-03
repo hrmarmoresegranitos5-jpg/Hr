@@ -511,7 +511,9 @@ async function enviar(env, para, texto) {
   if (ehDono(env, para)) texto = variarTratamentoDono(env, texto); // só o dono recebe apelidos
   texto = comNomeDono(env, texto);
   if (respondeSoPorVoz(env, para)) { env._ctx.suprimiu = true; registrarFala(env, semEmoji(texto), para); return; }
-  const idMsg = await enviarTextoPuro(env, para, texto, true);
+  let idMsg = null; // v419: resposta grande vai em 2-3 mensagens (dono e clientes)
+  const partes = String(env.PARTIR_MSG ?? '1') !== '0' ? partirMensagem(texto) : [texto];
+  for (const pt of partes) idMsg = await enviarTextoPuro(env, para, pt, true);
   registrarFala(env, semEmoji(texto), para);
   return idMsg;
 }
@@ -519,8 +521,10 @@ async function enviar(env, para, texto) {
 // v272: divide resposta longa em blocos (por parágrafo) — nunca no meio de código Pix, lista colada ou linha
 function partirMensagem(t) {
   t = String(t || '').trim();
-  if (t.length < 420 || !/\n\s*\n/.test(t) || /000201|copia e cola|BR\.GOV\.BCB/i.test(t)) return [t];
-  const pars = t.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean); if (pars.length < 2) return [t];
+  if (t.length < 420 || /000201|copia e cola|BR\.GOV\.BCB|https?:\/\/\S{60,}/i.test(t)) return [t];
+  let pars = t.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+  if (pars.length < 2 && t.length > 900 && !/\n[•\-\d]/.test(t)) pars = t.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g).map(x => x.trim()).filter(Boolean); // v419: parágrafo único muito longo: divide por frases
+  if (pars.length < 2) return [t];
   const alvo = Math.max(260, Math.ceil(t.length / Math.min(3, Math.ceil(t.length / 380)))), out = [];
   let cur = '';
   for (const p of pars) { if (cur && (cur.length + p.length + 2 > alvo) && out.length < 2) { out.push(cur); cur = p; } else cur = cur ? cur + '\n\n' + p : p; }
@@ -23561,7 +23565,8 @@ async function tratarMensagemBase(env, m, ctx) {
       if (!(await env.HR_KV.get('dono:fotoaj'))) { await env.HR_KV.put('dono:fotoaj', '1', { expirationTtl: 15 * 60 }); await enviar(env, from, 'Recebi, Sr. Hangel. O que faço com isso? Ex.: *cadastrar cuba*, *obra cozinha da Maria*, *postar*, ou me diga em uma frase.'); }
       return;
     }
-    await enviar(env, from, fala(await getFalas(env), 'soTexto', {}));
+    if (m.type === 'contacts' && !dono) { await enviar(env, from, 'Recebi o contato. 👍 É para orçamento de quem? Me conta o que precisa.').catch(() => {}); return; } // v419: sem o aviso "só leio texto"
+    console.log('[BOT] tipo sem fluxo, ignorado sem aviso:', m.type); // v419: o aviso "só consigo ler texto" saiu
     return;
   }
 
@@ -23944,6 +23949,7 @@ async function comTrava(env, from, fn, m) {
 //   ESPERA_CLIENTE=0 desliga. Equipe e dono não esperam.
 function esperaRajadaMs(m, txt, r) {
   if (Date.now() - r.ini > 45000) return 2000; // já esperou muito: responde
+  if (m._rajInterno) { const n0 = normaliza(txt).trim(), raw0 = String(txt || '').trim(); if (m.type === 'audio') return 5000; if (/[,:;]$/.test(raw0) || /\b(e|mas|que|de|da|do|para|pra|com)$/.test(n0) || (n0.length < 12 && !/[?.!]$/.test(raw0))) return 7000; return 4000; } // v419: dono/equipe: espera curta
   if (m.type === 'audio') return 7000; // v358e: espera mais (o cliente costuma mandar 2-3 mensagens seguidas)
   const n = normaliza(txt).trim(), raw = String(txt || '').trim();
   if (/^(oi+e?|ola|opa|oie|bom dia|boa tarde|boa noite|e ai|tudo bem|oi tudo bem|ola tudo bem|boa|ops|opa|corrigindo|na verdade|perai|pera|espera|calma)\W*$/.test(n)) return 11000;
@@ -23952,8 +23958,8 @@ function esperaRajadaMs(m, txt, r) {
 }
 async function esperarRajada(env, m) {
   env._raj = null;
-  if (String(env.ESPERA_CLIENTE ?? '1') === '0' || !m || !m.from || !m.id || ehDono(env, m.from) || !['text', 'audio'].includes(m.type)) return false;
-  const cfg = await pontoCfg(env).catch(() => null); if (cfg && pontoFuncPorFone(cfg, m.from)) return false;
+  if (String(env.ESPERA_CLIENTE ?? '1') === '0' || !m || !m.from || !m.id || !['text', 'audio'].includes(m.type)) return false;
+  m._rajInterno = ehDono(env, m.from) || !!(await pontoCfg(env).then(c => c && pontoFuncPorFone(c, m.from)).catch(() => null)); // v419: dono e equipe também (espera menor)
   const k = 'raj:' + ultimos8(m.from), agora = Date.now();
   if (env.HR_DB) try { // v358d: estado da rajada no D1 (a KV devolve leitura velha por até 60 s e a Viviane recebeu 3 respostas para "Ops / Ops, parede da direita / Corrigindo")
     if (!globalThis.__rajT) { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS raj (id INTEGER PRIMARY KEY AUTOINCREMENT, num TEXT, mid TEXT, ts INTEGER, tp TEXT, t TEXT, audio TEXT, usado INTEGER DEFAULT 0)').run(); await env.HR_DB.prepare('ALTER TABLE raj ADD COLUMN resp INTEGER DEFAULT 0').run().catch(() => {}); globalThis.__rajT = 1; }
