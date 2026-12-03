@@ -30763,8 +30763,12 @@ async function qrEnviarAoCliente(env, num, q, nome) {
 const RE_MANDA_PRA_ELE = /^(?:(?:pode|por favor|ja|agora|entao|ok|certo|beleza)\s+)*(?:mand[ae]|mandar|envi[ae]|enviar|encaminh[ae]|pass[ae]|repass[ae])(?:\s+(?:o|a|esse|essa|este|esta|isso|isto|ai))?(?:\s+(?:qr(?: ?code)?|pix|codigo(?: pix)?|chave(?: pix)?|cobranca|qr code do pix))?(?:\s+(?:pra|para|pro|pros|ao|a|p|pr))?\s+(?:(?:o|a)\s+)?(ele|ela|cliente|clientes|[a-z]{3,20})(?:\s+(?:agora|ja|por favor|pf|pfv))?$/;
 async function qrMandarPraEle(env, from, bruto, msg) {
   const ref = await env.HR_KV.get('qrcli:ultimo'); if (!ref) return false;
+  if (/^(?:nao\s+)?(?:cancel\w*|anul\w*|apag\w*|descart\w*|esquec\w*)\s+(?:esse|essa|este|o|a)?\s*(?:qr(?: ?code)?|pix|cobranca)\b|^(?:nao mand\w*|nao envi\w*)\b.*\b(?:pix|qr|ele)\b|^(?:pix|qr|valor)\s+errad\w*/.test(msg)) { // v414c: Pix errado → não vai ao cliente
+    await env.HR_KV.delete('qrcli:ultimo'); const q0 = await qrLer(env, ref).catch(() => null);
+    if (q0) { q0.cancelado = Date.now(); await env.HR_KV.put('qrcli:' + ref, JSON.stringify(q0), { expirationTtl: 3 * 86400 }); }
+    await enviar(env, from, `✅ Cancelado: o Pix${q0 ? ` de R$ ${reais(q0.valor)} (${q0.cliente})` : ''} *não* vai para o cliente. Gere o certo com _qr do ${q0 ? String(q0.cliente).split(' ')[0] : 'cliente'} R$ valor_.`); return true; }
   const mm = msg.match(RE_MANDA_PRA_ELE); if (!mm) return false;
-  const q = await qrLer(env, ref); if (!q) return false;
+  const q = await qrLer(env, ref); if (!q || q.cancelado) return false;
   const quem = ['ele', 'ela', 'cliente', 'clientes'].includes(mm[1]) ? '' : mm[1];
   if (quem && !normaliza(q.cliente).split(' ').some(w => w.startsWith(quem.slice(0, 4)))) return false; // outro nome: não é sobre este QR
   if (q.venceEm && q.venceEm < Date.now()) { await enviar(env, from, `Sr. Hangel, o QR code de ${q.cliente} já venceu. Peça um novo: _qr code do ${String(q.cliente).split(' ')[0]} 50%_.`); return true; }
