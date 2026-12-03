@@ -37845,6 +37845,60 @@ footer b{color:var(--t2)}
   }).catch(function(){$('gPedra').innerHTML='<div class="carr">Não consegui carregar o catálogo. Puxe a tela para atualizar.</div>';});
 })();
 </script>
+<!-- v420: site premium — rolagem suave (Lenis), títulos e blocos aparecendo com animação, brilho dourado, barra de progresso. Respeita "reduzir movimento". -->
+<style id="fx420">
+#fxBar{position:fixed;top:0;left:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(90deg,#8a6a2f,#e8cd85,#b8933f);z-index:9999;pointer-events:none}
+.fx-rv{opacity:0;transform:translateY(26px) scale(.985);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1);will-change:opacity,transform}
+.fx-rv.fx-in{opacity:1;transform:none}
+.fx-w{display:inline-block;opacity:0;transform:translateY(.55em);filter:blur(6px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.2,1),filter .7s ease}
+.fx-in .fx-w,.fx-w.fx-in{opacity:1;transform:none;filter:none}
+.hero h1 .ouro-tx,.ouro-tx{background:linear-gradient(100deg,#b8933f 0%,#f3dc98 25%,#b8933f 50%,#f3dc98 75%,#b8933f 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:fxOuro 6s linear infinite}
+@keyframes fxOuro{to{background-position:-250% 0}}
+.cta{position:relative;overflow:hidden;transition:transform .25s ease,box-shadow .25s ease}
+.cta:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(201,168,76,.28)}
+.cta:not(.sec)::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);transform:translateX(-120%);animation:fxBrilho 4.5s ease-in-out infinite}
+@keyframes fxBrilho{0%,70%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.trilho>*,.obras>*{transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .35s ease}
+@media (hover:hover){.trilho>*:hover,.obras>*:hover{transform:translateY(-4px);box-shadow:0 14px 30px rgba(0,0,0,.35)}}
+.hero{position:relative;isolation:isolate}
+.hero::before{content:"";position:absolute;inset:-20%;z-index:-1;background:radial-gradient(40% 35% at 20% 30%,rgba(201,168,76,.14),transparent 70%),radial-gradient(35% 30% at 80% 70%,rgba(201,168,76,.10),transparent 70%);animation:fxLuz 14s ease-in-out infinite alternate;pointer-events:none}
+@keyframes fxLuz{to{transform:translate3d(4%,-3%,0) rotate(6deg)}}
+html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!important}.lenis.lenis-stopped{overflow:hidden}
+@media (prefers-reduced-motion:reduce){.fx-rv,.fx-w{opacity:1!important;transform:none!important;filter:none!important;transition:none!important}.ouro-tx,.cta::after,.hero::before{animation:none!important}}
+</style>
+<div id="fxBar"></div>
+<script>
+(function(){
+  var calmo = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var bar = document.getElementById('fxBar');
+  function prog(){ var h=document.documentElement, m=h.scrollHeight-h.clientHeight; bar.style.transform='scaleX('+(m>0?Math.min(1,(h.scrollTop||document.body.scrollTop)/m):0)+')'; }
+  window.addEventListener('scroll', prog, {passive:true}); prog();
+  if (calmo) return;
+  // títulos: palavra por palavra
+  function quebrar(el){ if(!el||el.dataset.fx) return; el.dataset.fx='1'; var i=0;
+    (function walk(n){ Array.prototype.slice.call(n.childNodes).forEach(function(c){
+      if(c.nodeType===3){ var f=document.createDocumentFragment(); c.textContent.split(/(\\s+)/).forEach(function(p){ if(!p) return; if(/^\\s+$/.test(p)){f.appendChild(document.createTextNode(p));return;} var s=document.createElement('span'); s.className='fx-w'; s.style.transitionDelay=(i++*70)+'ms'; s.textContent=p; f.appendChild(s); }); c.parentNode.replaceChild(f,c); }
+      else if(c.nodeType===1 && c.tagName!=='BR'){ if(c.classList.contains('ouro-tx')){ c.classList.add('fx-w'); c.style.transitionDelay=(i++*70)+'ms'; } else walk(c); }
+    }); })(el);
+  }
+  var io = 'IntersectionObserver' in window ? new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('fx-in'); io.unobserve(e.target); } }); }, {rootMargin:'0px 0px -8% 0px', threshold:.12}) : null;
+  function marcar(el, atraso){ if(!el || el.dataset.fxr) return; el.dataset.fxr='1'; if(!io){return;} el.classList.add('fx-rv'); if(atraso) el.style.transitionDelay=atraso+'ms'; io.observe(el); }
+  function aplicar(){
+    var h1=document.querySelector('.hero h1'); if(h1){ quebrar(h1); setTimeout(function(){ h1.classList.add('fx-in'); }, 120); }
+    document.querySelectorAll('.bloco h2, .passo .tit').forEach(function(t){ quebrar(t); if(io){ io.observe(t); } });
+    document.querySelectorAll('.hero p, .hero .acoes, .hero .numeros, .bloco .sub, .como>div, .porque>div, .loja').forEach(function(el,i){ marcar(el, (i%3)*90); });
+    document.querySelectorAll('.trilho>*, .obras>*').forEach(function(el,i){ marcar(el, (i%4)*80); });
+  }
+  aplicar();
+  new MutationObserver(function(){ clearTimeout(window.__fxT); window.__fxT=setTimeout(aplicar,60); }).observe(document.body,{childList:true,subtree:true});
+  // rolagem suave (Lenis) só no computador; no celular a rolagem nativa já é suave
+  if (window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches) {
+    var s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.min.js'; s.async=true;
+    s.onload=function(){ try{ var l=new Lenis({lerp:.09, smoothWheel:true, prevent:function(n){ return !!(n.closest && n.closest('.trilho,[role=dialog],.modal,.md,.galeria,textarea,select')); }}); (function raf(t){ l.raf(t); requestAnimationFrame(raf); })(performance.now()); l.on('scroll', prog); }catch(e){} };
+    document.head.appendChild(s);
+  }
+})();
+</script>
 </body>
 </html>
 `;
