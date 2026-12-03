@@ -34344,9 +34344,12 @@ async function eqDesfazerTel(env, fid, telErrado) {
 }
 // v414: o Sr. Hangel avisa logo depois que o contato era de CLIENTE ("esse é o cliente", "não é funcionário", "desfazer cadastro") → a Helena se corrige sozinha
 async function eqCorrigirCadastroTexto(env, from, msg) {
-  if (!/\b(e|eh|era) (o |a )?cliente\b|\bnao (e|eh|era) (o |a )?funcionari|\bdesfaz\w* (o )?cadastro|\bcadastr\w* errad/.test(msg)) return false;
+  if (!/\b(e|eh|era) (o |a |um |uma )?cliente\b|\bnao (e|eh|era) (o |a )?funcionari|\bdesfaz\w* (o )?cadastro|\bcadastr\w* errad/.test(msg)) return false;
   let u = null; try { u = JSON.parse((await env.HR_KV.get('eq:ultcad')) || 'null'); } catch (_) {}
-  if (!u || Date.now() - (u.em || 0) > 3 * 3600000) return false;
+  if (!u || Date.now() - (u.em || 0) > 3 * 3600000) { // v414b: sem cadastro recente anotado → acha pelo nome na frase + último contato que o dono mandou
+    u = null; const cfgU = await pontoCfg(env); let ct = null; try { ct = JSON.parse((await env.HR_KV.get('dono:cttult')) || 'null'); } catch (_) {}
+    for (const it of ((ct && ct.itens) || [])) { const f = eqFuncPorNomeTexto(cfgU, it.nm); if (f && f.tel && ultimos8(f.tel) === ultimos8(it.tel) && msg.includes(normaliza(String(it.nm || '')).split(' ')[0])) { u = { fid: String(f.id), tel: f.tel }; break; } }
+    if (!u) return false; }
   const r = await eqDesfazerTel(env, u.fid, u.tel); if (!r) return false;
   await enviar(env, from, `🔧 Corrigido: ${fmtNumero(u.tel)} é *cliente*. O cadastro do funcionário *${r.nome}* voltou ${r.velho ? 'para o número ' + fmtNumero(r.velho) : 'para sem número'}. Desculpe a confusão.`);
   return false; // segue: a IA ainda faz o resto do pedido (ex.: falar com o cliente)
