@@ -1575,6 +1575,99 @@ async function rhAvisos(env) {
 //   fornecedor por fornecedor (Já paguei todos / Ainda devo / Um por um; um por um: Pago / Devo / Duplicado),
 //   e no fim aplica tudo de uma vez no app (baixa sem lançar em Finanças, como a conferência do app). Sessão: bol:rev.
 // ═════════════════════════════════════════════════════════════════════════════
+// ═════════════════════════════════════════════════════════════════════════════
+// v417: CENTRAL DE BOLETOS — "boletos" / "meus boletos" / "boletos vencidos": a Helena mostra o que está vencido,
+//   o que vence hoje e nos próximos dias, com um LINK para pagar (página com código de barras e Pix para copiar
+//   e botão "Já paguei"). "pagar 2" manda o código do boleto 2 em mensagem separada (fácil de copiar).
+//   Todo dia às 7h, se houver vencido / vencendo hoje ou amanhã, ela avisa sozinha.
+// ═════════════════════════════════════════════════════════════════════════════
+async function bolAbertos(env) {
+  const snap = await lerSnapshotCompleto(env).catch(() => null);
+  const bs = (snap && snap.dados && Array.isArray(snap.dados.boletos)) ? snap.dados.boletos.filter(b => b && b.tipo !== 'receber' && (b.status === 'pendente' || b.status === 'vencido')) : [];
+  const ocultos = new Set(); for (const b of bs) if (b.id && await env.HR_KV.get('bol:pagoreq:' + b.id)) ocultos.add(String(b.id));
+  const hoje = dataBahia();
+  return bs.filter(b => !ocultos.has(String(b.id))).map(b => {
+    const v = String(b.vencimento || ''), dias = v ? Math.round((Date.parse(v + 'T12:00:00Z') - Date.parse(hoje + 'T12:00:00Z')) / 86400000) : 999;
+    return { ...b, dias, nome: String(b.fornecedor || b.descricao || 'Boleto').trim() };
+  }).sort((a, b) => a.dias - b.dias || (+b.valor || 0) - (+a.valor || 0));
+}
+const bolDBR = v => v ? String(v).split('-').reverse().slice(0, 2).join('/') : 's/ data';
+function bolQuando(b) { return b.dias < 0 ? `venceu ${bolDBR(b.vencimento)} (${-b.dias} dia${b.dias === -1 ? '' : 's'})` : b.dias === 0 ? 'vence HOJE' : b.dias === 1 ? 'vence amanhã' : `vence ${bolDBR(b.vencimento)}`; }
+async function bolLinkPagina(env, ids) {
+  const tok = estId(16); await env.HR_KV.put('bol:pg:' + tok, JSON.stringify({ ids, em: Date.now() }), { expirationTtl: 3 * 86400 });
+  return `${await urlPublica(env)}/boletos?k=${tok}`;
+}
+async function bolPainel(env, from, auto) {
+  const l = await bolAbertos(env);
+  if (!l.length) { if (!auto) await enviar(env, from, '✅ Nenhum boleto a pagar em aberto no app. Se acabou de lançar, abra o app por 1 minuto e peça de novo.'); return false; }
+  const venc = l.filter(b => b.dias < 0), hoje = l.filter(b => b.dias === 0), semana = l.filter(b => b.dias > 0 && b.dias <= 7), depois = l.filter(b => b.dias > 7);
+  if (auto && !venc.length && !hoje.length && !l.some(b => b.dias === 1)) return false;
+  const soma = x => 'R$ ' + reais(x.reduce((t, b) => t + (+b.valor || 0), 0));
+  const mostrar = [...venc, ...hoje, ...semana].slice(0, 15);
+  await env.HR_KV.put('bol:lista', JSON.stringify(mostrar.map(b => String(b.id))), { expirationTtl: 12 * 3600 });
+  const linha = (b, i) => `${i + 1}. ${b.dias < 0 ? '🔴' : b.dias === 0 ? '🟠' : '🟡'} *${b.nome.slice(0, 28)}* · R$ ${reais(+b.valor || 0)} · ${bolQuando(b)}${b.parcela ? ' · ' + b.parcela : ''}${b.linha || b.pix ? '' : ' ⚠️ sem código'}`;
+  const link = await bolLinkPagina(env, mostrar.map(b => String(b.id)));
+  const L = [];
+  if (venc.length) L.push(`🔴 *Vencidos:* ${venc.length} · ${soma(venc)}`);
+  if (hoje.length) L.push(`🟠 *Vencem hoje:* ${hoje.length} · ${soma(hoje)}`);
+  if (semana.length) L.push(`🟡 *Próximos 7 dias:* ${semana.length} · ${soma(semana)}`);
+  if (depois.length) L.push(`⚪ Depois: ${depois.length} · ${soma(depois)}`);
+  L.push('', ...mostrar.map(linha), mostrar.length < venc.length + hoje.length + semana.length ? `… e mais ${venc.length + hoje.length + semana.length - mostrar.length}` : null);
+  L.push('', `💳 *Pagar pelo link:* ${link}`, 'Ou responda *pagar 1* (o número) que eu mando o código para copiar.');
+  await enviar(env, from, cartaoDono(auto ? '☀️ Boletos de hoje' : '📑 Seus boletos', L));
+  return true;
+}
+async function bolPagarN(env, from, n) {
+  let ids = []; try { ids = JSON.parse((await env.HR_KV.get('bol:lista')) || '[]'); } catch (_) {}
+  const id = ids[n - 1]; if (!id) { await enviar(env, from, 'Não achei esse número. Mande *boletos* para ver a lista de novo.'); return true; }
+  const b = (await bolAbertos(env)).find(x => String(x.id) === String(id));
+  if (!b) { await enviar(env, from, 'Esse boleto não está mais em aberto no app.'); return true; }
+  await enviar(env, from, cartaoDono(`${b.nome}`, [`R$ ${reais(+b.valor || 0)} · ${bolQuando(b)}`, b.descricao && b.descricao !== b.nome ? b.descricao : null, b.linha ? 'Código de barras na próxima mensagem (toque e segure para copiar).' : null, b.pix ? 'Pix copia e cola na mensagem seguinte.' : null, !b.linha && !b.pix ? '⚠️ Esse boleto não tem código salvo no app. Abra o boleto no app (Boletos → anexo) ou peça ao fornecedor.' : null]));
+  if (b.linha) await enviarTextoPuro(env, from, String(b.linha));
+  if (b.pix) await enviarTextoPuro(env, from, String(b.pix));
+  await enviarComBotoes(env, from, 'Depois de pagar, toque em *Já paguei* que eu dou baixa no app.', [{ id: 'bolpg|' + b.id, titulo: 'Já paguei' }, { id: 'bolpg|x', titulo: 'Depois' }]);
+  return true;
+}
+async function bolMarcarPago(env, id, desc) {
+  await salvarCmd(env, { id: Date.now() * 10 + (_seqPedido++ % 10), acao: 'marcar_boleto_pago', parametros: { id: String(id) }, resumo: `Boleto pago: ${String(desc || '').slice(0, 80)}`, status: 'aprovado', hora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }) });
+  await env.HR_KV.put('bol:pagoreq:' + id, String(Date.now()), { expirationTtl: 5 * 86400 });
+}
+async function bolPgBotao(env, from, id) {
+  const bid = id.split('|')[1]; if (!bid || bid === 'x') { await enviar(env, from, 'Certo, fica em aberto.'); return true; }
+  const b = (await bolAbertos(env)).find(x => String(x.id) === String(bid));
+  await bolMarcarPago(env, bid, b ? `${b.nome} R$ ${reais(+b.valor || 0)}` : bid);
+  await enviar(env, from, `✅ Anotado como pago${b ? ': *' + b.nome + '* R$ ' + reais(+b.valor || 0) : ''}. O app dá baixa e lança em Finanças quando estiver aberto.`); return true;
+}
+async function rotaBoletos(req, env, url) {
+  const k = url.searchParams.get('k') || '';
+  let tk = null; try { tk = JSON.parse((await env.HR_KV.get('bol:pg:' + k)) || 'null'); } catch (_) {}
+  if (!tk) return new Response('Link vencido. Mande "boletos" para a Helena e use o link novo.', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  if (url.pathname === '/boletos/pago' && req.method === 'POST') {
+    const b0 = await req.json().catch(() => ({})); const id = String(b0.id || '');
+    if (!tk.ids.includes(id)) return new Response('{"erro":"boleto fora deste link"}', { status: 400 });
+    const b = (await bolAbertos(env)).find(x => String(x.id) === id);
+    await bolMarcarPago(env, id, b ? `${b.nome} R$ ${reais(+b.valor || 0)}` : id);
+    return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
+  }
+  const l = (await bolAbertos(env)).filter(b => tk.ids.includes(String(b.id)));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const tot = l.reduce((t, b) => t + (+b.valor || 0), 0);
+  const cards = l.map(b => `<div class="c ${b.dias < 0 ? 'v' : b.dias === 0 ? 'h' : ''}" id="b${esc(b.id)}"><div class="t"><b>${esc(b.nome)}</b><span class="val">R$ ${reais(+b.valor || 0)}</span></div><div class="q">${esc(bolQuando(b))}${b.parcela ? ' · ' + esc(b.parcela) : ''}${b.descricao && b.descricao !== b.nome ? ' · ' + esc(b.descricao) : ''}</div>`
+    + (b.linha ? `<div class="cod">${esc(b.linha)}</div><button onclick="cp(this,'${esc(b.linha)}')">📋 Copiar código de barras</button>` : '')
+    + (b.pix ? `<button onclick="cp(this,'${esc(String(b.pix).replace(/'/g, ''))}')">💠 Copiar Pix copia e cola</button>` : '')
+    + (!b.linha && !b.pix ? '<div class="sem">Sem código salvo no app. Abra o boleto no app (anexo) ou peça ao fornecedor.</div>' : '')
+    + `<button class="ok" onclick="pago(this,'${esc(b.id)}')">✓ Já paguei</button></div>`).join('') || '<p class="vz">Nenhum boleto em aberto deste link. 🎉</p>';
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boletos · HR</title><style>
+body{margin:0;background:#0d0d0e;color:#f2efe8;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}.w{max-width:560px;margin:0 auto;padding:18px 14px 40px}h1{font-size:1.25rem;color:#d9b86a;margin:4px 0}.sub{color:#9a958a;font-size:.85rem;margin-bottom:14px}
+.c{background:#17171a;border:1px solid #2c2a26;border-radius:16px;padding:14px;margin:10px 0}.c.v{border-color:#a3342b}.c.h{border-color:#c98a2e}.t{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.val{font-weight:800;color:#f0d78c;white-space:nowrap}
+.q{color:#a8a296;font-size:.85rem;margin:4px 0 10px}.c.v .q{color:#ff8a7d}.cod{font:12px/1.4 ui-monospace,Menlo,monospace;background:#0f0f10;border:1px dashed #3a372f;border-radius:10px;padding:8px;word-break:break-all;margin-bottom:8px;color:#cfc8b8}
+button{width:100%;padding:13px;margin-top:6px;border-radius:12px;border:1px solid #3a372f;background:#222125;color:#f2efe8;font:700 .95rem inherit}button.ok{background:linear-gradient(180deg,#e2c77d,#b8933f);color:#141415;border:0}.sem{color:#e0a35a;font-size:.85rem;margin:6px 0}.vz{text-align:center;color:#9a958a;margin-top:40px}.feito{opacity:.45}
+</style></head><body><div class="w"><h1>📑 Boletos a pagar</h1><div class="sub">${l.length} boleto(s) · R$ ${reais(tot)} · HR Mármores e Granitos</div>${cards}</div><script>
+function cp(b,t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){var o=b.textContent;b.textContent='✅ Copiado — cole no app do banco';setTimeout(function(){b.textContent=o},2500)}).catch(function(){prompt('Copie o código:',t)})}
+function pago(b,id){if(!confirm('Confirmar que este boleto foi pago?'))return;b.disabled=true;b.textContent='…';fetch('/boletos/pago?k=${esc(k)}',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id})}).then(function(r){return r.json()}).then(function(j){if(j.ok){b.textContent='✅ Baixa enviada ao app';document.getElementById('b'+id).classList.add('feito')}else{b.disabled=false;b.textContent='✓ Já paguei';alert(j.erro||'Não deu certo')}}).catch(function(){b.disabled=false;b.textContent='✓ Já paguei';alert('Sem internet')})}
+</script></body></html>`;
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
 async function bolRevIniciar(env, from) {
   const snap = await lerSnapshotCompleto(env).catch(() => null);
   const bs = (snap && snap.dados && Array.isArray(snap.dados.boletos)) ? snap.dados.boletos.filter(b => b && b.tipo === 'pagar' && (b.status === 'pendente' || b.status === 'vencido')) : [];
@@ -2540,6 +2633,7 @@ async function tratarBotao(env, from, id, F) {
   if (id === 'rp_guardar') { await guardarRespostasProntas(env, from); return true; }
   if (id === 'rp_nao') { await enviar(env, from, 'Certo, Sr. Hangel. Quando quiser, escreva *respostas prontas*.'); return true; }
   if (id === 'cmd_ajuda') { await enviarComBotoes(env, from, fala(F, 'donoOla', {}), [BTN_HOJE, BTN_Q.financas, BTN_Q.agenda]); return true; }
+  if (id === 'q_boletos') { await bolPainel(env, from); return true; } // v417
   if (BTN_Q[id.slice(2)] && id.startsWith('q_')) { await responderDono(env, from, BTN_Q[id.slice(2)].pergunta, F); return true; }
   if (id.startsWith('conf_auto|')) {
     if (!ehDono(env, from)) return true;
@@ -2559,6 +2653,7 @@ async function tratarBotao(env, from, id, F) {
   if (id.startsWith('mprh|')) { const [, h, tipo] = id.split('|'); if (ehDono(env, from)) await mpxParaRH(env, from, h, ['vale', 'decendio', 'adiantamento'].includes(tipo) ? tipo : 'vale'); return true; }
   if (id === 'folha_ok' || id === 'folha_no' || id === 'folha_prep' || id === 'folha_ja') return rhFolhaBotao(env, from, id); // v81
   if (id.startsWith('bolrev|')) return bolRevBotao(env, from, id); // v84
+  if (id.startsWith('bolpg|')) return bolPgBotao(env, from, id); // v417
   if (id.startsWith('igq|')) return igAgendarBotao(env, from, id); // v87
   if (id.startsWith('fer|')) return feriadoBotao(env, from, id); // v90e
   if (id.startsWith('feravc|')) return feriadoAvisarClientesBotao(env, from, id); // v91
@@ -14802,6 +14897,8 @@ async function despachoComandoDono(env, from, bruto, msg) {
     if (mj) { const nomes = mj[1] ? mj[1].split(/,| e /).map(x => x.trim()).filter(Boolean) : null; const cfg = await pontoCfg(env);
       if (!nomes || nomes.every(n => cfg.funcs.some(f => normaliza(f.nome).split(' ').includes(normaliza(n).split(' ')[0])))) return rhFolhaJaPaguei(env, from, nomes); } } // v86: "Lucas saiu agora" sem precisar da IA
   if (/^(quem (esta|ta|tá|está) (trabalhando|na oficina|ai|aí)|ponto (de )?hoje|como (esta|ta) o ponto|quem (bateu|chegou|faltou)( o ponto)?( hoje)?)\??$/.test(msg)) { await enviar(env, from, pontoAgoraTexto(await pontoAgora(env))); return true; } // v85
+  if (/^(?:(?:meus|os|quais|ver|mostra|mostrar|me mostra)\s+)?(?:boletos?|contas a pagar|contas pra pagar)(?:\s+(?:vencidos?|a pagar|em aberto|da semana|de hoje|hoje|pendentes?|atrasados?))?\??$|^quais boletos (?:estao|tao|tão) vencidos\??$|^(?:tem )?boletos? vencidos?\??$/.test(msg)) { await bolPainel(env, from); return true; } // v417
+  { const mp = msg.match(/^(?:pagar|codigo|código|link|pix)\s+(?:o\s+|do\s+)?(\d{1,2})$/); if (mp && await env.HR_KV.get('bol:lista')) return bolPagarN(env, from, +mp[1]); } // v417
   if (/^(arrumar|arruma|organizar|organiza|revisar|revisa|conferir|confere|atualizar|atualiza|ajeitar|faxina( n?os)?)( (os|meus|nos|dos))? boletos?$|^boletos? (baguncado|baguncados|desatualizado|desatualizados)/.test(msg)) { await bolRevIniciar(env, from); return true; } // v84
   if (/^(parar|cancelar|sair da) revis[aã]o/.test(msg) && await env.HR_KV.get('bol:rev')) { const ss = JSON.parse(await env.HR_KV.get('bol:rev')); await bolRevFim(env, from, { ...ss, gi: 9999 }); return true; }
   const aguarda = await env.HR_KV.get('hora:aguarda');
@@ -35864,6 +35961,7 @@ async function pontoRotina(env) {
   }
   await aidPerguntar(env, false).catch(e => console.log('aid', e && e.message)); // v249
   if (await umaVez(env, 'telfix:v246', 3650)) { const cfgT = await pontoCfg(env); for (const f of cfgT.funcs) if (f.tel) await eqTelGravar(env, f.id, f.tel, 'já cadastrado').catch(() => {}); } // v246
+  { const agB = agoraBahia(); if (agB.min >= 7 * 60 && agB.min < 9 * 60 && await umaVez(env, 'bolavis:' + dataBahia(), 1)) await bolPainel(env, numeroDono(env), true).catch(e => console.log('boletos aviso', e && e.message)); } // v417: aviso diário dos boletos
   if (await umaVez(env, 'eqfix:v414hugo', 30)) { try { const c0 = await pontoCfg(env), fz = c0.funcs.find(f => f.tel && ultimos8(f.tel) === '88722812'); if (fz) { const r = await eqDesfazerTel(env, fz.id, fz.tel); if (r) await pontoAvisarDono(env, `🔧 Me corrigi: o número (74) 98872-2812 é do *cliente* Hugo (peitoris), não do funcionário. O cadastro do funcionário *${r.nome}* voltou ${r.velho ? 'para ' + fmtNumero(r.velho) : 'para sem número (mande o contato dele com "esse é o funcionário Hugo")'}.`); } } catch (e) { console.log('fix hugo', e && e.message); } } // v414
   if (await umaVez(env, 'eqctth:v226', 30)) await eqContatosHistorico(env).then(r => { if (r.feitos.filter(x => !x.ja).length) return pontoAvisarDono(env, `✅ Cadastrei na equipe pelos contatos que o senhor me mandou:\n${eqResumoCadastro(r.cfg, r.feitos.filter(x => !x.ja))}`); }).catch(e => console.log('hist contatos', e && e.message)); // v225
 
@@ -38880,6 +38978,7 @@ export default {
     if (url.pathname === '/totem' || url.pathname.startsWith('/totem/')) { const r = await rotaTotem(req, env, ctx, url); if (r) return r; } // v312: totem do balcão
     if (url.pathname.startsWith('/balcao/')) { const r = await balcaoRota(req, env, url); if (r) return r; } // v320: parear o tablet
     if (url.pathname.startsWith('/cam/')) { const r = await rotaCam(req, env, url); if (r) return r; } // v317: câmeras (agente do PC)
+    if (url.pathname === '/boletos' || url.pathname === '/boletos/pago') { const r = await rotaBoletos(req, comKV(env), url); if (r) return r; } // v417
     if (url.pathname === '/tela' || url.pathname === '/tela/dados' || url.pathname.startsWith('/tela/img/') || url.pathname.startsWith('/tela/insp/') || url.pathname.startsWith('/tela/arq/') || url.pathname.startsWith('/tela/vid/')) { const r = await rotaTela(req, env, url); if (r) return r; } // v277
     if (url.pathname === '/painel' || url.pathname.startsWith('/painel/')) { const r = await rotaPainelVendas(req, comKV(env), url, ctx); if (r) return r; } // v103
     if (url.pathname.startsWith('/marmoraria-')) { const r = await rotaCidade(req, comKV(env), url); if (r) return r; } // v92

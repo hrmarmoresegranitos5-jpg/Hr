@@ -2690,6 +2690,7 @@ function _snapConstruir(meses) {
     if (b.cli) o.fornecedor = _snapTxt(b.cli, 50);
     if (b.cat) o.categoria = _snapTxt(b.cat, 25);
     if (b.parc) o.parcela = _snapTxt(b.parc, 10);
+    if (aberto && o.tipo === 'pagar') { var _ld = String(b.linhaDig || '').replace(/\D/g, ''); if (_ld.length >= 44) o.linha = _ld.slice(0, 48); if (b.pix && String(b.pix).length > 20) o.pix = String(b.pix).trim().slice(0, 500); } // v417: Helena manda o código para pagar
     boletos.push(o);
   });
   boletos.sort(function (a, b) { return (a.vencimento || '9') < (b.vencimento || '9') ? -1 : 1; });
