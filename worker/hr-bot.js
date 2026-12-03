@@ -1614,7 +1614,7 @@ async function bolPainel(env, from, auto) {
   if (depois.length) L.push(`⚪ Depois: ${depois.length} · ${soma(depois)}`);
   L.push('', ...mostrar.map(linha), mostrar.length < venc.length + hoje.length + semana.length ? `… e mais ${venc.length + hoje.length + semana.length - mostrar.length}` : null);
   const semCod = mostrar.filter(b => !b.linha && !b.pix).length;
-  L.push('', `*Pagar pelo link:* ${link}`, 'Ou responda *pagar 1* (o número) que eu mando o código para copiar.', semCod ? `${semCod} sem código salvo: anexe o PDF do boleto no app (Boletos → abrir → anexo) que o app lê o código sozinho, ou me encaminhe o PDF.` : null);
+  L.push('', `*Pagar pelo link:* ${link}`, 'Ou responda *pagar 1* (o número) que eu mando o código para copiar.', semCod ? `${semCod} sem código salvo: anexe o PDF do boleto no app (Boletos → abrir → anexo) que o app lê o código sozinho.` : null);
   await enviar(env, from, cartaoDono(auto ? 'Boletos de hoje' : 'Seus boletos', L));
   return true;
 }
