@@ -1605,7 +1605,7 @@ async function bolPainel(env, from, auto) {
   const soma = x => 'R$ ' + reais(x.reduce((t, b) => t + (+b.valor || 0), 0));
   const mostrar = [...venc, ...hoje, ...semana].slice(0, 15);
   await env.HR_KV.put('bol:lista', JSON.stringify(mostrar.map(b => String(b.id))), { expirationTtl: 12 * 3600 });
-  const linha = (b, i) => `${i + 1}. ${b.dias < 0 ? '🔴' : b.dias === 0 ? '🟠' : '🟡'} *${b.nome.slice(0, 28)}* · R$ ${reais(+b.valor || 0)} · ${bolQuando(b)}${b.parcela ? ' · ' + b.parcela : ''}${b.linha || b.pix ? '' : ' ⚠️ sem código'}`;
+  const linha = (b, i) => `${i + 1}. ${b.dias < 0 ? '🔴' : b.dias === 0 ? '🟠' : '🟡'} *${b.nome.slice(0, 28)}* · R$ ${reais(+b.valor || 0)} · ${bolQuando(b)}${b.parcela ? ' · ' + b.parcela : ''}${b.linha || b.pix ? ' · tem código' : ''}`;
   const link = await bolLinkPagina(env, mostrar.map(b => String(b.id)));
   const L = [];
   if (venc.length) L.push(`🔴 *Vencidos:* ${venc.length} · ${soma(venc)}`);
@@ -1613,8 +1613,9 @@ async function bolPainel(env, from, auto) {
   if (semana.length) L.push(`🟡 *Próximos 7 dias:* ${semana.length} · ${soma(semana)}`);
   if (depois.length) L.push(`⚪ Depois: ${depois.length} · ${soma(depois)}`);
   L.push('', ...mostrar.map(linha), mostrar.length < venc.length + hoje.length + semana.length ? `… e mais ${venc.length + hoje.length + semana.length - mostrar.length}` : null);
-  L.push('', `💳 *Pagar pelo link:* ${link}`, 'Ou responda *pagar 1* (o número) que eu mando o código para copiar.');
-  await enviar(env, from, cartaoDono(auto ? '☀️ Boletos de hoje' : '📑 Seus boletos', L));
+  const semCod = mostrar.filter(b => !b.linha && !b.pix).length;
+  L.push('', `*Pagar pelo link:* ${link}`, 'Ou responda *pagar 1* (o número) que eu mando o código para copiar.', semCod ? `${semCod} sem código salvo: anexe o PDF do boleto no app (Boletos → abrir → anexo) que o app lê o código sozinho, ou me encaminhe o PDF.` : null);
+  await enviar(env, from, cartaoDono(auto ? 'Boletos de hoje' : 'Seus boletos', L));
   return true;
 }
 async function bolPagarN(env, from, n) {
