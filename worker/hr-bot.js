@@ -10484,7 +10484,10 @@ async function onbIniciar(env, from, a) {
   await env.HR_KV.delete(ONB_CARD);
   const cands = await fechCandidatos(env, a.nome).catch(() => []);
   const o = { num, nome: a.nome, pix: !!a.pix, formaPag: a.formaPag || '', etapa: 'intro', dados: {}, em: Date.now(), cands: cands.filter(c => c.fonte === 'app').slice(0, 3) };
-  if (o.cands.length === 1) { const c = o.cands[0]; o.orc = { qId: c.qId, orcNum: c.orcNum, valor: c.valor, projeto: c.projeto, material: c.material, prazo: c.prazo }; }
+  if (o.cands.length === 1) { const c = o.cands[0]; o.orc = { qId: c.qId, orcNum: c.orcNum, valor: c.valor, projeto: c.projeto, material: c.material, prazo: c.prazo };
+    if (!fechTemInstalacao(c) && (+c.valor || 0) > 0 && (+c.valor || 0) < await onbLimite(env)) { // v423: compra pequena → fechamento simples (sem CPF/contrato)
+      await enviar(env, from, `*${a.nome}* · ${fechRotulo(c)}\nCompra pequena: sigo direto com o pagamento e a entrega (sem cadastro de CPF nem contrato).`);
+      return fechExecutar(env, from, { sel: c, num, forma: a.pix ? 'pix' : (a.formaPag === 'vista' ? 'pix' : '') }); } }
   await onbSalvar(env, o);
   await onbContatoCliente(env, o);
   if (!o.orc && o.cands.length > 1) { await env.HR_KV.put(ONB_D, JSON.stringify({ num, etapa: 'escolha', em: Date.now() }), { expirationTtl: 6 * 3600 }); await enviarComBotoes(env, from, `Já falei com *${a.nome}* ✅\nAchei ${o.cands.length} orçamentos dele. Qual foi aprovado?\n\n${o.cands.map((c, i) => `${i + 1}. ${fechRotulo(c)}`).join('\n')}`, o.cands.map((c, i) => ({ id: 'onb_q|' + num + '|' + i, titulo: `${i + 1}. ${c.orcNum || 'R$ ' + Math.round(c.valor)}`.slice(0, 20) }))); return true; }
