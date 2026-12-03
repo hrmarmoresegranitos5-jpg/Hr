@@ -2815,6 +2815,13 @@ async function tratarBotao(env, from, id, F) {
     await enviar(env, from, `Certo. Não confirmei nada para ${o.nome || 'o cliente'}. Se quiser falar com ele: wa.me/${num}`);
     return true;
   }
+  if (id.startsWith('qrval|')) { // v421: dono escolheu o total certo do Pix
+    const [, qid, iv] = id.split('|'); const x = await lerQR(env, qid);
+    if (!x || x.status !== 'confirmarValor' || !x.valores || !x.valores[+iv]) { await enviar(env, from, 'Esse pedido de QR já foi resolvido ou expirou. Peça de novo.'); return true; }
+    const T = x.valores[+iv].c / 100, pct = Number(x.dadosApp && x.dadosApp.pct) || x.pct || 50, d = { ...(x.dadosApp || {}), total: T, valor: Math.round(T * pct) / 100 };
+    x.valorConf = true; x.status = 'preparando'; x.em = Date.now(); await salvarQR(env, x);
+    await processarResultadoQR(env, x, { ok: true, dados: d }); return true;
+  }
   if (id.startsWith('qrsel|')) {
     if (!ehDono(env, from)) return false;
     const [, reqId, qId] = id.split('|');
@@ -31143,6 +31150,14 @@ async function processarResultadoQR(env, x, body) {
       return;
     }
     const d = body.dados || {};
+    if (!x.valorFixo && !x.valorConf) { // v421: o app tem outro orçamento do mesmo cliente com valor diferente (ex.: rascunho salvo por cima) → o dono escolhe antes de gerar
+      try { const r0 = await orcsDoCliente(env, d.cliente || x.nome); const vs = new Map(); vs.set(Math.round((+d.total || 0) * 100), (d.tipo || 'app') + ' (app)');
+        for (const o of (r0.lista || []).filter(o => !/perdid|cancel|recus/i.test(o.status || '')).slice(0, 6)) { const c = Math.round((+o.valor || 0) * 100); if (c > 100 && !vs.has(c)) vs.set(c, [o.projeto, o.orcNum].filter(Boolean).join(' ') || 'orçamento'); }
+        if (vs.size > 1) { x.status = 'confirmarValor'; x.dadosApp = d; x.valores = [...vs.entries()].slice(0, 3).map(([c, n]) => ({ c, n })); await salvarQR(env, x);
+          await enviarComBotoes(env, dono, `⚠️ *${d.cliente || x.nome}* tem orçamentos com valores diferentes no app:\n${x.valores.map(v => `• R$ ${reais(v.c / 100)} · ${v.n}`).join('\n')}\n\nQual é o *total certo* para o Pix (${x.pct || Math.round(Number(d.pct) || 50)}%)?`,
+            x.valores.map((v, i) => ({ id: `qrval|${x.id}|${i}`, titulo: `R$ ${reais(v.c / 100)}`.slice(0, 20) })));
+          return; } } catch (e) { console.log('[QR] conferir valor:', e.message); }
+    }
     const valor = centavosMP(d.valor), total = centavosMP(d.total);
     if (!(valor >= 1) || valor > 50000) {
       x.status = 'falhou'; await salvarQR(env, x);
