@@ -8681,6 +8681,7 @@ function gerarPDF(){
       +avisoSolPeitHtml;
   }
 
+  var _pdS=window._pdfPrazoData?JSON.parse(JSON.stringify(window._pdfPrazoData)):null; // v450: para a folha única
   var recHtml=''
   // ── WRAPPER
   +'<div id="pdfReceipt" style="width:700px;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1a1a1a;">'
@@ -9120,6 +9121,58 @@ function gerarPDF(){
   +'<div style="height:5px;background:linear-gradient(90deg,#5a3a06 0%,#C9A84C 35%,#E8C96A 50%,#C9A84C 65%,#5a3a06 100%);"></div>'
   +'</div>';
 
+  // v450: ORÇAMENTO DE UMA FOLHA — o cliente vê o que vai receber, a pedra, o preço e o prazo; o resto está no site
+  var _umaFolha=_pdfSimples&&!_pdfIsMisto&&!_pdfIsTres&&!_pdfIsPrazoDesc&&!_pdfCeara&&!_soInstPDF;
+  if(_umaFolha){
+    var _cx=function(t,v,sub){return '<div style="flex:1;border:2px solid #e8dfc4;border-radius:10px;padding:10px 14px;background:#fdfaf3;">'
+      +'<div style="font-size:12px;font-weight:900;color:#a06020;letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px;">'+t+'</div>'
+      +'<div style="font-size:24px;font-weight:900;color:#7a4400;line-height:1.15;">'+v+'</div>'
+      +(sub?'<div style="font-size:12.5px;color:#555;margin-top:3px;line-height:1.4;">'+sub+'</div>':'')+'</div>';};
+    var _tot, _ops;
+    if(_pdfIsProj){
+      _tot=_projTotal;
+      _ops=_cx('Cartão de crédito','8× R$ '+fm(_proj8),'Sem juros. Total R$ '+fm(_projTotal)+'.')
+        +(_projBaixo?_cx('Na entrega','R$ '+fm(_projTotal),'Sem entrada: paga tudo no dia da entrega.')
+                    :_cx('Metade e metade','2× R$ '+fm(_projMeta1),'Metade ao assinar e metade na entrega.'));
+    } else if(_pdfIsParc){
+      _tot=q.parc||q.vista;
+      _ops=_cx('Cartão de crédito','10× R$ '+fm(_p10(q)),'Total R$ '+fm(_tot)+', na fatura do cartão.');
+    } else {
+      _tot=q.vista;
+      _ops=(q.parc>q.vista+0.004?_cx('Cartão de crédito','10× R$ '+fm(_p10(q)),'Total parcelado: R$ '+fm(q.parc)+'.'):'')
+        +_cx('À vista (Pix ou dinheiro)'+(_pdfPctVista>0?' · '+_pctTxt((q.parc-q.vista)/q.parc*100)+'% off':''),'R$ '+fm(q.vista),
+             _valorBaixo?'Pode pagar na hora ou no dia da entrega.':'Metade ao assinar (R$ '+fm(q.ent)+') e metade na entrega.');
+    }
+    var _prz=_pdS&&_pdS.dataEst?'<div style="margin-top:10px;font-size:13.5px;color:#1e5a1e;background:#f4fbf4;border:1px solid #9fcf9f;border-radius:8px;padding:8px 12px;"><b>Prazo:</b> '+_pdS.dias+' dias úteis &middot; entrega prevista <b>'+fd(_pdS.dataEst)+'</b> se fechar hoje</div>':'';
+    var _cmp=function(h){return h.replace(/padding:13px 14px 8px/g,'padding:6px 14px').replace(/padding:13px 14px/g,'padding:6px 14px').replace(/padding:11px 14px/g,'padding:6px 14px').replace(/padding:3px 14px 10px/g,'padding:2px 14px 6px');};
+    recHtml=''
+    +'<div id="pdfReceipt" style="width:700px;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1a1a1a;">'
+    +'<div style="height:5px;background:linear-gradient(90deg,#5a3a06 0%,#C9A84C 35%,#E8C96A 50%,#C9A84C 65%,#5a3a06 100%);"></div>'
+    +'<div style="background:#0f0c00;padding:14px 30px;display:flex;justify-content:space-between;align-items:center;gap:14px;">'
+      +'<div><div style="font-size:22px;font-weight:900;color:#C9A84C;line-height:1;">'+emp.nome+'</div>'
+      +'<div style="font-size:10px;color:rgba(255,255,255,.55);margin-top:4px;">'+emp.end+' &middot; '+emp.cidade+'</div></div>'
+      +'<div style="text-align:right;"><div style="font-size:12px;color:#C9A84C;font-weight:700;">'+emp.tel+'</div><div style="font-size:10px;color:rgba(255,255,255,.55);">'+emp.ig+'</div></div>'
+    +'</div>'
+    +'<div style="padding:16px 30px 14px;">'
+      +'<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #C9A84C;padding-bottom:8px;margin-bottom:12px;">'
+        +'<div><div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#a08040;font-weight:900;">Orçamento '+orcNum+'</div>'
+        +'<div style="font-size:22px;font-weight:900;color:#1a1a1a;line-height:1.2;">'+escH(q.cli)+'</div>'
+        +(q.tel||q.cidade?'<div style="font-size:12px;color:#666;">'+[q.tel,q.cidade].filter(Boolean).join(' &middot; ')+'</div>':'')+'</div>'
+        +'<div style="text-align:right;font-size:12px;color:#666;line-height:1.5;">Emissão: <b>'+fd(q.date)+'</b><br>Válido por '+(q.validade||CFG.emp&&CFG.emp.diasValidade||7)+' dias</div>'
+      +'</div>'
+      +(_avInst?'<div style="font-size:12.5px;color:#8a2a1a;background:#fff5f2;border-left:4px solid #c0392b;padding:7px 12px;border-radius:0 6px 6px 0;margin-bottom:10px;"><b>Importante:</b> '+_avInst+'</div>':'')
+      +'<div style="border:1px solid #e8e0d0;border-radius:10px;overflow:hidden;margin-bottom:10px;"><table style="width:100%;border-collapse:collapse;"><tbody>'+_cmp(allRowsHtml)+'</tbody></table></div>'
+      +'<div style="font-size:14px;color:#333;margin-bottom:12px;"><b>Pedra:</b> '+escH(q.mat||'')+'</div>'
+      +'<div style="background:#0f0c00;color:#C9A84C;border-radius:10px 10px 0 0;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;">'
+        +'<span style="font-size:15px;font-weight:900;">Valor total</span><span style="font-size:28px;font-weight:900;">R$ '+fm(_tot)+'</span></div>'
+      +'<div style="border:2px solid #0f0c00;border-top:none;border-radius:0 0 10px 10px;padding:10px;display:flex;gap:10px;">'+_ops+'</div>'
+      +_prz
+      +'<div style="margin-top:10px;font-size:12px;color:#666;text-align:center;">Formas de pagamento, etapas do serviço e garantia: <b style="color:#7a4400;">hrmarmoresegranitos.com.br</b></div>'
+    +'</div>'
+    +'<div style="background:#0f0c00;padding:8px 30px;font-size:10px;color:rgba(201,168,76,.7);display:flex;justify-content:space-between;"><span>'+emp.nome+'</span><span>CNPJ: '+emp.cnpj+'</span></div>'
+    +'</div>';
+  }
+
   // ── Overlay ──
   var ov=document.createElement('div');
   ov.id='pdfOv';
@@ -9174,7 +9227,8 @@ function gerarPDF(){
       var escala=canvas.width/700, cssPg=Math.floor(700*pageH/pageW), totalCss=canvas.height/escala;
       _brk=_brk.filter(function(y){return y>0&&y<totalCss;}).sort(function(x,y){return x-y;});
       var cortes=[0];
-      while(totalCss-cortes[cortes.length-1]>cssPg){
+      if(_umaFolha && totalCss>cssPg){ cortes=[0,totalCss]; } // v450: folha única — encolhe para caber
+      else while(totalCss-cortes[cortes.length-1]>cssPg){
         var ini=cortes[cortes.length-1], lim=ini+cssPg, melhor=0;
         _brk.forEach(function(y){ if(y<=lim && y>ini+cssPg*0.45) melhor=Math.max(melhor,y); });
         cortes.push(melhor||lim);
@@ -9188,7 +9242,9 @@ function gerarPDF(){
         cx.drawImage(canvas,0,y0,canvas.width,hPx,0,0,canvas.width,hPx);
         if(pg>0) pdf.addPage('a4','portrait');
         var _du=cv.toDataURL('image/jpeg',0.92); _pgImgs.push(_du); cv.width=cv.height=1;
-        pdf.addImage(_du,'JPEG',0,0,pageW,pageW*hPx/canvas.width,undefined,'FAST');
+        var _ih=pageW*hPx/canvas.width, _iw=pageW;
+        if(_ih>pageH){ _iw=pageW*pageH/_ih; _ih=pageH; } // folha única maior que A4: reduz e centraliza
+        pdf.addImage(_du,'JPEG',(pageW-_iw)/2,0,_iw,_ih,undefined,'FAST');
         if(cortes.length>2){ pdf.setFontSize(8); pdf.setTextColor(150); pdf.text('Página '+(pg+1)+' de '+(cortes.length-1),pageW-28,pageH-14,{align:'right'}); }
       }
       var pdfBlob=pdf.output('blob');
