@@ -15150,6 +15150,12 @@ async function despachoBotao(env, from, id) {
 }
 // "mandar ficha <nome>" / "mandar entrega <nome>" / hora digitada depois de "Outro horário"
 async function despachoComandoDono(env, from, bruto, msg) {
+  { const mn = msg.match(/^(?:o )?numero (?:do|da) cliente ([a-z]+(?: [a-z]+)?)\s*[:=e]?\s*([\d ()+-]{10,})$/); if (mn) { // v435
+    const tel = normalizarBR(mn[2].replace(/\D/g, '').replace(/^(?!55)/, '55')), nm = mn[1];
+    const ps = (await pedidosProducao(env, p => normaliza(p.nome || '').includes(nm) && !p.entregueEm).catch(() => [])).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
+    if (!ps.length) { await enviar(env, from, `Não achei pedido em aberto de "${nm}".`); return true; }
+    const p = ps[0], velho = p.from; p.from = tel; p.funcCliente = false; await salvarPedido(env, p);
+    await enviar(env, from, `✅ Pedido de *${p.nome}* agora vai para ${fmtNumero(tel)}${velho ? ' (antes: ' + fmtNumero(velho) + ')' : ''}.`); return true; } }
   if (/^(link|links|site|catalogo)( d[aoe]s?)? ?(loja|cubas?|acessorios?|lavatorios?)$/.test(msg)) { const b = await urlPublica(env); // v431
     await enviarTextoPuro(env, from, `*Links da loja* (é só encaminhar ao cliente):\n\n🛒 Tudo: ${b}/loja\n🍳 Cubas de cozinha: ${b}/loja/cozinha\n🛁 Banheiro: ${b}/loja/banheiro\n🔧 Acessórios: ${b}/loja/acessorios\n\n_Para um produto só, abra-o na loja e toque em Compartilhar._`); return true; }
   { const mt = msg.match(/^taxas? (?:do )?cartao[: ]+([\d., ]+)$/); if (mt) { const l = String(bruto).replace(/^[^\d]+/, '').split(/[\s;]+/).map(x => +x.replace(',', '.')).filter(x => x > 0 && x < 30); // v430
@@ -28866,6 +28872,7 @@ async function gravarPedidoComRetry(env, p) {
   catch (e) { await new Promise(r => setTimeout(r, 1200)); await salvarPedido(env, p); }
 }
 async function salvarPedido(env, p) {
+  await pedTelDeFuncionario(env, p).catch(() => {}); // v435
   await aprovMarcar(env, p).catch(e => console.log('[APROV] marcar:', e.message)); // v339
   await igFunilPedido(env, p).catch(() => {}); // v87: orçamento/fechamento de quem veio do Instagram
   await env.HR_KV.put(chavePed(p.id), JSON.stringify(p), { expirationTtl: ttlPedido(p) });
@@ -36330,7 +36337,28 @@ async function pontoLembretes(env, cfg) {
   }
 }
 
+// v435: Hugo FUNCIONÁRIO (74 99979-1161) x Hugo CLIENTE (74 98872-2812) estavam trocados: o funcionário recebia o Pix/produção do cliente e o cliente recebia a lista do funcionário. Desfaz uma vez.
+async function fixHugoV435(env) {
+  if (!(await umaVez(env, 'fix:v435hugo', 30 * 86400))) return;
+  const FUNC = '5574999791161', CLI = '5574988722812', cfg = await pontoCfg(env), cf = cfg.funcs.find(x => /^hugo\b/.test(normaliza(x.nome || '')));
+  const log = [];
+  if (cf) { let t2 = {}, tf = {}; try { t2 = JSON.parse((await env.HR_KV.get('eq:tels2')) || '{}') || {}; } catch (_) {} try { tf = JSON.parse((await env.HR_KV.get('eq:telfix')) || '{}') || {}; } catch (_) {}
+    delete t2['88722812']; delete t2['n:88722812']; t2['99791161'] = String(cf.id); t2['n:99791161'] = FUNC; tf[String(cf.id)] = FUNC;
+    cf.tel = FUNC; await pontoCfgSalvar(env, cfg); await env.HR_KV.put('eq:tels2', JSON.stringify(t2)); await env.HR_KV.put('eq:telfix', JSON.stringify(tf));
+    await equipeAtualizar(env, { funcionario: cf.nome, telefone: FUNC }).catch(() => null); log.push('funcionário Hugo → (74) 99979-1161'); }
+  const peds = await pedidosProducao(env, p => ultimos8(p.from || '') === '99791161' && /hugo/.test(normaliza(p.nome || ''))).catch(() => []);
+  for (const p of peds) { p.from = CLI; p.telCorrigidoEm = Date.now(); await salvarPedido(env, p); log.push(`pedido ${p.nome} (${p.id}) → (74) 98872-2812`); }
+  await notificarDono(env, Date.now(), '🔧 *Corrigi a troca dos dois Hugos:*\n' + (log.length ? log.map(l => '• ' + l).join('\n') : '• nada para mudar') + '\n\nO Pix e os avisos do peitoril tinham ido para o Hugo funcionário; daqui pra frente vão para o cliente. Se quiser, reenvie o Pix: _manda o pix do Hugo_.').catch(() => {});
+}
+// v435: pedido de cliente com o número de um FUNCIONÁRIO → avisa o dono (uma vez por pedido)
+async function pedTelDeFuncionario(env, p) {
+  if (!p || !p.from || p.funcCliente || ehDono(env, p.from)) return;
+  const u = ultimos8(p.from), cfg = await pontoCfg(env), f = (cfg.funcs || []).find(x => !x.inativo && x.tel && ultimos8(x.tel) === u); if (!f) return;
+  if (!(await umaVez(env, 'pedtelf:' + p.id, 30 * 86400))) return;
+  await notificarDono(env, Date.now(), `⚠️ O pedido de *${p.nome || 'cliente'}* está com o número do funcionário *${f.nome}* (${fmtNumero(p.from)}). Se é outro cliente com o mesmo nome, me mande o número certo: _número do cliente ${String(p.nome || '').split(' ')[0]}: 74 9xxxx-xxxx_.`).catch(() => {});
+}
 async function pontoRotina(env) {
+  await fixHugoV435(env).catch(e => falhou(env, 'fix hugo', e));
   await pontoLoteEnviar(env).catch(e => console.log('lote ponto', e && e.message)); // v434
   await donoJuntarEnviar(env).catch(e => console.log('caixa dono', e && e.message));
   const cfg = await pontoCfg(env);
