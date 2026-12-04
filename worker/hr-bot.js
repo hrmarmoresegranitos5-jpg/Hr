@@ -15260,6 +15260,8 @@ async function siteDominio(req, env, ctx, url) {
   if (host.startsWith('www.')) return Response.redirect('https://' + dom + url.pathname + url.search, 301);
   ctx.waitUntil(env.HR_KV.get('cfg:dominio').then(v => v === dom ? null : env.HR_KV.put('cfg:dominio', dom)).catch(() => {}));
   const p = url.pathname;
+  if ((p === '/' || p === '/index.html') && !url.searchParams.get('c')) return new Response(HOME_HTML.split('__OGI__').join('https://' + dom + '/portfolio/img/logo/1'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v433
+  if (p === '/projeto') return new Response(PORTFOLIO_HTML.replace('content="/portfolio/img/logo/1"', 'content="https://' + dom + '/portfolio/img/logo/1"'), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   if (p === '/' || p === '/index.html') return new Response(PORTFOLIO_HTML.replace('content="/portfolio/img/logo/1"', 'content="https://' + dom + '/portfolio/img/logo/1"'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v360d: o domínio abre direto o site novo (monte o seu projeto)
   if (!(/^\/(img\/[\w.-]+|bot\.json|robots\.txt|favicon\.ico)$/.test(p))) return null; // o resto (álbum, catálogo, ponto...) é o próprio bot
   const r = await fetch(SITE_ORIGEM + (p === '/' ? '/' : p), { cf: { cacheTtl: 300, cacheEverything: true } });
@@ -38292,6 +38294,220 @@ async function lojaPedidoStatus(env, url) {
   if (!lk || !lk.loja) return new Response(JSON.stringify({ ok: false }), { headers: cab });
   return new Response(JSON.stringify({ ok: true, pago: !!lk.pago, nome: String(lk.cli || '').split(' ')[0], itens: lk.itens || [], total: lk.valor, entrega: lk.ent, url: lk.pago ? '' : lk.url }), { headers: cab });
 }
+// v433: PÁGINA INICIAL institucional (o monte-o-seu-projeto foi para /projeto)
+const HOME_HTML = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HR Mármores e Granitos | Marmoraria em Pilão Arcado – BA</title>
+<meta name="description" content="Bancadas, pias, escadas, soleiras e pisos em granito, mármore e quartzito. Medição, produção e instalação em Pilão Arcado, Remanso, Campo Alegre de Lourdes e região. Orçamento pelo WhatsApp.">
+<link rel="canonical" href="https://hrmarmoresegranitos.com.br/">
+<meta name="theme-color" content="#17211d">
+<meta property="og:title" content="HR Mármores e Granitos">
+<meta property="og:description" content="Granito, mármore e quartzito sob medida. Orçamento pelo WhatsApp.">
+<meta property="og:image" content="__OGI__">
+<meta property="og:type" content="website">
+<link rel="icon" href="/portfolio/img/logo/1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"HomeAndConstructionBusiness","name":"HR Mármores e Granitos","url":"https://hrmarmoresegranitos.com.br/","image":"https://hrmarmoresegranitos.com.br/portfolio/img/logo/1","address":{"@type":"PostalAddress","streetAddress":"Av. Rodolfo de Queiroz Filho, 653, Centro","addressLocality":"Pilão Arcado","addressRegion":"BA","addressCountry":"BR"},"areaServed":["Pilão Arcado","Remanso","Campo Alegre de Lourdes","Casa Nova","Sento Sé"],"priceRange":"$$"}</script>
+<style>
+:root{--ubatuba:#17211d;--ubatuba2:#212d28;--carrara:#f2f1ee;--veio:#8e918c;--grafite:#3b403d;--ouro:#c9a84c;--ouro2:#e2c878;--zap:#25D366}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+html,body{margin:0;background:var(--carrara);color:var(--ubatuba);font-family:Archivo,system-ui,sans-serif;font-variation-settings:'wdth' 100;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%}a{color:inherit}button{font-family:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ouro);outline-offset:3px}
+.w{max-width:1200px;margin:0 auto;padding:0 20px}
+.x{font-stretch:125%;font-variation-settings:'wdth' 125}
+/* topo */
+.top{position:absolute;top:0;left:0;right:0;z-index:10;color:var(--carrara)}
+.top .w{display:flex;align-items:center;gap:14px;height:72px}
+.top img{width:40px;height:40px;border-radius:50%;object-fit:cover;border:1px solid rgba(201,168,76,.55);background:#000}
+.top b{font-weight:800;font-size:15px;letter-spacing:.2px}
+.top nav{margin-left:auto;display:flex;gap:6px;align-items:center}
+.top nav a{text-decoration:none;font-size:14.5px;padding:9px 12px;border-radius:6px;color:#dfe3df}
+.top nav a:hover{background:rgba(255,255,255,.08)}
+.top nav .z{background:var(--zap);color:#062611;font-weight:700}
+@media(max-width:720px){.top nav a.m{display:none}}
+/* hero */
+.hero{background:var(--ubatuba);color:var(--carrara);padding:110px 0 0;overflow:hidden;position:relative}
+.hero h1{margin:0;font-weight:900;font-size:clamp(54px,15vw,190px);line-height:.86;letter-spacing:-.02em;font-stretch:125%;font-variation-settings:'wdth' 125;
+  background:#6f746f center/cover;-webkit-background-clip:text;-webkit-text-stroke:1px rgba(226,200,120,.35);background-clip:text;color:transparent;transition:background-image .5s;text-transform:none}
+.hero h1 span{display:block}
+.hero .sub{display:grid;gap:22px;margin:28px 0 0;max-width:640px}
+.hero p{margin:0;font-size:18px;line-height:1.55;color:#c9cfca}
+.ctas{display:flex;flex-wrap:wrap;gap:10px}
+.bt{display:inline-flex;align-items:center;gap:9px;text-decoration:none;font-weight:700;font-size:16px;padding:15px 20px;border-radius:8px;border:0;cursor:pointer}
+.bt.z{background:var(--zap);color:#062611}.bt.o{background:var(--ouro);color:#1d1606}.bt.l{background:transparent;color:inherit;box-shadow:inset 0 0 0 1.5px currentColor}
+.bt svg{width:19px;height:19px}
+.pedras{margin-top:44px;border-top:1px solid rgba(255,255,255,.12);padding:16px 0 22px}
+.pedras .lbl{font-size:13.5px;color:var(--veio);margin-bottom:10px}
+.pedras .lbl b{color:var(--ouro2);font-weight:600}
+.trilho{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}.trilho::-webkit-scrollbar{display:none}
+.amostra{flex:0 0 auto;width:66px;height:66px;border-radius:50%;border:2px solid transparent;background:#333 center/cover;cursor:pointer;padding:0}
+.amostra[aria-pressed=true]{border-color:var(--ouro);box-shadow:0 0 0 3px var(--ubatuba) inset}
+/* seções */
+section.s{padding:84px 0}
+h2{font-weight:900;font-stretch:125%;font-variation-settings:'wdth' 125;font-size:clamp(32px,6vw,58px);line-height:.95;margin:0 0 14px;letter-spacing:-.01em}
+.lead{font-size:17.5px;line-height:1.6;color:var(--grafite);max-width:62ch;margin:0 0 34px}
+/* serviços: lista */
+.serv{display:grid;grid-template-columns:1fr;border-top:2px solid var(--ubatuba)}
+@media(min-width:800px){.serv{grid-template-columns:1fr 1fr;column-gap:40px}}
+.serv a{display:flex;align-items:baseline;gap:16px;padding:22px 0;border-bottom:1px solid #d5d3cd;text-decoration:none}
+.serv a b{font-size:clamp(22px,3.2vw,30px);font-weight:800;font-stretch:112%;font-variation-settings:'wdth' 112}
+.serv a span{color:var(--veio);font-size:15px;margin-left:auto;text-align:right}
+.serv a:hover b{color:#5b6b47}
+/* obras */
+.obras{background:var(--ubatuba2);color:var(--carrara)}
+.obras .lead{color:#b9c0ba}
+.mural{columns:2 170px;column-gap:10px}
+@media(min-width:900px){.mural{columns:4 220px}}
+.mural figure{margin:0 0 10px;break-inside:avoid;position:relative;border-radius:6px;overflow:hidden;background:#2c3833;cursor:zoom-in}
+.mural img{width:100%;height:auto}
+.mural figcaption{position:absolute;left:0;right:0;bottom:0;padding:24px 10px 9px;font-size:13px;background:linear-gradient(transparent,rgba(10,14,12,.86));color:#eef0ec}
+.mais{margin-top:22px}
+/* pedras catálogo */
+.cat{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+@media(min-width:800px){.cat{grid-template-columns:repeat(4,1fr)}}
+.cat a{text-decoration:none}
+.cat .f{aspect-ratio:3/4;border-radius:4px;background:#ccc center/cover}
+.cat b{display:block;margin-top:10px;font-size:16.5px;font-weight:700}
+.cat small{color:var(--veio);font-size:13.5px}
+/* loja */
+.loja{background:#fff}
+.prods{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(min-width:800px){.prods{grid-template-columns:repeat(4,1fr)}}
+.prods a{text-decoration:none;display:block}
+.prods .f{aspect-ratio:1;background:#fff;border:1px solid #ecebe7;border-radius:6px;display:grid;place-items:center;overflow:hidden}
+.prods .f img{width:100%;height:100%;object-fit:contain;padding:10px}
+.prods b{display:block;font-weight:600;font-size:14.5px;margin-top:9px;line-height:1.3}
+.prods em{font-style:normal;font-weight:800;font-size:18px}
+/* processo */
+.passos{display:grid;gap:0;counter-reset:p}
+@media(min-width:900px){.passos{grid-template-columns:repeat(4,1fr)}}
+.passo{padding:22px 0;border-top:2px solid var(--ubatuba)}
+@media(min-width:900px){.passo{padding:22px 22px 0 0}}
+.passo i{font-style:normal;font-weight:900;font-size:44px;font-stretch:125%;font-variation-settings:'wdth' 125;color:var(--ouro);display:block;line-height:1}
+.passo b{display:block;font-size:20px;margin:10px 0 6px}
+.passo p{margin:0;color:var(--grafite);line-height:1.55;font-size:15.5px}
+/* contato */
+.ct{background:var(--ubatuba);color:var(--carrara)}
+.ct .g{display:grid;gap:30px}
+@media(min-width:900px){.ct .g{grid-template-columns:1.2fr 1fr;align-items:end}}
+.ct dl{margin:0;display:grid;gap:16px}
+.ct dt{color:var(--veio);font-size:13.5px}.ct dd{margin:3px 0 0;font-size:17px;line-height:1.45}
+.ct a{color:var(--ouro2)}
+footer{background:#111814;color:#7f8781;font-size:13px;padding:22px 0 calc(90px + env(safe-area-inset-bottom))}
+.flut{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20;width:58px;height:58px;border-radius:50%;background:var(--zap);display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.flut svg{width:30px;height:30px;fill:#062611}
+.zoom{position:fixed;inset:0;z-index:50;background:rgba(8,11,10,.94);display:none;align-items:center;justify-content:center;padding:16px;flex-direction:column;gap:12px;color:#eee}
+.zoom.on{display:flex}.zoom img{max-height:80vh;border-radius:6px}.zoom p{margin:0;max-width:640px;text-align:center;font-size:15px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="w">
+  <img src="/portfolio/img/logo/1" alt="" onerror="this.style.visibility='hidden'"><b>HR Mármores e Granitos</b>
+  <nav><a class="m" href="#obras">Obras</a><a class="m" href="#pedras">Pedras</a><a href="/loja">Loja</a><a class="z" id="zap1" href="#" target="_blank" rel="noopener">Orçamento</a></nav>
+</div></header>
+<section class="hero"><div class="w">
+  <h1 id="h1"><span>Pedra</span><span>sob</span><span>medida.</span></h1>
+  <div class="sub">
+    <p>Bancadas, pias, escadas, soleiras e pisos em granito, mármore e quartzito. A gente mede, corta e instala, em Pilão Arcado e região.</p>
+    <div class="ctas"><a class="bt z" id="zap2" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg>Pedir orçamento</a><a class="bt l" href="/projeto">Montar meu projeto</a></div>
+  </div>
+  <div class="pedras"><div class="lbl" id="pLbl">Toque numa pedra para ver no título</div><div class="trilho" id="trilho"></div></div>
+</div></section>
+
+<section class="s" id="servicos"><div class="w">
+  <h2>O que a gente faz</h2>
+  <p class="lead">Do primeiro desenho à instalação. Escolha o ambiente e monte o projeto, ou mande a medida pelo WhatsApp.</p>
+  <div class="serv">
+    <a href="/projeto"><b>Cozinha</b><span>bancada, pia, ilha, cooktop</span></a>
+    <a href="/projeto"><b>Banheiro</b><span>bancada, cuba esculpida, nicho</span></a>
+    <a href="/projeto"><b>Escada</b><span>degraus e espelhos</span></a>
+    <a href="/projeto"><b>Soleira e peitoril</b><span>portas e janelas</span></a>
+    <a href="/projeto"><b>Churrasqueira</b><span>bancada gourmet e varanda</span></a>
+    <a href="/projeto"><b>Piso e parede</b><span>revestimento e lavanderia</span></a>
+  </div>
+</div></section>
+
+<section class="s obras" id="obras"><div class="w">
+  <h2>Obras entregues</h2>
+  <p class="lead">Fotos reais de serviços da nossa equipe, tiradas no dia da instalação.</p>
+  <div class="mural" id="mural"></div>
+  <div class="mais"><a class="bt l" href="/projeto#obras">Ver todas as obras</a></div>
+</div></section>
+
+<section class="s" id="pedras"><div class="w">
+  <h2>As pedras</h2>
+  <p class="lead">Granitos, mármores e quartzitos em estoque e por encomenda. O preço é por metro quadrado, sem instalação.</p>
+  <div class="cat" id="cat"></div>
+  <div class="mais"><a class="bt l" href="/projeto">Ver todas e montar o projeto</a></div>
+</div></section>
+
+<section class="s loja"><div class="w">
+  <h2>Cubas e acessórios</h2>
+  <p class="lead">Compre pelo site com Pix, cartão em até 10x ou boleto. Se quiser, instalamos junto com a bancada.</p>
+  <div class="prods" id="prods"></div>
+  <div class="mais"><a class="bt o" href="/loja">Abrir a loja</a></div>
+</div></section>
+
+<section class="s"><div class="w">
+  <h2>Como funciona</h2>
+  <p class="lead">Quatro etapas, do orçamento à pedra no lugar.</p>
+  <div class="passos">
+    <div class="passo"><i>1</i><b>Orçamento</b><p>Mande a medida, a foto do ambiente ou o projeto. O orçamento sai pelo WhatsApp.</p></div>
+    <div class="passo"><i>2</i><b>Medição</b><p>Nossa equipe vai até a obra e confere cada medida antes de cortar.</p></div>
+    <div class="passo"><i>3</i><b>Produção</b><p>A pedra é cortada e acabada na marmoraria, com o acabamento que você escolheu.</p></div>
+    <div class="passo"><i>4</i><b>Instalação</b><p>Instalamos e deixamos tudo limpo. Você recebe a garantia do serviço.</p></div>
+  </div>
+</div></section>
+
+<section class="s ct" id="contato"><div class="w"><div class="g">
+  <div><h2>Venha ver as pedras de perto</h2><p class="lead" style="color:#b9c0ba">A loja tem amostras e chapas para você escolher a cor certa.</p>
+  <div class="ctas"><a class="bt z" id="zap3" href="#" target="_blank" rel="noopener">Chamar no WhatsApp</a><a class="bt l" id="mapa" href="#" target="_blank" rel="noopener">Abrir no mapa</a></div></div>
+  <dl><div><dt>Endereço</dt><dd id="end">Av. Rodolfo de Queiroz Filho, 653, Centro, Pilão Arcado – BA</dd></div><div><dt>Horário</dt><dd id="hor">Segunda a sábado</dd></div><div><dt>Atendemos</dt><dd>Pilão Arcado, Remanso, Campo Alegre de Lourdes, Casa Nova, Sento Sé e região</dd></div></dl>
+</div></div></section>
+<footer><div class="w" id="rod">HR Mármores e Granitos</div></footer>
+<a class="flut" id="zap4" href="#" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg></a>
+<div class="zoom" id="zoom" role="dialog" aria-modal="true"><img id="zImg" alt=""><p id="zTx"></p></div>
+<script>
+(function(){
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function brl(v){return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
+var ZAP='';function zap(t){return 'https://wa.me/'+ZAP+'?text='+encodeURIComponent(t)}
+function escolher(p,btn){$('h1').style.backgroundImage='url("/portfolio/img/pedra/'+encodeURIComponent(p.id)+'")';
+  $('pLbl').innerHTML='<b>'+esc(p.nm)+'</b>'+(p.cat?' · '+esc(p.cat):'')+(p.pr?' · '+brl(p.pr)+' o m²':'');
+  Array.prototype.forEach.call(document.querySelectorAll('.amostra'),function(b){b.setAttribute('aria-pressed',b===btn?'true':'false')})}
+$('zoom').onclick=function(){this.classList.remove('on')};
+document.addEventListener('keydown',function(e){if(e.key==='Escape')$('zoom').classList.remove('on')});
+fetch('/portfolio/catalogo').then(function(r){return r.json()}).then(function(j){
+  ZAP=j.whatsapp||'';['zap1','zap2','zap3','zap4'].forEach(function(i){$(i).href=zap('Olá! Vim pelo site e quero um orçamento.')});
+  var e=j.emp||{};if(e.end)$('end').textContent=e.end+(e.cidade?', '+e.cidade:'');if(e.horario)$('hor').textContent=e.horario;
+  $('mapa').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('HR Mármores e Granitos '+(e.cidade||'Pilão Arcado BA'));
+  $('rod').textContent=(j.empresa||'HR Mármores e Granitos')+(j.cnpj?' · CNPJ '+j.cnpj:'')+' · '+new Date().getFullYear();
+  var ps=(j.pedras||[]).filter(function(p){return p.foto});
+  $('trilho').innerHTML=ps.slice(0,24).map(function(p,i){return '<button class="amostra" aria-pressed="false" aria-label="'+esc(p.nm)+'" data-i="'+i+'" style="background-image:url(\\'/portfolio/img/pedra/'+encodeURIComponent(p.id)+'\\')"></button>'}).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('.amostra'),function(b){b.onclick=function(){escolher(ps[+b.getAttribute('data-i')],b)}});
+  if(ps.length){var top=ps.filter(function(p){return p.top})[0]||ps[0];escolher(top,document.querySelector('.amostra[data-i="'+ps.indexOf(top)+'"]'))}
+  $('cat').innerHTML=ps.slice(0,8).map(function(p){return '<a href="/projeto"><div class="f" style="background-image:url(\\'/portfolio/img/pedra/'+encodeURIComponent(p.id)+'\\')"></div><b>'+esc(p.nm)+'</b><small>'+esc(p.cat||'')+(p.pr?(p.cat?' · ':'')+brl(p.pr)+' o m²':'')+'</small></a>'}).join('');
+  var vistos={},ob=(j.obras||[]).filter(function(o){if(vistos[o.obra])return false;vistos[o.obra]=1;return true}).slice(0,8);
+  if(!ob.length)$('obras').style.display='none';
+  $('mural').innerHTML=ob.map(function(o,i){return '<figure data-i="'+i+'"><img loading="lazy" src="/portfolio/img/obra/'+encodeURIComponent(o.id)+'" alt="'+esc(o.t)+'" onerror="this.parentNode.remove()"><figcaption>'+esc(o.t)+'</figcaption></figure>'}).join('');
+  $('mural').onclick=function(ev){var f=ev.target.closest('figure');if(!f)return;var o=ob[+f.getAttribute('data-i')];$('zImg').src='/portfolio/img/obra/'+encodeURIComponent(o.id);$('zTx').textContent=o.legenda||o.t;$('zoom').classList.add('on')};
+  var pr=[].concat(j.cubas_coz||[],j.cubas_lav||[],j.acessorios||[]).filter(function(x){return x.foto&&x.pr});
+  var gm={};(j.cubas_coz||[]).forEach(function(x){gm[x.id]='coz'});(j.cubas_lav||[]).forEach(function(x){gm[x.id]='lav'});(j.acessorios||[]).forEach(function(x){gm[x.id]='acess'});
+  $('prods').innerHTML=pr.slice(0,8).map(function(x){var g=gm[x.id];return '<a href="/loja/p/'+g+'/'+encodeURIComponent(x.id)+'"><div class="f"><img loading="lazy" src="/portfolio/img/'+g+'/'+encodeURIComponent(x.id)+'" alt="" onerror="this.remove()"></div><b>'+esc(x.nm)+'</b><em>'+brl(x.pr)+'</em></a>'}).join('');
+}).catch(function(){});
+})();
+</script>
+</body>
+</html>
+`;
 const LOJA_HTML = `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -38568,7 +38784,7 @@ function render(){if(!D)return;var p=location.pathname.replace(/\\/+$/,'').split
 fetch('/portfolio/catalogo?loja=1').then(function(r){return r.json()}).then(function(j){D=j;ZAP=j.whatsapp||'';if(j.taxas&&j.taxas.length)TX=j.taxas;if(j.parcMax)PMAX=j.parcMax;
   ['coz','lav','acess'].forEach(function(g){(j[GR[g].k]||[]).forEach(function(x){x.g=g;IT.push(x)})});
   $('zapTopo').href=zap('Olá! Vim pela loja do site.');
-  var e=j.emp||{};$('rod').innerHTML='<b>'+esc(j.empresa)+'</b>'+(j.cnpj?' · CNPJ '+esc(j.cnpj):'')+'<br>'+esc(e.end||'')+(e.cidade?' · '+esc(e.cidade):'')+(e.horario?'<br>'+esc(e.horario):'')+'<br><a href="/" style="color:var(--blue)">Monte o projeto da sua bancada</a>';
+  var e=j.emp||{};$('rod').innerHTML='<b>'+esc(j.empresa)+'</b>'+(j.cnpj?' · CNPJ '+esc(j.cnpj):'')+'<br>'+esc(e.end||'')+(e.cidade?' · '+esc(e.cidade):'')+(e.horario?'<br>'+esc(e.horario):'')+'<br><a href="/projeto" style="color:var(--blue)">Monte o projeto da sua bancada</a>';
   salvarCar();render()}).catch(function(){$('main').innerHTML='<div class="vz">Não consegui carregar a loja. Tente de novo em instantes.</div>'});
 })();
 </script>
