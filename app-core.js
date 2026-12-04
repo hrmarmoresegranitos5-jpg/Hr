@@ -8547,7 +8547,8 @@ function gerarPDF(){
   if(_avInst)obsBox+='<div style="background:#fff5f2;border-left:4px solid #c0392b;padding:10px 14px;margin-bottom:18px;font-size:11.5px;color:#444;border-radius:0 8px 8px 0;line-height:1.65;"><strong style="color:#a93226;">Importante:</strong> '+escH(_avInst)+'</div>';
 
   // sec header helper
-  function sh(t){return '<div style="display:flex;align-items:center;gap:10px;margin:0 0 12px;"><span style="font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#C9A84C;font-weight:900;">'+t+'</span><div style="flex:1;height:1px;background:linear-gradient(90deg,rgba(201,168,76,0.4),transparent);"></div></div>';}
+  var _pdfSimples=!(typeof CFG!=='undefined'&&CFG&&CFG.pdfCompleto); // v448: PDF enxuto por padrão
+  function sh(t){return '<div data-sh="1" style="display:flex;align-items:center;gap:10px;margin:0 0 12px;"><span style="font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#C9A84C;font-weight:900;">'+t+'</span><div style="flex:1;height:1px;background:linear-gradient(90deg,rgba(201,168,76,0.4),transparent);"></div></div>';}
   var hasBP=q.ambSnap&&q.ambSnap.some(function(s){return s.tipo==='🏊 Borda Piscina';});
   var bpSnapFirst=hasBP&&q.ambSnap?q.ambSnap.find(function(s){return s.tipo==='🏊 Borda Piscina';}):null;
   var bpAcabTipoPDF=bpSnapFirst&&bpSnapFirst.bordaAcb?bpSnapFirst.bordaAcb.tipo:'polida';
@@ -8776,8 +8777,8 @@ function gerarPDF(){
       +'<div style="font-size:8px;letter-spacing:2px;text-transform:uppercase;color:#ff8050;font-weight:900;margin-bottom:7px;">🚨 ATENDIMENTO PRIORITÁRIO</div>'
       +'<div style="font-size:12px;color:#ffd0b0;line-height:1.6;">Seu projeto recebe prioridade máxima na nossa fila de produção, garantindo início e entrega antes dos demais orçamentos em andamento.</div>'
     +'</div>':'')
-    +sh('Como Funciona')
-    +(function(){var steps=_soInstPDF?_stepsInstPDF:_soSolPeitPDF?_stepsSolPeitPDF:[['📐','1. Medição em Campo','Visita técnica após o pagamento da entrada para conferência e aprovação definitiva das medidas.'],['✂️','2. Corte e Fabricação','Pedra cortada com precisão milimétrica em nosso maquinário. Rigoroso controle dimensional em cada peça.'],['✨','3. Acabamento Profissional','Polimento e tratamentos especializados. Superfície perfeita, durável e impecável.'],['🚚','4. Entrega e Instalação','Nossa equipe realiza a entrega, instalação e nivelamento. Vedação profissional inclusa.']];return '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:10px;padding:14px 18px;margin-bottom:20px;"><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 20px;">'+steps.map(function(s){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #f0ebe0;"><div style="width:30px;height:30px;min-width:30px;background:#0f0c00;border:1px solid rgba(201,168,76,0.35);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;">'+s[0]+'</div><div><div style="font-size:13px;font-weight:800;color:#3a2000;margin-bottom:2px;">'+s[1]+'</div><div style="font-size:12px;color:#777;line-height:1.45;">'+s[2]+'</div></div></div>';}).join('')+'</div></div>';})()
+    +(_pdfSimples?'':sh('Como Funciona')
+    +(function(){var steps=_soInstPDF?_stepsInstPDF:_soSolPeitPDF?_stepsSolPeitPDF:[['📐','1. Medição em Campo','Visita técnica após o pagamento da entrada para conferência e aprovação definitiva das medidas.'],['✂️','2. Corte e Fabricação','Pedra cortada com precisão milimétrica em nosso maquinário. Rigoroso controle dimensional em cada peça.'],['✨','3. Acabamento Profissional','Polimento e tratamentos especializados. Superfície perfeita, durável e impecável.'],['🚚','4. Entrega e Instalação','Nossa equipe realiza a entrega, instalação e nivelamento. Vedação profissional inclusa.']];return '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:10px;padding:14px 18px;margin-bottom:20px;"><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 20px;">'+steps.map(function(s){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #f0ebe0;"><div style="width:30px;height:30px;min-width:30px;background:#0f0c00;border:1px solid rgba(201,168,76,0.35);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;">'+s[0]+'</div><div><div style="font-size:13px;font-weight:800;color:#3a2000;margin-bottom:2px;">'+s[1]+'</div><div style="font-size:12px;color:#777;line-height:1.45;">'+s[2]+'</div></div></div>';}).join('')+'</div></div>';})())
 
     // Bloco móvel planejado (se ativo)
     +(_pdfCeara?('<div style="background:#1a0f2e;border:1px solid rgba(167,139,250,0.3);border-radius:10px;padding:16px 22px;margin-bottom:18px;">'
@@ -8971,7 +8972,7 @@ function gerarPDF(){
     ):'')
 
     // CONDIÇÃO DE PAGAMENTO
-    +sh('Como Fica o Pagamento')
+    +(_pdfSimples?'':sh('Como Fica o Pagamento')
     +(_pdfIsMisto
       // ── ENTRADA 50% + PARCELADO COM JUROS: explica a mecânica ──
       ? '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:12px;padding:18px 20px;margin-bottom:6px;">'
@@ -9033,10 +9034,13 @@ function gerarPDF(){
         +'<span style="color:#C9A84C;font-size:13px;">ℹ</span>'
         +'<span>'+(_restoAntesInst(q.date)?'Você paga R$ '+fm(q.ent)+' agora e o restante antes da instalação: a equipe só instala com o pagamento confirmado. Atraso: '+_encargosTxt().txt+'.':'Você só paga R$ '+fm(q.ent)+' agora. O restante apenas na entrega do serviço. Atraso: '+_encargosTxt().txt+'.')+'</span>'
       +'</div>'
-    +'</div>'))
+    +'</div>')))
+    // v448: PDF simples — explicações (pagamento, etapas, garantia) ficam no site
+    +(_pdfSimples?'<div style="margin:4px 0 20px;padding:12px 16px;border:1px solid #e8dfc4;border-radius:10px;background:#fdfaf3;font-size:12.5px;color:#555;line-height:1.5;">Como funciona o pagamento, as etapas do serviço e a garantia: <b style="color:#7a4400;">hrmarmoresegranitos.com.br</b></div>':'')
 
     // TRIBUTOS APROXIMADOS (informativo) — alíquota efetiva real do Simples sobre o valor mostrado
     +(function(){
+      if(_pdfSimples) return '';
       var base = _pdfIsMisto ? _pdfM.total : _pdfIsTres ? _pdfT.total : _pdfIsProj ? _projTotal : _pdfIsParc ? (q.parc||q.vista) : q.vista;
       var imp = _orcImposto(base);
       if(!(imp.valor>0)) return '';
@@ -9056,13 +9060,13 @@ function gerarPDF(){
     })()
 
     // POR QUE FECHAR COM A HR (inclui a garantia de 1 ano) — aparece em todo orçamento, à vista ou parcelado
-    +sh('Por Que Fechar Com a HR Mármores')
+    +(_pdfSimples?'':sh('Por Que Fechar Com a HR Mármores')
     +(function(){var motivos=_soInstPDF?_motivosInstPDF:[
         ['🛡️','1 Ano de Garantia','Cobrimos qualquer defeito de fabricação ou instalação por 12 meses após a entrega, sem custo adicional.'],
         ['✂️','Corte de Precisão','Pedra cortada com precisão milimétrica em maquinário próprio, com rigoroso controle dimensional em cada peça.'],
         ['🚚','Do Corte à Instalação','Nossa equipe cuida de tudo — fabricação, entrega, instalação e nivelamento. Nada fica por sua conta.'],
         ['📍','Atendimento Direto','Sem intermediários: você fala com quem produz e instala, do orçamento à entrega final.']
-      ];return '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:10px;padding:14px 18px;margin-bottom:20px;"><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 20px;">'+motivos.map(function(m){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #f0ebe0;"><div style="width:30px;height:30px;min-width:30px;background:#0f0c00;border:1px solid rgba(201,168,76,0.35);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;">'+m[0]+'</div><div><div style="font-size:13px;font-weight:800;color:#3a2000;margin-bottom:2px;">'+m[1]+'</div><div style="font-size:12px;color:#777;line-height:1.45;">'+m[2]+'</div></div></div>';}).join('')+'</div></div>';})()
+      ];return '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:10px;padding:14px 18px;margin-bottom:20px;"><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 20px;">'+motivos.map(function(m){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #f0ebe0;"><div style="width:30px;height:30px;min-width:30px;background:#0f0c00;border:1px solid rgba(201,168,76,0.35);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;">'+m[0]+'</div><div><div style="font-size:13px;font-weight:800;color:#3a2000;margin-bottom:2px;">'+m[1]+'</div><div style="font-size:12px;color:#777;line-height:1.45;">'+m[2]+'</div></div></div>';}).join('')+'</div></div>';})())
 
     // PRAZO ESTIMADO (injetado pelo app-pdf-prazo.js)
     +(window._pdfPrazoData ? (function(){
@@ -9155,11 +9159,12 @@ function gerarPDF(){
 
   setTimeout(function(){
     html2canvas(offscreen.querySelector('#pdfReceipt'),{
-      scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false,width:700,windowWidth:700
+      scale:3,useCORS:true,backgroundColor:'#ffffff',logging:false,width:700,windowWidth:700
     }).then(function(canvas){
       // v447: folha A4 de verdade — divide em páginas A4 cortando só entre blocos (nunca no meio de uma linha ou quadro)
       var _rc=offscreen.querySelector('#pdfReceipt'), _r0=_rc.getBoundingClientRect().top, _brk=[];
-      _rc.querySelectorAll('#pdfReceipt > div, #pdfReceipt > div > div, #pdfReceipt > div > div > div, tr').forEach(function(el){
+      _rc.querySelectorAll('#pdfReceipt > div, #pdfReceipt > div > div, tr').forEach(function(el){
+        if(el.hasAttribute('data-sh')) return; // nunca quebra logo depois de um título
         var r=el.getBoundingClientRect(); if(r.height>0) _brk.push(Math.round(r.bottom-_r0));
       });
       document.body.removeChild(offscreen);
@@ -9181,7 +9186,7 @@ function gerarPDF(){
         var cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,hPx);
         cx.drawImage(canvas,0,y0,canvas.width,hPx,0,0,canvas.width,hPx);
         if(pg>0) pdf.addPage('a4','portrait');
-        pdf.addImage(cv.toDataURL('image/jpeg',0.95),'JPEG',0,0,pageW,pageW*hPx/canvas.width);
+        pdf.addImage(cv.toDataURL('image/jpeg',0.97),'JPEG',0,0,pageW,pageW*hPx/canvas.width,undefined,'FAST');
         if(cortes.length>2){ pdf.setFontSize(8); pdf.setTextColor(150); pdf.text('Página '+(pg+1)+' de '+(cortes.length-1),pageW-28,pageH-14,{align:'right'}); }
       }
       var pdfBlob=pdf.output('blob');
