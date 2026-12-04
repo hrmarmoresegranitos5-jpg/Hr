@@ -18012,11 +18012,15 @@ async function mpCriarLink(env, from, a) {
       await postarMsg(env, from, { type: 'interactive', interactive: { type: 'cta_url', header: { type: 'text', text: 'Cobrança criada' }, body: { text: intro.slice(0, 1024) }, footer: { text: rodape }, action: { name: 'cta_url', parameters: { display_text: 'Abrir pagamento', url: site } } } });
     } catch (e) { console.log('[BOT] botão de link:', e.message); await enviar(env, from, intro + '\n\n' + site); }
   } else await enviar(env, from, '*Cobrança criada*\n\n' + intro + '\n\n_' + rodape + '_');
+  if (site) { // v463: mensagem pronta para o senhor segurar e encaminhar ao cliente (o link do botão não dá para encaminhar)
+    const dCli = String(desc || '').replace(/\s*\((sem entrada|entrada|sinal)[^)]*\)\s*/gi, ' ').trim();
+    await enviarTextoPuro(env, from, `Olá! Segue o link para pagamento de R$ ${reais(valor)}${dCli ? ' (' + dCli + ')' : ''} da ${empresa}. Pode pagar por Pix ou cartão:\n${site}`).catch(() => {});
+  }
   if (pix) {
     try { await enviarComBotoes(env, from, '*Pix copia e cola*\nToque abaixo para receber o código pronto para encaminhar.', [{ id: 'pixcopia|' + ref, titulo: 'Copiar Pix' }]); }
     catch (e) { await enviarTextoPuro(env, from, pix.codigo); }
   }
-  const o = [pix ? 'botão Copiar Pix' : '', site ? 'botão Abrir pagamento' : ''].filter(Boolean).join(' e ');
+  const o = [pix ? 'botão Copiar Pix' : '', site ? 'botão Abrir pagamento e uma mensagem com o link pronta para encaminhar ao cliente' : ''].filter(Boolean).join(' e ');
   return { texto: `${a && a.cliente ? 'Não achei o número desse cliente, então a cobrança não foi para ele: avise o Sr. Hangel que ele precisa encaminhar. ' : ''}Cobrança criada e enviada ao Sr. Hangel com ${o}. ${erros.length ? 'Atenção: ' + erros.join(' | ').slice(0, 200) + '. Avise-o que só uma das formas foi criada. ' : ''}Não repita códigos nem links. Responda apenas OK.`, nota: `criou cobrança R$ ${reais(valor)} (${desc})${pix && !site ? ' só Pix' : site && !pix ? ' só página' : ''}` };
 }
 
