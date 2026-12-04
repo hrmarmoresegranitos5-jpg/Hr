@@ -10798,7 +10798,7 @@ async function asaasApi(env, path, opt = {}) {
   const h = { access_token: env.ASAAS_API_KEY, 'User-Agent': 'HR-Marmores-Granitos' };
   let body;
   if (opt.form) body = opt.form; else if (opt.body) { h['Content-Type'] = 'application/json'; body = JSON.stringify(opt.body); }
-  const r = await fetch(asaasBase(env) + path, { method: opt.method || 'GET', headers: h, body });
+  const r = await fetch(asaasBase(env) + path, { method: opt.method || 'GET', headers: h, body, signal: AbortSignal.timeout(opt.tempo || 15000) });
   if (opt.bin) { if (!r.ok) throw new Error('Asaas ' + r.status); return new Uint8Array(await r.arrayBuffer()); }
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new Error(('Asaas ' + r.status + ' ' + ((j && j.errors || []).map(e => e.description).join('; ') || '')).trim().slice(0, 240));
@@ -23961,7 +23961,8 @@ async function tratarMensagemBase(env, m, ctx) {
     if (await qrMandarPraEle(env, from, bruto, msg).catch(e => { console.log('[QR] mandar pra ele:', e.message); return false; })) return; // v115
     if (await pontoRespostaTexto(env, from, msg).catch(e => { console.log('[PONTO] texto:', e.message); return false; })) return; // v123
     if (await pqRespostaDono(env, from, bruto, msg).catch(e => { console.log('[PQ] resposta do dono:', e.message); return false; })) return; // v119
-    if (await bolComandoDono(env, from, bruto, msg).catch(e => { console.log('[ASAAS] comando:', e.message); return false; })) return; // v442
+    if (/\basaas\b|\bcarne\b|boletos? (dos? )?clientes?/.test(msg)) env._ctx && (env._ctx.asaasCmd = 1);
+    if (await bolComandoDono(env, from, bruto, msg).catch(async e => { console.log('[ASAAS] comando:', e.message); if (/\basaas\b/.test(msg)) await enviar(env, from, 'Erro no comando do Asaas: ' + String(e.message).slice(0, 200)).catch(() => {}); return /\basaas\b/.test(msg); })) return; // v442 · v444: erro aparece em vez da IA inventar
     if (await onbComandoDono(env, from, bruto, msg).catch(e => { console.log('[ONB] comando:', e.message); return false; })) return; // v143
     if (await fechComandoDono(env, from, bruto, msg).catch(e => { console.log('[FECH] comando:', e.message); return false; })) return; // v134
     if (await painelProdDono(env, from, msg).catch(e => { console.log('[PROD] painel:', e.message); return false; })) return; // v137
