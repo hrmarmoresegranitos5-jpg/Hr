@@ -15490,12 +15490,13 @@ async function reenviarPixCliente(env, from, ped) {
 }
 
 // v428: CARTÃO (até 12x, juros por conta do cliente) OU BOLETO pelo link do Mercado Pago. Quando aprova, o webhook do MP trata igual ao Pix (external_reference = id do pedido).
-async function mpLinkPedido(env, ped, valor) {
+async function mpLinkPedido(env, ped, valor, tipo) { // tipo: 'cartao' (só cartão) | 'boleto' (só boleto)
   const base = await urlDoWorker(env), dias = 3;
   const corpo = {
-    items: [{ id: String(ped.id), title: `Pedido de ${ped.nome || 'cliente'} - ${env.EMPRESA || 'HR Mármores e Granitos'}`.slice(0, 120), quantity: 1, unit_price: Math.round(valor * 100) / 100, currency_id: 'BRL' }],
+    items: [{ id: String(ped.id) + '-' + tipo, title: `Pedido de ${ped.nome || 'cliente'} - ${env.EMPRESA || 'HR Mármores e Granitos'}`.slice(0, 120), quantity: 1, unit_price: Math.round(valor * 100) / 100, currency_id: 'BRL' }],
     external_reference: String(ped.id), statement_descriptor: 'HR MARMORES',
-    payment_methods: { installments: Math.max(1, Math.min(12, Number(env.CARTAO_PARCELAS) || 12)), excluded_payment_types: [{ id: 'atm' }] },
+    payment_methods: tipo === 'boleto' ? { installments: 1, excluded_payment_types: [{ id: 'credit_card' }, { id: 'debit_card' }, { id: 'prepaid_card' }, { id: 'atm' }, { id: 'bank_transfer' }, { id: 'account_money' }] }
+      : { installments: Math.max(1, Math.min(12, Number(env.CARTAO_PARCELAS) || 12)), excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }, { id: 'bank_transfer' }] },
     payer: { name: String(ped.nome || 'Cliente').slice(0, 60) },
     expires: true, expiration_date_to: new Date(Date.now() - 3 * 3600000 + dias * 86400000).toISOString().replace('Z', '-03:00'),
   };
@@ -15505,11 +15506,14 @@ async function mpLinkPedido(env, ped, valor) {
   if (!r.ok || !j || !j.init_point) throw new Error(`link (${r.status}): ${String((j && (j.message || j.error)) || 'sem detalhe').slice(0, 120)}`);
   return j.init_point;
 }
-async function enviarLinkCartaoCliente(env, from, ped) {
+async function enviarLinkCartaoCliente(env, from, ped) { // v429: cartão = à vista + acréscimo da maquininha (CARTAO_ACRESCIMO_PCT, padrão 13%) em até 12x; boleto = valor à vista
   const valor = Number(ped.valor) || 0, primeiro = nomeDeTratamento(ped.nome);
+  const pct = Math.max(0, Math.min(30, Number(env.CARTAO_ACRESCIMO_PCT ?? 13))), valorCart = Math.round(valor * (1 + pct / 100) * 100) / 100;
   try {
-    if (!(ped.mp && ped.mp.link && ped.mp.valor === valor && Date.now() - (ped.mp.criadoEm || 0) < 2.5 * 86400000)) { ped.mp = { link: await mpLinkPedido(env, ped, valor), valor, criadoEm: Date.now(), viaLink: true }; await salvarPedido(env, ped); }
-    await enviarTextoPuro(env, from, `${primeiro ? primeiro + ', aqui' : 'Aqui'} está o link para pagar *R$ ${reais(valor)}*:\n${ped.mp.link}\n\n💳 *Cartão:* em até 12x (os juros do parcelamento são do Mercado Pago).\n🧾 *Boleto:* é só escolher "Boleto" no link; compensa em até 2 dias úteis.\n\nAssim que o pagamento for aprovado, eu aviso por aqui. 🙂`);
+    if (!(ped.mp && ped.mp.link && ped.mp.linkBol && ped.mp.valor === valor && ped.mp.valorCart === valorCart && Date.now() - (ped.mp.criadoEm || 0) < 2.5 * 86400000)) {
+      ped.mp = { link: await mpLinkPedido(env, ped, valorCart, 'cartao'), linkBol: await mpLinkPedido(env, ped, valor, 'boleto'), valor, valorCart, criadoEm: Date.now(), viaLink: true }; await salvarPedido(env, ped); }
+    const parc = Math.max(1, Math.min(12, Number(env.CARTAO_PARCELAS) || 12));
+    await enviarTextoPuro(env, from, `${primeiro ? primeiro + ', aqui' : 'Aqui'} estão os links de pagamento:\n\n💳 *Cartão de crédito:* R$ ${reais(valorCart)} em até ${parc}x de R$ ${reais(Math.round(valorCart / parc * 100) / 100)}\n${ped.mp.link}\n\n🧾 *Boleto (à vista):* R$ ${reais(valor)}\n${ped.mp.linkBol}\n_O boleto compensa em até 2 dias úteis._\n\nAssim que o pagamento for aprovado, eu aviso por aqui. 🙂`);
   } catch (e) {
     console.log('[MP] link:', e.message);
     await notificarDono(env, Date.now(), `*Não consegui gerar o link de cartão/boleto* para ${ped.nome || 'o cliente'} (${String(e.message).slice(0, 160)}). Mande o link pelo app do Mercado Pago.\nwa.me/${from}`).catch(() => {});
