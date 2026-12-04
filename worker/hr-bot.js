@@ -8618,6 +8618,16 @@ async function tratarPosOrcamento(env, from, m) {
     return false; // conversa normal (dúvidas etc.) fica com a IA
   }
 
+  if (ped.etapa === 'parcelas') { // v430: cartão em N vezes (acréscimo proporcional) ou boleto
+    const lr = m.type === 'interactive' ? (m.interactive?.list_reply?.id || '') : '';
+    let nP = 0; const mlr = lr.match(/^cliparc\|[^|]+\|(\d+)$/); if (mlr) nP = +mlr[1];
+    else { const mt = msg.match(/\b(\d{1,2})\s*(x|vezes|parcelas?)\b/) || (/^\d{1,2}$/.test(msg) ? [0, msg] : null) || (/\b(a vista|avista|uma vez|1 vez)\b/.test(msg) ? [0, '1'] : null); if (mt) nP = +mt[1]; }
+    const bol = /\bboleto\b/.test(msg), pixQ = /\bpix\b/.test(msg), entQ = /\b(na entrega|na retirada|maquininha)\b/.test(msg);
+    if (nP >= 1 && nP <= cartaoMaxParc(env)) { await enviarLinkCartaoN(env, from, ped, nP); ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvar(); await pedirRecebimento(env, from, ped, primeiro); return true; }
+    if (bol) { ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvar(); await enviar(env, from, 'Combinado, fica no boleto. Assim que compensar, eu aviso por aqui.'); await pedirRecebimento(env, from, ped, primeiro); return true; }
+    if (pixQ || entQ) { ped.etapa = 'pagamento'; ped.formaLink = false; delete ped.mp; await salvar(); } // mudou de ideia: volta à escolha normal (cai no bloco abaixo)
+    else { if (nP > cartaoMaxParc(env)) await enviar(env, from, `No cartão é em até ${cartaoMaxParc(env)}x.`); await enviarListaParcelas(env, from, ped); return true; }
+  }
   if (ped.etapa === 'pagamento') {
     const pixTotal = btn.startsWith('cli_pixtotal|') || (!!ped.sinalOferta && /\bpix\b/.test(msg) && /\b(total|tudo|integral|inteiro|completo)\b/.test(msg));
     const naoPix = !btn && (/\bnao\b.*\bpix\b|\bpix\b.*\bnao\b|\bsem pix\b/.test(msg));
@@ -8625,9 +8635,8 @@ async function tratarPosOrcamento(env, from, m) {
     const curto = msg.split(' ').length <= 3 && !texto.includes('?'); // "entrega" sozinho responde; "e a entrega, quando?" é outra pergunta
     const viaLink = mpAtivo(env) && (btn.startsWith('cli_link|') || (!btn && /\b(cartao|credito|boleto|parcel\w*|link)\b/.test(msg) && !/\b(na entrega|na retirada|na hora|na porta|maquininha|quando (chegar|entregar))\b/.test(msg))); // v428
     if (viaLink) {
-      ped.forma_pagto = 'pix'; ped.formaLink = true; ped.sinal = null; ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvar();
-      await enviarLinkCartaoCliente(env, from, ped);
-      await pedirRecebimento(env, from, ped, primeiro);
+      ped.forma_pagto = 'pix'; ped.formaLink = true; ped.sinal = null; ped.etapa = 'parcelas'; await salvar();
+      await enviarLinkCartaoCliente(env, from, ped); // v430: boleto + pergunta em quantas vezes
       return true;
     }
     const entrega = naoPix || btn.startsWith('cli_entrega|') || /\b(na entrega|na retirada|na hora|na porta|dinheiro|cartao)\b/.test(msg) || (curto && /\bentrega\b/.test(msg));
@@ -15140,6 +15149,9 @@ async function despachoBotao(env, from, id) {
 }
 // "mandar ficha <nome>" / "mandar entrega <nome>" / hora digitada depois de "Outro horário"
 async function despachoComandoDono(env, from, bruto, msg) {
+  { const mt = msg.match(/^taxas? (?:do )?cartao[: ]+([\d., ]+)$/); if (mt) { const l = String(bruto).replace(/^[^\d]+/, '').split(/[\s;]+/).map(x => +x.replace(',', '.')).filter(x => x > 0 && x < 30); // v430
+    if (l.length) { await env.HR_KV.put('cfg:taxas_cart', JSON.stringify(l)); __taxasCart = null; await enviar(env, from, '✅ Taxas do cartão salvas: ' + l.map((x, i) => `${i + 1}x ${String(x).replace('.', ',')}%`).join(' · ')); return true; } } }
+  if (/^taxas? (?:do )?cartao$/.test(msg)) { const t = await taxasCartao(env); await enviar(env, from, '*Taxas do cartão (link do Mercado Pago):*\n' + t.map((x, i) => `${i + 1}x ${String(x).replace('.', ',')}%`).join('\n') + '\n\nPara mudar: _taxas cartão 3,29 4,80 5,65 ..._ (de 1x em diante).'); return true; }
   { const r = await pontoComandoDireto(env, msg); if (r) { await enviar(env, from, r); return true; } }
   { const mj = msg.match(/^(?:eu )?ja paguei (?:a folha|todos|todo mundo|(?:o |a )?(.+?))(?: ontem| hoje| sexta| sabado)?$/); // v90c
     if (mj) { const nomes = mj[1] ? mj[1].split(/,| e /).map(x => x.trim()).filter(Boolean) : null; const cfg = await pontoCfg(env);
@@ -15471,7 +15483,7 @@ async function tratarBotaoCopiarPix(env, from, id) {
 }
 
 async function reenviarPixCliente(env, from, ped) {
-  if (ped.mp && ped.mp.viaLink && !ped.pago) { await enviarLinkCartaoCliente(env, from, ped); return; } // v428
+  if (ped.mp && ped.mp.viaLink && !ped.pago) { if (ped.mp.link && ped.mp.parcelas) await enviarLinkCartaoN(env, from, ped, ped.mp.parcelas); else await enviarLinkCartaoCliente(env, from, ped); return; } // v428
   if (ped.mp && ped.mp.copiaCola && !ped.pago) {
     if (pixVencido(ped) && mpAtivo(env)) {
       try {
@@ -15490,13 +15502,13 @@ async function reenviarPixCliente(env, from, ped) {
 }
 
 // v428: CARTÃO (até 12x, juros por conta do cliente) OU BOLETO pelo link do Mercado Pago. Quando aprova, o webhook do MP trata igual ao Pix (external_reference = id do pedido).
-async function mpLinkPedido(env, ped, valor, tipo) { // tipo: 'cartao' (só cartão) | 'boleto' (só boleto)
+async function mpLinkPedido(env, ped, valor, tipo, nParc) { // tipo: 'cartao' (só cartão) | 'boleto' (só boleto)
   const base = await urlDoWorker(env), dias = 3;
   const corpo = {
-    items: [{ id: String(ped.id) + '-' + tipo, title: `Pedido de ${ped.nome || 'cliente'} - ${env.EMPRESA || 'HR Mármores e Granitos'}`.slice(0, 120), quantity: 1, unit_price: Math.round(valor * 100) / 100, currency_id: 'BRL' }],
+    items: [{ id: String(ped.id) + '-' + tipo + (nParc ? nParc : ''), title: `Pedido de ${ped.nome || 'cliente'} - ${env.EMPRESA || 'HR Mármores e Granitos'}`.slice(0, 120), quantity: 1, unit_price: Math.round(valor * 100) / 100, currency_id: 'BRL' }],
     external_reference: String(ped.id), statement_descriptor: 'HR MARMORES',
     payment_methods: tipo === 'boleto' ? { installments: 1, excluded_payment_types: [{ id: 'credit_card' }, { id: 'debit_card' }, { id: 'prepaid_card' }, { id: 'atm' }, { id: 'bank_transfer' }, { id: 'account_money' }] }
-      : { installments: Math.max(1, Math.min(12, Number(env.CARTAO_PARCELAS) || 12)), excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }, { id: 'bank_transfer' }] },
+      : { installments: Math.max(1, Math.min(12, nParc || 1)), default_installments: Math.max(1, Math.min(12, nParc || 1)), excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }, { id: 'bank_transfer' }] },
     payer: { name: String(ped.nome || 'Cliente').slice(0, 60) },
     expires: true, expiration_date_to: new Date(Date.now() - 3 * 3600000 + dias * 86400000).toISOString().replace('Z', '-03:00'),
   };
@@ -15506,18 +15518,40 @@ async function mpLinkPedido(env, ped, valor, tipo) { // tipo: 'cartao' (só cart
   if (!r.ok || !j || !j.init_point) throw new Error(`link (${r.status}): ${String((j && (j.message || j.error)) || 'sem detalhe').slice(0, 120)}`);
   return j.init_point;
 }
-async function enviarLinkCartaoCliente(env, from, ped) { // v429: cartão = à vista + acréscimo da maquininha (CARTAO_ACRESCIMO_PCT, padrão 13%) em até 12x; boleto = valor à vista
+// v430: taxas do Mercado Pago por nº de parcelas (o dono assume os juros; o cliente paga o acréscimo proporcional, como na maquininha).
+//   Padrão = taxas "na hora" do dono (1x 3,29% · 2x 4,80% · 10x 11,59%; 3x–9x interpolado). Dono ajusta: "taxas cartão 3,29 4,80 5,6 ..." (1x em diante).
+const TAXAS_CART_PADRAO = [3.29, 4.80, 5.65, 6.50, 7.34, 8.19, 9.04, 9.89, 10.74, 11.59];
+let __taxasCart = null;
+async function taxasCartao(env) { if (__taxasCart) return __taxasCart; let t = null; try { t = JSON.parse((await env.HR_KV.get('cfg:taxas_cart')) || 'null'); } catch (_) {} __taxasCart = Array.isArray(t) && t.length ? t.map(Number) : TAXAS_CART_PADRAO; return __taxasCart; }
+const cartaoMaxParc = env => Math.max(1, Math.min(12, Number(env.CARTAO_PARCELAS) || 10));
+async function valorCartaoN(env, valor, n) { const t = await taxasCartao(env); const tx = t[Math.min(n, t.length) - 1] || t[t.length - 1]; return Math.ceil(valor / (1 - tx / 100) * 100) / 100; } // cobre a taxa: o que sobra líquido = valor à vista
+async function enviarListaParcelas(env, from, ped) {
+  const valor = Number(ped.valor) || 0, linhas = [];
+  for (let n = 1; n <= cartaoMaxParc(env); n++) { const tot = await valorCartaoN(env, valor, n); linhas.push({ id: `cliparc|${ped.id}|${n}`, titulo: n === 1 ? '1x no crédito' : `${n}x de R$ ${reais(Math.round(tot / n * 100) / 100)}`, descricao: `Total R$ ${reais(tot)}` }); }
+  await enviarLista(env, from, 'Em quantas vezes quer passar no cartão? 💳', 'Ver parcelas', linhas, true);
+}
+async function enviarLinkCartaoCliente(env, from, ped) { // boleto à vista + lista de parcelas do cartão
   const valor = Number(ped.valor) || 0, primeiro = nomeDeTratamento(ped.nome);
-  const pct = Math.max(0, Math.min(30, Number(env.CARTAO_ACRESCIMO_PCT ?? 13))), valorCart = Math.round(valor * (1 + pct / 100) * 100) / 100;
   try {
-    if (!(ped.mp && ped.mp.link && ped.mp.linkBol && ped.mp.valor === valor && ped.mp.valorCart === valorCart && Date.now() - (ped.mp.criadoEm || 0) < 2.5 * 86400000)) {
-      ped.mp = { link: await mpLinkPedido(env, ped, valorCart, 'cartao'), linkBol: await mpLinkPedido(env, ped, valor, 'boleto'), valor, valorCart, criadoEm: Date.now(), viaLink: true }; await salvarPedido(env, ped); }
-    const parc = Math.max(1, Math.min(12, Number(env.CARTAO_PARCELAS) || 12));
-    await enviarTextoPuro(env, from, `${primeiro ? primeiro + ', aqui' : 'Aqui'} estão os links de pagamento:\n\n💳 *Cartão de crédito:* R$ ${reais(valorCart)} em até ${parc}x de R$ ${reais(Math.round(valorCart / parc * 100) / 100)}\n${ped.mp.link}\n\n🧾 *Boleto (à vista):* R$ ${reais(valor)}\n${ped.mp.linkBol}\n_O boleto compensa em até 2 dias úteis._\n\nAssim que o pagamento for aprovado, eu aviso por aqui. 🙂`);
+    if (!(ped.mp && ped.mp.linkBol && ped.mp.valor === valor && Date.now() - (ped.mp.criadoEm || 0) < 2.5 * 86400000)) { ped.mp = { linkBol: await mpLinkPedido(env, ped, valor, 'boleto'), valor, criadoEm: Date.now(), viaLink: true }; await salvarPedido(env, ped); }
+    await enviarTextoPuro(env, from, `${primeiro ? primeiro + ', se' : 'Se'} preferir *boleto (à vista)*, é R$ ${reais(valor)}:\n${ped.mp.linkBol}\n_Compensa em até 2 dias úteis._`);
+    await enviarListaParcelas(env, from, ped);
   } catch (e) {
     console.log('[MP] link:', e.message);
     await notificarDono(env, Date.now(), `*Não consegui gerar o link de cartão/boleto* para ${ped.nome || 'o cliente'} (${String(e.message).slice(0, 160)}). Mande o link pelo app do Mercado Pago.\nwa.me/${from}`).catch(() => {});
     await enviar(env, from, 'A equipe vai te mandar o link de pagamento em instantes.');
+  }
+}
+async function enviarLinkCartaoN(env, from, ped, n) {
+  const valor = Number(ped.valor) || 0, tot = await valorCartaoN(env, valor, n);
+  try {
+    const link = await mpLinkPedido(env, ped, tot, 'cartao', n);
+    ped.mp = Object.assign({}, ped.mp || {}, { link, valor, valorCart: tot, parcelas: n, viaLink: true, criadoEm: (ped.mp && ped.mp.criadoEm) || Date.now() }); await salvarPedido(env, ped);
+    await enviarTextoPuro(env, from, `💳 Link do cartão: *R$ ${reais(tot)}*${n > 1 ? ` em ${n}x de R$ ${reais(Math.round(tot / n * 100) / 100)}` : ' à vista no crédito'}:\n${link}\n\nAssim que o pagamento for aprovado, eu aviso por aqui. 🙂`);
+  } catch (e) {
+    console.log('[MP] link cartão:', e.message);
+    await notificarDono(env, Date.now(), `*Não consegui gerar o link do cartão em ${n}x* para ${ped.nome || 'o cliente'} (R$ ${reais(tot)}): ${String(e.message).slice(0, 140)}\nwa.me/${from}`).catch(() => {});
+    await enviar(env, from, 'A equipe vai te mandar o link do cartão em instantes.');
   }
 }
 async function enviarPixCliente(env, from, ped) {
