@@ -59,17 +59,25 @@
   function fecharModal() { var m = document.getElementById('osModal'); if (m) { m.style.display = 'none'; m.innerHTML = ''; } clearInterval(window._osPoll); }
   var BT = 'display:block;box-sizing:border-box;width:100%;border:0;border-radius:14px;padding:15px;font-size:1rem;font-weight:700;margin-top:10px;cursor:pointer;';
 
+  function opcao(attrs, ic, tit, sub, val, destaque) {
+    return '<button ' + attrs + ' style="display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box;text-align:left;margin-top:10px;padding:14px 16px;border-radius:16px;cursor:pointer;' +
+      (destaque ? 'background:linear-gradient(135deg,#e6c66a,#b8923a);color:#1a1306;border:0;box-shadow:0 6px 18px rgba(201,168,76,.25)' : 'background:rgba(255,255,255,.03);color:var(--t1,#f3ead6);border:1px solid var(--bd,#3a3226)') + '">' +
+      '<span style="font-size:1.6rem;width:38px;text-align:center;flex:0 0 38px">' + ic + '</span><span style="flex:1;min-width:0"><b style="display:block;font-size:1rem">' + tit + '</b>' + (sub ? '<span style="font-size:.8rem;opacity:.75">' + sub + '</span>' : '') + '</span>' +
+      (val ? '<span style="font-weight:800;font-size:1.05rem;white-space:nowrap">' + val + '</span>' : '') + '</button>';
+  }
   function abrirAceite(q) {
     var tot = totalDe(q), rec = r2(q._valorRecebido || 0), falta = r2(tot - rec);
     if (!(tot > 0)) { aviso('O orçamento está sem valor.'); return; }
-    var m = modal('<div style="font-size:1.15rem;font-weight:800;margin-bottom:4px">✅ Cliente aceitou</div><div style="color:var(--t3,#a99d85);font-size:.9rem;margin-bottom:6px">' + (q.cli || 'Cliente') + ' · total ' + brl(tot) + (rec ? ' · já recebido ' + brl(rec) : '') + '</div>' +
-      '<div style="font-weight:700;margin-top:12px">Gerar QR code Pix agora?</div>' +
-      '<button data-v="' + falta + '" data-p="100" style="' + BT + 'background:#C9A84C;color:#1a1306">QR Pix do valor inteiro · ' + brl(falta) + '</button>' +
-      (rec ? '' : '<button data-v="' + r2(tot / 2) + '" data-p="50" style="' + BT + 'background:#2a2418;color:#ecd27c;border:1px solid #C9A84C">QR Pix de 50% (entrada) · ' + brl(tot / 2) + '</button>') +
-      '<button data-outro="1" style="' + BT + 'background:transparent;color:#ecd27c;border:1px solid #5a4c30">Outro valor</button>' +
-      '<div style="font-weight:700;margin-top:16px">Ou sem QR agora:</div>' +
-      '<button data-f="Na entrega" style="' + BT + 'background:transparent;color:var(--t1,#eee);border:1px solid #3a3226">Só marcar aceito (paga na entrega / depois)</button>' +
-      '<button data-fechar="1" style="' + BT + 'background:transparent;color:#888">Cancelar</button>');
+    var m = modal('<div style="width:44px;height:5px;border-radius:3px;background:#4a4030;margin:0 auto 14px"></div>' +
+      '<div style="display:flex;align-items:center;gap:12px"><div style="width:48px;height:48px;border-radius:50%;background:rgba(76,211,138,.15);display:grid;place-items:center;font-size:1.5rem">🤝</div>' +
+      '<div><div style="font-size:1.2rem;font-weight:800">' + (rec ? 'Receber pagamento' : 'Cliente aceitou!') + '</div><div style="color:var(--t3,#a99d85);font-size:.88rem">' + (q.cli || 'Cliente') + ' · total ' + brl(tot) + (rec ? ' · falta ' + brl(falta) : '') + '</div></div></div>' +
+      '<div style="font-size:.8rem;color:var(--t3,#a99d85);margin:18px 0 0">PAGAR AGORA COM PIX</div>' +
+      opcao('data-v="' + falta + '" data-p="100"', '💠', rec ? 'Pix do restante' : 'Pix do valor inteiro', 'QR code na tela', brl(falta), true) +
+      (rec ? '' : opcao('data-v="' + r2(tot / 2) + '" data-p="50"', '🌗', 'Pix de 50% (entrada)', 'o resto na entrega', brl(tot / 2))) +
+      opcao('data-outro="1"', '✏️', 'Outro valor', 'você digita quanto', '') +
+      '<div style="font-size:.8rem;color:var(--t3,#a99d85);margin:18px 0 0">SEM PIX AGORA</div>' +
+      opcao('data-f="Na entrega"', '🚚', 'Paga na entrega', 'só marca aceito e agenda', '') +
+      '<button data-fechar="1" style="display:block;width:100%;margin-top:14px;padding:12px;border:0;background:transparent;color:#8d826c;font-size:.95rem">Cancelar</button>');
     m.querySelectorAll('button').forEach(function (b) { b.onclick = function () {
       if (b.dataset.fechar) return fecharModal();
       if (b.dataset.f) { aceitar(q, 0, b.dataset.f); fecharModal(); aviso('Aceito e enviado para a agenda.'); return; }
@@ -129,18 +137,31 @@
   }
 
   /* ---------- barra na tela do orçamento ---------- */
+  var ETAPAS = [
+    { id: 'rascunho', ic: '📝', tx: 'Rascunho', sub: 'Salvo para terminar depois', cor: '#9aa3ad' },
+    { id: 'aguardando', ic: '⏳', tx: 'Aguardando', sub: 'Enviado, esperando o cliente', cor: '#e8b64a' },
+    { id: 'aceito', ic: '✅', tx: 'Aceito', sub: 'Fechado e na agenda', cor: '#4cd38a' }
+  ];
   function desenhar() {
     var res = document.getElementById('resArea'), q = atual();
     var sec = document.getElementById('osSec');
     if (!res || !q || res.style.display === 'none') { if (sec) sec.remove(); return; }
     if (!sec) { sec = document.createElement('div'); sec.id = 'osSec'; sec.className = 'sec mt'; res.insertBefore(sec, res.firstChild); }
     var h = noHist(q) || q, st = statusDe(h), cur = st === 'aceito' || st === 'concluido' ? 'aceito' : (h._rascunho ? 'rascunho' : (noHist(q) ? 'aguardando' : ''));
-    var rec = r2(h._valorRecebido || 0);
-    function b(id, ic, tx) { var on = cur === id; return '<button data-os="' + id + '" style="flex:1;min-width:0;border-radius:12px;padding:12px 6px;font-size:.82rem;font-weight:700;cursor:pointer;border:1px solid ' + (on ? '#C9A84C' : 'var(--bd,#3a3226)') + ';background:' + (on ? '#C9A84C' : 'transparent') + ';color:' + (on ? '#1a1306' : 'var(--t1,#eee)') + '">' + ic + '<br>' + tx + '</button>'; }
-    var html = '<div class="sl">Situação do orçamento</div><div style="display:flex;gap:8px">' + b('rascunho', '📝', 'Rascunho') + b('aguardando', '⏳', 'Aguardando') + b('aceito', '✅', 'Aceito') + '</div>' +
-      (cur === 'aceito' ? '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:.85rem;color:var(--t3,#aaa)"><span>Recebido: <b style="color:#ecd27c">' + brl(rec) + '</b> de ' + brl(totalDe(h)) + '</span>' + (rec < totalDe(h) - 0.01 ? '<button data-os="qr" style="border:1px solid #C9A84C;background:transparent;color:#ecd27c;border-radius:10px;padding:8px 12px;font-weight:700">Gerar QR Pix</button>' : '<span style="color:#4cd38a">✅ Quitado</span>') + '</div>' : '');
+    var tot = totalDe(h), rec = r2(h._valorRecebido || 0), pc = tot > 0 ? Math.min(100, Math.round(rec / tot * 100)) : 0, et = ETAPAS.filter(function (e) { return e.id === cur; })[0];
+    var html = '<div style="background:linear-gradient(160deg,rgba(201,168,76,.10),rgba(255,255,255,.02));border:1px solid rgba(201,168,76,.28);border-radius:18px;padding:14px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px"><b style="font-size:.95rem">Situação do orçamento</b><span style="font-size:.78rem;color:' + (et ? et.cor : '#8d826c') + '">' + (et ? et.sub : 'Ainda não salvo') + '</span></div>' +
+      '<div style="display:flex;background:rgba(0,0,0,.35);border-radius:14px;padding:4px;gap:4px">' + ETAPAS.map(function (e) { var on = e.id === cur;
+        return '<button data-os="' + e.id + '" style="flex:1;min-width:0;border:0;border-radius:11px;padding:11px 4px;cursor:pointer;font-weight:700;font-size:.86rem;display:flex;flex-direction:column;align-items:center;gap:3px;transition:background .2s;' +
+          (on ? 'background:' + e.cor + ';color:#14100a;box-shadow:0 4px 14px ' + e.cor + '55' : 'background:transparent;color:var(--t2,#cfc4ac)') + '"><span style="font-size:1.25rem">' + e.ic + '</span>' + e.tx + '</button>'; }).join('') + '</div>';
+    if (cur === 'aceito') html += '<div style="margin-top:14px"><div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:6px"><span style="color:var(--t3,#a99d85)">Recebido</span><span><b style="color:#ecd27c">' + brl(rec) + '</b> <span style="color:var(--t3,#a99d85)">de ' + brl(tot) + '</span></span></div>' +
+      '<div style="height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden"><div style="height:100%;width:' + pc + '%;background:linear-gradient(90deg,#4cd38a,#b8e986);border-radius:5px"></div></div>' +
+      (rec < tot - 0.01 ? '<button data-os="qr" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:13px;border:0;border-radius:13px;background:linear-gradient(135deg,#e6c66a,#b8923a);color:#1a1306;font-weight:800;font-size:.95rem;cursor:pointer">💠 Receber com Pix · falta ' + brl(tot - rec) + '</button>'
+        : '<div style="margin-top:10px;text-align:center;color:#4cd38a;font-weight:700">✅ Totalmente pago</div>') + '</div>';
+    else if (cur !== 'rascunho') html += '<div style="margin-top:10px;font-size:.8rem;color:var(--t3,#a99d85);text-align:center">Cliente aceitou na hora? Toque em <b style="color:#4cd38a">✅ Aceito</b> e gere o Pix.</div>';
+    html += '</div>';
     if (sec._h !== html) { sec._h = html; sec.innerHTML = html;
-      sec.querySelectorAll('[data-os]').forEach(function (x) { x.onclick = function () { var k = x.dataset.os; if (k === 'qr') { var q2 = garantir(); if (q2) abrirAceite(q2); } else marcar(k); }; }); }
+      sec.querySelectorAll('[data-os]').forEach(function (x) { x.onclick = function () { var k = x.dataset.os; if (k === 'qr') { var q2 = garantir(); if (q2) abrirAceite(q2); } else if (k === 'aceito' && cur === 'aceito') { var q3 = garantir(); if (q3) abrirAceite(q3); } else marcar(k); }; }); }
   }
   setInterval(function () { try { if (!(window.HRMexendo && window.HRMexendo() && document.getElementById('osSec'))) desenhar(); } catch (e) {} }, 1500);
 })();
