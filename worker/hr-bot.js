@@ -15150,6 +15150,7 @@ async function despachoBotao(env, from, id) {
 }
 // "mandar ficha <nome>" / "mandar entrega <nome>" / hora digitada depois de "Outro horário"
 async function despachoComandoDono(env, from, bruto, msg) {
+  await fixHugoV435(env).catch(e => falhou(env, 'fix hugo (dono)', e)); // v435b: roda já na próxima mensagem do dono
   { const mn = msg.match(/^(?:o )?numero (?:do|da) cliente ([a-z]+(?: [a-z]+)?)\s*[:=e]?\s*([\d ()+-]{10,})$/); if (mn) { // v435
     const tel = normalizarBR(mn[2].replace(/\D/g, '').replace(/^(?!55)/, '55')), nm = mn[1];
     const ps = (await pedidosProducao(env, p => normaliza(p.nome || '').includes(nm) && !p.entregueEm).catch(() => [])).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
