@@ -36340,7 +36340,7 @@ async function pontoLembretes(env, cfg) {
 
 // v435: Hugo FUNCIONÁRIO (74 99979-1161) x Hugo CLIENTE (74 98872-2812) estavam trocados: o funcionário recebia o Pix/produção do cliente e o cliente recebia a lista do funcionário. Desfaz uma vez.
 async function fixHugoV435(env) {
-  if (!(await umaVez(env, 'fix:v435hugo', 30 * 86400))) return;
+  if (!(await umaVez(env, 'fix:v435hugo', 30))) return;
   const FUNC = '5574999791161', CLI = '5574988722812', cfg = await pontoCfg(env), cf = cfg.funcs.find(x => /^hugo\b/.test(normaliza(x.nome || '')));
   const log = [];
   if (cf) { let t2 = {}, tf = {}; try { t2 = JSON.parse((await env.HR_KV.get('eq:tels2')) || '{}') || {}; } catch (_) {} try { tf = JSON.parse((await env.HR_KV.get('eq:telfix')) || '{}') || {}; } catch (_) {}
@@ -36355,7 +36355,7 @@ async function fixHugoV435(env) {
 async function pedTelDeFuncionario(env, p) {
   if (!p || !p.from || p.funcCliente || ehDono(env, p.from)) return;
   const u = ultimos8(p.from), cfg = await pontoCfg(env), f = (cfg.funcs || []).find(x => !x.inativo && x.tel && ultimos8(x.tel) === u); if (!f) return;
-  if (!(await umaVez(env, 'pedtelf:' + p.id, 30 * 86400))) return;
+  if (!(await umaVez(env, 'pedtelf:' + p.id, 30))) return;
   await notificarDono(env, Date.now(), `⚠️ O pedido de *${p.nome || 'cliente'}* está com o número do funcionário *${f.nome}* (${fmtNumero(p.from)}). Se é outro cliente com o mesmo nome, me mande o número certo: _número do cliente ${String(p.nome || '').split(' ')[0]}: 74 9xxxx-xxxx_.`).catch(() => {});
 }
 async function pontoRotina(env) {
