@@ -24102,6 +24102,7 @@ async function tratarPayload(env, payload) {
       }
       for (const m of ch.value?.messages || []) {
         m._perfil = perfis[m.from] || ''; temMsg = true;
+        if (['text', 'audio', 'image', 'document', 'video', 'interactive', 'button'].includes(m.type)) digitando(env, m.id); // v427: visto azul + "digitando" na hora (antes só depois da espera da rajada)
         await filaEntrada(env, m); // v288: toda mensagem fica anotada até ser respondida (nada some em silêncio)
         if (await esperarRajada(env, m).catch(e => { console.log('[RAJ]', e.message); return false; })) { await filaOk(env, m.id); continue; } // v272: veio mensagem mais nova: ela responde por todas
         const t0m = Date.now(); globalThis.__logBuf = [];
