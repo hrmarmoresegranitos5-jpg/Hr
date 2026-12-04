@@ -3829,6 +3829,48 @@ function updPcAmb(ambId,pcId,prop,val){
   if(!amb)return;
   var pc=amb.pecas.find(function(p){return p.id===pcId;});
   if(pc)pc[prop]=val;
+  if(pc&&prop==='h')_pcLSync(amb); // v457: largura do lado 1 muda o lado 2 do L
+}
+// v457: BALCÃO / BANCADA EM L — a peça marcada "faz L" se junta à anterior no canto.
+// O senhor digita a medida TOTAL do lado (do canto até a ponta, como mede na obra); para o cálculo
+// a peça fica com (total − largura da peça anterior), para o canto não ser cobrado duas vezes.
+function _pcLSync(amb){
+  (amb.pecas||[]).forEach(function(p,i){
+    if(!p.L||!i)return; var a=amb.pecas[i-1];
+    if(p.Ltot>0) p.w=Math.max(0,Math.round((p.Ltot-(+a.h||0))*10)/10);
+    if(!p.bordas)p.bordas={}; p.bordas.esq=null; // a ponta que encosta no lado 1 não leva acabamento
+  });
+}
+function updPcL(ambId,pcId,on){
+  var amb=ambientes.find(function(a){return a.id==ambId;}); if(!amb)return;
+  var i=amb.pecas.findIndex(function(p){return p.id==pcId;}); if(i<1)return;
+  var pc=amb.pecas[i], a=amb.pecas[i-1];
+  if(on){ pc.L=true; if(!(pc.Ltot>0)) pc.Ltot=(+pc.w||0)+(+a.h||0); if(!pc.h&&a.h) pc.h=a.h; }
+  else { if(pc.L&&pc.Ltot>0) pc.w=pc.Ltot; pc.L=false; }
+  _pcLSync(amb);
+  if(typeof _syncBordaSvState==='function')_syncBordaSvState(amb);
+  renderAmbientes();
+}
+function updPcLtot(ambId,pcId,val){
+  var amb=ambientes.find(function(a){return a.id==ambId;}); if(!amb)return;
+  var pc=amb.pecas.find(function(p){return p.id==pcId;}); if(!pc)return;
+  pc.Ltot=+val||0; _pcLSync(amb);
+}
+// desenho do L (vista de cima): lado 1 na parede de cima, lado 2 descendo na ponta direita
+function _svgL(a,b){
+  var W1=+a.w||0,H1=+a.h||0,T2=+b.Ltot||((+b.w||0)+H1),H2=+b.h||0; if(!W1||!H1||!T2||!H2)return '';
+  var sc=Math.min(240/W1,150/T2), x0=40, y0=22, w1=W1*sc, h1=H1*sc, t2=T2*sc, h2=H2*sc;
+  var p=[[x0,y0],[x0+w1,y0],[x0+w1,y0+t2],[x0+w1-h2,y0+t2],[x0+w1-h2,y0+h1],[x0,y0+h1]].map(function(q){return q[0].toFixed(1)+','+q[1].toFixed(1);}).join(' ');
+  var g='<svg viewBox="0 0 330 '+Math.round(t2+60)+'" style="width:100%;max-width:330px;display:block;margin:4px auto 8px;">'
+    +'<polygon points="'+p+'" fill="rgba(201,168,76,.10)" stroke="#C9A84C" stroke-width="2.5" stroke-linejoin="round"/>'
+    +'<line x1="'+(x0+w1-h2)+'" y1="'+(y0+h1)+'" x2="'+(x0+w1)+'" y2="'+(y0+h1)+'" stroke="rgba(201,168,76,.45)" stroke-dasharray="3 3"/>'
+    +'<text x="'+(x0+w1/2)+'" y="'+(y0-7)+'" text-anchor="middle" font-size="11" fill="#C9A84C" font-family="monospace">'+W1+' cm</text>'
+    +'<text x="'+(x0+w1+8)+'" y="'+(y0+t2/2)+'" font-size="11" fill="#C9A84C" font-family="monospace">'+T2+' cm</text>'
+    +'<text x="'+(x0+(w1-h2)/2)+'" y="'+(y0+h1/2+4)+'" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.55)" font-family="monospace">lado 1</text>'
+    +'<text x="'+(x0+w1-h2/2)+'" y="'+(y0+h1+(t2-h1)/2+4)+'" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.55)" font-family="monospace">lado 2</text>'
+    +'<text x="'+(x0+w1/2)+'" y="'+(y0+t2+20)+'" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.45)" font-family="monospace">largura '+H1+(H2!==H1?' / '+H2:'')+' cm · canto contado 1 vez</text>'
+    +'</svg>';
+  return g;
 }
 
 // Preview m² e preço estimado em tempo real (sem re-render completo)
@@ -3863,7 +3905,7 @@ function _updPcBorda(ambId, pcId) {
   var pi = amb.pecas.indexOf(pc);
   // Recalcula o metro linear real (usado no preço) com as novas medidas
   if (typeof _syncBordaSvState === 'function') _syncBordaSvState(amb);
-  var svgEl = document.getElementById('svgw-' + pcId);
+  var svgEl = pc.L ? null : document.getElementById('svgw-' + pcId); // v457: peça do L usa o desenho em L
   if (svgEl) svgEl.innerHTML = buildPecaPreviewSVG(amb, pc, pi);
   var bdaEl = document.getElementById('bda-' + pcId);
   if (bdaEl) bdaEl.innerHTML = buildPecaBordaHtml(amb, pc);
@@ -5908,10 +5950,24 @@ function renderAmbientes(){
       h+='<div class="ptop"><span class="pnum">Peça '+(pi+1)+'</span>'+rm+'</div>';
       var _phDesc=amb.tipo==='Soleira'?'Ex: Sala, Quarto 1':amb.tipo==='Peitoril'?'Ex: Janela sala, Janela quarto':amb.tipo==='Rodapé de Armário'?'Ex: Armário cozinha, Balcão banheiro':amb.tipo==='🌴 Área Gourmet'?'Ex: Pé Estrutural, Tampo da Ilha, Base, Fundo':amb.tipo==='🍷 Adega / Balcão'?'Ex: Balcão lado 1, Balcão lado 2, Frente da mureta':amb.tipo==='Escada'?'Ex: Base, Espelho, Rodapé, Patamar':amb.tipo==='Plaquinha'?'Ex: Plaquinha':amb.tipo==='Túmulo'?'Ex: Tampa, Lateral Dir., Frente, Lápide':'Ex: Bancada';
       h+='<div class="f"><label>Descrição</label><input id="pd-'+pc.id+'" placeholder="'+_phDesc+'" type="text" style="background:var(--s3);" value="'+escH(pc.desc||'')+'" oninput="updPcAmb('+amb.id+','+pc.id+',\'desc\',this.value)"></div>';
+      var _podeL=pi>0&&['Soleira','Peitoril','Plaquinha','🏊 Borda Piscina','Rodapé de Box','Túmulo','🖼️ Nicho','Escada'].indexOf(amb.tipo)<0;
+      if(_podeL){ // v457
+        h+='<button type="button" onclick="updPcL('+amb.id+','+pc.id+','+(!pc.L)+')" style="width:100%;margin:-2px 0 10px;padding:9px 10px;border-radius:10px;border:1.5px solid '+(pc.L?'var(--gold)':'var(--bd2)')+';background:'+(pc.L?'rgba(201,168,76,.15)':'transparent')+';color:'+(pc.L?'var(--gold2)':'var(--t3)')+';font-family:Outfit,sans-serif;font-size:.74rem;font-weight:700;cursor:pointer;">'+(pc.L?'✓ ':'')+'⌐ Faz L com a peça '+pi+' (canto)</button>';
+      }
+      if(pc.L&&_podeL){
+        var _pa=amb.pecas[pi-1];
+        h+='<div style="font-size:.64rem;color:var(--t3);margin:-4px 0 8px;line-height:1.5;">Digite a medida <b>total</b> deste lado, do canto até a ponta. O app desconta os '+(+_pa.h||0)+' cm da peça '+pi+' para não cobrar o canto duas vezes.</div>';
+        h+='<div class="r2"><div class="f"><label>Lado total (cm)</label><input id="pw-'+pc.id+'" type="number" style="background:var(--s3);" value="'+(pc.Ltot||'')+'" oninput="updPcLtot('+amb.id+','+pc.id+',+this.value);_updPcPreview('+amb.id+','+pc.id+')" onchange="renderAmbientes()"></div>';
+        h+='<div class="f"><label>Largura (cm)</label><input id="ph-'+pc.id+'" type="number" style="background:var(--s3);" value="'+(pc.h||'')+'" oninput="updPcAmb('+amb.id+','+pc.id+',\'h\',+this.value);_updPcPreview('+amb.id+','+pc.id+')" onchange="renderAmbientes()"></div></div>';
+        h+=_svgL(_pa,pc);
+        h+='<div style="font-size:.6rem;color:var(--t4);margin:-2px 0 8px;">O acabamento por lado abaixo é o do lado 2.</div>';
+      }
       var _phW=amb.tipo==='Soleira'?'Ex: 90 (vão)':amb.tipo==='Peitoril'?'Ex: 120 (janela)':amb.tipo==='Rodapé de Armário'?'Ex: 60':amb.tipo==='Plaquinha'?'Ex: 30':'300';
       var _phH=amb.tipo==='Soleira'?'Ex: 15':amb.tipo==='Peitoril'?'Ex: 20':amb.tipo==='Rodapé de Armário'?'Ex: 15':amb.tipo==='Plaquinha'?'Ex: 40':'60';
+      if(!(pc.L&&_podeL)){
       h+='<div class="r2"><div class="f"><label>Comprimento (cm)</label><input id="pw-'+pc.id+'" placeholder="'+_phW+'" type="number" style="background:var(--s3);" value="'+(pc.w||'')+'" oninput="updPcAmb('+amb.id+','+pc.id+',\'w\',+this.value);_updPcPreview('+amb.id+','+pc.id+');_updPcBorda('+amb.id+','+pc.id+');_alertMedida(this,+this.value,\'comp\')"></div>';
       h+='<div class="f"><label>Largura (cm)</label><input id="ph-'+pc.id+'" placeholder="'+_phH+'" type="number" style="background:var(--s3);" value="'+(pc.h||'')+'" oninput="updPcAmb('+amb.id+','+pc.id+',\'h\',+this.value);_updPcPreview('+amb.id+','+pc.id+');_updPcBorda('+amb.id+','+pc.id+');_alertMedida(this,+this.value,\'larg\')"></div></div>';
+      }
       if(amb.tipo==='Plaquinha'){
         h+='<div style="display:flex;gap:6px;margin:-4px 0 10px;">';
         [['20×30',20,30],['20×40',20,40],['30×40',30,40]].forEach(function(pz){
@@ -5936,7 +5992,7 @@ function renderAmbientes(){
       }
       // SVG technical preview + per-side borda selector
       if(amb.tipo!=='🏊 Borda Piscina' && amb.tipo!=='Rodapé de Box' && amb.tipo!=='Peitoril' && amb.tipo!=='Soleira' && amb.tipo!=='Plaquinha'){
-        h+='<div id="svgw-'+pc.id+'">'+buildPecaPreviewSVG(amb,pc,pi)+'</div>';
+        h+='<div id="svgw-'+pc.id+'">'+(pc.L&&pi>0?'':buildPecaPreviewSVG(amb,pc,pi))+'</div>';
         // ── Bloco de Pé Estrutural (aparece quando descrição contém "pé") ──
         if(_isPePc(pc.desc)){
           var _pe=pc.peExtra||{};
@@ -8454,6 +8510,9 @@ function gerarPDF(){
       if(!isNicho){
       (snap.pecas||[]).forEach(function(p,i){
         if(!p.w||!p.h)return;
+        if(p.L&&i>0&&!_spEh&&!isBP)return; // v457: lado 2 do L sai na mesma linha do lado 1
+        var _lNx=!_spEh&&!isBP&&snap.pecas[i+1]&&snap.pecas[i+1].L?snap.pecas[i+1]:null;
+        var _lDim=_lNx?p.w+' cm + '+(_lNx.Ltot||(+_lNx.w+ +p.h))+' cm em L · largura '+p.h+((+_lNx.h)&&+_lNx.h!==+p.h?'/'+_lNx.h:'')+' cm':'';
         var bg=i%2===0?'#fff':'#faf6ef';
         var pNome;
         if(isBP){
@@ -8462,12 +8521,12 @@ function gerarPDF(){
         } else if(_spEh){
           var _dsc=String(p.desc||'').trim(), _dn=_dsc.toLowerCase();
           pNome=tipo+' '+(++_spCont[tipo])+(_dsc&&_dn!=='peça'&&_dn!=='peca'&&_dn!==tipo.toLowerCase()?' <span style="font-weight:600;color:#7a6a50;">· '+escH(_dsc)+'</span>':'');
-        } else { pNome=p.desc||'Peça'; }
+        } else { pNome=p.desc||'Peça'; if(_lNx){ pNome=p.desc?String(p.desc).replace(/\s*\d+\s*$/,''):'Bancada'; if(!/\bem L\b/i.test(pNome)) pNome+=' em L'; } }
         var bpAcabLdsPDF=isBP?(p.acabLados||0):0;
         var bpLdLabelsPDF=['','1 lateral aparente','2 laterais aparentes','3 lados','todos os lados'];
         var bpAcabDescPDF=isBP&&bpAcabLdsPDF>0?bpSnapFirst&&bpSnapFirst.bordaAcb?'Acabamento '+bpAcabTipoPDF+' — '+bpLdLabelsPDF[bpAcabLdsPDF]:'':'';
         var bpAcabMLPDF=isBP&&bpAcabLdsPDF>0&&p.w?_calcBordaPcML(p,bpAcabLdsPDF):0;
-        ambBuf+='<tr>'          +'<td style="padding:13px 14px 8px;background:'+bg+';border-bottom:'+(isBP&&bpAcabLdsPDF>0?'none':'1px solid #ede8dc')+';font-size:15px;font-weight:800;color:#1a1a1a;">'+pNome+'</td>'          +'<td style="padding:13px 14px 8px;background:'+bg+';border-bottom:'+(isBP&&bpAcabLdsPDF>0?'none':'1px solid #ede8dc')+';font-size:13px;font-weight:700;color:#444;text-align:right;">'+p.w+' × '+p.h+' cm'+(_spEh?' <b style=\"color:#7a4400;\">· '+(p.q||1)+' peça'+((p.q||1)>1?'s':'')+'</b>':(p.q>1?' <b style=\"color:#7a4400;\">×'+p.q+'</b>':''))+'</td>'          +'</tr>';
+        ambBuf+='<tr>'          +'<td style="padding:13px 14px 8px;background:'+bg+';border-bottom:'+(isBP&&bpAcabLdsPDF>0?'none':'1px solid #ede8dc')+';font-size:15px;font-weight:800;color:#1a1a1a;">'+pNome+'</td>'          +'<td style="padding:13px 14px 8px;background:'+bg+';border-bottom:'+(isBP&&bpAcabLdsPDF>0?'none':'1px solid #ede8dc')+';font-size:13px;font-weight:700;color:#444;text-align:right;">'+(_lNx?_lDim:p.w+' × '+p.h+' cm')+(_spEh?' <b style=\"color:#7a4400;\">· '+(p.q||1)+' peça'+((p.q||1)>1?'s':'')+'</b>':(p.q>1?' <b style=\"color:#7a4400;\">×'+p.q+'</b>':''))+'</td>'          +'</tr>';
         if(isBP&&bpAcabLdsPDF>0){
           ambBuf+='<tr>'            +'<td style="padding:3px 14px 10px;background:'+bg+';border-bottom:1px solid #ede8dc;font-size:13px;color:#6688bb;font-style:italic;">'+bpAcabDescPDF+(bpAcabMLPDF>0?' · <b>'+bpAcabMLPDF.toFixed(2)+'m</b>':'')+'</td>'            +'<td style="padding:3px 14px 10px;background:'+bg+';border-bottom:1px solid #ede8dc;font-size:12.5px;color:#9bb;text-align:right;">'+bpAcabMLPDF.toFixed(2)+'m linear</td>'            +'</tr>';
         }
