@@ -37633,6 +37633,7 @@ section.passo.on{display:block;animation:ent .35s ease}
 .busca:focus{outline:none;border-color:var(--gold)}
 .ajuda{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:linear-gradient(135deg,rgba(201,168,76,.18),rgba(201,168,76,.06));color:var(--gold2);font-weight:700;padding:12px 16px;border-radius:12px;cursor:pointer;font-size:14.5px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px;scrollbar-width:none}
+.chips.cores{flex-wrap:wrap;overflow:visible;margin-bottom:10px}.chips.cores .chip{display:inline-flex;align-items:center;gap:7px}.chips.cores i{width:14px;height:14px;border-radius:50%;border:1px solid rgba(255,255,255,.35);display:inline-block}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--t2);border-radius:30px;padding:8px 14px;font-size:13.5px;cursor:pointer}
 .chip.on{background:var(--gold);color:#1a1200;border-color:var(--gold);font-weight:700}
@@ -37884,8 +37885,9 @@ footer b{color:var(--t2)}
       <input class="busca" id="buscaPedra" placeholder="Buscar pedra…" autocomplete="off">
       <button class="ajuda" id="abrirQuiz">✨ Me ajude a escolher</button>
     </div>
-    <div class="ferr"><div class="chips" id="catPedra" style="flex:1;margin:0"></div>
-      <select class="ordem" id="ordem"><option value="">Mais escolhidas</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option><option value="nome">Nome (A–Z)</option></select></div>
+    <div class="chips cores" id="catPedra"></div>
+    <div class="ferr" style="flex-wrap:nowrap"><select class="ordem" id="tipoPedra" style="flex:1;min-width:0"></select>
+      <select class="ordem" id="ordem" style="flex:1;min-width:0"><option value="">Mais escolhidas</option><option value="menor">Menor preço</option><option value="maior">Maior preço</option><option value="nome">Nome (A–Z)</option></select></div>
     <div class="grade" id="gPedra"><div class="carr">Carregando as pedras…</div></div>
   </section>
 
@@ -38123,10 +38125,22 @@ footer b{color:var(--t2)}
     if(/preto|absoluto|gabriel|negro|via lactea|black|verde|ubatuba|marrom|cafe|tabaco|imperial/.test(t))return 'escuro';
     if(/branco|white|marfim|itaunas|dallas|siena|polar|carrara|travertino|marmore|bege|crema|perla/.test(t))return 'claro';
     return 'neutro';}
+  // v458: filtro por COR (o que o cliente procura) + tipo (granito, mármore…) num seletor
+  var CORES=[['branca','Brancas','#f2efe8'],['preta','Pretas','#111'],['cinza','Cinzas','#8a8a8a'],['bege','Bege e amarelas','#d8c39a'],['verde','Verdes','#2f5a48'],['marrom','Marrom e vermelhas','#6b3b26'],['azul','Azuis','#2b4a7a']];
+  function corDe(p){var t=semAc(p.cat+' '+p.nm);
+    if(/\\b(preto|preta|negro|black|absoluto|gabriel|via lactea|nero)\\b/.test(t))return 'preta';
+    if(/\\b(verde|ubatuba|green|esmeralda)\\b/.test(t))return 'verde';
+    if(/\\b(azul|blue|bahia)\\b/.test(t))return 'azul';
+    if(/\\b(cinza|grey|gray|andorinha|corumba|ocre itabira|mundo novo)\\b/.test(t))return 'cinza';
+    if(/\\b(marrom|cafe|tabaco|vermelho|red|rosa|bordeaux|imperial|castor|capao)\\b/.test(t))return 'marrom';
+    if(/\\b(bege|amarelo|ornamental|crema|travertino|santa cecilia|giallo|gold|dourado|arabesco)\\b/.test(t))return 'bege';
+    if(/\\b(branco|branca|white|bianco|itaunas|dallas|siena|polar|carrara|marfim|perla|prime|calacata|cristal|nevada|aqualux|dolomita)\\b/.test(t))return 'branca';
+    return '';}
+  function tipoDe(p){var t=semAc(p.cat+' '+p.nm);return /quartzito/.test(t)?'Quartzito':/marmore/.test(t)?'Mármore':/travertino/.test(t)?'Travertino':/ultracompact|dekton|porcelanato|sinterizad/.test(t)?'Ultracompacto':/quartzo|silestone/.test(t)?'Quartzo':/granito/.test(t)?'Granito':'Outras';}
   function listaPedras(){
     var q=semAc(S.buscaP),l=D.pedras.filter(function(p){
       if(S.catP==='__rec')return S.rec&&S.rec.indexOf(p.id)>=0;
-      return (!S.catP||p.cat===S.catP)&&(!q||semAc(p.nm+' '+p.cat).indexOf(q)>=0)});
+      return (!S.catP||corDe(p)===S.catP)&&(!S.tipoP||tipoDe(p)===S.tipoP)&&(!q||semAc(p.nm+' '+p.cat).indexOf(q)>=0)});
     if(S.catP==='__rec')l.sort(function(a,b){return S.rec.indexOf(a.id)-S.rec.indexOf(b.id)});
     else if(S.ordem==='menor')l.sort(function(a,b){return (a.pr||1e9)-(b.pr||1e9)});
     else if(S.ordem==='maior')l.sort(function(a,b){return (b.pr||0)-(a.pr||0)});
@@ -38143,15 +38157,18 @@ footer b{color:var(--t2)}
   }
   function desenharPedras(){
     if(!D)return;
-    var cats=[];D.pedras.forEach(function(p){if(p.cat&&cats.indexOf(p.cat)<0)cats.push(p.cat)});
+    var tem={},tipos=[];D.pedras.forEach(function(p){tem[corDe(p)]=(tem[corDe(p)]||0)+1;var tp=tipoDe(p);if(tipos.indexOf(tp)<0)tipos.push(tp);});
+    if(S.catP&&S.catP!=='__rec'&&!CORES.some(function(c){return c[0]===S.catP}))S.catP='';
     $('catPedra').innerHTML=(S.rec?'<button class="chip rec'+(S.catP==='__rec'?' on':'')+'" data-c="__rec">✨ Indicadas pra você</button>':'')
-      +'<button class="chip'+(!S.catP?' on':'')+'" data-c="">Todas</button>'+cats.map(function(c){return '<button class="chip'+(S.catP===c?' on':'')+'" data-c="'+esc(c)+'">'+esc(c)+'</button>'}).join('');
+      +'<button class="chip'+(!S.catP?' on':'')+'" data-c="">Todas</button>'+CORES.filter(function(c){return tem[c[0]]}).map(function(c){return '<button class="chip'+(S.catP===c[0]?' on':'')+'" data-c="'+c[0]+'"><i style="background:'+c[2]+'"></i>'+c[1]+' <small style="opacity:.6">'+tem[c[0]]+'</small></button>'}).join('');
+    $('tipoPedra').innerHTML='<option value="">Todos os tipos</option>'+tipos.sort().map(function(t){return '<option'+(S.tipoP===t?' selected':'')+'>'+t+'</option>'}).join('');
     $('ordem').value=S.ordem||'';
     var l=listaPedras();
     $('gPedra').innerHTML=l.length?l.map(cardPedra).join(''):'<div class="carr">Nenhuma pedra encontrada.</div>';
   }
   $('catPedra').onclick=function(ev){var b=ev.target.closest('[data-c]');if(!b)return;S.catP=b.getAttribute('data-c');salvar();desenharPedras();};
   $('ordem').onchange=function(){S.ordem=this.value;salvar();desenharPedras();};
+  $('tipoPedra').onchange=function(){S.tipoP=this.value;if(S.catP==='__rec')S.catP='';salvar();desenharPedras();};
   $('buscaPedra').oninput=function(){S.buscaP=this.value;if(S.catP==='__rec')S.catP='';desenharPedras();};
   $('gPedra').onclick=function(ev){var b=ev.target.closest('[data-p]');if(!b)return;var p=D.pedras.filter(function(x){return x.id===b.getAttribute('data-p')})[0];if(p)detalhe('pedra',p);};
 
