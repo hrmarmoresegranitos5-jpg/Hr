@@ -30324,6 +30324,24 @@ async function rotaBotInterna(req, env, url) {
     itens.sort((a, b) => a.id - b.id);
     return jsonR({ itens });
   }
+  // v436: QR NA HORA pelo app (cliente aceitou no balcão): o app manda o orçamento e o valor (100%, 50% ou outro), o QR aparece na tela do app
+  if (p === '/bot/qr/agora' && req.method === 'POST') {
+    let b = {}; try { b = await req.json(); } catch (_) { return jsonR({ ok: false, erro: 'JSON inválido.' }, 400); }
+    if (!mpAtivo(env)) return jsonR({ ok: false, erro: 'Mercado Pago não está ligado.' });
+    const valor = centavosMP(b.valor), total = centavosMP(b.total || b.valor), cli = String(b.cliente || 'Cliente').slice(0, 60), tipo = String(b.tipo || '').slice(0, 40), pct = Math.round(+b.pct || (total ? valor / total * 100 : 100));
+    if (!(valor >= 1) || valor > 50000 || !b.qId) return jsonR({ ok: false, erro: 'Valor inválido.' });
+    const rot = pct >= 100 ? 'Pagamento total' : `Sinal ${pct}%`, desc = `${rot} - ${cli}${tipo ? ' - ' + tipo : ''}`.slice(0, 80);
+    const ref = 'lk-qr' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
+    let pix; try { pix = await mpPixQR(env, ref, valor, desc, await urlDoWorker(env)); } catch (e) { return jsonR({ ok: false, erro: 'Mercado Pago recusou: ' + String(e.message).slice(0, 120) }); }
+    await env.HR_KV.put('lk:' + ref, JSON.stringify({ valor, desc, em: Date.now(), pagId: pix.id, codigo: pix.codigo, qr: { reqId: 'app', qId: String(b.qId), cliente: cli, tipo, pct, total, rotulo: rot } }), { expirationTtl: 40 * 24 * 3600 });
+    await qrGuardar(env, { ref, valor, total, rotulo: rot, cliente: cli, tipo, codigo: pix.codigo, png: pix.png, venceEm: pix.venceEm }).catch(() => {});
+    if (b.tel) await env.HR_KV.put('qrcli:ultimo', ref, { expirationTtl: 2 * 3600 }).catch(() => {}); // "mande pra ele" continua funcionando
+    return jsonR({ ok: true, ref, valor, codigo: pix.codigo, png: pix.png, venceEm: pix.venceEm, rotulo: rot });
+  }
+  if (p === '/bot/qr/status' && req.method === 'GET') {
+    const ref = String(url.searchParams.get('ref') || ''); let lk = null; try { lk = JSON.parse((await env.HR_KV.get('lk:' + ref)) || 'null'); } catch (_) {}
+    return jsonR({ ok: !!lk, pago: !!(lk && lk.pago) });
+  }
   if (p === '/bot/qr/resultado' && req.method === 'POST') {
     let body = {};
     try { body = await req.json(); } catch (_) { return jsonR({ error: 'JSON inválido.' }, 400); }
