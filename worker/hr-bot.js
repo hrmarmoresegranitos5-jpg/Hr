@@ -8623,6 +8623,13 @@ async function tratarPosOrcamento(env, from, m) {
     const naoPix = !btn && (/\bnao\b.*\bpix\b|\bpix\b.*\bnao\b|\bsem pix\b/.test(msg));
     const pix = !naoPix && (pixTotal || btn.startsWith('cli_pix|') || /\bpix\b/.test(msg));
     const curto = msg.split(' ').length <= 3 && !texto.includes('?'); // "entrega" sozinho responde; "e a entrega, quando?" é outra pergunta
+    const viaLink = mpAtivo(env) && (btn.startsWith('cli_link|') || (!btn && /\b(cartao|credito|boleto|parcel\w*|link)\b/.test(msg) && !/\b(na entrega|na retirada|na hora|na porta|maquininha|quando (chegar|entregar))\b/.test(msg))); // v428
+    if (viaLink) {
+      ped.forma_pagto = 'pix'; ped.formaLink = true; ped.sinal = null; ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvar();
+      await enviarLinkCartaoCliente(env, from, ped);
+      await pedirRecebimento(env, from, ped, primeiro);
+      return true;
+    }
     const entrega = naoPix || btn.startsWith('cli_entrega|') || /\b(na entrega|na retirada|na hora|na porta|dinheiro|cartao)\b/.test(msg) || (curto && /\bentrega\b/.test(msg));
     if (!pix && !entrega) {
       if (recebAnotado) { // já disse como quer receber: anota, confirma e pergunta só o pagamento
@@ -15464,6 +15471,7 @@ async function tratarBotaoCopiarPix(env, from, id) {
 }
 
 async function reenviarPixCliente(env, from, ped) {
+  if (ped.mp && ped.mp.viaLink && !ped.pago) { await enviarLinkCartaoCliente(env, from, ped); return; } // v428
   if (ped.mp && ped.mp.copiaCola && !ped.pago) {
     if (pixVencido(ped) && mpAtivo(env)) {
       try {
@@ -15481,10 +15489,38 @@ async function reenviarPixCliente(env, from, ped) {
   await enviar(env, from, 'O Pix deste pedido já foi confirmado. Obrigada!');
 }
 
+// v428: CARTÃO (até 12x, juros por conta do cliente) OU BOLETO pelo link do Mercado Pago. Quando aprova, o webhook do MP trata igual ao Pix (external_reference = id do pedido).
+async function mpLinkPedido(env, ped, valor) {
+  const base = await urlDoWorker(env), dias = 3;
+  const corpo = {
+    items: [{ id: String(ped.id), title: `Pedido de ${ped.nome || 'cliente'} - ${env.EMPRESA || 'HR Mármores e Granitos'}`.slice(0, 120), quantity: 1, unit_price: Math.round(valor * 100) / 100, currency_id: 'BRL' }],
+    external_reference: String(ped.id), statement_descriptor: 'HR MARMORES',
+    payment_methods: { installments: Math.max(1, Math.min(12, Number(env.CARTAO_PARCELAS) || 12)), excluded_payment_types: [{ id: 'atm' }] },
+    payer: { name: String(ped.nome || 'Cliente').slice(0, 60) },
+    expires: true, expiration_date_to: new Date(Date.now() - 3 * 3600000 + dias * 86400000).toISOString().replace('Z', '-03:00'),
+  };
+  if (base) corpo.notification_url = base + '/mp/webhook';
+  const r = await fetch(`${MP_API}/checkout/preferences`, { method: 'POST', headers: { 'Authorization': `Bearer ${env.MP_ACCESS_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.init_point) throw new Error(`link (${r.status}): ${String((j && (j.message || j.error)) || 'sem detalhe').slice(0, 120)}`);
+  return j.init_point;
+}
+async function enviarLinkCartaoCliente(env, from, ped) {
+  const valor = Number(ped.valor) || 0, primeiro = nomeDeTratamento(ped.nome);
+  try {
+    if (!(ped.mp && ped.mp.link && ped.mp.valor === valor && Date.now() - (ped.mp.criadoEm || 0) < 2.5 * 86400000)) { ped.mp = { link: await mpLinkPedido(env, ped, valor), valor, criadoEm: Date.now(), viaLink: true }; await salvarPedido(env, ped); }
+    await enviarTextoPuro(env, from, `${primeiro ? primeiro + ', aqui' : 'Aqui'} está o link para pagar *R$ ${reais(valor)}*:\n${ped.mp.link}\n\n💳 *Cartão:* em até 12x (os juros do parcelamento são do Mercado Pago).\n🧾 *Boleto:* é só escolher "Boleto" no link; compensa em até 2 dias úteis.\n\nAssim que o pagamento for aprovado, eu aviso por aqui. 🙂`);
+  } catch (e) {
+    console.log('[MP] link:', e.message);
+    await notificarDono(env, Date.now(), `*Não consegui gerar o link de cartão/boleto* para ${ped.nome || 'o cliente'} (${String(e.message).slice(0, 160)}). Mande o link pelo app do Mercado Pago.\nwa.me/${from}`).catch(() => {});
+    await enviar(env, from, 'A equipe vai te mandar o link de pagamento em instantes.');
+  }
+}
 async function enviarPixCliente(env, from, ped) {
   const valor = valorPix(ped); // o sinal, quando o pedido pede sinal
   if (mpAtivo(env) && valor > 0) {
     try {
+      if (ped.mp && ped.mp.viaLink) { delete ped.mp; ped.formaLink = false; } // v428: trocou o link pelo Pix
       if (!(ped.mp && ped.mp.copiaCola && ped.mp.valor === valor && !ped.pago && !pixVencido(ped))) { // não gera outra se já existe uma igual e ainda válida
         if (ped.mp && ped.mp.id && !ped.pago) await renovarPix(env, ped, valor);
         else {
@@ -15531,7 +15567,7 @@ async function seguirAposTroco(env, from, ped, aviso) {
 
 async function segurarPeloPix(env, from, ped, abertura) {
   ped.aguardaPix = true; ped.aguardaPixEm = Date.now(); await salvarPedido(env, ped);
-  await enviar(env, from, `${abertura} O pedido segue para a produção assim que o Pix${ped.sinal ? ' do sinal' : ''} de R$ ${reais(ped.mp.valor)} for confirmado, e eu aviso por aqui.${ped.sinal ? '' : ' Se preferir pagar na entrega, é só me dizer.'}`);
+  await enviar(env, from, `${abertura} O pedido segue para a produção assim que o ${ped.formaLink ? 'pagamento' : 'Pix'}${ped.sinal ? ' do sinal' : ''} de R$ ${reais(ped.mp.valor)} for confirmado, e eu aviso por aqui.${ped.sinal ? '' : ' Se preferir pagar na entrega, é só me dizer.'}`);
   // (sem aviso ao dono aqui: ele recebe um único resumo quando o pedido for para a produção)
 }
 
@@ -15600,15 +15636,16 @@ async function processarPagamentoMP(env, idPag, opc = {}) {
   if (liberar) ped.despachadoEm = Date.now();
   await salvarPedido(env, ped);
   const ehSinal = !!(ped.sinal && ped.sinal.valor);
-  await impReciboBot(env, ped.nome, pago, 'Pix (Mercado Pago)', ped.projetoApp || (INTERESSES[ped.interesse] || ''), ehSinal ? [`Sinal|${ped.sinal.pct}%`, `Restante na entrega|R$ ${reais(ped.sinal.resto)}`] : []).catch(() => {}); // v301
+  const fmMP = FORMA_MP[pg.payment_type_id] || 'Pix', ehCart = /cart/i.test(fmMP); // v428: cartão/boleto pelo link
+  await impReciboBot(env, ped.nome, pago, (FORMA_MP[pg.payment_type_id] || 'Pix') + (+pg.installments > 1 ? ' em ' + pg.installments + 'x' : '') + ' (Mercado Pago)', ped.projetoApp || (INTERESSES[ped.interesse] || ''), ehSinal ? [`Sinal|${ped.sinal.pct}%`, `Restante na entrega|R$ ${reais(ped.sinal.resto)}`] : []).catch(() => {}); // v301
   if (ped.orcApp) await confEnfileirar(env, { tipo: 'orc_sinal', orcId: ped.orcApp, cliente: ped.nome || '', valor: pago, sinal: ehSinal }).catch(e => console.log('[BOT] orc_sinal:', e.message)); // v271: pagou → obra agendada no app
   await avisarPagador(env, ped, pg, pago, opc).catch(e => console.log('[BOT] conferência do pagador:', e.message));
 
   // Entrada no financeiro (o app busca em /bot/financas) e no "Pix recebido" do fechamento do dia
   try {
-    await registrarLancamento(env, { type: 'in', value: pago, desc: `${ehSinal ? 'Sinal de' : 'Recebido de'} ${ped.nome || 'cliente'} (Pix Mercado Pago)`, date: dataBahia(), forma: 'pix', origem: 'mp', mpId: pg.id, semUltimo: true });
+    await registrarLancamento(env, { type: 'in', value: pago, desc: `${ehSinal ? 'Sinal de' : 'Recebido de'} ${ped.nome || 'cliente'} (${fmMP} Mercado Pago)`, date: dataBahia(), forma: ehCart ? 'cartao' : 'pix', origem: 'mp', mpId: pg.id, semUltimo: true });
   } catch (e) { console.log('[BOT] lançamento do Pix:', e.message); }
-  await livAuto(env, { cliente: ped.nome, tel: ped.numero, desc: livDescPedido(ped), valor: Number(ped.valor) || 0, pagamento: { valor: pago, forma: 'Pix', data: dataBahia(), ref: 'mp-' + pg.id, origem: 'mp', obs: ehSinal ? 'sinal' : '' } }, 'pix do pedido');
+  await livAuto(env, { cliente: ped.nome, tel: ped.numero, desc: livDescPedido(ped), valor: Number(ped.valor) || 0, pagamento: { valor: pago, forma: fmMP, data: dataBahia(), ref: 'mp-' + pg.id, origem: 'mp', obs: ehSinal ? 'sinal' : '' } }, 'pix do pedido');
 
   const primeiro = nomeDeTratamento(ped.nome);
   try {
@@ -15620,7 +15657,7 @@ async function processarPagamentoMP(env, idPag, opc = {}) {
   await atualizarPixNativo(env, ped.numero, ped, 'pago');
   if (!ehSinal) await agendarAvaliacaoGoogle(env, ped.numero, ped.nome); // pedido pago por inteiro: pede a avaliação no Google depois
   if (liberar) await despacharPedido(env, ped); // o resumo ao dono sai junto
-  else await notificarDono(env, Date.now(), `*${ehSinal ? `Sinal de ${ped.sinal.pct}% (Pix) recebido` : 'Pix recebido'} de ${ped.nome || 'cliente'}: R$ ${reais(pago)}.* Ele ainda está informando os dados de entrega; a ficha de corte segue assim que terminar.\nwa.me/${ped.numero}`);
+  else await notificarDono(env, Date.now(), `*${ehSinal ? `Sinal de ${ped.sinal.pct}% (Pix) recebido` : fmMP + ' recebido'} de ${ped.nome || 'cliente'}: R$ ${reais(pago)}.* Ele ainda está informando os dados de entrega; a ficha de corte segue assim que terminar.\nwa.me/${ped.numero}`);
 }
 
 // Pix devolvido: avisa o dono e lança a saída no financeiro (para a entrada automática não ficar sozinha)
@@ -21008,8 +21045,8 @@ function textoEntregaCliente(ped, falado = false) {
   return `${p ? p + ', vamos' : 'Vamos'} preparar ${possPedido(ped)} e entregar ${quandoEntrega(ped, falado)}.`;
 }
 const botoesPagamento = ped => ped.sinalOferta
-  ? [{ id: 'cli_pix|' + ped.id, titulo: `Sinal de ${ped.sinalOferta.pct}% (Pix)` }, { id: 'cli_pixtotal|' + ped.id, titulo: 'Pix valor total' }]
-  : [{ id: 'cli_pix|' + ped.id, titulo: 'Pix agora' }, { id: 'cli_entrega|' + ped.id, titulo: 'Pagar na entrega' }];
+  ? [{ id: 'cli_pix|' + ped.id, titulo: `Sinal de ${ped.sinalOferta.pct}% (Pix)` }, { id: 'cli_pixtotal|' + ped.id, titulo: 'Pix valor total' }, { id: 'cli_link|' + ped.id, titulo: 'Cartão ou boleto' }]
+  : [{ id: 'cli_pix|' + ped.id, titulo: 'Pix agora' }, { id: 'cli_link|' + ped.id, titulo: 'Cartão ou boleto' }, { id: 'cli_entrega|' + ped.id, titulo: 'Pagar na entrega' }]; // v428: cartão (até 12x, juros do cliente) ou boleto pelo link do Mercado Pago
 
 // Fala (voz) ou escreve (texto) direto para o cliente, fora de uma conversa dele. Voz que falha vira texto.
 async function falarOuEscrever(env, numero, texto, voz) {
