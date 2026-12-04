@@ -1176,8 +1176,17 @@ async function orcsDoCliente(env, termo, num) {
   if (!cli && d8.length === 8) cli = h.clientes.find(c => String(c.tel || '').replace(/\D/g, '').slice(-8) === d8);
   if (!cli && t && !cod) { const qq = tokensPedra(t), cs = qq.length ? h.clientes.filter(c => casaNome(qq, c.nome)) : []; if (cs.length === 1) cli = cs[0]; }
   const q = tokensPedra(cli ? cli.nome : t);
-  const lista = h.orcamentos.filter(o => !o.arquivado && ((cli && cli.cod && o.cliCod === cli.cod) || (d8.length === 8 && String(o.tel || '').replace(/\D/g, '').slice(-8) === d8) || (q.length && casaNome(q, o.cliente))))
-    .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  const lista = h.orcamentos.filter(o => !o.arquivado && ((cli && cli.cod && o.cliCod === cli.cod) || (d8.length === 8 && String(o.tel || '').replace(/\D/g, '').slice(-8) === d8) || (q.length && casaNome(q, o.cliente))));
+  // v462: orçamentos novos (PDF gerado no app) que o histórico ainda não trouxe — ex.: feito agora há pouco
+  try {
+    const idx = JSON.parse((await env.HR_KV.get('orcpdf:idx')) || '[]').filter(x => x && x.em > Date.now() - 45 * 86400000 && q.length && casaNome(q, x.cliente)).slice(0, 8);
+    for (const x of idx) {
+      const r = JSON.parse((await env.HR_KV.get(x.k)) || 'null'); if (!r) continue;
+      if (lista.some(o => (r.orcNum && o.orcNum === r.orcNum) || (r.qId && String(o.id) === String(r.qId)))) continue;
+      lista.push({ id: r.qId || '', orcNum: r.orcNum || '', cliente: r.cliente, tel: r.tel || '', valor: r.valor || 0, projeto: r.projeto || '', material: (r.resumo && r.resumo.pedra) || (r.link && r.link.pedra) || '', data: new Date(x.em - 3 * 3600000).toISOString().slice(0, 10), status: 'pendente', _doPdf: 1, _em: x.em });
+    }
+  } catch (_) {}
+  lista.sort((a, b) => String(b.data).localeCompare(String(a.data)) || (b._em || 0) - (a._em || 0));
   return { ok: true, cliente: cli, lista };
 }
 // manda ao cliente um orçamento da biblioteca e o torna o ativo

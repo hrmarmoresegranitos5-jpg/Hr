@@ -138,5 +138,5 @@
 
   // Gatilhos: ~25 s após abrir (dá tempo dos arquivados do IndexedDB carregarem) e a cada 5 min se mudou
   setTimeout(function () { enviar(false); }, 25000);
-  setInterval(function () { enviar(false); }, 5 * 60 * 1000);
+  setInterval(function () { enviar(false); }, 90 * 1000); // v462: orçamento novo chega à Helena em até 1,5 min (antes 5 min); só envia se mudou
 })();
