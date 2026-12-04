@@ -10958,7 +10958,7 @@ async function bolComandoDono(env, from, bruto, msg) {
     } catch (e) { await enviar(env, from, 'O Asaas recusou: ' + String(e.message).slice(0, 200)); }
     return true;
   }
-  if (/^asaas( status)?$/.test(msg)) {
+  if (/^(?:o |e o |como (?:esta|ta) o )?asaas\b/.test(msg) && msg.split(' ').length <= 6 && !/\b(ligar|conectar|configurar)\b/.test(msg) || /\b(status|situacao) do asaas\b/.test(msg)) { // v443: qualquer pergunta curta sobre o Asaas mostra a situação real
     if (!asaasAtivo(env)) { await enviar(env, from, 'Asaas *desligado*: falta o secret ASAAS_API_KEY no Cloudflare. Escreva _asaas ligar_ para ver o passo a passo.'); return true; }
     let conta = ''; try { const c = await asaasApi(env, '/myAccount/commercialInfo'); conta = c.name || c.companyName || ''; } catch (e) { conta = 'erro: ' + String(e.message).slice(0, 80); }
     const tk = await env.HR_KV.get('asaas:whtoken');
