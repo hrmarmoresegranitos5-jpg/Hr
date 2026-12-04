@@ -38147,11 +38147,12 @@ async function mlFotosCache(env, it) { const k = String((it && it._ml_id) || '')
 async function mlFotosBuscar(env, it) {
   const k = String((it && it._ml_id) || '').replace(/[^A-Z0-9]/gi, ''); if (!k) return [];
   let fotos = [];
-  try { const r = await fetch('https://api.mercadolibre.com/items/' + k, { headers: { Accept: 'application/json' } }); if (r.ok) { const j = await r.json(); fotos = (j.pictures || []).map(x => x.secure_url || x.url).filter(u => /^https:\/\//.test(String(u))).slice(0, 8); } } catch (_) {}
+  try { const r = await fetch('https://api.mercadolibre.com/items/' + k, { headers: { Accept: 'application/json' } }); console.log('[MLF] api', k, r.status); if (r.ok) { const j = await r.json(); fotos = (j.pictures || []).map(x => x.secure_url || x.url).filter(u => /^https:\/\//.test(String(u))).slice(0, 8); } } catch (_) {}
   if (!fotos.length && /^https:\/\/[\w.]*mercadoli[bv]re\.com/.test(String(it._ml_url || ''))) { try {
     const r = await fetch(it._ml_url, { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36', 'Accept-Language': 'pt-BR' } });
-    if (r.ok) { const h = (await r.text()).slice(0, 600000); const og = h.match(/property="og:image" content="([^"]+)"/); const todas = [...new Set((h.match(/https:\/\/http2\.mlstatic\.com\/D_NQ_NP_[\w-]+-O\.(?:webp|jpg)/g) || []))].slice(0, 8);
+    console.log('[MLF] pagina', k, r.status); if (r.ok) { const h = (await r.text()).slice(0, 600000); const og = h.match(/property="og:image" content="([^"]+)"/); const todas = [...new Set((h.match(/https:\/\/http2\.mlstatic\.com\/D_NQ_NP_[\w-]+-O\.(?:webp|jpg)/g) || []))].slice(0, 8);
       fotos = todas.length ? todas : og ? [og[1]] : []; } } catch (_) {} }
+  console.log('[MLF] fotos', k, fotos.length);
   await env.HR_KV.put('mlf:' + k, JSON.stringify(fotos), { expirationTtl: fotos.length ? 30 * 86400 : 86400 }).catch(() => {});
   _mlfMem[k] = fotos; return fotos;
 }
