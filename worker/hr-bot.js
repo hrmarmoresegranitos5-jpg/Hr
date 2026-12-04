@@ -23986,13 +23986,13 @@ async function comTrava(env, from, fn, m) {
 //   juntando tudo (áudios são ouvidos e entram como texto). Frase cortada ("oi", "queria saber", termina em vírgula/"e") espera mais.
 //   ESPERA_CLIENTE=0 desliga. Equipe e dono não esperam.
 function esperaRajadaMs(m, txt, r) {
-  if (Date.now() - r.ini > 45000) return 2000; // já esperou muito: responde
+  if (Date.now() - r.ini > 15000) return 1500; // v425: já esperou muito: responde (o segundo plano só tem 30 s)
   if (m._rajInterno) { const n0 = normaliza(txt).trim(), raw0 = String(txt || '').trim(); if (m.type === 'audio') return 5000; if (/[,:;]$/.test(raw0) || /\b(e|mas|que|de|da|do|para|pra|com)$/.test(n0) || (n0.length < 12 && !/[?.!]$/.test(raw0))) return 7000; return 4000; } // v419: dono/equipe: espera curta
   if (m.type === 'audio') return 7000; // v358e: espera mais (o cliente costuma mandar 2-3 mensagens seguidas)
   const n = normaliza(txt).trim(), raw = String(txt || '').trim();
-  if (/^(oi+e?|ola|opa|oie|bom dia|boa tarde|boa noite|e ai|tudo bem|oi tudo bem|ola tudo bem|boa|ops|opa|corrigindo|na verdade|perai|pera|espera|calma)\W*$/.test(n)) return 11000;
-  if (/[,:;]$/.test(raw) || /\b(e|mas|tipo|que|porque|pq|entao|ai|com|de|da|do|para|pra|tambem|queria|gostaria|preciso|sobre)$/.test(n) || (n.length < 25 && !/[?.!]$/.test(raw))) return 11000;
-  return 7500;
+  if (/^(oi+e?|ola|opa|oie|bom dia|boa tarde|boa noite|e ai|tudo bem|oi tudo bem|ola tudo bem|boa|ops|opa|corrigindo|na verdade|perai|pera|espera|calma)\W*$/.test(n)) return 8000;
+  if (/[,:;]$/.test(raw) || /\b(e|mas|tipo|que|porque|pq|entao|ai|com|de|da|do|para|pra|tambem|queria|gostaria|preciso|sobre)$/.test(n) || (n.length < 25 && !/[?.!]$/.test(raw))) return 8000;
+  return 5500;
 }
 async function esperarRajada(env, m) {
   env._raj = null;
@@ -24072,7 +24072,7 @@ async function silencioDono(env, m, t0) {
   } catch (e) { console.log('[SIL]', e.message); }
 }
 async function tratarPayload(env, payload) {
-  silencioMarcarFetch(env);
+  silencioMarcarFetch(env); const t0p = Date.now(); let temMsg = false; // v425: o segundo plano da Meta morre aos 30 s: o extra só roda se sobrar tempo
   if (!env._depois) env._depois = new Map(); // v27: pedidos que o bot confere depois de dar tempo ao app (fora da trava do cliente)
   for (const entry of payload?.entry || []) {
     for (const ch of entry.changes || []) {
@@ -24083,7 +24083,7 @@ async function tratarPayload(env, payload) {
         await crmStatus(env, st); // v75
       }
       for (const m of ch.value?.messages || []) {
-        m._perfil = perfis[m.from] || '';
+        m._perfil = perfis[m.from] || ''; temMsg = true;
         await filaEntrada(env, m); // v288: toda mensagem fica anotada até ser respondida (nada some em silêncio)
         if (await esperarRajada(env, m).catch(e => { console.log('[RAJ]', e.message); return false; })) { await filaOk(env, m.id); continue; } // v272: veio mensagem mais nova: ela responde por todas
         const t0m = Date.now(); globalThis.__logBuf = [];
@@ -24110,7 +24110,8 @@ async function tratarPayload(env, payload) {
       }
     }
   }
-  await filaReprocessar(env).catch(e => console.log('[FILA]', e.message)); // v288
+  if (Date.now() - t0p > (temMsg ? 12000 : 20000)) return; // v425: pouco tempo: o resto fica para o agendamento
+  if (!temMsg) await filaReprocessar(env).catch(e => console.log('[FILA]', e.message)); // v288 · v425: reprocesso só em aviso leve (o agendamento também reprocessa)
   if (!(await env.HR_KV.get('voz:regional1')) && await travaEnvio(env, 'voz:regional1').catch(() => false)) { await env.HR_KV.put('voz:regional1', '1', { expirationTtl: 90 * 86400 }); await vozCfgSalvar(env, { perfil: 'regional', reescrever: true, emocao: true }, 'dono escolheu a Regional').catch(e => console.log('[VOZ] regional:', e.message)); } // v297: o dono escolheu a Helena Regional
   if (!(await env.HR_KV.get('voz:v3teste2')) && await travaEnvio(env, 'voz:v3teste2').catch(() => false)) { await env.HR_KV.put('voz:v3teste2', '1', { expirationTtl: 30 * 86400 }); await vozVersoesWhatsApp(env, VOZ_MSG_TESTE).catch(e => console.log('[VOZ] versões:', e.message)); } // v296
   await pedirAvaliacoes(env); // sem depender do gatilho agendado: confere quem parou de responder (no máximo a cada 5 minutos)
@@ -25825,7 +25826,7 @@ function carregar(){pedeWL();fetch('/tela/dados?k='+encodeURIComponent(K)+(MUDO?
  ultD=d;var s=JSON.stringify([d,PIX&&PIX.status,PIX&&PIX.id]);if(s!==ult){ult=s;desenha(d)}}).catch(function(){})}
 setInterval(function(){var t=document.getElementById('pxT');if(t&&PIX){var f=Math.max(0,Math.floor(((PIX.venceEm||0)-Date.now())/1000));t.textContent=Math.floor(f/60)+':'+('0'+f%60).slice(-2)}},1000);
 setInterval(function(){var r=document.getElementById('rodMsg');if(!r)return;mi++;r.style.opacity=0;setTimeout(function(){r.textContent=MSGS[mi%MSGS.length];r.style.opacity=1},500)},8000);
-espera();carregar();setInterval(carregar,1500);setTimeout(function(){location.reload()},6*3600000);
+espera();carregar();(function lp(){var h=new Date().getHours();setTimeout(function(){carregar();lp()},(document.hidden||h<6||h>=22)?20000:3000)})();setTimeout(function(){location.reload()},6*3600000);
 </script></body></html>`;
 async function rotaOficina(req, env, url) {
   if (url.pathname !== '/oficina' && url.pathname !== '/oficina/dados') return null;
