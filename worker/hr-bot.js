@@ -36340,7 +36340,7 @@ async function pontoLembretes(env, cfg) {
 
 // v435: Hugo FUNCIONÁRIO (74 99979-1161) x Hugo CLIENTE (74 98872-2812) estavam trocados: o funcionário recebia o Pix/produção do cliente e o cliente recebia a lista do funcionário. Desfaz uma vez.
 async function fixHugoV435(env) {
-  if (!(await umaVez(env, 'fix:v435hugo', 30))) return;
+  if (!(await umaVez(env, 'fix:v435hugo2', 30))) return;
   const FUNC = '5574999791161', CLI = '5574988722812', cfg = await pontoCfg(env), cf = cfg.funcs.find(x => /^hugo\b/.test(normaliza(x.nome || '')));
   const log = [];
   if (cf) { let t2 = {}, tf = {}; try { t2 = JSON.parse((await env.HR_KV.get('eq:tels2')) || '{}') || {}; } catch (_) {} try { tf = JSON.parse((await env.HR_KV.get('eq:telfix')) || '{}') || {}; } catch (_) {}
