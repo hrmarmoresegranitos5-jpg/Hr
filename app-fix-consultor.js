@@ -27,7 +27,7 @@
   var PRECO_CANT_BALCAO = 50;
   var LBL_AC3 = 'Argamassa AC-3 (saco)', LBL_PERFIL = 'Cantoneira do balcão (perfil até 30 cm)';
   // v3: todos os ambientes de bancada usam o consultor (antes só Cozinha e Banheiro)
-  var TIPOS_COM_FIXACAO = ['Cozinha', '🌴 Área Gourmet', 'Banheiro', 'Lavabo', 'Área de Serviço', 'Outro'];
+  var TIPOS_COM_FIXACAO = ['Cozinha', '🌴 Área Gourmet', '🍷 Adega / Balcão', 'Banheiro', 'Lavabo', 'Área de Serviço', 'Outro'];
   window._fixTipos = TIPOS_COM_FIXACAO;
 
   // ─── Garante os itens de Balcão (Argamassa AC-3 / Cantoneira) no grupo

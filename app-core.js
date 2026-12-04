@@ -3624,7 +3624,7 @@ function pickCuba(id,tipo){
 
 // ═══ AMBIENTES ═══
 var TIPO_INST='🔧 Instalação';
-var TIPOS_AMBIENTE=['Cozinha','🌴 Área Gourmet','Banheiro','Lavabo','Área de Serviço','Soleira','Peitoril','Escada','Fachada','Túmulo','Plaquinha','⛪ Capela','🖼️ Nicho','🏊 Borda Piscina','Rodapé de Box','Rodapé de Armário','🚽 Divisória WC','🔧 Instalação','Outro'];
+var TIPOS_AMBIENTE=['Cozinha','🌴 Área Gourmet','🍷 Adega / Balcão','Banheiro','Lavabo','Área de Serviço','Soleira','Peitoril','Escada','Fachada','Túmulo','Plaquinha','⛪ Capela','🖼️ Nicho','🏊 Borda Piscina','Rodapé de Box','Rodapé de Armário','🚽 Divisória WC','🔧 Instalação','Outro'];
 
 function pickMatAmb(ambId,stoneId){
   var amb=ambientes.find(function(a){return a.id==ambId;});
@@ -5906,7 +5906,7 @@ function renderAmbientes(){
       var rm=amb.pecas.length>1?'<button style="background:none;border:none;color:var(--red);font-size:.7rem;cursor:pointer;padding:2px 5px;font-family:Outfit,sans-serif;" onclick="rmPecaAmb('+amb.id+','+pc.id+')">&#10005;</button>':'';
       h+='<div class="peca">';
       h+='<div class="ptop"><span class="pnum">Peça '+(pi+1)+'</span>'+rm+'</div>';
-      var _phDesc=amb.tipo==='Soleira'?'Ex: Sala, Quarto 1':amb.tipo==='Peitoril'?'Ex: Janela sala, Janela quarto':amb.tipo==='Rodapé de Armário'?'Ex: Armário cozinha, Balcão banheiro':amb.tipo==='🌴 Área Gourmet'?'Ex: Pé Estrutural, Tampo da Ilha, Base, Fundo':amb.tipo==='Escada'?'Ex: Base, Espelho, Rodapé, Patamar':amb.tipo==='Plaquinha'?'Ex: Plaquinha':amb.tipo==='Túmulo'?'Ex: Tampa, Lateral Dir., Frente, Lápide':'Ex: Bancada';
+      var _phDesc=amb.tipo==='Soleira'?'Ex: Sala, Quarto 1':amb.tipo==='Peitoril'?'Ex: Janela sala, Janela quarto':amb.tipo==='Rodapé de Armário'?'Ex: Armário cozinha, Balcão banheiro':amb.tipo==='🌴 Área Gourmet'?'Ex: Pé Estrutural, Tampo da Ilha, Base, Fundo':amb.tipo==='🍷 Adega / Balcão'?'Ex: Balcão lado 1, Balcão lado 2, Frente da mureta':amb.tipo==='Escada'?'Ex: Base, Espelho, Rodapé, Patamar':amb.tipo==='Plaquinha'?'Ex: Plaquinha':amb.tipo==='Túmulo'?'Ex: Tampa, Lateral Dir., Frente, Lápide':'Ex: Bancada';
       h+='<div class="f"><label>Descrição</label><input id="pd-'+pc.id+'" placeholder="'+_phDesc+'" type="text" style="background:var(--s3);" value="'+escH(pc.desc||'')+'" oninput="updPcAmb('+amb.id+','+pc.id+',\'desc\',this.value)"></div>';
       var _phW=amb.tipo==='Soleira'?'Ex: 90 (vão)':amb.tipo==='Peitoril'?'Ex: 120 (janela)':amb.tipo==='Rodapé de Armário'?'Ex: 60':amb.tipo==='Plaquinha'?'Ex: 30':'300';
       var _phH=amb.tipo==='Soleira'?'Ex: 15':amb.tipo==='Peitoril'?'Ex: 20':amb.tipo==='Rodapé de Armário'?'Ex: 15':amb.tipo==='Plaquinha'?'Ex: 40':'60';
@@ -6593,7 +6593,7 @@ function buildSVHtml(amb){
 
   // ── ACESSÓRIOS DO CATÁLOGO ──
   var acList=CFG.ac||[];
-  var tiposComAcess=['Cozinha','🌴 Área Gourmet','Banheiro','Lavabo','Outro'];
+  var tiposComAcess=['Cozinha','🌴 Área Gourmet','🍷 Adega / Balcão','Banheiro','Lavabo','Outro'];
   if(acList.length&&tiposComAcess.indexOf(amb.tipo)>=0){
     if(!amb.acState)amb.acState={};
     h+=_acCardHtml(amb);

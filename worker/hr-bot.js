@@ -7977,6 +7977,7 @@ async function pedirAvaliacoes(env) {
   await onbRotina(env).catch(e => console.log('[ONB] rotina:', e.message)); // v143
   await bolRegua(env).catch(e => console.log('[ASAAS] régua:', e.message)); // v442
   await garRotina(env).catch(e => console.log('[GAR] rotina:', e.message)); // v144
+  if (await umaVez(env, 'fix:gar455', 30)) await garSoleiraCancelar(env).catch(e => console.log('[GAR] 455:', e.message));
   await semanalRotina(env).catch(e => console.log('[SEMANA]', e.message)); // v146
   await fechSemanaRotina(env).catch(e => console.log('[FSEM]', e.message)); // v271
   await metasRotina(env).catch(e => console.log('[META] rotina:', e.message)); // v147
@@ -11061,7 +11062,7 @@ async function garCriar(env, a) {
 }
 function garModalidade(ped) {
   if (String(ped.entrega || '') === 'retirada') return 'retirada';
-  const t = normaliza([ped.interesse, ped.projetoApp, resumoPecas(ped)].join(' '));
+  const t = normaliza([ped.interesse, ped.projetoApp, ped.ambiente, ...(ped.itens || []).map(i => i && i.ambiente), ...((ped.resumoApp && ped.resumoApp.itens) || []).map(i => i && i.ambiente), resumoPecas(ped)].join(' '));
   return PI_SO_ENTREGA.test(t) && !PI_COM_INSTALACAO.test(t) ? 'entrega' : 'instalacao';
 }
 async function garCertificadoPdf(env, g) {
@@ -11096,7 +11097,27 @@ async function garCertificadoPdf(env, g) {
   return pdfDocumento(L);
 }
 // ativa a garantia na entrega e manda o certificado ao cliente
+// v455: soleira e peitoril (sem instalação) têm garantia só até a entrega — não emite certificado nem pede CPF
+function garSemGarantia(a) {
+  if (a.modalidade === 'entrega' || a.modalidade === 'retirada') return true;
+  const t = normaliza([a.servico, a.pecas].join(' '));
+  return PI_SO_ENTREGA.test(t) && !PI_COM_INSTALACAO.test(t);
+}
+async function garSoleiraCancelar(env) { // limpa as que já estavam pedindo CPF (ex.: G-0052/G-0053)
+  if (!(await garTabela(env))) return;
+  const rs = (await env.HR_DB.prepare("SELECT * FROM garantia WHERE status IN ('aguardando_dados','ativa') AND criado > ?").bind(Date.now() - 30 * 86400000).all()).results || [];
+  const canc = [];
+  for (const g of rs) {
+    if (!garSemGarantia(g)) continue;
+    if (g.status === 'ativa' && g.cert_b64) continue; // certificado já enviado: não mexe
+    await env.HR_DB.prepare("UPDATE garantia SET status = 'cancelada' WHERE id = ?").bind(g.id).run();
+    if (g.num) { const k = 'gar:dados:' + ultimos8(normalizarBR(String(g.num).startsWith('55') ? g.num : '55' + g.num)); if ((await env.HR_KV.get(k)) === g.id) await env.HR_KV.delete(k); }
+    canc.push(`${g.id} (${g.cliente || 'cliente'})`);
+  }
+  if (canc.length) await pontoAvisarDono(env, `Garantia cancelada por ser só soleira/peitoril (garantia só até a entrega): ${canc.join(', ')}. Não vou mais pedir CPF a esses clientes. Se algum já recebeu o pedido de CPF, pode avisar que não precisa.`).catch(() => {});
+}
 async function garAtivar(env, a, enviarCliente) {
+  if (garSemGarantia(a)) return null;
   try {
     const ini = isoOk(a.inicio) || dataBahia();
     const g = await garCriar(env, { ...a, inicio: ini });
@@ -40282,6 +40303,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__fix356) { globalThis.__fix356 = 1; ctx.waitUntil(fix356Renata(env).catch(e => console.log('[FIX356]', e.message))); } // v356
     if (ctx && ctx.waitUntil && !globalThis.__det399) { globalThis.__det399 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det399') || !(await travaEnvio(env, 'det399'))) return; await env.HR_KV.put('fix:det399', '1', { expirationTtl: 30 * 86400 }); await env.HR_KV.delete('det:pede'); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET399]', e.message))); } // v399: dono pediu para a Helena pedir as fotos de cada acabamento agora
     if (ctx && ctx.waitUntil && !globalThis.__det359) { globalThis.__det359 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det359') || !(await travaEnvio(env, 'det359'))) return; await env.HR_KV.put('fix:det359', '1', { expirationTtl: 30 * 86400 }); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET359]', e.message))); } // v359: começa a pedir as fotos ao Sr. Hangel agora
+    if (ctx && ctx.waitUntil && !globalThis.__gar455) { globalThis.__gar455 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:gar455', 30)) await garSoleiraCancelar(env); })().catch(e => console.log('[GAR455]', e.message))); } // v455
     if (ctx && ctx.waitUntil && !globalThis.__fix374) { globalThis.__fix374 = 1; ctx.waitUntil(fix374Site(env).catch(e => console.log('[FIX374]', e.message))); } // v374
     if (ctx && ctx.waitUntil && globalThis.__fix365 !== 6) { globalThis.__fix365 = 6; ctx.waitUntil((async () => { // v365: as correções de hoje rodam já (não esperam a rotina)
       if (!(await env.HR_KV.get('fix:v365limpa')) && await travaEnvio(env, 'fix:v365limpa')) { await env.HR_KV.put('fix:v365limpa', '1', { expirationTtl: 60 * 86400 }); await fix365Limpa(env).catch(e => console.log('[FIX365]', e.message)); }
