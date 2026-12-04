@@ -5246,7 +5246,7 @@ const ehBancada = d => !!(d && AMB_BANCADA.includes(d.interesse));
 
 function linkCatalogoBancada(env, qual) {
   const u = String((qual === 'cuba' ? env.CATALOGO_CUBAS_URL : env.CATALOGO_ACESSORIOS_URL) || '').trim();
-  return /^https?:\/\//i.test(u) ? u : '';
+  return /^https?:\/\//i.test(u) ? u : 'https://' + (env.DOMINIO_SITE || DOMINIO_SITE) + (qual === 'cuba' ? '/loja' : '/loja/acessorios'); // v431: a loja do site
 }
 
 // Perguntas na ordem do Sr. Hangel. Devolve { campo, instr } da próxima, ou null quando acabou.
@@ -15149,6 +15149,8 @@ async function despachoBotao(env, from, id) {
 }
 // "mandar ficha <nome>" / "mandar entrega <nome>" / hora digitada depois de "Outro horário"
 async function despachoComandoDono(env, from, bruto, msg) {
+  if (/^(link|links|site|catalogo)( d[aoe]s?)? ?(loja|cubas?|acessorios?|lavatorios?)$/.test(msg)) { const b = await urlPublica(env); // v431
+    await enviarTextoPuro(env, from, `*Links da loja* (é só encaminhar ao cliente):\n\n🛒 Tudo: ${b}/loja\n🍳 Cubas de cozinha: ${b}/loja/cozinha\n🛁 Banheiro: ${b}/loja/banheiro\n🔧 Acessórios: ${b}/loja/acessorios\n\n_Para um produto só, abra-o na loja e toque em Compartilhar._`); return true; }
   { const mt = msg.match(/^taxas? (?:do )?cartao[: ]+([\d., ]+)$/); if (mt) { const l = String(bruto).replace(/^[^\d]+/, '').split(/[\s;]+/).map(x => +x.replace(',', '.')).filter(x => x > 0 && x < 30); // v430
     if (l.length) { await env.HR_KV.put('cfg:taxas_cart', JSON.stringify(l)); __taxasCart = null; await enviar(env, from, '✅ Taxas do cartão salvas: ' + l.map((x, i) => `${i + 1}x ${String(x).replace('.', ',')}%`).join(' · ')); return true; } } }
   if (/^taxas? (?:do )?cartao$/.test(msg)) { const t = await taxasCartao(env); await enviar(env, from, '*Taxas do cartão (link do Mercado Pago):*\n' + t.map((x, i) => `${i + 1}x ${String(x).replace('.', ',')}%`).join('\n') + '\n\nPara mudar: _taxas cartão 3,29 4,80 5,65 ..._ (de 1x em diante).'); return true; }
@@ -37186,7 +37188,7 @@ header.top{position:sticky;top:0;z-index:40;background:rgba(13,10,5,.82);backdro
 .marca b{font-family:'Cormorant Garamond',serif;font-size:21px;color:var(--gold2);display:block;white-space:nowrap}
 .marca small{display:block;font-size:9.5px;letter-spacing:3px;color:var(--t3);text-transform:uppercase;margin-top:3px}
 @media(max-width:430px){.marca b{font-size:17px;white-space:normal}.marca small{display:none}}
-.top .zap{margin-left:auto;display:flex;align-items:center;gap:7px;background:#25D366;color:#06260f;font-weight:700;font-size:14px;padding:9px 14px;border-radius:30px;text-decoration:none;flex:0 0 auto}
+.top .zap{margin-left:8px;display:flex;align-items:center;gap:7px;background:#25D366;color:#06260f;font-weight:700;font-size:14px;padding:9px 14px;border-radius:30px;text-decoration:none;flex:0 0 auto}
 .zap svg{width:17px;height:17px}
 /* hero */
 .hero{position:relative;min-height:min(88vh,720px);display:flex;align-items:flex-end;overflow:hidden;border-bottom:1px solid var(--line)}
@@ -37425,6 +37427,7 @@ footer b{color:var(--t2)}
 <header class="top"><div class="wrap">
   <img class="logo" alt="" src="/portfolio/img/logo/1" onerror="this.style.visibility='hidden'">
   <div class="marca"><b id="emp">HR Mármores e Granitos</b><small>Mármore · Granito · Quartzito</small></div>
+  <a href="/loja" style="margin-left:auto;border:1px solid var(--line2);color:var(--gold2);font-weight:600;font-size:13.5px;padding:8px 12px;border-radius:30px;text-decoration:none;flex:0 0 auto">Cubas</a>
   <a class="zap" id="zapTopo" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.1.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>WhatsApp</a>
 </div></header>
 
@@ -38205,6 +38208,214 @@ async function siteDetRotina(env) { // 1 pedido por dia (10h, seg a sáb) enquan
   await siteDetPedir(env, numeroDono(env), []);
 }
 const SITE_GRUPOS = { pedra: 'pedras', coz: 'cubas_coz', lav: 'cubas_lav', acess: 'acessorios' };
+// v431: LOJA de cubas, lavatórios e acessórios com link próprio: /loja · /loja/cozinha · /loja/banheiro · /loja/acessorios · /loja/p/<grupo>/<id> (um produto).
+async function rotaLoja(env, url) {
+  let t = 'Cubas, lavatórios e acessórios — HR Mármores e Granitos', d = 'Escolha a cuba, o lavatório e os acessórios da sua bancada. Instalamos junto com a pedra.', im = url.origin + '/portfolio/img/logo/1';
+  const p = url.pathname.replace(/\/+$/, '').split('/');
+  const secoes = { cozinha: 'Cubas de cozinha', banheiro: 'Cubas e lavatórios de banheiro', acessorios: 'Acessórios para bancada' };
+  if (secoes[p[2]]) t = secoes[p[2]] + ' — HR Mármores e Granitos';
+  if (p[2] === 'p' && SITE_GRUPOS[p[3]] && p[4]) { try { const cat = await siteLerCatalogo(env); const it = cat && (cat[SITE_GRUPOS[p[3]]] || []).find(x => x && String(x.id) === decodeURIComponent(p[4]));
+    if (it) { t = String(it.nm || '').slice(0, 80) + ' — HR Mármores e Granitos'; d = [it.brand || it.marca, it.dim, Number(it.pr) > 0 && String(env.PORTFOLIO_PRECO ?? '1') !== '0' ? 'R$ ' + reais(Number(it.pr)) : ''].filter(Boolean).join(' · ') || d; im = url.origin + '/portfolio/img/' + p[3] + '/' + encodeURIComponent(it.id); } } catch (_) {} }
+  const e = v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return new Response(LOJA_HTML.split('__OGT__').join(e(t)).split('__OGD__').join(e(d)).split('__OGI__').join(e(im)), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=120' } });
+}
+const LOJA_HTML = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>__OGT__</title>
+<meta name="description" content="__OGD__">
+<meta name="theme-color" content="#0d0a05">
+<meta property="og:title" content="__OGT__">
+<meta property="og:description" content="__OGD__">
+<meta property="og:image" content="__OGI__">
+<meta property="og:type" content="website">
+<link rel="icon" href="/portfolio/img/logo/1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0a05;--bg2:#15110a;--card:#1a150d;--line:rgba(201,168,76,.16);--line2:rgba(201,168,76,.34);--gold:#C9A84C;--gold2:#e6cc7e;--tx:#f5f0e6;--t2:#cbc2ae;--t3:#8c8370;--zap:#25D366}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:Outfit,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%}button,input{font-family:inherit;color:inherit}a{color:inherit;text-decoration:none}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px}
+.serif{font-family:'Cormorant Garamond',Georgia,serif}
+header{position:sticky;top:0;z-index:30;background:rgba(13,10,5,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:10px;height:60px}
+.logo{width:38px;height:38px;border-radius:50%;object-fit:cover;border:1px solid var(--line2);background:#000}
+.marca b{font-family:'Cormorant Garamond',serif;font-size:19px;color:var(--gold2);display:block;line-height:1}
+.marca small{font-size:9px;letter-spacing:2.5px;color:var(--t3);text-transform:uppercase}
+.zapb{margin-left:auto;display:flex;align-items:center;gap:6px;background:var(--zap);color:#062611;font-weight:700;font-size:13.5px;padding:8px 13px;border-radius:30px}
+.zapb svg{width:16px;height:16px}
+.hero{padding:26px 0 8px}
+.hero h1{font-family:'Cormorant Garamond',serif;font-size:clamp(30px,6vw,48px);line-height:1.02;margin:0 0 6px;background:linear-gradient(120deg,#f3dc95,#C9A84C 45%,#f0d488 70%,#b8923a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{margin:0 0 16px;color:var(--t2);font-size:15px}
+.busca{position:relative}
+.busca input{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:14px;padding:13px 14px 13px 42px;font-size:15.5px;outline:none}
+.busca input:focus{border-color:var(--gold)}
+.busca svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:18px;height:18px;opacity:.6}
+.barra{position:sticky;top:60px;z-index:20;background:rgba(13,10,5,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 0 8px;margin-top:12px}
+.abas{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}.abas::-webkit-scrollbar{display:none}
+.aba{flex:0 0 auto;border:1px solid var(--line2);background:transparent;border-radius:30px;padding:9px 15px;font-size:14px;font-weight:500;cursor:pointer;color:var(--t2);display:flex;gap:6px;align-items:center}
+.aba i{font-style:normal;font-size:11.5px;color:var(--t3)}
+.aba.on{background:var(--gold);border-color:var(--gold);color:#1a1306;font-weight:700}.aba.on i{color:#4a3a12}
+.filtros{display:flex;gap:8px;margin-top:9px;align-items:center;overflow-x:auto;scrollbar-width:none}.filtros::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--bg2);border-radius:20px;padding:6px 11px;font-size:12.5px;cursor:pointer;color:var(--t2)}
+.chip.on{border-color:var(--gold);color:var(--gold2)}
+select{background:var(--bg2);border:1px solid var(--line);color:var(--t2);border-radius:20px;padding:6px 10px;font-size:12.5px;margin-left:auto;flex:0 0 auto}
+.secao{margin:22px 0 10px;display:flex;align-items:baseline;gap:10px}
+.secao h2{font-family:'Cormorant Garamond',serif;font-size:26px;margin:0;color:var(--gold2)}
+.secao span{color:var(--t3);font-size:13px}
+.grade{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(min-width:700px){.grade{grid-template-columns:repeat(3,1fr);gap:16px}}
+@media(min-width:1000px){.grade{grid-template-columns:repeat(4,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;transition:transform .2s,border-color .2s}
+.card:hover{transform:translateY(-3px);border-color:var(--line2)}
+.ft{aspect-ratio:1;background:#f4f2ee;position:relative}
+.ft img{position:relative;width:100%;height:100%;object-fit:contain;padding:10px;background:#f4f2ee}
+.ft .sem{position:absolute;inset:0;display:grid;place-items:center;color:#a49a86;font-size:12px}
+.tag{position:absolute;top:8px;left:8px;background:rgba(13,10,5,.82);color:var(--gold2);font-size:10.5px;letter-spacing:.5px;padding:4px 8px;border-radius:10px}
+.inf{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px;flex:1}
+.inf .br{font-size:10.5px;letter-spacing:1.6px;text-transform:uppercase;color:var(--t3)}
+.inf b{font-weight:600;font-size:14.5px;line-height:1.25}
+.inf .dm{font-size:12px;color:var(--t3)}
+.inf .pr{margin-top:auto;padding-top:6px;font-weight:700;color:var(--gold2);font-size:16px}
+.inf .pr small{font-weight:400;color:var(--t3);font-size:11px}
+.add{margin-top:8px;border:1px solid var(--line2);background:transparent;border-radius:10px;padding:8px;font-size:13px;color:var(--gold2);cursor:pointer;font-weight:600}
+.add.on{background:var(--gold);color:#1a1306;border-color:var(--gold)}
+.vazio{padding:40px 10px;text-align:center;color:var(--t3)}
+.cta{margin:34px 0 10px;border:1px solid var(--line2);border-radius:18px;padding:20px;background:linear-gradient(135deg,#1d170c,#120e07);display:flex;flex-direction:column;gap:10px}
+.cta h3{font-family:'Cormorant Garamond',serif;font-size:24px;margin:0;color:var(--gold2)}
+.cta p{margin:0;color:var(--t2);font-size:14px}
+.cta a{align-self:flex-start;background:var(--gold);color:#1a1306;font-weight:700;padding:11px 16px;border-radius:12px;font-size:14px}
+footer{border-top:1px solid var(--line);margin-top:30px;padding:22px 0 110px;color:var(--t3);font-size:13px;line-height:1.6}
+.lista{position:fixed;left:12px;right:12px;bottom:12px;z-index:40;max-width:560px;margin:0 auto;background:var(--zap);color:#062611;border-radius:16px;padding:13px 16px;display:none;align-items:center;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer;font-weight:700}
+.lista.on{display:flex}.lista span{margin-left:auto;font-size:14px}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.72);display:none;align-items:flex-end;justify-content:center}
+.modal.on{display:flex}
+.caixa{background:var(--bg2);border:1px solid var(--line2);border-radius:22px 22px 0 0;width:100%;max-width:620px;max-height:92vh;overflow:auto;animation:sobe .25s ease}
+@keyframes sobe{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@media(min-width:700px){.modal{align-items:center}.caixa{border-radius:22px}}
+.caixa .ft{aspect-ratio:4/3}
+.caixa .ft img{padding:18px}
+.fx{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(13,10,5,.8);color:#fff;font-size:20px;cursor:pointer}
+.cx{padding:16px 18px 22px}
+.cx .br{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--t3)}
+.cx h3{font-family:'Cormorant Garamond',serif;font-size:28px;margin:4px 0 6px;line-height:1.05}
+.cx .dm{color:var(--t2);font-size:14px;margin-bottom:8px}
+.cx .ds{color:var(--t2);font-size:14px;line-height:1.55;white-space:pre-line}
+.cx .pr{font-size:24px;font-weight:700;color:var(--gold2);margin:12px 0 4px}
+.cx .ob{font-size:12px;color:var(--t3)}
+.bts{display:grid;gap:9px;margin-top:16px}
+.bt{border:0;border-radius:13px;padding:14px;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.bt.z{background:var(--zap);color:#062611}.bt.g{background:var(--gold);color:#1a1306}.bt.o{background:transparent;border:1px solid var(--line2);color:var(--gold2)}
+.toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:#000;border:1px solid var(--line2);color:var(--tx);padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.sk{background:linear-gradient(90deg,#1a150d,#241d11,#1a150d);background-size:200% 100%;animation:sk 1.2s infinite;border-radius:16px;aspect-ratio:.72}
+@keyframes sk{to{background-position:-200% 0}}
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <a href="/" style="display:flex;align-items:center;gap:10px"><img class="logo" src="/portfolio/img/logo/1" alt="" onerror="this.style.visibility='hidden'"><div class="marca"><b>HR Mármores</b><small>e Granitos</small></div></a>
+  <a class="zapb" id="zapTopo" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg>WhatsApp</a>
+</div></header>
+<div class="wrap">
+  <section class="hero">
+    <h1>Cubas, lavatórios e acessórios</h1>
+    <p>Escolha o que combina com a sua pedra. Instalamos junto com a bancada.</p>
+    <div class="busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="Buscar: inox, gourmet, torneira, Tramontina..." autocomplete="off"></div>
+  </section>
+</div>
+<div class="barra"><div class="wrap">
+  <div class="abas" id="abas"></div>
+  <div class="filtros" id="filtros"></div>
+</div></div>
+<main class="wrap" id="main"><div class="grade" style="margin-top:18px"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></main>
+<div class="wrap">
+  <div class="cta"><h3>Vai fazer a bancada também?</h3><p>Monte o projeto completo: escolha a pedra, a cuba e os acessórios e receba o orçamento pelo WhatsApp.</p><a href="/">Montar meu projeto</a></div>
+</div>
+<footer><div class="wrap" id="rod">HR Mármores e Granitos</div></footer>
+<div class="lista" id="lista"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M7 4h10l1 4H6zM5 9h14l-1.2 10.2A2 2 0 0 1 15.8 21H8.2a2 2 0 0 1-2-1.8z"/></svg><b id="listaTx">Minha lista</b><span id="listaPr">Enviar pelo WhatsApp</span></div>
+<div class="modal" id="modal"><div class="caixa" id="caixa"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+(function(){
+var GR={coz:{t:'Cubas de cozinha',c:'Cozinha',k:'cubas_coz',s:'cozinha'},lav:{t:'Cubas e lavatórios de banheiro',c:'Banheiro',k:'cubas_lav',s:'banheiro'},acess:{t:'Acessórios',c:'Acessórios',k:'acessorios',s:'acessorios'}};
+var D=null,ITENS=[],ABA='todos',MARCA='',ORD='rel',Q='',ZAP='',LISTA=[];
+try{LISTA=JSON.parse(localStorage.getItem('hr_lista')||'[]')||[]}catch(e){LISTA=[]}
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function norm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')}
+function brl(v){return 'R$ '+Number(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function img(it){return '/portfolio/img/'+it.g+'/'+encodeURIComponent(it.id)}
+function link(it){return location.origin+'/loja/p/'+it.g+'/'+encodeURIComponent(it.id)}
+function toast(t){var e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(function(){e.classList.remove('on')},1800)}
+function zap(txt){return 'https://wa.me/'+ZAP+'?text='+encodeURIComponent(txt)}
+function salvarLista(){try{localStorage.setItem('hr_lista',JSON.stringify(LISTA))}catch(e){}desenharLista()}
+function naLista(it){return LISTA.some(function(x){return x.g===it.g&&x.id===it.id})}
+function alterna(it){if(naLista(it)){LISTA=LISTA.filter(function(x){return !(x.g===it.g&&x.id===it.id)});toast('Removido da lista')}else{LISTA.push({g:it.g,id:it.id});toast('Adicionado à lista')}salvarLista();desenhar()}
+function itemDe(r){return ITENS.filter(function(x){return x.g===r.g&&x.id===r.id})[0]}
+function desenharLista(){var its=LISTA.map(itemDe).filter(Boolean);var e=$('lista');if(!its.length){e.classList.remove('on');return}
+  var tot=its.reduce(function(a,x){return a+(x.pr||0)},0);$('listaTx').textContent=its.length+(its.length>1?' itens':' item')+(tot?' · '+brl(tot):'');e.classList.add('on')}
+$('lista').onclick=function(){var its=LISTA.map(itemDe).filter(Boolean);if(!its.length)return;
+  var t='Olá! Vi no site e tenho interesse em:\\n'+its.map(function(x){return '• '+x.nm+(x.brand?' ('+x.brand+')':'')+(x.pr?' – '+brl(x.pr):'')}).join('\\n')+'\\n\\nPode me passar o orçamento?';window.open(zap(t),'_blank')};
+function filtrados(){var q=norm(Q).split(/\\s+/).filter(Boolean);
+  var l=ITENS.filter(function(x){if(ABA!=='todos'&&x.g!==ABA)return false;if(MARCA&&x.brand!==MARCA)return false;if(!q.length)return true;var h=norm(x.nm+' '+x.brand+' '+x.dim+' '+x.desc+' '+GR[x.g].c);return q.every(function(w){return h.indexOf(w)>=0})});
+  if(ORD==='men')l.sort(function(a,b){return (a.pr||9e9)-(b.pr||9e9)});else if(ORD==='mai')l.sort(function(a,b){return (b.pr||0)-(a.pr||0)});else if(ORD==='nom')l.sort(function(a,b){return a.nm.localeCompare(b.nm,'pt-BR')});
+  return l}
+function card(it){var on=naLista(it);
+  return '<div class="card" data-k="'+it.g+'|'+esc(it.id)+'"><div class="ft"><div class="sem">sem foto</div><img loading="lazy" src="'+img(it)+'" alt="'+esc(it.nm)+'" onerror="this.remove()">'+(ABA==='todos'?'<span class="tag">'+GR[it.g].c+'</span>':'')+'</div>'+
+  '<div class="inf">'+(it.brand?'<span class="br">'+esc(it.brand)+'</span>':'')+'<b>'+esc(it.nm)+'</b>'+(it.dim?'<span class="dm">'+esc(it.dim)+'</span>':'')+
+  '<span class="pr">'+(it.pr?brl(it.pr):'<small>Consulte o preço</small>')+'</span><button class="add'+(on?' on':'')+'" data-add="1">'+(on?'✓ Na lista':'+ Adicionar')+'</button></div></div>'}
+function desenhar(){if(!D)return;var l=filtrados(),h='';
+  if(!l.length)h='<div class="vazio">Nada encontrado'+(Q?' para "'+esc(Q)+'"':'')+'.<br><br><a class="bt z" style="display:inline-flex;padding:11px 16px" target="_blank" href="'+zap('Olá! Estou procurando '+(Q||'uma cuba')+'. Vocês têm?')+'">Perguntar no WhatsApp</a></div>';
+  else if(ABA==='todos'&&!Q&&!MARCA&&ORD==='rel'){['coz','lav','acess'].forEach(function(g){var s=l.filter(function(x){return x.g===g});if(!s.length)return;
+    h+='<div class="secao"><h2>'+GR[g].t+'</h2><span>'+s.length+'</span></div><div class="grade">'+s.map(card).join('')+'</div>'})}
+  else h='<div class="secao"><h2>'+(ABA==='todos'?'Resultados':GR[ABA].t)+'</h2><span>'+l.length+'</span></div><div class="grade">'+l.map(card).join('')+'</div>';
+  $('main').innerHTML=h}
+function abas(){var cont={todos:ITENS.length};ITENS.forEach(function(x){cont[x.g]=(cont[x.g]||0)+1});
+  var ops=[['todos','Todos']].concat(['coz','lav','acess'].filter(function(g){return cont[g]}).map(function(g){return [g,GR[g].c]}));
+  $('abas').innerHTML=ops.map(function(o){return '<button class="aba'+(ABA===o[0]?' on':'')+'" data-a="'+o[0]+'">'+o[1]+' <i>'+(cont[o[0]]||0)+'</i></button>'}).join('');
+  var mar={};ITENS.forEach(function(x){if(x.brand&&(ABA==='todos'||x.g===ABA))mar[x.brand]=1});var ms=Object.keys(mar).sort();if(MARCA&&!mar[MARCA])MARCA='';
+  $('filtros').innerHTML=(ms.length>1?'<button class="chip'+(!MARCA?' on':'')+'" data-m="">Todas as marcas</button>'+ms.map(function(m){return '<button class="chip'+(MARCA===m?' on':'')+'" data-m="'+esc(m)+'">'+esc(m)+'</button>'}).join(''):'')+
+  '<select id="ord"><option value="rel">Destaques</option><option value="men">Menor preço</option><option value="mai">Maior preço</option><option value="nom">Nome A–Z</option></select>';$('ord').value=ORD;
+  $('ord').onchange=function(){ORD=this.value;desenhar()}}
+function rota(){var p=location.pathname.replace(/\\/+$/,'').split('/');var s=p[2]||'';
+  if(s==='p'&&p[3]&&p[4]){var it=itemDe({g:p[3],id:decodeURIComponent(p[4])});if(it){ABA=it.g;abrir(it,true)}}
+  else{var g=Object.keys(GR).filter(function(k){return GR[k].s===s})[0];ABA=g||'todos'}}
+function urlAba(){var u='/loja'+(ABA!=='todos'?'/'+GR[ABA].s:'');if(location.pathname!==u)history.replaceState(null,'',u)}
+$('abas').onclick=function(e){var b=e.target.closest('[data-a]');if(!b)return;ABA=b.getAttribute('data-a');urlAba();abas();desenhar();window.scrollTo({top:$('main').offsetTop-130,behavior:'smooth'})};
+$('filtros').onclick=function(e){var b=e.target.closest('[data-m]');if(!b)return;MARCA=b.getAttribute('data-m');abas();desenhar()};
+var tq;$('q').oninput=function(){var v=this.value;clearTimeout(tq);tq=setTimeout(function(){Q=v.trim();desenhar()},180)};
+$('main').onclick=function(e){var c=e.target.closest('.card');if(!c)return;var k=c.getAttribute('data-k').split('|');var it=itemDe({g:k[0],id:k.slice(1).join('|')});if(!it)return;
+  if(e.target.closest('[data-add]')){alterna(it);return}abrir(it)};
+function abrir(it,inicial){var on=naLista(it);
+  $('caixa').innerHTML='<div class="ft"><img src="'+img(it)+'" alt="" onerror="this.remove()"><button class="fx" id="fx">×</button></div><div class="cx">'+
+  '<span class="br">'+GR[it.g].c+(it.brand?' · '+esc(it.brand):'')+'</span><h3>'+esc(it.nm)+'</h3>'+(it.dim?'<div class="dm">📐 '+esc(it.dim)+'</div>':'')+(it.desc?'<div class="ds">'+esc(it.desc)+'</div>':'')+
+  '<div class="pr">'+(it.pr?brl(it.pr):'Consulte o preço')+'</div><div class="ob">Instalação junto com a bancada. Valores sujeitos a confirmação no orçamento.</div>'+
+  '<div class="bts"><a class="bt z" target="_blank" rel="noopener" href="'+zap('Olá! Tenho interesse neste item: '+it.nm+(it.brand?' ('+it.brand+')':'')+(it.pr?' – '+brl(it.pr):'')+'\\n'+link(it))+'">Quero este pelo WhatsApp</a>'+
+  '<button class="bt '+(on?'o':'g')+'" id="mAdd">'+(on?'✓ Na minha lista (remover)':'+ Adicionar à lista')+'</button><button class="bt o" id="mSh">Compartilhar</button></div></div>';
+  $('modal').classList.add('on');document.body.style.overflow='hidden';
+  if(!inicial)history.pushState({m:1},'','/loja/p/'+it.g+'/'+encodeURIComponent(it.id));
+  $('fx').onclick=fechar;$('mAdd').onclick=function(){alterna(it);abrir(it,true)};
+  $('mSh').onclick=function(){var u=link(it);if(navigator.share)navigator.share({title:it.nm,text:it.nm+' – HR Mármores e Granitos',url:u}).catch(function(){});else{try{navigator.clipboard.writeText(u);toast('Link copiado')}catch(e){prompt('Copie o link:',u)}}}}
+function fechar(){$('modal').classList.remove('on');document.body.style.overflow='';if(/\\/loja\\/p\\//.test(location.pathname)){if(history.state&&history.state.m)history.back();else urlAba()}}
+$('modal').onclick=function(e){if(e.target===this)fechar()};
+window.onpopstate=function(){if(!/\\/loja\\/p\\//.test(location.pathname)){$('modal').classList.remove('on');document.body.style.overflow=''}};
+document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar()});
+fetch('/portfolio/catalogo').then(function(r){return r.json()}).then(function(j){D=j;ZAP=j.whatsapp||'';
+  ['coz','lav','acess'].forEach(function(g){(j[GR[g].k]||[]).forEach(function(x){x.g=g;ITENS.push(x)})});
+  $('zapTopo').href=zap('Olá! Vim pelo catálogo de cubas e acessórios.');
+  var e=j.emp||{};$('rod').innerHTML='<b style="color:var(--gold2)">'+esc(j.empresa)+'</b><br>'+esc(e.end||'')+(e.cidade?' · '+esc(e.cidade):'')+(e.horario?'<br>'+esc(e.horario):'')+'<br><a href="/" style="color:var(--gold2)">Monte o seu projeto</a>';
+  rota();abas();desenhar();desenharLista();
+}).catch(function(){$('main').innerHTML='<div class="vazio">Não consegui carregar o catálogo. Tente de novo em instantes.</div>'});
+})();
+</script>
+</body>
+</html>
+`;
 async function siteLeadsLista(env) {
   const out = [];
   let cur;
@@ -39379,6 +39590,7 @@ export default {
     if (url.pathname === '/mp/webhook') return rotaMercadoPago(req, env, ctx, url);
     if (/^\/(p|projeto|site)\/?$/i.test(url.pathname)) return Response.redirect(url.origin + '/portfolio' + url.search, 302); // v359: link curto do site
     if (req.method === 'GET' && /^\/[a-z]{2,16}\w{0,3}\/?$/i.test(url.pathname)) { const sg = url.pathname.replace(/\//g, '').toLowerCase(); if (!SLUG_RESERVADO.has(sg)) { const tk = await env.HR_KV.get('site:slug:' + sg).catch(() => null); if (tk) return Response.redirect(url.origin + '/portfolio?c=' + tk, 302); } } // v374: hrmarmoresegranitos.com.br/ely
+    if (/^\/(loja|cubas|acessorios)(\/|$)/.test(url.pathname) && req.method === 'GET') { if (!url.pathname.startsWith('/loja')) return Response.redirect(url.origin + (url.pathname.startsWith('/cubas') ? '/loja' : '/loja/acessorios'), 302); return rotaLoja(env, url); } // v431
     if (url.pathname === '/portfolio' || url.pathname.startsWith('/portfolio/')) return rotaPortfolio(req, env, ctx, url);
     if (url.pathname === '/obras' || url.pathname === '/obras/' || url.pathname === '/obras/dados') return rotaAlbumObras(req, comKV(env), ctx, url); // v89: álbum de serviços feitos
     if (url.pathname.startsWith('/relatorio/')) { const r = await rotaRelatorio(req, comKV(env), url); if (r) return r; } // v91
