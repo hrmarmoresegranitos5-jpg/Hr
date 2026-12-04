@@ -1186,6 +1186,14 @@ async function orcsDoCliente(env, termo, num) {
       lista.push({ id: r.qId || '', orcNum: r.orcNum || '', cliente: r.cliente, tel: r.tel || '', valor: r.valor || 0, projeto: r.projeto || '', material: (r.resumo && r.resumo.pedra) || (r.link && r.link.pedra) || '', data: new Date(x.em - 3 * 3600000).toISOString().slice(0, 10), status: 'pendente', _doPdf: 1, _em: x.em });
     }
   } catch (_) {}
+  try { // v466: e os do snapshot do app (sincroniza a cada abertura) — o orçamento de hoje aparece mesmo sem histórico novo
+    const snap = await lerSnapshotCompleto(env); const so = ((snap && snap.dados && snap.dados.orcamentos) || []).filter(o => o && q.length && casaNome(q, o.cliente));
+    for (const o of so) {
+      const vv = Math.round((+o.valor || 0) * 100);
+      if (lista.some(x => (o.orcNum && x.orcNum === o.orcNum) || (o.id && String(x.id) === String(o.id)) || (Math.round((+x.valor || 0) * 100) === vv && String(x.data || '') === String(o.data || '')))) continue;
+      lista.push({ ...o, _snap: 1 });
+    }
+  } catch (_) {}
   lista.sort((a, b) => String(b.data).localeCompare(String(a.data)) || (b._em || 0) - (a._em || 0));
   return { ok: true, cliente: cli, lista };
 }
