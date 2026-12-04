@@ -8606,7 +8606,7 @@ function gerarPDF(){
   if(_avInst)obsBox+='<div style="background:#fff5f2;border-left:4px solid #c0392b;padding:10px 14px;margin-bottom:18px;font-size:11.5px;color:#444;border-radius:0 8px 8px 0;line-height:1.65;"><strong style="color:#a93226;">Importante:</strong> '+escH(_avInst)+'</div>';
 
   // sec header helper
-  var _pdfSimples=!(typeof CFG!=='undefined'&&CFG&&CFG.pdfCompleto); // v448: PDF enxuto por padrão
+  var _pdfSimples=!!(typeof CFG!=='undefined'&&CFG&&CFG.pdfSimples); // v461: volta ao PDF completo (o senhor preferiu); enxuto só se CFG.pdfSimples
   function sh(t){return '<div data-sh="1" style="display:flex;align-items:center;gap:10px;margin:0 0 12px;"><span style="font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#C9A84C;font-weight:900;">'+t+'</span><div style="flex:1;height:1px;background:linear-gradient(90deg,rgba(201,168,76,0.4),transparent);"></div></div>';}
   var hasBP=q.ambSnap&&q.ambSnap.some(function(s){return s.tipo==='🏊 Borda Piscina';});
   var bpSnapFirst=hasBP&&q.ambSnap?q.ambSnap.find(function(s){return s.tipo==='🏊 Borda Piscina';}):null;
@@ -9121,7 +9121,12 @@ function gerarPDF(){
 
     // POR QUE FECHAR COM A HR (inclui a garantia de 1 ano) — aparece em todo orçamento, à vista ou parcelado
     +(_pdfSimples?'':sh('Por Que Fechar Com a HR Mármores')
-    +(function(){var motivos=_soInstPDF?_motivosInstPDF:[
+    +(function(){var motivos=_soInstPDF?_motivosInstPDF:_soSolPeitPDF?[ // v461: soleira/peitoril não têm instalação nem garantia de 1 ano
+        ['🛡️','Garantia até a Entrega','Medida, acabamento e pedra conferidos com você na entrega. Não fazemos a instalação.'],
+        ['✂️','Corte de Precisão','Pedra cortada com precisão milimétrica em maquinário próprio, com rigoroso controle dimensional em cada peça.'],
+        ['📦','Pronta para Instalar','Peças cortadas na medida e com o acabamento pronto: é só o seu pedreiro assentar.'],
+        ['📍','Atendimento Direto','Sem intermediários: você fala com quem produz, do orçamento à entrega.']
+      ]:[
         ['🛡️','1 Ano de Garantia','Cobrimos qualquer defeito de fabricação ou instalação por 12 meses após a entrega, sem custo adicional.'],
         ['✂️','Corte de Precisão','Pedra cortada com precisão milimétrica em maquinário próprio, com rigoroso controle dimensional em cada peça.'],
         ['🚚','Do Corte à Instalação','Nossa equipe cuida de tudo — fabricação, entrega, instalação e nivelamento. Nada fica por sua conta.'],
@@ -9221,7 +9226,14 @@ function gerarPDF(){
       +'</div>'
       +(_avInst?'<div style="font-size:12.5px;color:#8a2a1a;background:#fff5f2;border-left:4px solid #c0392b;padding:7px 12px;border-radius:0 6px 6px 0;margin-bottom:10px;"><b>Importante:</b> '+_avInst+'</div>':'')
       +'<div style="border:1px solid #e8e0d0;border-radius:10px;overflow:hidden;margin-bottom:10px;"><table style="width:100%;border-collapse:collapse;"><tbody>'+_cmp(allRowsHtml)+'</tbody></table></div>'
-      +'<div style="font-size:14px;color:#333;margin-bottom:12px;"><b>Pedra:</b> '+escH(q.mat||'')+'</div>'
+      +(function(){ var _m=(typeof mat!=='undefined'&&mat)||null, _ft=_m&&_m.photo; // v460: foto da pedra na folha única
+          return '<div style="display:flex;align-items:stretch;border:1px solid #e8e0d0;border-radius:10px;overflow:hidden;margin-bottom:12px;">'
+            +(_ft?'<div style="width:190px;min-height:64px;background-image:url(\''+_ft+'\');background-size:cover;background-position:center;"></div>':'')
+            +'<div style="flex:1;padding:10px 14px;background:#0f0c00;display:flex;flex-direction:column;justify-content:center;">'
+              +'<div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:rgba(201,168,76,.7);font-weight:900;">Pedra escolhida</div>'
+              +'<div style="font-size:20px;font-weight:900;color:#C9A84C;line-height:1.2;">'+escH(q.mat||'')+'</div>'
+              +(_m&&(_m.cat||_m.fin)?'<div style="font-size:11.5px;color:rgba(255,255,255,.6);">'+escH([_m.cat,_m.fin].filter(Boolean).join(' · '))+'</div>':'')
+            +'</div></div>'; })()
       +'<div style="background:#0f0c00;color:#C9A84C;border-radius:10px 10px 0 0;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;">'
         +'<span style="font-size:15px;font-weight:900;">Valor total</span><span style="font-size:28px;font-weight:900;">R$ '+fm(_tot)+'</span></div>'
       +'<div style="border:2px solid #0f0c00;border-top:none;border-radius:0 0 10px 10px;padding:10px;display:flex;gap:10px;">'+_ops+'</div>'
