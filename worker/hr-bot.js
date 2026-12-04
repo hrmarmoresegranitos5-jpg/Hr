@@ -15150,7 +15150,6 @@ async function despachoBotao(env, from, id) {
 }
 // "mandar ficha <nome>" / "mandar entrega <nome>" / hora digitada depois de "Outro horário"
 async function despachoComandoDono(env, from, bruto, msg) {
-  await fixHugoV435(env).catch(e => falhou(env, 'fix hugo (dono)', e)); // v435b: roda já na próxima mensagem do dono
   { const mn = msg.match(/^(?:o )?numero (?:do|da) cliente ([a-z]+(?: [a-z]+)?)\s*[:=e]?\s*([\d ()+-]{10,})$/); if (mn) { // v435
     const tel = normalizarBR(mn[2].replace(/\D/g, '').replace(/^(?!55)/, '55')), nm = mn[1];
     const ps = (await pedidosProducao(env, p => normaliza(p.nome || '').includes(nm) && !p.entregueEm).catch(() => [])).sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
@@ -32403,7 +32402,7 @@ async function cbCriarPro(env, d) { // { nome, numero, descricao, principalC, ve
 
 // ── Cartão nativo da Meta ──
 async function cbJanelaAberta(env, numero) { return janela24h(env, numero); }
-// v115: a Meta manda o número sem o 9 (557481173548) e o bot guarda com o 9 (5574981173548): confere as duas formas e o CRM
+// v115: a Meta manda o número sem o 9 (5574XXXXXXXX) e o bot guarda com o 9 (55749XXXXXXXX): confere as duas formas e o CRM
 async function janela24h(env, numero) {
   const n = normalizarBR(numero);
   const alt = n.length === 13 && n.startsWith('55') ? n.slice(0, 4) + n.slice(5) : n;
@@ -34874,7 +34873,7 @@ async function eqContatosHistorico(env) {
     let cur; do { const l = await env.HR_KV.list({ prefix: 'comms:contato:', cursor: cur, limit: 1000 }); cur = l.list_complete ? null : l.cursor;
       for (const k of l.keys) { let c = null; try { c = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {} if (c && c.numero) itens.unshift({ nm: c.nome || '', tel: normalizarBR(String(c.numero).replace(/\D/g, '')) }); }
     } while (cur);
-    // confirmações antigas que o app apagou: o bot avisou o dono "• Hugo: (74) 99979-1161 gravado no RH"
+    // confirmações antigas que o app apagou: o bot avisou o dono "• Hugo: (74) 9XXXX-XXXX gravado no RH"
     let cw; do { const lw = await env.HR_KV.list({ prefix: 'wo:', cursor: cw, limit: 1000 }); cw = lw.list_complete ? null : lw.cursor;
       for (const k of lw.keys) { const t = String((await env.HR_KV.get(k.name)) || ''); if (!/gravado no RH/.test(t)) continue;
         for (const mm of t.matchAll(/\*?([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{1,30}?)\*?:\s*\(?(\d{2})\)?\s*(\d{4,5})-?(\d{4})\s*gravado no RH/g)) itens.unshift({ nm: mm[1], tel: normalizarBR("55" + mm[2] + mm[3] + mm[4]) }); }
@@ -36356,20 +36355,7 @@ async function pontoLembretes(env, cfg) {
   }
 }
 
-// v435: Hugo FUNCIONÁRIO (74 99979-1161) x Hugo CLIENTE (74 98872-2812) estavam trocados: o funcionário recebia o Pix/produção do cliente e o cliente recebia a lista do funcionário. Desfaz uma vez.
-async function fixHugoV435(env) {
-  if (!(await umaVez(env, 'fix:v435hugo2', 30))) return;
-  const FUNC = '5574999791161', CLI = '5574988722812', cfg = await pontoCfg(env), cf = cfg.funcs.find(x => /^hugo\b/.test(normaliza(x.nome || '')));
-  const log = [];
-  if (cf) { let t2 = {}, tf = {}; try { t2 = JSON.parse((await env.HR_KV.get('eq:tels2')) || '{}') || {}; } catch (_) {} try { tf = JSON.parse((await env.HR_KV.get('eq:telfix')) || '{}') || {}; } catch (_) {}
-    delete t2['88722812']; delete t2['n:88722812']; t2['99791161'] = String(cf.id); t2['n:99791161'] = FUNC; tf[String(cf.id)] = FUNC;
-    cf.tel = FUNC; await pontoCfgSalvar(env, cfg); await env.HR_KV.put('eq:tels2', JSON.stringify(t2)); await env.HR_KV.put('eq:telfix', JSON.stringify(tf));
-    await equipeAtualizar(env, { funcionario: cf.nome, telefone: FUNC }).catch(() => null); log.push('funcionário Hugo → (74) 99979-1161'); }
-  const peds = await pedidosProducao(env, p => ultimos8(p.from || '') === '99791161' && /hugo/.test(normaliza(p.nome || ''))).catch(() => []);
-  for (const p of peds) { p.from = CLI; p.telCorrigidoEm = Date.now(); await salvarPedido(env, p); log.push(`pedido ${p.nome} (${p.id}) → (74) 98872-2812`); }
-  await notificarDono(env, Date.now(), '🔧 *Corrigi a troca dos dois Hugos:*\n' + (log.length ? log.map(l => '• ' + l).join('\n') : '• nada para mudar') + '\n\nO Pix e os avisos do peitoril tinham ido para o Hugo funcionário; daqui pra frente vão para o cliente. Se quiser, reenvie o Pix: _manda o pix do Hugo_.').catch(() => {});
-}
-// v435: pedido de cliente com o número de um FUNCIONÁRIO → avisa o dono (uma vez por pedido)
+// v435 (correção única dos dois Hugos): já rodou; removida para não deixar telefones no código público
 async function pedTelDeFuncionario(env, p) {
   if (!p || !p.from || p.funcCliente || ehDono(env, p.from)) return;
   const u = ultimos8(p.from), cfg = await pontoCfg(env), f = (cfg.funcs || []).find(x => !x.inativo && x.tel && ultimos8(x.tel) === u); if (!f) return;
@@ -36377,7 +36363,6 @@ async function pedTelDeFuncionario(env, p) {
   await notificarDono(env, Date.now(), `⚠️ O pedido de *${p.nome || 'cliente'}* está com o número do funcionário *${f.nome}* (${fmtNumero(p.from)}). Se é outro cliente com o mesmo nome, me mande o número certo: _número do cliente ${String(p.nome || '').split(' ')[0]}: 74 9xxxx-xxxx_.`).catch(() => {});
 }
 async function pontoRotina(env) {
-  await fixHugoV435(env).catch(e => falhou(env, 'fix hugo', e));
   await pontoLoteEnviar(env).catch(e => console.log('lote ponto', e && e.message)); // v434
   await donoJuntarEnviar(env).catch(e => console.log('caixa dono', e && e.message));
   const cfg = await pontoCfg(env);
@@ -36407,7 +36392,6 @@ async function pontoRotina(env) {
   if (await umaVez(env, 'telfix:v246', 3650)) { const cfgT = await pontoCfg(env); for (const f of cfgT.funcs) if (f.tel) await eqTelGravar(env, f.id, f.tel, 'já cadastrado').catch(() => {}); } // v246
   await gbpRotina(env).catch(e => console.log('[GBP] rotina:', e.message)); // v418
   { const agB = agoraBahia(); if (agB.min >= 7 * 60 && agB.min < 9 * 60 && await umaVez(env, 'bolavis:' + dataBahia(), 1)) await bolPainel(env, numeroDono(env), true).catch(e => console.log('boletos aviso', e && e.message)); } // v417: aviso diário dos boletos
-  if (await umaVez(env, 'eqfix:v414hugo', 30)) { try { const c0 = await pontoCfg(env), fz = c0.funcs.find(f => f.tel && ultimos8(f.tel) === '88722812'); if (fz) { const r = await eqDesfazerTel(env, fz.id, fz.tel); if (r) await pontoAvisarDono(env, `🔧 Me corrigi: o número (74) 98872-2812 é do *cliente* Hugo (peitoris), não do funcionário. O cadastro do funcionário *${r.nome}* voltou ${r.velho ? 'para ' + fmtNumero(r.velho) : 'para sem número (mande o contato dele com "esse é o funcionário Hugo")'}.`); } } catch (e) { console.log('fix hugo', e && e.message); } } // v414
   if (await umaVez(env, 'eqctth:v226', 30)) await eqContatosHistorico(env).then(r => { if (r.feitos.filter(x => !x.ja).length) return pontoAvisarDono(env, `✅ Cadastrei na equipe pelos contatos que o senhor me mandou:\n${eqResumoCadastro(r.cfg, r.feitos.filter(x => !x.ja))}`); }).catch(e => console.log('hist contatos', e && e.message)); // v225
 
   await eqAutoCadastroRotina(env).catch(e => console.log('autocadastro equipe', e && e.message)); // v224
