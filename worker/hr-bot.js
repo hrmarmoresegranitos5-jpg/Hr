@@ -38413,7 +38413,7 @@ footer{background:#111814;color:#7f8781;font-size:13px;padding:22px 0 calc(90px 
   <nav><a class="m" href="#obras">Obras</a><a class="m" href="#pedras">Pedras</a><a href="/loja">Loja</a><a class="z" id="zap1" href="#" target="_blank" rel="noopener">Orçamento</a></nav>
 </div></header>
 <section class="hero"><div class="w">
-  <h1 id="h1"><span>Pedra</span><span>sob</span><span>medida.</span></h1>
+  <h1 id="h1"><span>Pedra</span> <span>sob</span> <span>medida.</span></h1>
   <div class="sub">
     <p>Bancadas, pias, escadas, soleiras e pisos em granito, mármore e quartzito. A gente mede, corta e instala, em Pilão Arcado e região.</p>
     <div class="ctas"><a class="bt z" id="zap2" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg>Pedir orçamento</a><a class="bt l" href="/projeto">Montar meu projeto</a></div>
