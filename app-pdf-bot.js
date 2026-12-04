@@ -65,6 +65,7 @@
     var q = u.q || {}; if (!(u.num || q.orcNum || q.id) || u.blob.size > 6 * 1024 * 1024) return;
     b64(u.blob).then(function (pdf) {
       return fetch(base() + '/bot/orcpdf/guardar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ qId: q.id || '', orcNum: u.num || q.orcNum || '', cliente: q.cli || '', cliCod: codDe(q), tel: telDe(q), valor: q._vistaCalc != null ? q._vistaCalc : (q.vista || q.parc || 0), pedido: pedidoDe(q), arquivo: u.nome, resumo: resumoDe(q), link: linkDe(q), pdf: pdf }) });
+    }).then(function (r) { return r && r.json ? r.json() : null; }).then(function (j) { if (j && j.link && window._ultimoPdf === u) u.link = j.link; // v451: link da página do orçamento para a legenda do Compartilhar
     }).catch(function () {});
   }, 3000);
 

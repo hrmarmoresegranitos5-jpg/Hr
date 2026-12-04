@@ -9277,6 +9277,21 @@ function gerarPDF(){
         enableBtn('pdfBtnShare','&#8599; Compartilhar',function(){
           var pdfFile=new File([pdfBlob],fileName,{type:'application/pdf'});
           var sd={title:'Orcamento '+orcNum+' — '+q.cli,text:emp.nome+'\n'+(_pdfIsProj?'Valor do projeto R$ '+fm(_projTotal)+(_dProj?' (desconto de R$ '+fm(_dProj.off)+' = '+_pctTxt(_dProj.pct)+'%, de R$ '+fm(_dProj.de)+')':'')+' — até 8× R$ '+fm(_proj8)+' sem juros ou '+(_projBaixo?'tudo na entrega':'50% + 50%'):(_pdfIsParc||_pdfIsPrazoDesc)?(_pdfIsPrazoDesc?'Valor do projeto R$ '+fm(q.vista)+(_dPrazo?' (desconto de R$ '+fm(_dPrazo.off)+' = '+_pctTxt(_dPrazo.pct)+'%)':'')+' ou ':'')+'10× R$ '+fm(_p10(q))+' (total R$ '+fm(q.parc)+')':(_pdfIsTres?'3 etapas: R$ '+fm(_pdfT.entrada)+' + R$ '+fm(_pdfT.meio)+' + R$ '+fm(_pdfT.entrega)+' (total R$ '+fm(_pdfT.total)+')':'R$ '+fm(q.vista)+' a vista'))};
+          // v451: legenda curta que puxa o fechamento + link da página do orçamento (o bot avisa quando o cliente abre)
+          try{
+            var _pn=String(q.cli||'').trim().split(/\s+/)[0]||'', _u=window._ultimoPdf, _lk=_u&&_u.num===orcNum&&_u.link?_u.link:'';
+            var _preco=_pdfIsMisto||_pdfIsTres||_pdfIsPrazoDesc||_pdfCeara?null
+              :_pdfIsProj?'Valor total: R$ '+fm(_projTotal)+', em até 8x sem juros no cartão'+(_projBaixo?' ou tudo no dia da entrega.':' ou metade ao assinar e metade na entrega.')
+              :_pdfIsParc?'Valor: 10x de R$ '+fm(_p10(q))+' no cartão (total R$ '+fm(q.parc||q.vista)+').'
+              :(q.parc>q.vista+0.004?'À vista: R$ '+fm(q.vista)+(_pdfPctVista>0?' ('+_pctTxt((q.parc-q.vista)/q.parc*100)+'% de desconto)':'')+', ou 10x de R$ '+fm(_p10(q))+' no cartão.':'Valor: R$ '+fm(q.vista)+'.');
+            if(_preco){
+              sd.text=['Olá'+(_pn?', '+_pn:'')+'! Segue o seu orçamento da '+emp.nome+(q.mat&&!_soInstPDF?' em '+q.mat:'')+'.',
+                _preco,
+                _pdS&&_pdS.dataEst?'Fechando hoje, a entrega fica para '+fd(_pdS.dataEst).slice(0,5)+'. A agenda de produção vai preenchendo, então quem confirma primeiro garante a data.':'',
+                _lk?'Veja os detalhes, fotos de obras e as formas de pagamento: '+_lk:'',
+                'Posso reservar a sua vaga?'].filter(Boolean).join('\n\n');
+            }
+          }catch(e){}
           if(navigator.canShare&&navigator.canShare({files:[pdfFile]}))sd.files=[pdfFile];
           navigator.share(sd).catch(function(){});
         });

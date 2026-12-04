@@ -30169,7 +30169,8 @@ async function rotaBotInterna(req, env, url) {
       const s2 = await orcMandarDaBiblioteca(env, esp.num, h).catch(e => ({ ok: false, texto: e.message }));
       await enviar(env, numeroDono(env), s2.ok ? `${r.orcNum} chegou do app e já foi para ${esp.nome || h.cliente}: ${s2.texto}` : `${r.orcNum} chegou, mas não consegui mandar: ${String(s2.texto || '').slice(0, 120)}`).catch(() => {});
     }
-    return jsonR({ ok: true, orcNum: r.orcNum });
+    const olUrl = r.orcNum && !/instala/i.test(r.projeto || '') ? await olCriar(env, { orcNum: r.orcNum, qId: r.qId, cliente: r.cliente }).catch(() => '') : ''; // v451: link para a legenda do Compartilhar
+    return jsonR({ ok: true, orcNum: r.orcNum, link: olUrl });
   }
   if (p === '/bot/orcamento/enviar' && req.method === 'POST') { // v107: "Enviar pelo bot" na tela do PDF do app
     const body = await req.json().catch(() => null); if (!body) return jsonR({ ok: false, erro: 'JSON inválido' });
