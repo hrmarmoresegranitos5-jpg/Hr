@@ -17971,6 +17971,12 @@ async function mpPaginaPagamento(env, ref, valor, desc, base) {
   return j.init_point;
 }
 
+function lkMsgCliente(env, ref, valor, desc) { // v464: mensagem oficial de cobrança para encaminhar
+  const empresa = env.EMPRESA || 'HR Mármores e Granitos', dCli = String(desc || '').replace(/\s*\((sem entrada|entrada|sinal)[^)]*\)\s*/gi, ' ').replace(/\s+/g, ' ').trim();
+  return [`*${empresa}*`, '', 'Olá! Segue o link oficial para o seu pagamento:', '', ...(dCli ? [`*${dCli}*`] : []), `Valor: *R$ ${reais(valor)}*`, '',
+    'Pague por Pix ou cartão de crédito, com segurança:', `https://${env.DOMINIO_SITE || DOMINIO_SITE}/pagar/${ref}`, '',
+    'Assim que o pagamento for confirmado, você recebe o aviso por aqui.', `_CNPJ ${env.EMPRESA_CNPJ || '64.639.182/0001-28'}_`].join('\n');
+}
 async function mpCriarLink(env, from, a) {
   if (!mpAtivo(env)) return { erro: true, texto: 'O Mercado Pago não está ligado no bot (falta MP_ACCESS_TOKEN no Cloudflare). Diga isso ao Sr. Hangel.' };
   const valor = centavosMP(a && a.valor);
@@ -17978,6 +17984,10 @@ async function mpCriarLink(env, from, a) {
   const desc = String((a && a.descricao) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (desc.length < 3) return { erro: true, texto: 'Falta a descrição do que está sendo cobrado. Pergunte ao Sr. Hangel em poucas palavras.' };
   const forma = ['pix', 'link'].includes(String((a && a.forma) || '')) ? a.forma : 'ambos';
+  // v464: a mesma cobrança (valor + descrição) pedida de novo em 20 min não cria outra: reenvia a mensagem da que já existe
+  const kDup = 'lkdup:' + valor.toFixed(2) + ':' + normaliza(desc).replace(/[^a-z0-9]/g, '').slice(0, 40);
+  { const ja = await env.HR_KV.get(kDup).catch(() => null); if (ja && !(a && a.cliente)) { let jl = null; try { jl = JSON.parse((await env.HR_KV.get('lk:' + ja)) || 'null'); } catch (_) {}
+      if (jl) { await enviarTextoPuro(env, from, lkMsgCliente(env, ja, valor, desc)).catch(() => {}); return { texto: `Essa cobrança (R$ ${reais(valor)}, ${desc}) já tinha sido criada há poucos minutos; reenviei ao Sr. Hangel a mensagem com o link oficial para encaminhar. NÃO crie outra. Responda só que está acima.` }; } } }
   const ref = 'lk-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const base = await urlDoWorker(env);
 
@@ -17989,7 +17999,7 @@ async function mpCriarLink(env, from, a) {
   // v49: página de pagamento própria da HR (bonita, sem nome de pessoa); o cartão continua no Mercado Pago
   const mpSite = site;
   if (/^https:/.test(base || '')) {
-    site = base.replace(/\/+$/, '') + '/pagar/' + ref;
+    site = 'https://' + (env.DOMINIO_SITE || DOMINIO_SITE) + '/pagar/' + ref; // v464: link oficial (domínio da HR)
     if (pix && pix.qr) await env.HR_KV.put('lkqr:' + ref, pix.qr, { expirationTtl: 8 * 86400 }).catch(() => {});
   }
 
@@ -18012,9 +18022,9 @@ async function mpCriarLink(env, from, a) {
       await postarMsg(env, from, { type: 'interactive', interactive: { type: 'cta_url', header: { type: 'text', text: 'Cobrança criada' }, body: { text: intro.slice(0, 1024) }, footer: { text: rodape }, action: { name: 'cta_url', parameters: { display_text: 'Abrir pagamento', url: site } } } });
     } catch (e) { console.log('[BOT] botão de link:', e.message); await enviar(env, from, intro + '\n\n' + site); }
   } else await enviar(env, from, '*Cobrança criada*\n\n' + intro + '\n\n_' + rodape + '_');
-  if (site) { // v463: mensagem pronta para o senhor segurar e encaminhar ao cliente (o link do botão não dá para encaminhar)
-    const dCli = String(desc || '').replace(/\s*\((sem entrada|entrada|sinal)[^)]*\)\s*/gi, ' ').trim();
-    await enviarTextoPuro(env, from, `Olá! Segue o link para pagamento de R$ ${reais(valor)}${dCli ? ' (' + dCli + ')' : ''} da ${empresa}. Pode pagar por Pix ou cartão:\n${site}`).catch(() => {});
+  if (site) { // v463/v464: mensagem bonita, pronta para o senhor segurar e encaminhar ao cliente (o link do botão não dá para encaminhar)
+    await enviarTextoPuro(env, from, lkMsgCliente(env, ref, valor, desc)).catch(() => {});
+    await env.HR_KV.put(kDup, ref, { expirationTtl: 20 * 60 }).catch(() => {});
   }
   if (pix) {
     try { await enviarComBotoes(env, from, '*Pix copia e cola*\nToque abaixo para receber o código pronto para encaminhar.', [{ id: 'pixcopia|' + ref, titulo: 'Copiar Pix' }]); }
