@@ -38500,51 +38500,91 @@ async function rotaPagar(req, env, url) {
   const protocolo = 'HR-' + ref.replace(/^lk-/, '').toUpperCase();
   const venc = lk.em ? new Date(lk.em + 7 * 86400000).toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' }) : '';
   const pixVence = lk.em && Date.now() > lk.em + 24 * 3600000;
-  const cnpj = env.EMPRESA_CNPJ ? `CNPJ ${esc(env.EMPRESA_CNPJ)}` : '';
+  // v465: página de pagamento profissional — emissor completo (CNPJ, endereço, contato), dados da cobrança, Pix/cartão, comprovante
+  const cnpjN = env.EMPRESA_CNPJ || '64.639.182/0001-28', dom = env.DOMINIO_SITE || DOMINIO_SITE;
+  const zap = String(env.WHATSAPP_PUBLICO || '').replace(/\D/g, '') || String((await igNumeroWhats(env).catch(() => '')) || '').replace(/\D/g, '');
+  const emissao = lk.em ? new Date(lk.em).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
+  const pixAte = lk.em ? new Date(lk.em + 24 * 3600000).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
+  const pagoEm = lk.pagoEm ? new Date(lk.pagoEm).toLocaleString('pt-BR', { timeZone: 'America/Bahia', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' às') : '';
+  const descCli = String(lk.desc || '').replace(/\s*\((sem entrada|entrada|sinal)[^)]*\)\s*/gi, ' ').trim();
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pagamento · ${esc(empresa)}</title><meta name="theme-color" content="#0f0c00">
-<meta property="og:title" content="Pagamento · ${esc(empresa)}"><meta property="og:description" content="R$ ${reais(lk.valor)} — ${esc(lk.desc)}">
+<title>Pagamento · ${esc(empresa)}</title><meta name="theme-color" content="#0f0c00"><meta name="robots" content="noindex">
+<meta property="og:title" content="Pagamento · ${esc(empresa)}"><meta property="og:description" content="R$ ${reais(lk.valor)} — ${esc(descCli)}"><meta property="og:image" content="https://${esc(dom)}/portfolio/img/logo/1">
+<link rel="icon" href="/portfolio/img/logo/1">
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4efe4;color:#222}
-.top{background:#0f0c00;padding:26px 20px 70px;text-align:center;border-bottom:3px solid #C9A84C}
-.marca{font-size:13px;letter-spacing:4px;color:#C9A84C;font-weight:800}.marca2{font-size:24px;color:#fff;font-weight:800;margin-top:2px}
-.sub{font-size:10px;letter-spacing:3px;color:rgba(201,168,76,.7);margin-top:6px}
-.card{max-width:440px;margin:-52px auto 16px;background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.12);overflow:hidden}
-.val{padding:22px 20px 18px;text-align:center;border-bottom:1px solid #eee5d0;background:linear-gradient(180deg,#fffdf7,#fbf4e2)}
-.lbl{font-size:10px;letter-spacing:3px;color:#a8862e;font-weight:800;text-transform:uppercase}
-.preco{font-size:42px;font-weight:900;color:#7a4400;letter-spacing:-1px;margin:6px 0 4px}.desc{font-size:15px;color:#444}
-.prot{font-size:11px;color:#999;margin-top:8px}
-.sec{padding:18px 20px;border-bottom:1px solid #f0ead8}.sec h3{margin:0 0 10px;font-size:16px;color:#3a2000}
-.qr{display:block;width:210px;height:210px;margin:6px auto 12px;border:1px solid #eee;border-radius:12px;padding:8px;background:#fff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4efe4;color:#222;-webkit-font-smoothing:antialiased}
+.top{background:radial-gradient(120% 90% at 80% 0%,#2a2210 0%,#0f0c00 60%);padding:22px 20px 78px;border-bottom:3px solid #C9A84C}
+.tw{max-width:480px;margin:0 auto;display:flex;align-items:center;gap:12px}
+.logo{flex:none;width:54px;height:54px;border-radius:50%;border:2px solid #C9A84C;background:#1a1408 center/cover no-repeat}
+.nm{color:#fff;font-weight:800;font-size:18px;line-height:1.15}.nm small{display:block;color:rgba(201,168,76,.8);font-size:10.5px;letter-spacing:2.5px;font-weight:700;margin-top:3px;text-transform:uppercase}
+.seg0{margin-left:auto;font-size:11px;color:#9fd8a5;border:1px solid rgba(159,216,165,.35);border-radius:20px;padding:5px 10px;white-space:nowrap}
+.wrap{max-width:480px;margin:-56px auto 0;padding:0 14px 28px}
+.card{background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.10);overflow:hidden;margin-bottom:14px}
+.val{padding:20px 20px 16px;text-align:center;background:linear-gradient(180deg,#fffdf7,#fbf4e2);border-bottom:1px solid #eee5d0}
+.st{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.5px;border-radius:20px;padding:5px 12px;background:#fff3d6;color:#8a5a00;border:1px solid #f0d58a}
+.st.pg{background:#e7f6ea;color:#1e6b2c;border-color:#a9dcb3}
+.lbl{font-size:10px;letter-spacing:3px;color:#a8862e;font-weight:800;text-transform:uppercase;margin-top:12px}
+.preco{font-size:44px;font-weight:900;color:#7a4400;letter-spacing:-1px;margin:4px 0 2px}.desc{font-size:15px;color:#333;font-weight:600}
+.dl{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid #f0ead8}.dl div{padding:11px 16px;border-bottom:1px solid #f4efe2}.dl div:nth-child(odd){border-right:1px solid #f4efe2}
+.dl b{display:block;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#a8862e;margin-bottom:3px}.dl span{font-size:13.5px;color:#333;word-break:break-word}
+.sec{padding:18px 20px;border-bottom:1px solid #f0ead8}.sec h3{margin:0 0 4px;font-size:16px;color:#3a2000;display:flex;align-items:center;gap:8px}.sec p.s{margin:0 0 12px;font-size:12.5px;color:#888}
+.qr{display:block;width:200px;height:200px;margin:6px auto 12px;border:1px solid #eee;border-radius:12px;padding:8px;background:#fff}
 .cod{font-family:ui-monospace,monospace;font-size:11px;word-break:break-all;background:#f7f3ea;border:1px dashed #d8c99c;border-radius:10px;padding:10px;color:#555;max-height:72px;overflow:hidden}
-.bt{display:block;width:100%;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:800;cursor:pointer;text-align:center;text-decoration:none;margin-top:10px}
-.ouro{background:linear-gradient(135deg,#d9b95c,#C9A84C);color:#1a1200}.esc{background:#0f0c00;color:#C9A84C}
-.passo{font-size:13px;color:#666;line-height:1.6;margin-top:10px}
-.ok{display:none;padding:34px 20px;text-align:center}.ok .ic{width:70px;height:70px;border-radius:50%;background:#2e7d32;color:#fff;font-size:40px;line-height:70px;margin:0 auto 12px}
-.rod{text-align:center;font-size:11px;color:#9a8c6a;padding:6px 20px 30px;line-height:1.6}
-.seg{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:#2e7d32;font-weight:700;padding:12px}
+.bt{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:800;cursor:pointer;text-decoration:none;margin-top:10px}
+.ouro{background:linear-gradient(135deg,#d9b95c,#C9A84C);color:#1a1200}.esc{background:#0f0c00;color:#C9A84C}.zap{background:#1fa855;color:#fff}.cl{background:#fff;color:#3a2000;border:1px solid #e2d6b4}
+.passos{margin:12px 0 0;padding:0;list-style:none;counter-reset:p}.passos li{counter-increment:p;font-size:13px;color:#555;line-height:1.5;padding:4px 0 4px 30px;position:relative}
+.passos li:before{content:counter(p);position:absolute;left:0;top:4px;width:20px;height:20px;border-radius:50%;background:#f3ead2;color:#8a5a00;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.band{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.band span{font-size:11px;color:#555;border:1px solid #e6dcc2;border-radius:6px;padding:3px 7px;background:#fbf8f1}
+.ok{display:none;padding:28px 20px 18px;text-align:center}.ok .ic{width:68px;height:68px;border-radius:50%;background:#2e7d32;color:#fff;font-size:38px;line-height:68px;margin:0 auto 10px}
+.trust{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px}.trust div{text-align:center;font-size:11px;color:#555;line-height:1.35}.trust i{display:block;font-style:normal;font-size:20px;margin-bottom:4px}
+.emi{padding:16px 20px}.emi h4{margin:0 0 10px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#a8862e}
+.emi .l{font-size:13px;color:#444;line-height:1.7}.emi .l b{color:#222}
+.links{display:flex;gap:8px;margin-top:12px}.links a{flex:1;text-align:center;font-size:12.5px;font-weight:700;text-decoration:none;color:#3a2000;border:1px solid #e2d6b4;border-radius:10px;padding:10px 6px;background:#fffdf7}
+.rod{text-align:center;font-size:11px;color:#9a8c6a;padding:4px 20px 26px;line-height:1.6}
+@media print{.top,.trust,.links,#pagar,.bt{display:none!important}.wrap{margin:0}.card{box-shadow:none}}
 </style></head><body>
-<div class="top"><div class="marca">${esc(e1.toUpperCase())}</div><div class="marca2">${esc(eR.join(' ') || '')}</div><div class="sub">MÁRMORE · GRANITO · QUARTZITO</div></div>
+<div class="top"><div class="tw"><div class="logo" style="background-image:url('/portfolio/img/logo/1')"></div><div class="nm">${esc(empresa)}<small>Mármore · Granito · Quartzito</small></div><div class="seg0">🔒 Página segura</div></div></div>
+<div class="wrap">
 <div class="card">
- <div class="val"><div class="lbl">Valor a pagar</div><div class="preco">R$ ${reais(lk.valor)}</div><div class="desc">${esc(lk.desc)}</div><div class="prot">Protocolo ${protocolo}${venc ? ' · válido até ' + venc : ''}</div></div>
- <div id="ok" class="ok"><div class="ic">✓</div><h2 style="margin:0 0 6px;color:#2e7d32">Pagamento confirmado</h2><div style="color:#555">Obrigada! A ${esc(empresa)} já recebeu o seu pagamento.</div></div>
+ <div class="val"><span class="st${lk.pago ? ' pg' : ''}" id="st">${lk.pago ? '✓ Pago' : 'Aguardando pagamento'}</span>
+  <div class="lbl">Valor a pagar</div><div class="preco">R$ ${reais(lk.valor)}</div><div class="desc">${esc(descCli)}</div></div>
+ <div class="dl">
+  ${lk.cli ? `<div><b>Cliente</b><span>${esc(lk.cli)}</span></div>` : ''}
+  <div><b>Protocolo</b><span>${protocolo}</span></div>
+  ${emissao ? `<div><b>Emitida em</b><span>${emissao}</span></div>` : ''}
+  ${venc ? `<div><b>Válida até</b><span>${venc}</span></div>` : ''}
+  <div><b>Recebedor</b><span>${esc(empresa)}</span></div>
+  <div><b>CNPJ</b><span>${esc(cnpjN)}</span></div>
+ </div>
+ <div id="ok" class="ok"><div class="ic">✓</div><h2 style="margin:0 0 6px;color:#2e7d32">Pagamento confirmado</h2><div style="color:#555;font-size:14px">Obrigada! A ${esc(empresa)} já recebeu o seu pagamento${pagoEm ? ' em ' + pagoEm : ''}.<br>Guarde esta página como comprovante.</div>
+  <button class="bt cl" onclick="window.print()">🧾 Salvar / imprimir comprovante</button></div>
  <div id="pagar">
- ${lk.codigo && !pixVence ? `<div class="sec"><h3>💠 Pagar com Pix</h3>
+ ${lk.codigo && !pixVence ? `<div class="sec"><h3>💠 Pagar com Pix</h3><p class="s">Aprovação na hora${pixAte ? ' · código válido até ' + pixAte : ''}</p>
   ${qr ? `<img class="qr" alt="QR Code Pix" src="data:image/png;base64,${qr}">` : ''}
   <div class="cod" id="cod">${esc(lk.codigo)}</div>
   <button class="bt ouro" id="cp">Copiar código Pix</button>
-  <div class="passo">No app do seu banco, escolha <b>Pix › Pix Copia e Cola</b>, cole o código e confirme. A confirmação aparece aqui na hora.</div></div>` : ''}
- ${lk.mp ? `<div class="sec"><h3>💳 Pagar com cartão</h3><a class="bt esc" href="${esc(lk.mp)}">Pagar com cartão de crédito</a><div class="passo">Você vai para o ambiente seguro do Mercado Pago para digitar os dados do cartão.</div></div>` : ''}
+  <ol class="passos"><li>Toque em <b>Copiar código Pix</b>.</li><li>No app do seu banco, escolha <b>Pix › Pix Copia e Cola</b>.</li><li>Cole, confira o nome <b>${esc(empresa)}</b> e confirme.</li></ol>
+  <p class="s" style="margin:10px 0 0">A confirmação aparece nesta página sozinha, em poucos segundos.</p></div>` : (lk.codigo ? `<div class="sec"><h3>💠 Pix</h3><p class="s">O código Pix desta cobrança venceu. Peça um novo pelo WhatsApp ou pague com cartão abaixo.</p></div>` : '')}
+ ${lk.mp ? `<div class="sec"><h3>💳 Cartão de crédito</h3><p class="s">Parcele no cartão pelo ambiente seguro do Mercado Pago.</p>
+  <a class="bt esc" href="${esc(lk.mp)}">Pagar com cartão de crédito</a>
+  <div class="band"><span>Visa</span><span>Mastercard</span><span>Elo</span><span>Hipercard</span><span>American Express</span></div></div>` : ''}
  </div>
- <div class="seg">🔒 Pagamento processado com segurança pelo Mercado Pago</div>
+ <div class="trust"><div><i>🔒</i>Dados protegidos e criptografados</div><div><i>✅</i>Pagamento via Mercado Pago</div><div><i>🧾</i>Confirmação automática</div></div>
 </div>
-<div class="rod"><b>${esc(empresa)}</b>${cnpj ? '<br>' + cnpj : ''}<br>Dúvidas? Responda a nossa conversa no WhatsApp.</div>
+<div class="card emi"><h4>Quem está cobrando</h4>
+ <div class="l"><b>${esc(empresa)}</b><br>CNPJ ${esc(cnpjN)}<br>${esc(ENDERECO_MARMORARIA)} · Pilão Arcado – BA${env.EMPRESA_TEL ? '<br>Telefone ' + esc(env.EMPRESA_TEL) : ''}</div>
+ ${zap ? `<a class="bt zap" href="https://wa.me/${zap}?text=${encodeURIComponent('Olá! Sobre o pagamento ' + protocolo + ' (R$ ' + reais(lk.valor) + ').')}">Falar com a HR no WhatsApp</a>` : ''}
+ <div class="links"><a href="https://${esc(dom)}">Nosso site</a><a href="https://${esc(dom)}/obras">Obras</a><a href="https://instagram.com/hrmarmoregranito">Instagram</a></div>
+</div>
+<div class="rod">Esta cobrança foi emitida por ${esc(empresa)} (CNPJ ${esc(cnpjN)}).<br>Confira sempre o nome do recebedor antes de pagar.</div>
+</div>
 <script>
 var cp=document.getElementById('cp');if(cp)cp.onclick=function(){var t=document.getElementById('cod').textContent;
  function feito(){cp.textContent='✓ Código copiado!';setTimeout(function(){cp.textContent='Copiar código Pix';},2500);}
  if(navigator.clipboard)navigator.clipboard.writeText(t).then(feito,function(){prompt('Copie o código:',t);});else prompt('Copie o código:',t);};
-function ver(){fetch(location.pathname.replace(/\\/$/,'')+'/status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){if(j.pago){document.getElementById('pagar').style.display='none';document.getElementById('ok').style.display='block';}else setTimeout(ver,5000);}).catch(function(){setTimeout(ver,8000);});}
-${lk.pago ? "document.getElementById('pagar').style.display='none';document.getElementById('ok').style.display='block';" : 'setTimeout(ver,4000);'}
+function pago(){document.getElementById('pagar').style.display='none';document.getElementById('ok').style.display='block';var s=document.getElementById('st');s.textContent='✓ Pago';s.className='st pg';}
+function ver(){fetch(location.pathname.replace(/\\/$/,'')+'/status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){if(j.pago)pago();else setTimeout(ver,4000);}).catch(function(){setTimeout(ver,6000);});}
+${lk.pago ? 'pago();' : 'setTimeout(ver,4000);'}
 </script></body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
