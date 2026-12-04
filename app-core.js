@@ -9305,6 +9305,8 @@ function gerarPDF(){
             }
           }catch(e){}
           if(navigator.canShare&&navigator.canShare({files:[pdfFile]}))sd.files=[pdfFile];
+          // v453: o WhatsApp descarta a legenda ao receber arquivo — deixa copiada para colar no campo "Adicione uma legenda"
+          try{ if(sd.files&&navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(sd.text).catch(function(){}); toast('Legenda copiada: no WhatsApp, segure no campo da legenda e toque em Colar'); } }catch(e){}
           navigator.share(sd).catch(function(){});
         });
       }
