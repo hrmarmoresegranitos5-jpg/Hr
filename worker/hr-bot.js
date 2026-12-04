@@ -1152,7 +1152,7 @@ async function projetoNosPedidos(env, opc = {}) {
     const feitos = (ped.prodLog || []).filter(l => ['corte', 'acabamento', 'polimento', 'fabricacao'].includes(l.e)).map(l => l.e);
     L.push(`*${ped.nome}* — projeto do ${ped.projetoDe}\n${pcs}\nCorte: ${vPt(antes.corte)} → *${vPt(ptsEtapa(ped, 'corte'))} pts* · ${pedComplexo(ped) ? 'Fabricação' : 'Acabamento'}: ${vPt(antes.acab)} → *${vPt(ptsEtapa(ped, pedComplexo(ped) ? 'fabricacao' : 'acabamento'))} pts*${conta ? '\n\n*Como cheguei nos pontos:*\n' + conta : ''}${semNome ? '\n_Esse PDF é antigo e não diz o que é cada peça (pé, saia, frontão). Gere o PDF de novo no app que eu refaço a conta certinha._' : ''}${feitos.length ? `\n_Já feito: ${[...new Set(feitos)].join(', ')} — os pontos de quem fez já mudaram._` : ''}`);
   }
-  if (opc.avisar && (L.length || (opc.faltas && faltam.length))) await notificarDono(env, Date.now(), ['📐 *Estudei o projeto pelo orçamento do app*', ...L, ...(opc.faltas && faltam.length ? [`Sem orçamento com as peças: ${faltam.join(', ')}. Abra o orçamento no app e gere o PDF que eu recalculo sozinho.`] : [])].join('\n\n')).catch(() => {});
+  if (opc.avisar && (L.length || (opc.faltas && faltam.length))) await donoJuntar(env, ['📐 *Estudei o projeto pelo orçamento do app*', ...L.map(t => String(t).split('\n*Como cheguei')[0].split('\n\n*Como cheguei')[0]), ...(opc.faltas && faltam.length ? [`Sem orçamento com as peças: ${faltam.join(', ')}. Abra o orçamento no app e gere o PDF que eu recalculo sozinho.`] : [])].join('\n\n')).catch(() => {});
   return { feitos: L.length, faltam };
 }
 // id de mídia da Meta válido (vence em ~30 dias): reaproveita ou sobe de novo a partir do PDF guardado
@@ -2822,6 +2822,7 @@ async function tratarBotao(env, from, id, F) {
   if (id.startsWith('pr_ok|') || id.startsWith('pr_no|')) return pontoBotaoRede(env, from, id); // v34: HR Ponto, rede nova
   if (id.startsWith('ppd_ok|') || id.startsWith('ppd_no|')) return pontoPedidoBotao(env, from, id); // v85
   if (id.startsWith('pb_ok|') || id.startsWith('pb_no|')) return pontoBatidaBotao(env, from, id); // v85
+  if (id.startsWith('pbl_ok|') || id.startsWith('pbl_um|')) return pontoLoteBotao(env, from, id); // v434
   if (/^sai_(ok|no|at|an)\|/.test(id)) return saiBotao(env, from, id); // v131
   if (id.startsWith('vl_ok|') || id.startsWith('vl_no|')) { await valeBotaoDono(env, from, id); return true; }
   if (id.startsWith('au_ok|') || id.startsWith('au_no|')) { await ausBotaoDono(env, from, id); return true; } // v328 // v46: vale pelo WhatsApp
@@ -10165,7 +10166,7 @@ async function agendaProdDia(env) {
   if (fab && (cortar.length || ret.length)) await enviar(env, fab, [`${avisoTeste(env)}☀️ *Bom dia, ${nomeFabrica(env)}! Hoje:*`, ...(cortar.length ? ['', '*Para cortar:*', ...cortar.map(p => `• ${p.nome} — ${resumoPecas(p)}${p.prontoPrevisto ? ' · pronto até ' + horaTs(p.prontoPrevisto.ts) + (diaIso(p.prontoPrevisto.ts) !== hoje ? ' (' + diaFalado(diaIso(p.prontoPrevisto.ts)) + ')' : '') : ''}`)] : []),
     ...(ret.length ? ['', '*Vêm buscar:*', ...ret.map(p => `• ${p.horaRetirada.hora} — ${p.nome} (${resumoPecas(p)})${cobrarNaEntrega(p) ? ' · receber R$ ' + reais(cobrarNaEntrega(p)) : ''}`)] : [])].join('\n')).catch(() => {});
   if (ent && entregas.length) await enviar(env, ent, [`${avisoTeste(env)}☀️ *Bom dia, ${nomeEntregador(env)}! Entregas de hoje:*`, '', ...entregas.map(p => `• *${horaTs(p.janela.ini)}–${horaTs(p.janela.fim)}* ${p.nome}${p.entrega && p.entrega.endereco ? ' · ' + p.entrega.endereco : ''}${cobrarNaEntrega(p) ? ' · cobrar R$ ' + reais(cobrarNaEntrega(p)) : ' · pago'}${p.trocoPara > cobrarNaEntrega(p) && cobrarNaEntrega(p) ? ' · troco R$ ' + reais(p.trocoPara - cobrarNaEntrega(p)) : ''}${p.fabProntoEm ? '' : ' (ainda na fábrica)'}`)].join('\n')).catch(() => {});
-  if (cortar.length || ret.length || entregas.length) await pontoAvisarDono(env, `☀️ *Produção de hoje:* ${cortar.length} na fábrica · ${entregas.length} entrega(s) · ${ret.length} retirada(s). Mande _produção_ para ver tudo.`).catch(() => {});
+  if (cortar.length || ret.length || entregas.length) await donoJuntar(env, `☀️ *Produção de hoje:* ${cortar.length} na fábrica · ${entregas.length} entrega(s) · ${ret.length} retirada(s). Mande _produção_ para ver tudo.`).catch(() => {});
 }
 // ═════════════════════════════════════════════════════════════════════════════
 // v138: EXPEDIENTE COMBINADO E AVISO À EQUIPE DE VERDADE
@@ -12071,7 +12072,7 @@ async function planoDiaMontar(env) {
 }
 async function planoDiaEnviar(env, forcar) {
   const r = await planoDiaMontar(env); if (r.vazio && !forcar) return;
-  await pontoAvisarDono(env, r.texto).catch(() => {});
+  await donoJuntar(env, r.texto).catch(() => {}); // v434
   for (const { f, p } of r.sug) await enviarComBotoes(env, numeroDono(env), `💡 *${apelidoFunc(r.cfg, f)}* não tem instalação hoje. Passo para ele a fabricação de *${p.nome}* (${resumoPecas(p)}), cortada há ${Math.max(1, Math.round((Date.now() - p.corteEm) / 86400000))} dia(s)${p.fab2Resp ? ' e que está com o ' + (await respNome(env, p.fab2Resp)) : ''}?`, [{ id: 'pdg|' + p.id + '|' + f.id, titulo: 'Passar para ele' }, { id: 'pdg_no', titulo: 'Deixar como está' }]).catch(() => {});
 }
 async function planoDiaRotina(env) {
@@ -14517,7 +14518,7 @@ async function filaRotina(env) { // dias de trabalho, 7h40
   if (!(await umaVez(env, 'fila:' + hoje, 1))) return;
   const l = await filaFuncionarios(env), baixo = [];
   for (const x of l) { const pn = await metaPainel(env, x.id).catch(() => null); if (!pn || !(pn.metaDia > 0)) continue; if (x.pts < pn.metaDia) baixo.push(`• *${x.nome}*: ${vPt(x.pts)} de ${vPt(pn.metaDia)} pontos na fila${x.itens.length ? ' — ' + x.itens.slice(0, 3).join(', ') : ' — *nada na fila*'}`); }
-  if (baixo.length) await pontoAvisarDono(env, [`📋 *Fila de hoje abaixo da meta do dia:*`, ...baixo, '', 'Sem serviço na fila a pessoa não bate a meta. Dá para passar uma tarefa para eles? (ex.: _o Lucas faz o acabamento da Maria_)'].join('\n')).catch(() => {});
+  if (baixo.length) await donoJuntar(env, [`📋 *Fila de hoje abaixo da meta do dia:*`, ...baixo, '', 'Sem serviço na fila a pessoa não bate a meta. Dá para passar uma tarefa para eles? (ex.: _o Lucas faz o acabamento da Maria_)'].join('\n')).catch(() => {});
 }
 // 4) CLIENTE ACOMPANHANDO: avisa quando as peças foram cortadas e quando ficou pronto (só dentro da janela de 24 h do WhatsApp)
 async function cliAcompRotina(env) {
@@ -27434,7 +27435,7 @@ async function crmRotina(env) { // 8h (seg a sáb): só para o Sr. Hangel — re
   if (ret.length) linhas.push('', '*Retornos marcados:*', ...ret.map(l => `• ${l.nome}${l.proxTxt ? ' — ' + l.proxTxt : ''}${l.prox < Date.parse(hoje + 'T00:00:00-03:00') ? ' _(atrasado)_' : ''}`));
   if (par.length) linhas.push('', '*Orçamentos sem resposta há 3+ dias:*', ...par.map(l => `• ${l.nome}${l.valor ? ' · R$ ' + reais(l.valor) : ''} · ${l.parado} dias`));
   linhas.push('', '_Abra Conversas → Funil no app para ver e marcar._');
-  await enviar(env, numeroDono(env), linhas.join('\n')).catch(() => {});
+  await donoJuntar(env, linhas.join('\n')).catch(() => {}); // v434
 }
 async function crmNomesEquipe(env) { const cfg = await pontoCfg(env), m = {}; for (const f of cfg.funcs || []) { const d = String(f.tel || '').replace(/\D/g, ''); if (d.length >= 8 && f.nome) m[d.slice(-8)] = f.nome; } return m; }
 async function eqMidiaListaFuncs(env) { const cfg = await pontoCfg(env); const out = []; for (const f of cfg.funcs || []) { if (f.inativo) continue; const tel = await respTel(env, f.id); if (tel) out.push({ id: f.id, nome: String(f.nome || '').split(' ')[0], tel }); } return out; }
@@ -35731,6 +35732,42 @@ async function pontoRespostaTexto(env, from, msg) {
   if (sim && pd.pr) await pontoBotaoRede(env, from, 'pr_ok|' + pd.pr).catch(() => {});
   return pontoBatidaBotao(env, from, (sim ? 'pb_ok|' : 'pb_no|') + pd.pb);
 }
+// v434: MENOS BAGUNÇA NO WHATSAPP DO DONO — avisos informativos entram numa caixa e saem JUNTOS numa só mensagem (4 min depois do 1º);
+//   batidas de ponto aguardando saem num LOTE com "Confirmar todas".
+async function donoJuntar(env, texto) {
+  let l = []; try { l = JSON.parse((await env.HR_KV.get('dono:buf')) || '[]'); } catch (_) {}
+  l.push({ t: Date.now(), x: String(texto).slice(0, 3000) }); await env.HR_KV.put('dono:buf', JSON.stringify(l.slice(-15)), { expirationTtl: 86400 });
+}
+async function donoJuntarEnviar(env, forcar) {
+  let l = []; try { l = JSON.parse((await env.HR_KV.get('dono:buf')) || '[]'); } catch (_) {}
+  if (!l.length || (!forcar && Date.now() - l[0].t < 4 * 60000)) return;
+  if (!(await travaEnvio(env, 'donobuf:' + l[0].t))) return;
+  await env.HR_KV.delete('dono:buf');
+  await enviar(env, numeroDono(env), (l.length > 1 ? '📬 *Resumo*\n\n' : '') + l.map(x => x.x).join('\n\n───────\n\n')).catch(e => falhou(env, 'donoJuntarEnviar', e));
+}
+async function pontoLoteAdd(env, it) {
+  let l = []; try { l = JSON.parse((await env.HR_KV.get('ponto:lote')) || '[]'); } catch (_) {}
+  l = l.filter(x => x.pb !== it.pb); l.push({ ...it, t: Date.now() }); await env.HR_KV.put('ponto:lote', JSON.stringify(l.slice(-20)), { expirationTtl: 2 * 86400 });
+}
+async function pontoLoteEnviar(env) {
+  let l = []; try { l = JSON.parse((await env.HR_KV.get('ponto:lote')) || '[]'); } catch (_) {}
+  if (!l.length || Date.now() - l[0].t < 3 * 60000) return;
+  if (!(await travaEnvio(env, 'pontolote:' + l[0].t))) return;
+  await env.HR_KV.delete('ponto:lote');
+  if (l.length === 1) { const x = l[0]; await pontoAvisarDono(env, (x.alerta ? '🚨 ' : '🕐 ') + `*HR Ponto*: batida de *${x.nome}* (${x.tipo}, ${x.hora}) ficou *aguardando*: ${x.motivo}.`, [{ id: 'pb_ok|' + x.pb, titulo: '✅ Confirmar' }, { id: 'pb_no|' + x.pb, titulo: '❌ Recusar' }]); return; }
+  const id = Date.now().toString(36); await env.HR_KV.put('ponto:lt:' + id, JSON.stringify(l), { expirationTtl: 3 * 86400 });
+  await pontoAvisarDono(env, `🕐 *Ponto aguardando a sua confirmação (${l.length})*\n\n` + l.map(x => `${x.alerta ? '🚨' : '•'} *${x.nome}* · ${x.tipo} ${x.hora}\n   _${x.motivo}_`).join('\n') + (l.some(x => x.alerta) ? '\n\n🚨 = o rosto não bateu com o cadastro.' : '') + '\n\nPara recusar só um: _recusar Gibson_.',
+    [{ id: 'pbl_ok|' + id, titulo: '✅ Confirmar todas' }, { id: 'pbl_um|' + id, titulo: 'Ver uma a uma' }]);
+}
+async function pontoLoteBotao(env, from, bid) {
+  if (!ehDono(env, from)) return true;
+  const [ac, id] = bid.split('|'); let l = []; try { l = JSON.parse((await env.HR_KV.get('ponto:lt:' + id)) || '[]'); } catch (_) {}
+  if (!l.length) { await enviar(env, from, 'Esse lote já foi resolvido.'); return true; }
+  if (ac === 'pbl_um') { for (const x of l) await enviarComBotoes(env, from, `${x.alerta ? '🚨' : '🕐'} *${x.nome}* · ${x.tipo} ${x.hora}: ${x.motivo}.`, [{ id: 'pb_ok|' + x.pb, titulo: '✅ Confirmar' }, { id: 'pb_no|' + x.pb, titulo: '❌ Recusar' }]); return true; }
+  const out = []; for (const x of l) { const o = {}; await pontoBatidaBotao(env, from, 'pb_ok|' + x.pb, { quieto: true, out: o }); out.push(o.txt || `${x.nome}: já resolvida`); }
+  await env.HR_KV.delete('ponto:lt:' + id);
+  await enviar(env, from, '✅ *Ponto confirmado:*\n' + out.map(t => '• ' + t).join('\n')); return true;
+}
 async function pontoAvisarDono(env, texto, botoes) {
   const dono = numeroDono(env); if (!dono) return;
   try { if (botoes) await enviarComBotoes(env, dono, texto, botoes); else await enviar(env, dono, texto); } catch (e) { console.log('[PONTO] aviso ao dono:', e.message); }
@@ -35946,7 +35983,8 @@ async function rotaPonto(req, env, ctx, url) {
         const novaRede = !off && !ipOk && ip;
         const dDia = diaB === hoje ? '' : ` de ${diaB.slice(8)}/${diaB.slice(5, 7)}`;
         await env.HR_KV.put('ponto:pend:' + normaliza(nome), JSON.stringify({ pb: `${diaB}|${dev.funcId}|${id}`, pr: novaRede ? ipK : '', em: Date.now() }), { expirationTtl: 2 * 86400 }).catch(() => {}); // v123
-        await pontoAvisarDono(env, (alertaRosto ? '🚨 ' : off ? '📶 ' : '🕐 ') + `*HR Ponto*: batida de *${nome}* (${PONTO_TIPOS[tipo]}${dDia}, ${bat.hora}) ficou *aguardando*: ${motivo}.` + (novaRede ? '\n\nSe ele está na oficina, confirme que esta é a internet de vocês.' : ''),
+        if (!novaRede) await pontoLoteAdd(env, { pb: `${diaB}|${dev.funcId}|${id}`, nome: String(nome), tipo: PONTO_TIPOS[tipo] + dDia, hora: bat.hora, motivo: String(motivo).slice(0, 140), alerta: !!alertaRosto }); // v434: sai em lote
+        else await pontoAvisarDono(env, (alertaRosto ? '🚨 ' : off ? '📶 ' : '🕐 ') + `*HR Ponto*: batida de *${nome}* (${PONTO_TIPOS[tipo]}${dDia}, ${bat.hora}) ficou *aguardando*: ${motivo}.` + (novaRede ? '\n\nSe ele está na oficina, confirme que esta é a internet de vocês.' : ''),
           novaRede ? [{ id: 'pr_ok|' + ipK, titulo: '✅ É a oficina' }, { id: 'pr_no|' + ipK, titulo: '❌ Não é' }]
             : [{ id: `pb_ok|${diaB}|${dev.funcId}|${id}`, titulo: '✅ Confirmar' }, { id: `pb_no|${diaB}|${dev.funcId}|${id}`, titulo: '❌ Recusar' }]);
       }
@@ -36114,16 +36152,16 @@ async function pontoPedidoBotao(env, from, id) {
   await enviar(env, from, r.erro ? r.erro : `${acao === 'ppd_ok' ? 'Aprovado' : 'Recusado'}: ${r.pedido.nome}, ${pontoPedidoTexto(r.pedido)}. Já avisei ele.`);
   return true;
 }
-async function pontoBatidaBotao(env, from, id) { // pb_ok|data|funcId|id — dono confirma/recusa a batida pendente pelo WhatsApp
+async function pontoBatidaBotao(env, from, id, opc = {}) { // pb_ok|data|funcId|id — dono confirma/recusa a batida pendente pelo WhatsApp
   if (!ehDono(env, from)) return true;
   const [acao, data, funcId, bid] = id.split('|');
   const l = await pontoDia(env, data, funcId), x = l.find(y => y.id === bid);
-  if (!x) { await enviar(env, from, 'Não achei essa batida.'); return true; }
-  if (x.status !== 'pendente') { await enviar(env, from, `Essa batida já está ${x.status === 'ok' ? 'confirmada' : 'recusada'}.`); return true; }
+  if (!x) { if (opc.quieto) { opc.out.txt = 'batida não encontrada'; return true; } await enviar(env, from, 'Não achei essa batida.'); return true; }
+  if (x.status !== 'pendente') { if (opc.quieto) { opc.out.txt = `${x.hora}: já estava ${x.status === 'ok' ? 'confirmada' : 'recusada'}`; return true; } await enviar(env, from, `Essa batida já está ${x.status === 'ok' ? 'confirmada' : 'recusada'}.`); return true; }
   x.status = acao === 'pb_ok' ? 'ok' : 'recusada'; x.decididoEm = Date.now();
   await env.HR_KV.put(`ponto:d:${data}:${funcId}`, JSON.stringify(l), { expirationTtl: PONTO_TTL });
   const cfg = await pontoCfg(env), f = cfg.funcs.find(y => String(y.id) === String(funcId));
-  await enviar(env, from, `${x.status === 'ok' ? 'Confirmada' : 'Recusada'}: ${(f && f.nome) || 'funcionário'}, ${PONTO_TIPOS[x.tipo]} das ${x.hora}.`);
+  if (opc.quieto) opc.out.txt = `${(f && f.nome) || 'funcionário'}, ${PONTO_TIPOS[x.tipo]} ${x.hora}`; else await enviar(env, from, `${x.status === 'ok' ? 'Confirmada' : 'Recusada'}: ${(f && f.nome) || 'funcionário'}, ${PONTO_TIPOS[x.tipo]} das ${x.hora}.`);
   if (f && x.status === 'recusada') await pontoNotificar(env, f, 'Batida recusada', `A batida de ${PONTO_TIPOS[x.tipo]} das ${x.hora} não foi aceita. Fale com o responsável.`, 'ponto-rec').catch(() => {});
   return true;
 }
@@ -36293,6 +36331,8 @@ async function pontoLembretes(env, cfg) {
 }
 
 async function pontoRotina(env) {
+  await pontoLoteEnviar(env).catch(e => console.log('lote ponto', e && e.message)); // v434
+  await donoJuntarEnviar(env).catch(e => console.log('caixa dono', e && e.message));
   const cfg = await pontoCfg(env);
   await pontoLembretes(env, cfg).catch(e => console.log('lembrete ponto', e && e.message)); // v35
   await pontoRelatorios(env, cfg).catch(e => console.log('relatório ponto', e && e.message)); // v40
