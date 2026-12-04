@@ -9284,12 +9284,24 @@ function gerarPDF(){
               :_pdfIsProj?'Valor total: R$ '+fm(_projTotal)+', em até 8x sem juros no cartão'+(_projBaixo?' ou tudo no dia da entrega.':' ou metade ao assinar e metade na entrega.')
               :_pdfIsParc?'Valor: 10x de R$ '+fm(_p10(q))+' no cartão (total R$ '+fm(q.parc||q.vista)+').'
               :(q.parc>q.vista+0.004?'À vista: R$ '+fm(q.vista)+(_pdfPctVista>0?' ('+_pctTxt((q.parc-q.vista)/q.parc*100)+'% de desconto)':'')+', ou 10x de R$ '+fm(_p10(q))+' no cartão.':'Valor: R$ '+fm(q.vista)+'.');
-            if(_preco){
-              sd.text=['Olá'+(_pn?', '+_pn:'')+'! Segue o seu orçamento da '+emp.nome+(q.mat&&!_soInstPDF?' em '+q.mat:'')+'.',
-                _preco,
-                _pdS&&_pdS.dataEst?'Fechando hoje, a entrega fica para '+fd(_pdS.dataEst).slice(0,5)+'. A agenda de produção vai preenchendo, então quem confirma primeiro garante a data.':'',
-                _lk?'Veja os detalhes, fotos de obras e as formas de pagamento: '+_lk:'',
-                'Posso reservar a sua vaga?'].filter(Boolean).join('\n\n');
+            if(_preco){ // v452: curta — o que é (peças, acabamento, medida), a pedra e o link
+              var _grs=[], _gx={};
+              (q.ambSnap||[]).forEach(function(sn){
+                var sv=sn.svState||{}, t=sn.tipo, ac;
+                if(t==='Peitoril') ac=sv.peit_acb2?'com acabamento em 2 lados':sv.peit_acb1?'com acabamento em 1 lado':'sem acabamento';
+                else if(t==='Soleira') ac=sv.sol_45?'com acabamento em 45°':sv.sol2?'com acabamento em 2 lados':sv.sol1?'com acabamento em 1 lado':'sem acabamento';
+                else { var tn=String(t).replace(/^[^A-Za-zÀ-ú]+/,'').toLowerCase(); if(_grs.indexOf(tn)<0)_grs.push(tn); return; }
+                var k=t+'|'+ac; if(!_gx[k]){_gx[k]={t:t,ac:ac,n:0,med:{}};_grs.push(_gx[k]);}
+                (sn.pecas||[]).forEach(function(p){ if(p.w&&p.h){ _gx[k].n+=(+p.q||1); _gx[k].med[p.w+'x'+p.h]=1; } });
+              });
+              var _desc=_grs.map(function(g){
+                if(typeof g==='string') return g;
+                var pl=g.n>1, nm=g.t==='Peitoril'?(pl?'peitoris':'peitoril'):(pl?'soleiras':'soleira'), md=Object.keys(g.med);
+                return g.n+' '+nm+(md.length===1?' de '+md[0]+' cm':'')+' '+g.ac;
+              });
+              var _dtxt=_desc.length>1?_desc.slice(0,-1).join(', ')+' e '+_desc[_desc.length-1]:(_desc[0]||'');
+              sd.text='Olá'+(_pn?', '+_pn:'')+'! Segue o seu orçamento'+(_dtxt?': '+_dtxt:'')+(q.mat&&!_soInstPDF?', em '+q.mat:'')+'.'
+                +(_lk?'\n\nMais detalhes e as formas de pagamento no link: '+_lk:'');
             }
           }catch(e){}
           if(navigator.canShare&&navigator.canShare({files:[pdfFile]}))sd.files=[pdfFile];
