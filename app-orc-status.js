@@ -90,19 +90,42 @@
         var m = modal('<div style="text-align:center"><div style="font-size:1.05rem;font-weight:800">' + j.rotulo + ' · ' + (q.cli || '') + '</div><div style="font-size:1.8rem;font-weight:800;color:#ecd27c;margin:6px 0">' + brl(j.valor) + '</div>' +
           (j.png ? '<img src="data:image/png;base64,' + j.png + '" style="width:min(78vw,300px);background:#fff;border-radius:12px;padding:10px;margin:6px auto;display:block">' : '') +
           '<div id="osSt" style="margin:8px 0;color:#e8c46a;font-weight:700">⏳ Aguardando o pagamento…</div></div>' +
+          (j.png ? '<button id="osFull" style="' + BT + 'background:#fff;color:#111">⛶ Mostrar em tela cheia para o cliente</button>' : '') +
           '<button id="osCp" style="' + BT + 'background:#C9A84C;color:#1a1306">Copiar código Pix (copia e cola)</button>' +
           (tel ? '<a id="osZap" target="_blank" href="https://wa.me/' + tel + '?text=' + encodeURIComponent('Segue o Pix de ' + brl(j.valor) + ' (' + j.rotulo + ') da HR Mármores e Granitos. Copie o código abaixo e cole no app do seu banco, em Pix Copia e Cola:') + '" style="' + BT + 'background:#25D366;color:#062611;text-align:center;text-decoration:none">Mandar para o cliente no WhatsApp</a>' : '') +
           '<button id="osOk" style="' + BT + 'background:transparent;color:#aaa;border:1px solid #3a3226">Fechar (o app avisa quando cair)</button>');
+        var fb = m.querySelector('#osFull'); if (fb) fb.onclick = function () { telaCheia(j, q); };
         m.querySelector('#osCp').onclick = function () { try { navigator.clipboard.writeText(j.codigo); aviso('Código copiado.'); } catch (e) { prompt('Copie o código:', j.codigo); } };
         var z = m.querySelector('#osZap'); if (z) z.addEventListener('click', function () { try { navigator.clipboard.writeText(j.codigo); } catch (e) {} setTimeout(function () { aviso('Código copiado: cole na conversa depois da mensagem.'); }, 300); });
         m.querySelector('#osOk').onclick = fecharModal;
         clearInterval(window._osPoll);
         window._osPoll = setInterval(function () {
           fetch(base() + '/bot/qr/status?ref=' + encodeURIComponent(j.ref), { headers: hdr() }).then(function (r) { return r.json(); }).then(function (s) {
-            if (s && s.pago) { clearInterval(window._osPoll); var e = document.getElementById('osSt'); if (e) { e.textContent = '✅ Pagamento recebido!'; e.style.color = '#4cd38a'; } aviso('Pix de ' + brl(j.valor) + ' recebido: ' + (q.cli || '')); }
+            if (s && s.pago) { clearInterval(window._osPoll); pagoTelaCheia(); var e = document.getElementById('osSt'); if (e) { e.textContent = '✅ Pagamento recebido!'; e.style.color = '#4cd38a'; } aviso('Pix de ' + brl(j.valor) + ' recebido: ' + (q.cli || '')); }
           }).catch(function () {});
         }, 4000);
       }).catch(function () { modal('<div>Sem internet para gerar o Pix.</div><button data-x="1" style="' + BT + 'background:#333;color:#fff">Fechar</button>').querySelector('[data-x]').onclick = fecharModal; });
+  }
+
+  // v437: QR em TELA CHEIA para o cliente pagar no balcão (fundo branco, QR grande, valor). Toque em ✕ para sair.
+  function telaCheia(j, q) {
+    var f = document.getElementById('osFullTela');
+    if (!f) { f = document.createElement('div'); f.id = 'osFullTela'; document.body.appendChild(f); }
+    f.style.cssText = 'position:fixed;inset:0;z-index:10050;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;font-family:inherit';
+    f.innerHTML = '<button id="osFx" aria-label="Fechar" style="position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;width:48px;height:48px;border-radius:50%;border:0;background:#eee;font-size:26px;color:#333">✕</button>' +
+      '<div style="font-size:15px;letter-spacing:2px;color:#8a7440;font-weight:700">HR MÁRMORES E GRANITOS</div>' +
+      '<div style="font-size:18px;margin-top:6px;color:#444">' + (q.cli || '') + ' · ' + j.rotulo + '</div>' +
+      '<div style="font-size:44px;font-weight:800;margin:4px 0 10px">' + brl(j.valor) + '</div>' +
+      '<img src="data:image/png;base64,' + j.png + '" style="width:min(86vw,62vh);height:auto;image-rendering:pixelated">' +
+      '<div id="osFullSt" style="margin-top:14px;font-size:17px;color:#9a7b20;font-weight:700">Abra o app do seu banco → Pix → Ler QR code</div>';
+    f.querySelector('#osFx').onclick = function () { try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} f.remove(); };
+    try { (document.documentElement.requestFullscreen || function () {}).call(document.documentElement); } catch (e) {}
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { f._wl = w; }).catch(function () {}); } catch (e) {}
+  }
+  function pagoTelaCheia() {
+    var f = document.getElementById('osFullTela'); if (!f) return;
+    var st = f.querySelector('#osFullSt'); if (st) { st.innerHTML = '<div style="font-size:64px">✅</div>Pagamento recebido. Obrigado!'; st.style.color = '#0a8f4a'; st.style.fontSize = '22px'; }
+    var im = f.querySelector('img'); if (im) im.style.opacity = '.15';
   }
 
   /* ---------- barra na tela do orçamento ---------- */
