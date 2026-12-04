@@ -4541,6 +4541,11 @@ function faltaOrcamento(d, perguntarPrazo) {
 function linhasRascunho(d) {
   const l = [];
   if (d.cliente) l.push(`*Cliente:* ${d.cliente}`);
+  if (Array.isArray(d.itens) && d.itens.length > 1) { // v446
+    if (d.pedra) l.push(`*Pedra:* ${d.pedra}`);
+    for (const it of d.itens) l.push(`*${it.ambiente === 'Peitoril' ? 'Peitoris' : 'Soleiras'} ${it.acabamento === 'sem' ? 'sem acabamento' : 'com ' + ORC_ACAB_TXT[it.acabamento].toLowerCase()}:* ${textoPecas(it.pecas)}`);
+    return l;
+  }
   if (d.ambiente) l.push(`*Item:* ${d.ambiente}`);
   if (d.pedra) l.push(`*Pedra:* ${d.pedra}`);
   if (d.pecas && d.pecas.length) l.push(`*Peças:* ${textoPecas(d.pecas)}`);
@@ -4642,6 +4647,7 @@ async function registrarPedidoOrc(env, from, d) {
     prazo_dias: d.prazo_dias || cfgOrc.prazo_dias, seguir_agenda: seguirRegra, pagamento: d.pagamento || cfgOrc.pagamento,
     prazo_uteis: d.prazo_uteis, entrega_prevista: d.entrega_prevista, hora_entrega: d.hora_entrega,
   });
+  if (ped && Array.isArray(d.itens) && d.itens.length > 1) ped.itens = d.itens; // v446
   if (!ped) {
     await enviar(env, from, 'Sr. Hangel, não foi possível registrar o pedido com os dados informados. Por gentileza, confira as medidas e tente novamente.');
     return true;
@@ -16596,6 +16602,15 @@ const FERRAMENTAS = [
           },
         },
         acabamento: { type: 'string', enum: ['sem', '1_lado', '2_lados', '45'] },
+        itens: {
+          type: 'array',
+          description: 'USE quando o pedido tiver MAIS DE UM grupo (ex.: peitoris + soleiras sem acabamento + soleiras com acabamento): todos os grupos numa chamada só, um item por grupo; saem num PDF único, separados e numerados. Com itens, não precisa ambiente/pecas/acabamento no topo.',
+          items: { type: 'object', properties: {
+            ambiente: { type: 'string', enum: ['Soleira', 'Peitoril'] },
+            acabamento: { type: 'string', enum: ['sem', '1_lado', '2_lados', '45'] },
+            pecas: { type: 'array', items: { type: 'object', properties: { comp_cm: { type: 'number' }, larg_cm: { type: 'number' }, qtd: { type: 'integer' } }, required: ['comp_cm', 'larg_cm'] } },
+          }, required: ['ambiente', 'acabamento', 'pecas'] },
+        },
         prazo_dias_uteis: { type: 'integer', description: 'prazo de entrega em dias úteis, como o Sr. Hangel disse (uma semana = 5)' },
         data_entrega: { type: 'string', description: 'AAAA-MM-DD, somente se ele disser uma data específica em vez de dias. "Hoje", "hoje mesmo", "agora" ou "pronta entrega" = a data de HOJE (é permitido entregar no mesmo dia).' },
         manter_feriado: { type: 'boolean', description: 'true só se o Sr. Hangel confirmou entregar num feriado/domingo/folga' },
@@ -16604,7 +16619,7 @@ const FERRAMENTAS = [
         retencao: { type: 'boolean', description: 'SOLEIRA com pedra de retenção (a pedrinha colada em cima que segura a água). O comprimento é o da soleira e a largura é a configurada no app; só passe se ele pedir.' },
         retencao_larg_cm: { type: 'number', description: 'largura da pedra de retenção em cm, só se ele disser uma diferente da configurada' },
       },
-      required: ['cliente', 'ambiente', 'pedra', 'pecas', 'acabamento'],
+      required: ['cliente', 'pedra'],
     },
   },
   {
@@ -17445,6 +17460,20 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
   }
 
   if (nome === 'abrir_orcamento') {
+    // v446: vários grupos numa chamada (peitoris + soleiras sem + soleiras com) → um pedido com itens, um PDF só
+    let itensOrc = null;
+    if (Array.isArray(a.itens) && a.itens.length) {
+      itensOrc = [];
+      for (const it of a.itens.slice(0, 8)) {
+        const am = normaliza(it && it.ambiente).startsWith('peitoril') ? 'Peitoril' : normaliza(it && it.ambiente).startsWith('soleira') ? 'Soleira' : '';
+        if (!am) return { erro: true, texto: 'Cada item precisa ser Soleira ou Peitoril.' };
+        if (!ACABAMENTOS.includes(it.acabamento)) return { erro: true, texto: `Falta o acabamento de um dos itens (${am}). Pergunte ao Sr. Hangel.` };
+        const pc = pecasValidas(it.pecas, am);
+        if (!pc.length) return { erro: true, texto: `Faltam as medidas de um dos itens (${am}).` };
+        itensOrc.push({ ambiente: am, acabamento: it.acabamento, pecas: pc });
+      }
+      a = { ...a, ambiente: itensOrc[0].ambiente, acabamento: itensOrc[0].acabamento, pecas: itensOrc[0].pecas };
+    }
     const amb = normaliza(a.ambiente).startsWith('peitoril') ? 'Peitoril' : normaliza(a.ambiente).startsWith('soleira') ? 'Soleira' : '';
     if (!amb) return { erro: true, texto: 'Só é possível abrir orçamento de soleira ou peitoril por aqui. Outros projetos são feitos no aplicativo.' };
     const cliente = extrairNome(a.cliente || '');
@@ -17491,7 +17520,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
       } }
     if (prazo.prazo_dias > 365) return { erro: true, texto: 'Prazo acima de 365 dias. Confirme com o Sr. Hangel.' };
 
-    const d = { cliente, ambiente: amb, pedra, pecas, acabamento: a.acabamento, ...prazo, pagamento: a.pagamento === 'parcelado' ? 'parcelado' : a.pagamento === 'vista' ? 'vista' : undefined };
+    const d = { cliente, ambiente: amb, pedra, pecas, acabamento: a.acabamento, ...(itensOrc ? { itens: itensOrc } : {}), ...prazo, pagamento: a.pagamento === 'parcelado' ? 'parcelado' : a.pagamento === 'vista' ? 'vista' : undefined };
     if (nomeGenericoPedido(d.cliente)) return { erro: true, texto: 'Falta o NOME do cliente ("Cliente" não vale). Pergunte o nome ao Sr. Hangel em uma frase; nada foi enviado ao aplicativo.' };
     if (!pedidoDoDono(from, d)) return { erro: true, texto: 'Não foi possível validar o pedido com esses dados. Confira as medidas.' };
     await registrarPedidoOrc(env, from, d);
@@ -17616,7 +17645,7 @@ async function responderAgente(env, from, bruto, F, voz) {
       `- Orçamento de SOLEIRA ou PEITORIL: use a ferramenta abrir_orcamento. O aplicativo (aberto no computador) calcula o preço e gera o PDF, que chega neste WhatsApp. Você nunca informa preço.`,
       `- O PRAZO de entrega é sempre perguntado ao Sr. Hangel, que responde em DIAS ÚTEIS (ex.: "5", "uma semana" = 5, "amanhã" = 1) ou diz uma data. Nunca assuma um prazo padrão, e nunca peça que ele entre no aplicativo para colocar o prazo. Depois do registro, a confirmação já mostra os dias úteis e a data prevista de entrega.`,
       `- Se faltar cliente, pedra, medidas ou acabamento, pergunte tudo o que falta em uma única mensagem, em lista curta. Peça a pedra conforme o catálogo acima.`,
-      `- Vários itens do mesmo cliente com a mesma pedra, prazo e pagamento, registrados em sequência, saem juntos no mesmo PDF.`,
+      `- Pedido com mais de um grupo (ex.: peitoris + soleiras sem acabamento + soleiras com acabamento) do mesmo cliente e pedra: chame abrir_orcamento UMA vez só, com todos os grupos em "itens" (um item por grupo, com seu acabamento). Sai um PDF único, separado por grupo e numerado. Nunca registre só um grupo e pare.`,
       `- HISTÓRICO DE CLIENTE: quando o Sr. Hangel perguntar sobre um cliente ou sobre os orçamentos de um cliente (já existentes, inclusive antigos ou arquivados), chame SEMPRE consultar_historico_cliente ANTES de responder e responda só com o que ela devolveu. Se devolver vários nomes parecidos, pergunte qual. Nunca invente orçamentos.`,
       `- RESUMO DO MÊS: para \"como está o mês\" o sistema já responde sozinho com os números do app. Para perguntas mais específicas (\"quanto gastei de material?\", \"o lucro caiu?\", \"compare com o mês passado\"), use o bloco resumoFinanceiro dos DADOS DO APP (mesAtual e mesAnterior), cite valores em R$ e diga a variação. Nunca invente números.`,
       `- PRÓ-LABORE (\"quanto posso retirar?\", \"posso tirar 2 mil?\", \"quanto já retirei?\"): responda com o bloco proLabore dos DADOS DO APP: sugeridoMes, jaRetiradoMes, restanteSugerido, tetoSegurancaCaixa, dividaMesesAnteriores e lucroLivreAposReserva, valores em R$. Se ele perguntar por um valor específico, compare com restanteSugerido e com o teto de segurança e diga claramente se cabe, sem decidir por ele. Se proLabore não existir nos dados, diga que o aplicativo precisa sincronizar. Nunca invente números.`,
