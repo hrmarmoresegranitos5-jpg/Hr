@@ -41,6 +41,7 @@
   var _original = null;
 
   function _extrairId(el) {
+    if (el.getAttribute('data-id')) return +el.getAttribute('data-id');
     var attr = el.getAttribute('onmousedown') || '';
     var m = attr.match(/cliACSelecionar\((\d+)\)/);
     return m ? +m[1] : null;
@@ -93,28 +94,32 @@
     }
   }
 
-  // ── Captura o toque na fase de CAPTURA (antes de blur/scroll/resize) ──
+  // ── v439: escolhe o cliente só num TOQUE de verdade (dedo desce e sobe no mesmo lugar).
+  //    Antes escolhia já no pointerdown: rolar a lista com o dedo pegava um cliente errado.
+  var _toque = null;
   document.addEventListener('pointerdown', function(e) {
     var linha = e.target.closest && e.target.closest('#cliACDrop .cliaci');
-    if (!linha) return;
-
-    _acTravado = true;
-    var id = _extrairId(linha);
-
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (id != null && typeof window.cliACSelecionar === 'function') {
-      window.cliACSelecionar(id);
-    }
-
+    _toque = linha ? { linha: linha, x: e.clientX, y: e.clientY, t: Date.now() } : null;
+    if (linha) { _acTravado = true; e.preventDefault(); }
+  }, true);
+  document.addEventListener('pointermove', function(e) {
+    if (_toque && (Math.abs(e.clientX - _toque.x) > 10 || Math.abs(e.clientY - _toque.y) > 10)) _toque = null;
+  }, true);
+  document.addEventListener('pointercancel', function() { _toque = null; _acTravado = false; }, true);
+  document.addEventListener('pointerup', function(e) {
+    var tq = _toque; _toque = null;
     setTimeout(function() { _acTravado = false; }, 350);
+    if (!tq) return;
+    var linha = e.target.closest && e.target.closest('#cliACDrop .cliaci');
+    if (linha !== tq.linha || Date.now() - tq.t > 800) return;
+    e.preventDefault(); e.stopPropagation();
+    var id = _extrairId(linha);
+    if (id != null && typeof window.cliACSelecionar === 'function') window.cliACSelecionar(id);
   }, true);
 
   // ── Fechar a lista ao tocar fora dela ──
   document.addEventListener('pointerdown', function(e) {
     var dd = document.getElementById('cliACDrop');
-    var inp = document.getElementById('oCliente');
     if (!dd || dd.style.display === 'none') return;
     var dentro = (e.target.closest && (e.target.closest('#cliACDrop') || e.target.closest('#oCliente')));
     if (!dentro) dd.style.display = 'none';

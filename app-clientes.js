@@ -534,7 +534,11 @@ function _cliAutoSave(nome,tel,cidade,end){
 function _cliACRender(q){
   var dd=document.getElementById('cliACDrop'); if(!dd) return;
   if(!q||q.length<2){dd.style.display='none';return;}
-  var res=_cliBuscar(q,35); if(!res.length){dd.style.display='none';return;}
+  // v439: nome com 2+ palavras só sugere quem é parecido de verdade (antes "Nelita Rodrigues Ferreira" mostrava todo Rodrigues)
+  var nPal=q.split(/\s+/).filter(function(w){return w.length>1;}).length;
+  var res=_cliBuscar(q,nPal>=2?75:35).slice(0,nPal>=2?3:5);
+  if(res.some(function(r){return _cliNorm(r.c.nome)===_cliNorm(q);})&&res.length===1){dd.style.display='none';return;} // já é exatamente esse cliente
+  if(!res.length){dd.style.display='none';return;}
   // Reposiciona ANTES de mostrar — corrige o caso em que o teclado virtual
   // ou um scroll deslocou o campo desde a última vez que a posição foi calculada,
   // que causava clique acertando um cliente diferente do que aparecia na tela.
@@ -542,7 +546,7 @@ function _cliACRender(q){
   var h='';
   res.forEach(function(r){
     var c=r.c, hist=_cliHist(c.nome);
-    h+='<div class="cliaci" tabindex="0" onmousedown="event.preventDefault();cliACSelecionar('+c.id+')" onkeydown="if(event.key===\'Enter\')cliACSelecionar('+c.id+')" '
+    h+='<div class="cliaci" data-id="'+c.id+'" tabindex="0" onmousedown="event.preventDefault()" onkeydown="if(event.key===\'Enter\')cliACSelecionar('+c.id+')" '
       +'style="padding:10px 13px;cursor:pointer;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:10px;">';
     h+='<div style="width:34px;height:34px;border-radius:50%;background:var(--s3);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:.92rem;font-weight:700;color:'+hist.cor+';">'+(c.nome?c.nome[0].toUpperCase():'?')+'</div>';
     h+='<div style="flex:1;min-width:0;">';
@@ -552,16 +556,26 @@ function _cliACRender(q){
     h+='<div style="font-size:.6rem;color:'+hist.cor+';">'+hist.icon+' '+hist.cat+(hist.orcs?' · '+hist.orcs+' orç.':'')+(hist.jobs?' · '+hist.jobs+' serv.':'')+'</div>';
     h+='</div></div>';
   });
-  h+='<div onmousedown="event.preventDefault();cliAbrirNovo()" style="padding:9px 13px;cursor:pointer;font-size:.72rem;color:var(--gold2);display:flex;align-items:center;gap:7px;"><span>➕</span><span>Adicionar "'+q+'" como novo cliente</span></div>';
+  h=h.replace(/^/,'<div style="padding:7px 13px;font-size:.66rem;color:var(--t3);display:flex;justify-content:space-between;align-items:center"><span>É algum destes? Toque para usar</span><span onmousedown="event.preventDefault()" onclick="_cliACFechar()" style="padding:4px 8px;color:var(--gold2);font-weight:700;cursor:pointer">Não ✕</span></div>');
+  h+='<div onmousedown="event.preventDefault()" onclick="cliAbrirNovo()" style="padding:9px 13px;cursor:pointer;font-size:.72rem;color:var(--gold2);display:flex;align-items:center;gap:7px;"><span>➕</span><span>Adicionar "'+q+'" como novo cliente</span></div>';
   dd.innerHTML=h; dd.style.display='block';
 }
 function cliACSelecionar(id){
   var c=CLDB.get().find(function(x){return x.id===id;}); if(!c) return;
   var map={oCliente:c.nome,oTel:c.tel||'',oCidade:c.cidade||'',oEnd:c.end||''};
+  var antes={}; Object.keys(map).forEach(function(k){var el=document.getElementById(k);antes[k]=el?el.value:'';}); _cliDesfazerBarra(antes,c.nome);
   Object.keys(map).forEach(function(k){var el=document.getElementById(k);if(el)el.value=map[k];});
   _cliACFechar();
   var hist=_cliHist(c.nome);
   toast(hist.icon+' '+c.nome+' — '+hist.cat);
+}
+// v439: barra "Desfazer" depois de escolher um cliente da lista (volta o que estava digitado)
+function _cliDesfazerBarra(antes,nome){
+  var b=document.getElementById('cliDesf'); if(!b){ b=document.createElement('div'); b.id='cliDesf'; document.body.appendChild(b); }
+  b.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9998;max-width:520px;margin:0 auto;background:#1d1912;border:1px solid var(--gold2,#C9A84C);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.5);font-size:.82rem;color:var(--tx,#eee)';
+  b.innerHTML='<span style="flex:1">Cliente: <b>'+String(nome).replace(/</g,'&lt;')+'</b></span><button style="border:0;background:var(--gold2,#C9A84C);color:#1a1306;font-weight:800;border-radius:10px;padding:8px 12px">Desfazer</button>';
+  b.querySelector('button').onclick=function(){ Object.keys(antes).forEach(function(k){var el=document.getElementById(k);if(el)el.value=antes[k];}); try{_orcUpdateHeader();}catch(e){} setTimeout(_cliACFechar,250); b.remove(); };
+  clearTimeout(window._cliDesfT); window._cliDesfT=setTimeout(function(){ if(b.parentNode) b.remove(); },7000);
 }
 function _cliACFechar(){var dd=document.getElementById('cliACDrop');if(dd)dd.style.display='none';}
 
