@@ -146,7 +146,9 @@
     var t = Date.now();
     salvarCliente(ped);
     novoSilencioso(); // começa de um orçamento limpo (zera também urgência e ajustes do anterior)
-    var novos = itensDe(ped).map(function (it, i) { return ambienteDoItem(it, stone, t + i * 100); });
+    // v445: ordem fixa no PDF — Peitoris, Soleiras sem acabamento, Soleiras com acabamento (mesmo tipo fica junto)
+    var ordem = function (it) { return it.ambiente === 'Peitoril' ? 0 : (it.acabamento === 'sem' || !it.acabamento) ? 1 : 2; };
+    var novos = itensDe(ped).slice().sort(function (a, b) { return ordem(a) - ordem(b); }).map(function (it, i) { return ambienteDoItem(it, stone, t + i * 100); });
     ambientes = novos;
     pendQ = null; pendEditId = null;
     document.getElementById('oCliente').value = ped.nome;

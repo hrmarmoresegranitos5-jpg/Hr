@@ -30671,15 +30671,16 @@ async function rotaBotInterna(req, env, url) {
 // pedido com `itens`. Cada pedido espera JUNTAR_SEGUNDOS (padrão 45; 0 desliga) para dar tempo de chegar outro item.
 function juntarSegundos(env) {
   const n = Number(env.JUNTAR_SEGUNDOS);
-  return Number.isFinite(n) && n >= 0 && String(env.JUNTAR_SEGUNDOS ?? '') !== '' ? n : 45;
+  return Number.isFinite(n) && n >= 0 && String(env.JUNTAR_SEGUNDOS ?? '') !== '' ? n : 90;
 }
 async function juntarPedidos(env, lista) {
   const seg = juntarSegundos(env);
   if (!seg) return lista;
   const agora = Date.now(), saida = [], grupos = new Map();
   for (const x of lista) {
-    if (x.status !== 'pendente' || x.origem !== 'dono' || x.itens) { saida.push(x); continue; }
-    const chave = [x.numero, normaliza(x.nome), normaliza(x.pedra), x.pagamento, x.prazo_modo, x.prazo_dias].join('|');
+    if (x.status !== 'pendente' || x.origem !== 'dono') { saida.push(x); continue; }
+    // v445: mesmo cliente (número) e mesma pedra = um orçamento só (peitoril + soleira sem + soleira com no mesmo PDF), mesmo com prazo/pagamento escrito diferente
+    const chave = [x.numero || normaliza(x.nome), normaliza(x.pedra)].join('|');
     if (!grupos.has(chave)) grupos.set(chave, []);
     grupos.get(chave).push(x);
   }
@@ -30689,7 +30690,7 @@ async function juntarPedidos(env, lista) {
     if (agora - maisNovo < seg * 1000) continue; // pode chegar mais um item: espera
     const [pai, ...resto] = g;
     if (resto.length) {
-      pai.itens = g.map(x => ({ ambiente: x.ambiente, pecas: x.pecas, acabamento: x.acabamento }));
+      pai.itens = g.flatMap(x => x.itens && x.itens.length ? x.itens : [{ ambiente: x.ambiente, pecas: x.pecas, acabamento: x.acabamento, ...(x.detalhe ? { detalhe: x.detalhe } : {}) }]);
       await salvarPedido(env, pai);
       for (const f of resto) { f.status = 'agrupado'; f.paiId = pai.id; await salvarPedido(env, f); }
     }

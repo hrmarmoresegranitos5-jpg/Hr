@@ -8395,8 +8395,17 @@ function gerarPDF(){
   // Montar linhas da tabela por ambiente
   var allRowsHtml='';
   if(q.ambSnap&&q.ambSnap.length){
+    // v444: soleira e peitoril — grupos (Peitoris · Soleiras sem acabamento · Soleiras com acabamento) e numeração (Soleira 1, 2, 3… com "20 peças")
+    var _spCont={Soleira:0,Peitoril:0}, _spUltGrupo='';
+    var _spGrupo=function(snap){
+      var sv=snap.svState||{};
+      if(snap.tipo==='Peitoril'){ var l=sv.peit_acb2?'2 lados':sv.peit_acb1?'1 lado':''; return 'Peitoris'+(l?' — acabamento em '+l:''); }
+      var ls=sv.sol_45?'em 45°':sv.sol2?'em 2 lados':sv.sol1?'em 1 lado':'';
+      return ls?'Soleiras com acabamento '+ls:'Soleiras sem acabamento';
+    };
     q.ambSnap.forEach(function(snap,idx){
       var tipo=snap.tipo||'Ambiente';
+      var _spEh=tipo==='Soleira'||tipo==='Peitoril';
       var ambBuf=''; // conteúdo deste ambiente — só vira cabeçalho+linhas se tiver algo de fato
       var isNicho=snap.tipo==='🖼️ Nicho';
       if(isNicho&&snap.nichoExtra&&snap.nichoExtra.desc){
@@ -8450,12 +8459,15 @@ function gerarPDF(){
         if(isBP){
           var descFilled=p.desc&&p.desc.trim()&&p.desc.trim().toLowerCase()!=='peça';
           pNome=descFilled?p.desc:(bpNomes[i]||'Borda trecho '+(i+1));
+        } else if(_spEh){
+          var _dsc=String(p.desc||'').trim(), _dn=_dsc.toLowerCase();
+          pNome=tipo+' '+(++_spCont[tipo])+(_dsc&&_dn!=='peça'&&_dn!=='peca'&&_dn!==tipo.toLowerCase()?' <span style="font-weight:600;color:#7a6a50;">· '+escH(_dsc)+'</span>':'');
         } else { pNome=p.desc||'Peça'; }
         var bpAcabLdsPDF=isBP?(p.acabLados||0):0;
         var bpLdLabelsPDF=['','1 lateral aparente','2 laterais aparentes','3 lados','todos os lados'];
         var bpAcabDescPDF=isBP&&bpAcabLdsPDF>0?bpSnapFirst&&bpSnapFirst.bordaAcb?'Acabamento '+bpAcabTipoPDF+' — '+bpLdLabelsPDF[bpAcabLdsPDF]:'':'';
         var bpAcabMLPDF=isBP&&bpAcabLdsPDF>0&&p.w?_calcBordaPcML(p,bpAcabLdsPDF):0;
-        ambBuf+='<tr>'          +'<td style="padding:13px 14px 8px;background:'+bg+';border-bottom:'+(isBP&&bpAcabLdsPDF>0?'none':'1px solid #ede8dc')+';font-size:15px;font-weight:800;color:#1a1a1a;">'+pNome+'</td>'          +'<td style="padding:13px 14px 8px;background:'+bg+';border-bottom:'+(isBP&&bpAcabLdsPDF>0?'none':'1px solid #ede8dc')+';font-size:13px;font-weight:700;color:#444;text-align:right;">'+p.w+' × '+p.h+' cm'+(p.q>1?' <b style=\"color:#7a4400;\">×'+p.q+'</b>':'')+'</td>'          +'</tr>';
+        ambBuf+='<tr>'          +'<td style="padding:13px 14px 8px;background:'+bg+';border-bottom:'+(isBP&&bpAcabLdsPDF>0?'none':'1px solid #ede8dc')+';font-size:15px;font-weight:800;color:#1a1a1a;">'+pNome+'</td>'          +'<td style="padding:13px 14px 8px;background:'+bg+';border-bottom:'+(isBP&&bpAcabLdsPDF>0?'none':'1px solid #ede8dc')+';font-size:13px;font-weight:700;color:#444;text-align:right;">'+p.w+' × '+p.h+' cm'+(_spEh?' <b style=\"color:#7a4400;\">· '+(p.q||1)+' peça'+((p.q||1)>1?'s':'')+'</b>':(p.q>1?' <b style=\"color:#7a4400;\">×'+p.q+'</b>':''))+'</td>'          +'</tr>';
         if(isBP&&bpAcabLdsPDF>0){
           ambBuf+='<tr>'            +'<td style="padding:3px 14px 10px;background:'+bg+';border-bottom:1px solid #ede8dc;font-size:13px;color:#6688bb;font-style:italic;">'+bpAcabDescPDF+(bpAcabMLPDF>0?' · <b>'+bpAcabMLPDF.toFixed(2)+'m</b>':'')+'</td>'            +'<td style="padding:3px 14px 10px;background:'+bg+';border-bottom:1px solid #ede8dc;font-size:12.5px;color:#9bb;text-align:right;">'+bpAcabMLPDF.toFixed(2)+'m linear</td>'            +'</tr>';
         }
@@ -8484,6 +8496,11 @@ function gerarPDF(){
       });});
       } // fim if(!isNicho)
       // Só imprime o cabeçalho do ambiente (e seu conteúdo) se houver algo de fato nele
+      if(ambBuf&&_spEh){ // v444: cabeçalho do grupo sempre que muda (Peitoris / Soleiras sem / com acabamento)
+        var _g=_spGrupo(snap), _np=(snap.pecas||[]).reduce(function(a,p){return a+(p.w&&p.h?(+p.q||1):0);},0);
+        if(_g!==_spUltGrupo) allRowsHtml+='<tr><td colspan="2" style="background:#f0ece3;padding:11px 14px;font-size:13.5px;letter-spacing:1.5px;text-transform:uppercase;color:#8a6020;font-weight:900;border-bottom:1px solid #e0d8c8;">'+_g+' <span style="font-weight:700;letter-spacing:0;text-transform:none;color:#a08050;">('+_np+' peça'+(_np>1?'s':'')+')</span></td></tr>';
+        _spUltGrupo=_g; allRowsHtml+=ambBuf; ambBuf='';
+      }
       if(ambBuf){
         if(q.ambSnap.length>1){
           allRowsHtml+='<tr><td colspan="2" style="background:#f0ece3;padding:11px 14px;font-size:13.5px;'
