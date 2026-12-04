@@ -23801,8 +23801,25 @@ async function tratarMensagemBase(env, m, ctx) {
 // ── Falhas que antes eram engolidas em silêncio ──
 // Vai sempre ao log do Worker. Avisa o dono no máximo 1 vez por dia por "onde" e 5 por dia no total
 // (poupa o KV e o WhatsApp dele). Nunca lança erro: quem chama já estava tratando uma falha.
+// v426: SENTRY (hr-marmores-e-granitos/helena-bot): erros e lentidão da Helena vão para o painel do Sentry. SENTRY=0 desliga.
+const SENTRY_DSN_PADRAO = 'https://bfc1666c83debbe445dcd76b1a2d40ed@o4512486954172416.ingest.us.sentry.io/4512540428730368';
+function sentryEnviar(env, nivel, titulo, extra, err) {
+  try {
+    if (String((env && env.SENTRY) || '1') === '0') return;
+    const d = String((env && env.SENTRY_DSN) || SENTRY_DSN_PADRAO).match(/^https:\/\/(\w+)@([^/]+)\/(\d+)$/); if (!d) return;
+    const id = crypto.randomUUID().replace(/-/g, ''), agora = new Date().toISOString();
+    const ev = { event_id: id, timestamp: agora, platform: 'javascript', level: nivel || 'error', logger: 'helena', server_name: 'tiny-sunset-e26ahr-whatzapp', environment: 'producao',
+      message: { formatted: String(titulo).slice(0, 300) }, tags: Object.assign({}, (extra && extra.tags) || {}), extra: Object.assign({}, extra || {}, { tags: undefined, log: (globalThis.__logBuf || []).slice(-12).join('\n').replace(/\d{8,}/g, n => '…' + n.slice(-4)) }) };
+    if (err && err.stack) ev.exception = { values: [{ type: err.name || 'Error', value: String(err.message || err).slice(0, 500), stacktrace: { frames: String(err.stack).split('\n').slice(1, 25).reverse().map(l => ({ function: l.trim().slice(0, 200) })) } }] };
+    const corpo = JSON.stringify({ event_id: id, sent_at: agora }) + '\n' + JSON.stringify({ type: 'event' }) + '\n' + JSON.stringify(ev);
+    const pr = fetch('https://' + d[2] + '/api/' + d[3] + '/envelope/?sentry_key=' + d[1] + '&sentry_version=7', { method: 'POST', headers: { 'Content-Type': 'application/x-sentry-envelope' }, body: corpo }).catch(() => {});
+    if (env && env._ctxW) env._ctxW(pr); else if (env && env._waitUntil) env._waitUntil(pr);
+    return pr;
+  } catch (_) {}
+}
 async function falhou(env, onde, e) {
   const msg = String((e && e.message) || e).slice(0, 160);
+  sentryEnviar(env, 'error', 'Falha em ' + onde + ': ' + msg, { tags: { onde: String(onde).slice(0, 60) } }, e);
   console.log('[BOT] falha em ' + onde + ':', msg);
   try {
     if (String(env.PROATIVO || '1') === '0') return;
@@ -24072,6 +24089,7 @@ async function silencioDono(env, m, t0) {
   } catch (e) { console.log('[SIL]', e.message); }
 }
 async function tratarPayload(env, payload) {
+  if (!globalThis.__sentryOi) { globalThis.__sentryOi = 1; if (!(await env.HR_KV.get('sentry:oi'))) { await env.HR_KV.put('sentry:oi', '1'); await sentryEnviar(env, 'info', 'Helena conectada ao Sentry (v426)'); } }
   silencioMarcarFetch(env); const t0p = Date.now(); let temMsg = false; // v425: o segundo plano da Meta morre aos 30 s: o extra só roda se sobrar tempo
   if (!env._depois) env._depois = new Map(); // v27: pedidos que o bot confere depois de dar tempo ao app (fora da trava do cliente)
   for (const entry of payload?.entry || []) {
@@ -24089,9 +24107,9 @@ async function tratarPayload(env, payload) {
         const t0m = Date.now(); globalThis.__logBuf = [];
         const u8m = ultimos8(m.from); (env._resp = env._resp || {})[u8m] = 0; // v424: "só um instante" se demorar + registro de lentidão
         const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Só um instante, chefe, já te respondo… ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, 18000) : null;
-        try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
+        try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} sentryEnviar(env, 'warning', 'Helena lenta: ' + Math.round(ms / 1000) + ' s', { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' }, ms }); lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
         catch (e) {
-          console.log('[BOT] erro ao tratar mensagem:', e.message);
+          console.log('[BOT] erro ao tratar mensagem:', e.message); sentryEnviar(env, 'error', 'Erro ao tratar mensagem: ' + String(e.message).slice(0, 150), { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' } }, e);
           await filaOk(env, m.id); // v288: o erro já é avisado abaixo; não reprocessa
           await esquecerMensagem(env, m); // libera o id (TRAVA e KV): um reenvio da Meta volta a ser tratado
           if (!ehDono(env, m.from)) { // cliente nunca fica sem resposta em silêncio: o dono é avisado com o texto e o link
