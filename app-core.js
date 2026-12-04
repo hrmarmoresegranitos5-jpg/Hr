@@ -9159,7 +9159,8 @@ function gerarPDF(){
 
   setTimeout(function(){
     html2canvas(offscreen.querySelector('#pdfReceipt'),{
-      scale:3,useCORS:true,backgroundColor:'#ffffff',logging:false,width:700,windowWidth:700
+      scale:(function(){var hh=offscreen.querySelector('#pdfReceipt').offsetHeight||2000;return Math.max(1.5,Math.min(2.4,Math.sqrt(7e6/(700*hh))));})(), // v449: nítido sem estourar a memória do celular
+      useCORS:true,backgroundColor:'#ffffff',logging:false,width:700,windowWidth:700
     }).then(function(canvas){
       // v447: folha A4 de verdade — divide em páginas A4 cortando só entre blocos (nunca no meio de uma linha ou quadro)
       var _rc=offscreen.querySelector('#pdfReceipt'), _r0=_rc.getBoundingClientRect().top, _brk=[];
@@ -9179,24 +9180,26 @@ function gerarPDF(){
         cortes.push(melhor||lim);
       }
       cortes.push(totalCss);
-      var pdf=new jsPDF({orientation:'portrait',unit:'pt',format:'a4'});
+      var pdf=new jsPDF({orientation:'portrait',unit:'pt',format:'a4'}), _pgImgs=[];
       for(var pg=0;pg<cortes.length-1;pg++){
         var y0=Math.round(cortes[pg]*escala), hPx=Math.round(cortes[pg+1]*escala)-y0;
         var cv=document.createElement('canvas'); cv.width=canvas.width; cv.height=hPx;
         var cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,hPx);
         cx.drawImage(canvas,0,y0,canvas.width,hPx,0,0,canvas.width,hPx);
         if(pg>0) pdf.addPage('a4','portrait');
-        pdf.addImage(cv.toDataURL('image/jpeg',0.97),'JPEG',0,0,pageW,pageW*hPx/canvas.width,undefined,'FAST');
+        var _du=cv.toDataURL('image/jpeg',0.92); _pgImgs.push(_du); cv.width=cv.height=1;
+        pdf.addImage(_du,'JPEG',0,0,pageW,pageW*hPx/canvas.width,undefined,'FAST');
         if(cortes.length>2){ pdf.setFontSize(8); pdf.setTextColor(150); pdf.text('Página '+(pg+1)+' de '+(cortes.length-1),pageW-28,pageH-14,{align:'right'}); }
       }
       var pdfBlob=pdf.output('blob');
       if(window._botPdfHook){var _bh=window._botPdfHook;window._botPdfHook=null;try{_bh(pdfBlob,fileName,q);}catch(e){}}
       window._ultimoPdf={blob:pdfBlob,nome:fileName,q:q,num:orcNum,em:Date.now()}; // app-pdf-bot.js: botão Enviar pelo bot
 
-      var img=document.createElement('img');
-      img.src=canvas.toDataURL('image/jpeg',0.88);
-      img.style.cssText='width:100%;max-width:700px;display:block;box-shadow:0 4px 32px rgba(0,0,0,.6);';
-      preview.innerHTML='';preview.appendChild(img);
+      canvas.width=canvas.height=1; // v449: libera a memória do canvas grande
+      preview.innerHTML='';
+      var _pvBox=document.createElement('div'); _pvBox.style.cssText='width:100%;max-width:700px;display:flex;flex-direction:column;gap:10px;';
+      _pgImgs.forEach(function(du){ var img=document.createElement('img'); img.src=du; img.style.cssText='width:100%;display:block;background:#fff;box-shadow:0 4px 32px rgba(0,0,0,.6);'; _pvBox.appendChild(img); });
+      preview.appendChild(_pvBox);
 
       function enableBtn(id,label,cb){
         var b=document.getElementById(id);if(!b)return;
