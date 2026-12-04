@@ -46,7 +46,15 @@
       var snaps = q.ambSnap || [], amb = snaps.map(function (s) {
         var t = String(s.tipo || ''), defs = (typeof SV_DEFS !== 'undefined' && SV_DEFS[s.tipo]) || [], sv = [];
         Object.keys(s.svState || {}).forEach(function (k) { var l = ''; defs.forEach(function (g) { (g.its || []).forEach(function (it) { if (it.k === k) l = it.l; }); }); if (l) sv.push(String(l).replace(/\s*\(.*?\)\s*$/, '').slice(0, 50)); });
-        var pc = (q.pds || []).filter(function (p) { return String(p.desc || '').indexOf(t + ': ') === 0 || snaps.length === 1; }).map(function (p) { return { d: String(p.desc || 'Peça').replace(t + ': ', '').slice(0, 40), w: +p.w || 0, h: +p.h || 0, q: +p.q || 1 }; }).filter(function (p) { return p.w > 0 && p.h > 0; }).slice(0, 30);
+        // v459: peças do próprio ambiente (antes juntava as de todos os ambientes do mesmo tipo: soleira sem + com saíam repetidas); lado 2 do L vai junto do lado 1
+        var pc = [];
+        if (s.pecas && s.pecas.length) (s.pecas || []).forEach(function (p, i) {
+          if (!(+p.w > 0 && +p.h > 0)) return;
+          if (p.L && i > 0 && pc.length) { pc[pc.length - 1].lb = +p.Ltot || ((+p.w || 0) + (+s.pecas[i - 1].h || 0)); return; }
+          pc.push({ d: String(p.desc || t || 'Peça').slice(0, 40), w: +p.w || 0, h: +p.h || 0, q: +p.q || 1 });
+        });
+        else pc = (q.pds || []).filter(function (p) { return String(p.desc || '').indexOf(t + ': ') === 0 || snaps.length === 1; }).map(function (p) { return { d: String(p.desc || 'Peça').replace(t + ': ', '').slice(0, 40), w: +p.w || 0, h: +p.h || 0, q: +p.q || 1 }; }).filter(function (p) { return p.w > 0 && p.h > 0; });
+        pc = pc.slice(0, 30);
         var cb = s.selCuba ? String(s.selCuba.nm || s.selCuba.nome || '').slice(0, 50) : '';
         return { t: t.replace(/^[^A-Za-zÀ-ú]+/, '').slice(0, 30), sv: sv.slice(0, 15), pc: pc, cuba: cb };
       });

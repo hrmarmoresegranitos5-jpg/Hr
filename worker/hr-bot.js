@@ -10680,10 +10680,19 @@ async function onbRotina(env) {
 function pdfDocumento(linhas) { // linhas: [{t, s(tamanho), b(negrito), c(cor rgb), a('c' centro), g(espaço depois)}]; A4 com quebra de página
   const W = 595, H = 842, M = 48, LW = W - 2 * M, enc = t => { let o = ''; for (const ch of String(t)) { const c = ch.codePointAt(0); o += c === 0x2014 ? '\x97' : c === 0x2013 ? '\x96' : c === 0x2022 ? '\x95' : c === 0x201C ? '\x93' : c === 0x201D ? '\x94' : c === 0x2019 ? '\x92' : c < 256 ? ch : '?'; } return o.replace(/[\\()]/g, x => '\\' + x); };
   const larg = (t, s, b) => String(t).length * s * (b ? 0.56 : 0.5);
-  const pags = [[]]; let y = H - M;
+  const pags = [[]]; let y = H - M, aposBox = false;
   const nova = () => { pags.push([]); y = H - M; };
   for (const l of linhas) {
     if (l.t === '---') { if (y < M + 20) nova(); pags[pags.length - 1].push(`0.79 0.66 0.30 RG 0.8 w ${M} ${y} m ${W - M} ${y} l S`); y -= (l.g || 12); continue; }
+    if (l.box) { // v459: faixa colorida (cabeçalho, grupo, valor) com texto à esquerda e à direita
+      const h = l.h || 30, s2 = l.s || 10, x0 = l.full ? 0 : M, x1 = l.full ? W : W - M; if (y - h < M) nova();
+      const P = pags[pags.length - 1]; P.push(`${l.box.join(' ')} rg ${x0} ${(y - h).toFixed(1)} ${x1 - x0} ${h} re f`);
+      const by = y - h / 2 - s2 * 0.35, pad = l.full ? M : 12;
+      if (l.t) P.push(`BT /${l.b ? 'F2' : 'F1'} ${s2} Tf ${(l.c || [0.12, 0.12, 0.12]).join(' ')} rg ${(x0 + pad).toFixed(1)} ${by.toFixed(1)} Td (${enc(l.t)}) Tj ET`);
+      if (l.dir) { const ds = l.ds || s2; P.push(`BT /${l.db ? 'F2' : 'F1'} ${ds} Tf ${(l.dc || l.c || [0.12, 0.12, 0.12]).join(' ')} rg ${(x1 - pad - larg(l.dir, ds, l.db)).toFixed(1)} ${(y - h / 2 - ds * 0.35).toFixed(1)} Td (${enc(l.dir)}) Tj ET`); }
+      y -= h + (l.g != null ? l.g : 0); aposBox = true; continue;
+    }
+    if (aposBox && l.t !== '---') { y -= Math.max(l.s || 10, 8) * 0.85; } aposBox = false;
     const s = l.s || 10, words = String(l.t || '').split(' '); let cur = '', rows = [];
     for (const w of words) { const t2 = cur ? cur + ' ' + w : w; if (larg(t2, s, l.b) > LW && cur) { rows.push(cur); cur = w; } else cur = t2; } if (cur || !rows.length) rows.push(cur);
     for (const r of rows) {
@@ -40433,7 +40442,7 @@ function olLinkLimpo(l) {
   if (!l || typeof l !== 'object') return null;
   const s = (v, n) => String(v == null ? '' : v).slice(0, n), num = v => Math.max(0, Number(v) || 0);
   return { vista: num(l.vista), parc: num(l.parc), mostrarVista: l.mostrarVista !== false, m2: num(l.m2), pedra: s(l.pedra, 60), fin: s(l.fin, 30), data: s(l.data, 10), ate: s(l.ate, 10), cidade: s(l.cidade, 40),
-    amb: (Array.isArray(l.amb) ? l.amb : []).slice(0, 8).map(a => ({ t: s(a && a.t, 30), cuba: s(a && a.cuba, 50), sv: (Array.isArray(a && a.sv) ? a.sv : []).slice(0, 15).map(x => s(x, 50)), pc: (Array.isArray(a && a.pc) ? a.pc : []).slice(0, 30).map(p => ({ d: s(p && p.d, 40), w: num(p && p.w), h: num(p && p.h), q: Math.max(1, Math.round(num(p && p.q)) || 1) })).filter(p => p.w > 0 && p.h > 0) })),
+    amb: (Array.isArray(l.amb) ? l.amb : []).slice(0, 8).map(a => ({ t: s(a && a.t, 30), cuba: s(a && a.cuba, 50), sv: (Array.isArray(a && a.sv) ? a.sv : []).slice(0, 15).map(x => s(x, 50)), pc: (Array.isArray(a && a.pc) ? a.pc : []).slice(0, 30).map(p => ({ d: s(p && p.d, 40), w: num(p && p.w), h: num(p && p.h), q: Math.max(1, Math.round(num(p && p.q)) || 1), ...(num(p && p.lb) ? { lb: num(p.lb) } : {}) })).filter(p => p.w > 0 && p.h > 0) })),
     inc: (Array.isArray(l.inc) ? l.inc : []).slice(0, 16).map(x => s(x, 90)).filter(Boolean),
     ops: (Array.isArray(l.ops) ? l.ops : []).slice(0, 150).map(o => ({ nm: s(o && o.nm, 60), fin: s(o && o.fin, 30), tag: s(o && o.tag, 24), atual: !!(o && o.atual), vista: num(o && o.vista), parc: num(o && o.parc) })).filter(o => o.nm && o.parc > 0) };
 }
@@ -40549,7 +40558,7 @@ function olHtml(d, opts) {
   const { r, L } = d, e = olEsc, nome = String(r.cliente || '').trim(), pn = nome.split(/\s+/)[0] || '';
   const parc = L.parc || r.valor || 0, vista = L.vista || 0, temVista = L.mostrarVista && vista > 0 && parc > vista + 0.5, pct = temVista ? Math.round((parc - vista) / parc * 100) : 0;
   const base = parc || vista, p10 = Math.round(base / 10 * 100) / 100, [vi, vc] = reais(base).split(',');
-  const ambNomes = (L.amb || []).map(a => a.t).filter(Boolean), titulo = (ambNomes.length ? ambNomes.join(' + ') : (r.projeto || 'Seu projeto')) + (d.pedraNome ? ' em ' + d.pedraNome : '');
+  const ambNomes = [...new Set((L.amb || []).map(a => a.t).filter(Boolean))], titulo = (ambNomes.length ? ambNomes.join(' + ') : (r.projeto || 'Seu projeto')) + (d.pedraNome ? ' em ' + d.pedraNome : '');
   const hoje = dataBahia(), venceu = L.ate && L.ate < hoje, m2 = L.m2 || 0, chapas = m2 > 0 ? Math.max(1, Math.ceil(m2 * 1.1 / 4.8)) : 0;
   const zap = t => d.whats ? 'https://wa.me/' + d.whats + '?text=' + encodeURIComponent(t) : '#';
   const msgFechar = `Olá! Sou ${nome || 'cliente'} e quero fechar o orçamento ${r.orcNum || ''}${titulo ? ' (' + titulo + ')' : ''}.`.replace(/\s+/g, ' ');
@@ -40561,7 +40570,7 @@ function olHtml(d, opts) {
     seta: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     pdf: '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
-  const pecas = a => a.pc.map(p => `<li><span>${e(p.d || 'Peça')}</span><b>${olM(p.w)} × ${olM(p.h)} m${p.q > 1 ? ' <i>× ' + p.q + '</i>' : ''}</b></li>`).join('');
+  const pecas = a => a.pc.map(p => `<li><span>${e(p.d || 'Peça')}</span><b>${p.lb ? olM(p.w) + ' + ' + olM(p.lb) + ' m em L · ' + olM(p.h) : olM(p.w) + ' × ' + olM(p.h)} m${p.q > 1 ? ' <i>× ' + p.q + '</i>' : ''}</b></li>`).join('');
   const ambHtml = (L.amb || []).filter(a => a.pc.length || a.sv.length || a.cuba).map((a, n) => `<div class="amb"><div class="amb-h"><span class="num">${String(n + 1).padStart(2, '0')}</span><h3>${e(a.t || 'Ambiente')}</h3></div>${a.pc.length ? '<ul class="pc">' + pecas(a) + '</ul>' : ''}${a.sv.length || a.cuba ? '<div class="chips">' + a.sv.map(x => `<span>${e(x)}</span>`).join('') + (a.cuba ? `<span>Cuba: ${e(a.cuba)}</span>` : '') + '</div>' : ''}</div>`).join('');
   // v454: soleira e peitoril não têm instalação nem garantia depois da entrega (garantia só até a entrega)
   const semInst = (L.amb || []).length > 0 && (L.amb || []).every(a => /^(soleira|peitoril)/.test(normaliza(a.t || '')) && !(a.sv || []).some(x => /instala/i.test(x)));
@@ -40596,7 +40605,7 @@ ${(() => { const fe = d.fe; if (!fe || !fe.aceitoEm) return ''; if (!fe.pago) re
   if (fe.dia) return `<section class="sec" id="dia"><div class="vista" style="margin:0"><div><div class="v1">Dia escolhido</div><div class="v2" style="text-transform:capitalize">${e(olDiaTxt(fe.dia.d))}</div><div class="v3">Aguardando a HR confirmar</div></div></div></section>`;
   return d.dias.length ? `<section class="sec" id="dia"><p class="eye">Entrada recebida ✓</p><h2>Escolha o dia da instalação</h2><p class="opx">Estes são os próximos dias livres no nosso cronograma${fe.diaRecusado ? ' (o dia anterior não deu, desculpe)' : ''}.</p><div class="dias" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${d.dias.map(x => `<button class="dia" data-d="${x}" style="font:600 14px Inter,sans-serif;padding:12px 8px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);text-transform:capitalize;cursor:pointer">${e(olDiaTxt(x))}</button>`).join('')}</div><p class="err" id="dEr" style="color:#a2482f;font-size:13.5px;margin-top:8px"></p></section>` : ''; })()}
 ${d.ia && d.nFotos < 3 ? `<section class="sec rev" data-s="foto"><p class="eye">Novidade</p><h2>Veja a pedra na sua cozinha</h2><p class="opx">Tire uma foto de frente para a bancada (ou do banheiro). Em menos de 1 minuto mostramos como fica com a pedra escolhida.</p><label class="pdf" style="display:flex;justify-content:center;cursor:pointer;margin:0"><input type="file" accept="image/*" id="fIn" style="display:none">Escolher ou tirar uma foto</label><p id="fSt" style="font-size:13.5px;color:var(--mute);margin-top:10px"></p><div id="fRes"></div></section>` : ''}
-${d.ops.length ? `<section class="sec rev" data-s="opcoes"><p class="eye">Compare</p><h2>A mesma obra em outras pedras</h2><p class="opx">São ${d.ops.length} pedras, da mais em conta à mais nobre. Toque numa para ver o valor; só muda a pedra, o serviço é o mesmo.</p>${(() => { const fams = [...new Set(d.ops.map(o => (String(o.tag || '').split(' ')[0] || '').trim()).filter(Boolean))]; return fams.length > 1 ? `<div class="fams"><button class="fam on" data-f="">Todas</button>${fams.map(f => `<button class="fam" data-f="${e(f)}">${e(f)}</button>`).join('')}</div>` : ''; })()}<div class="opdir"><span>← mais em conta</span><span>mais nobre →</span></div><div class="ops">${d.ops.map((o, i) => `<button class="op${o.atual ? ' sel' : ''}" data-i="${i}" data-v="${o.vista}" data-p="${o.parc}" data-nm="${e(o.nm)}" data-fo="${e(o.foto || '')}" data-fin="${e(o.tag || o.fin || '')}" data-at="${o.atual ? 1 : 0}" data-f="${e((String(o.tag || '').split(' ')[0] || '').trim())}"><span class="oph" style="${o.foto ? `background-image:url('${e(o.foto)}')` : ''}">${o.atual ? '<em>Escolhida</em>' : ''}</span><span class="opt">${e(o.tag || o.fin || 'Pedra')}</span><b>${e(o.nm)}</b><span class="opv">R$ ${reais(o.parc)}</span><span class="opp">10× de R$ ${reais(Math.round(o.parc / 10 * 100) / 100)}</span></button>`).join('')}</div></section>` : ''}
+${d.ops.length ? `<section class="sec rev" data-s="opcoes"><p class="eye">Compare</p><h2>A mesma obra em outras pedras</h2><p class="opx">São ${d.ops.length} pedras, da mais em conta à mais nobre. Toque numa para ver o valor; só muda a pedra, o serviço é o mesmo.</p>${(() => { const cs = OL_CORES.filter(c => d.ops.some(o => olCor(o) === c[0])); return cs.length > 1 ? `<div class="fams" style="flex-wrap:wrap"><button class="fam on" data-f="">Todas</button>${cs.map(c => `<button class="fam" data-f="${c[0]}"><i style="display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.2);background:${c[2]}"></i>${c[1]}</button>`).join('')}</div>` : ''; })()}<div class="opdir"><span>← mais em conta</span><span>mais nobre →</span></div><div class="ops">${d.ops.map((o, i) => `<button class="op${o.atual ? ' sel' : ''}" data-i="${i}" data-v="${o.vista}" data-p="${o.parc}" data-nm="${e(o.nm)}" data-fo="${e(o.foto || '')}" data-fin="${e(o.tag || o.fin || '')}" data-at="${o.atual ? 1 : 0}" data-f="${olCor(o)}"><span class="oph" style="${o.foto ? `background-image:url('${e(o.foto)}')` : ''}">${o.atual ? '<em>Escolhida</em>' : ''}</span><span class="opt">${e(o.tag || o.fin || 'Pedra')}</span><b>${e(o.nm)}</b><span class="opv">R$ ${reais(o.parc)}</span><span class="opp">10× de R$ ${reais(Math.round(o.parc / 10 * 100) / 100)}</span></button>`).join('')}</div></section>` : ''}
 ${d.pedraNome ? `<section class="sec rev" data-s="pedra"><p class="eye">A pedra</p><h2>Escolhida para o seu projeto</h2><div class="pedra"><div class="ph" style="${d.pedraFoto ? `background-image:url('${e(d.pedraFoto)}')` : 'background:linear-gradient(135deg,#3a332b,#1a1713)'}"><div class="nm"><span>${e(L.fin || 'Pedra natural')}</span><b>${e(d.pedraNome)}</b></div></div>${chapas ? `<div class="stats"><div><b>${chapas} chapa${chapas > 1 ? 's' : ''} inteira${chapas > 1 ? 's' : ''}</b><span>3,00 × 1,60 m cada</span></div><div><b>${m2.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} m²</b><span>de peças no projeto</span></div></div>` : ''}<p>Todas as peças saem da mesma chapa, para os veios e a cor combinarem de uma ponta à outra.</p></div></section>` : ''}
 ${ambHtml ? `<section class="sec rev" data-s="projeto"><p class="eye">O projeto</p><h2>O que vamos fazer</h2>${ambHtml}</section>` : ''}
 <section class="sec rev" data-s="incluso"><p class="eye">Sem surpresas</p><h2>Está tudo incluso</h2><ul class="inc">${incHtml}</ul></section>
@@ -40638,7 +40647,7 @@ document.querySelectorAll('.op').forEach(function(b){b.addEventListener('click',
 var v=+b.getAttribute('data-v'),p=+b.getAttribute('data-p'),f=fmt(p).split(',');var a=document.getElementById('vI');if(a){a.textContent=f[0];document.getElementById('vC').textContent=f[1];document.getElementById('vP').textContent=fmt(Math.round(p/10*100)/100);}
 var vv=document.getElementById('vV');if(vv){vv.textContent=fmt(v);var t=document.getElementById('vT');if(t)t.textContent=Math.round((p-v)/p*100);}
 var nm=b.getAttribute('data-nm');document.querySelectorAll('.pedra .nm b, .hero p.sub').forEach(function(el){if(el.classList.contains('sub'))el.textContent=el.textContent.replace(/ em .*$/,' em '+nm);else el.textContent=nm;});
-var fo=b.getAttribute('data-fo'),ph=document.querySelector('.pedra .ph');if(ph){ph.style.backgroundImage=fo?"url('"+fo+"')":'';if(!fo)ph.style.background='linear-gradient(135deg,#3a332b,#1a1713)';}var fs=document.querySelector('.pedra .nm span');if(fs&&b.getAttribute('data-fin'))fs.textContent=b.getAttribute('data-fin');
+var fo=b.getAttribute('data-fo'),ph=document.querySelector('.pedra .ph'),hr=document.querySelector('.hero');if(hr&&fo)hr.style.backgroundImage="linear-gradient(180deg,rgba(18,16,14,.35) 0%,rgba(18,16,14,.15) 35%,rgba(18,16,14,.88) 100%),url('"+fo+"')";if(ph){ph.style.backgroundImage=fo?"url('"+fo+"')":'';if(!fo)ph.style.background='linear-gradient(135deg,#3a332b,#1a1713)';}var fs=document.querySelector('.pedra .nm span');if(fs&&b.getAttribute('data-fin'))fs.textContent=b.getAttribute('data-fin');
 var at=b.getAttribute('data-at')==='1';document.querySelectorAll('a[data-ev=pdf]').forEach(function(l){l.setAttribute('href','/o/'+S+'/pdf'+(at?'':'?p='+b.getAttribute('data-i')));});var pt=document.getElementById('pdfT');if(pt)pt.textContent=at?'Baixar o orçamento em PDF':'Baixar o orçamento em '+nm;
 if(fe&&fe.getAttribute('data-fx')){fe.setAttribute('href','/o/'+S+'/fechar?p='+b.getAttribute('data-i')+(T?'':'&d=1'));}else if(fe&&fe.getAttribute('data-z')){fe.setAttribute('href',fe.getAttribute('data-z')+encodeURIComponent(fe.getAttribute('data-m')+' na pedra '+nm+'.'));}
 vis['pedra'+b.getAttribute('data-i')]=1;window.scrollTo({top:document.querySelector('.price').offsetTop-90,behavior:'smooth'});});});
@@ -40679,31 +40688,53 @@ async function rotaOrcLink(req, env, ctx, url) {
   return new Response(olHtml(d, { semRastro }), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
 }
 // v456: PDF de uma folha na pedra trocada pelo cliente (mesmas peças e serviço; só muda a pedra e o valor)
+// v459: cor da pedra para o filtro "Compare" (o cliente procura por cor: branca, preta…)
+const OL_CORES = [['branca', 'Brancas', '#f2efe8'], ['preta', 'Pretas', '#111'], ['cinza', 'Cinzas', '#8a8a8a'], ['bege', 'Bege e amarelas', '#d8c39a'], ['verde', 'Verdes', '#2f5a48'], ['marrom', 'Marrom e vermelhas', '#6b3b26'], ['azul', 'Azuis', '#2b4a7a']];
+function olCor(o) {
+  const t = normaliza((o.tag || '') + ' ' + (o.nm || ''));
+  if (/\b(preto|preta|negro|black|absoluto|gabriel|via lactea|nero)\b/.test(t)) return 'preta';
+  if (/\b(verde|ubatuba|green|esmeralda)\b/.test(t)) return 'verde';
+  if (/\b(azul|blue|bahia)\b/.test(t)) return 'azul';
+  if (/\b(cinza|grey|gray|andorinha|corumba|mundo novo)\b/.test(t)) return 'cinza';
+  if (/\b(marrom|cafe|tabaco|vermelho|red|rosa|bordeaux|imperial|castor|capao)\b/.test(t)) return 'marrom';
+  if (/\b(bege|amarelo|ornamental|crema|travertino|santa cecilia|giallo|gold|dourado|arabesco)\b/.test(t)) return 'bege';
+  if (/\b(branco|branca|white|bianco|itaunas|dallas|siena|polar|carrara|marfim|perla|prime|calacata|cristal|nevada|aqualux|dolomita)\b/.test(t)) return 'branca';
+  return 'outra';
+}
 function olPdfPedra(env, d, o) {
-  const G = [0.62, 0.48, 0.16], Cz = [0.4, 0.4, 0.4], L = d.L || {}, r = d.r || {}, emp = env.EMPRESA || 'HR Mármores e Granitos';
-  const semInst = (L.amb || []).length > 0 && (L.amb || []).every(a => /^(soleira|peitoril)/.test(normaliza(a.t || '')));
+  const G = [0.79, 0.66, 0.30], Gd = [0.48, 0.27, 0], Cz = [0.45, 0.45, 0.45], Esc = [0.06, 0.05, 0], Bege = [0.94, 0.93, 0.89], L = d.L || {}, r = d.r || {}, emp = env.EMPRESA || 'HR Mármores e Granitos';
+  const ambs = L.amb || [], semInst = ambs.length > 0 && ambs.every(a => /^(soleira|peitoril)/.test(normaliza(a.t || '')));
   const linhas = [
-    { t: emp.toUpperCase(), s: 16, b: 1, a: 'c', c: G, g: 0 },
-    { t: `${ENDERECO_MARMORARIA} · Pilão Arcado – BA`, s: 8.5, a: 'c', c: Cz, g: 10 },
-    { t: '---', g: 18 },
-    { t: `ORÇAMENTO ${r.orcNum || ''}`.trim(), s: 9, b: 1, c: G, g: 8 },
-    { t: r.cliente || 'Cliente', s: 17, b: 1, g: 4 },
-    { t: `Emissão: ${dataBR(dataBahia())}${L.ate ? ' · Válido até ' + olDataBR(L.ate) : ''}`, s: 9, c: Cz, g: 14 },
-    ...(semInst ? [{ t: 'Importante: não fazemos a instalação. O valor é somente da pedra (fabricação e acabamento).', s: 9, c: [0.6, 0.2, 0.15], g: 12 }] : []),
+    { box: [0.79, 0.66, 0.30], h: 4, full: 1 },
+    { box: Esc, h: 46, full: 1, t: emp, s: 16, b: 1, c: G, dir: env.EMPRESA_TEL || '(74) 99148-4460', ds: 10, db: 1, dc: G, g: 16 },
+    { t: `ORÇAMENTO ${r.orcNum || ''}`.trim(), s: 8.5, b: 1, c: [0.63, 0.5, 0.25], g: 8 },
+    { t: r.cliente || 'Cliente', s: 17, b: 1, g: 2 },
+    { t: `Emissão: ${dataBR(dataBahia())}${L.ate ? ' · Válido até ' + olDataBR(L.ate) : ''}`, s: 9, c: Cz, g: 8 },
+    { t: '---', g: 12 },
+    ...(semInst ? [{ t: 'Importante: não fazemos a instalação. O valor deste orçamento é somente da pedra (fabricação e acabamento).', s: 9, c: [0.6, 0.2, 0.15], g: 10 }] : []),
   ];
-  for (const a of (L.amb || [])) {
-    linhas.push({ t: String(a.t || 'Ambiente').toUpperCase(), s: 10, b: 1, c: G, g: 4 });
-    (a.pc || []).forEach((p, i) => linhas.push({ t: `${p.d && !/^pe[çc]a$/i.test(p.d) && normaliza(p.d) !== normaliza(a.t || '') ? p.d : (a.t || 'Peça') + ' ' + (i + 1)}  —  ${p.w} × ${p.h} cm${p.q > 1 ? '  ·  ' + p.q + ' peças' : ''}`, s: 10, g: 2 }));
-    if ((a.sv || []).length) linhas.push({ t: a.sv.join(' · '), s: 8.5, c: Cz, g: 2 });
-    linhas.push({ t: '', s: 4, g: 6 });
+  const cont = {};
+  for (const a of ambs) {
+    const tp = String(a.t || 'Peça'), nt = normaliza(tp), sp = /^(soleira|peitoril)/.test(nt);
+    const acb = (a.sv || []).find(x => /acabamento|lado|45/i.test(x)) || '';
+    const pcs = (a.pc || []), n = pcs.reduce((t, p) => t + (+p.q || 1), 0);
+    const tit = sp ? (nt.startsWith('peitoril') ? 'Peitoris' : 'Soleiras') + (acb ? ' — ' + acb.replace(/^acabamento/i, 'acabamento').toLowerCase().replace(/^acabamento (\d)/, 'acabamento em $1') : (nt.startsWith('soleira') ? ' sem acabamento' : '')) : tp;
+    linhas.push({ box: Bege, h: 22, t: tit.toUpperCase(), s: 9, b: 1, c: [0.54, 0.38, 0.13], dir: n + (n > 1 ? ' peças' : ' peça'), ds: 8.5, dc: [0.63, 0.5, 0.31], g: 2 });
+    pcs.forEach((p, i) => {
+      const nm = sp ? tp + ' ' + (cont[nt.slice(0, 7)] = (cont[nt.slice(0, 7)] || 0) + 1) : (p.d && !/^pe[çc]a$/i.test(p.d) ? p.d : tp + ' ' + (i + 1));
+      const dim = p.lb ? `${p.w} cm + ${p.lb} cm em L · largura ${p.h} cm` : `${p.w} × ${p.h} cm`;
+      linhas.push({ box: i % 2 ? [0.98, 0.96, 0.94] : [1, 1, 1], h: 20, t: nm, s: 10, b: 1, dir: dim + (sp || (+p.q || 1) > 1 ? ' · ' + (+p.q || 1) + ((+p.q || 1) > 1 ? ' peças' : ' peça') : ''), ds: 9.5, dc: [0.27, 0.27, 0.27], g: 0 });
+    });
+    if (!sp && (a.sv || []).length) linhas.push({ t: a.sv.join(' · '), s: 8, c: Cz, g: 0 });
+    linhas.push({ t: '', s: 3, g: 4 });
   }
-  linhas.push({ t: '---', g: 14 }, { t: `Pedra: ${o.nm}${o.tag ? ' (' + o.tag + ')' : ''}`, s: 12, b: 1, g: 10 },
-    { t: `Valor total: R$ ${reais(o.parc)}`, s: 16, b: 1, c: G, g: 4 },
-    { t: `Cartão de crédito: até 10× de R$ ${reais(Math.round(o.parc / 10 * 100) / 100)} sem juros`, s: 10.5, g: 3 },
-    ...(o.vista > 0 && o.vista < o.parc - 0.004 ? [{ t: `À vista (Pix ou dinheiro): R$ ${reais(o.vista)} — 50% na entrada e 50% na entrega`, s: 10.5, g: 3 }] : []),
-    { t: '', s: 4, g: 14 },
-    { t: 'Formas de pagamento, etapas do serviço e garantia: ' + (env.DOMINIO_SITE || DOMINIO_SITE), s: 8.5, a: 'c', c: Cz, g: 2 },
-    { t: `Orçamento gerado na página do cliente com a pedra ${o.nm}.`, s: 7.5, a: 'c', c: Cz, g: 0 });
+  linhas.push({ t: `Pedra: ${o.nm}${o.tag ? ' (' + o.tag + ')' : ''}`, s: 11, b: 1, g: 8 },
+    { box: Esc, h: 36, t: 'Valor total', s: 12, b: 1, c: G, dir: 'R$ ' + reais(o.parc), ds: 18, db: 1, dc: G, g: 8 },
+    { t: `Cartão de crédito: 10× de R$ ${reais(Math.round(o.parc / 10 * 100) / 100)} sem juros (total R$ ${reais(o.parc)})`, s: 10.5, b: 1, c: Gd, g: 3 },
+    ...(o.vista > 0 && o.vista < o.parc - 0.004 ? [{ t: `À vista (Pix ou dinheiro): R$ ${reais(o.vista)}, metade ao assinar e metade na entrega`, s: 10.5, b: 1, c: Gd, g: 3 }] : []),
+    ...(L.prazo ? [{ t: `Prazo: ${L.prazo} dias úteis após o fechamento`, s: 10, c: [0.12, 0.35, 0.12], g: 3 }] : []),
+    { t: '', s: 4, g: 10 },
+    { t: 'Formas de pagamento, etapas do serviço e garantia: ' + (env.DOMINIO_SITE || DOMINIO_SITE), s: 8.5, a: 'c', c: Cz, g: 0 });
   return pdfDocumento(linhas);
 }
 const OL_SEC = { valor: 'o valor', opcoes: 'as outras pedras', foto: 'a simulação da pedra na cozinha', pedra: 'a pedra', projeto: 'as peças', incluso: 'o que está incluso', como: 'como funciona', garantia: 'a garantia', entenda: 'por que o valor' };
