@@ -3036,6 +3036,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^fimc\|/.test(id)) return fimConfBotao(env, from, id); // v274
   if (/^etpc\|/.test(id)) return etapaConfBotao(env, from, id); // v279
   if (/^etpaj\|/.test(id)) return etpcAjudanteBotao(env, from, id); // v398
+  if (/^acbd\|/.test(id)) return prodAcabBotao(env, from, id); // v481
   if (/^apv\|/.test(id)) return aprovBotao(env, from, id); // v339
   if (/^audf\|/.test(id)) return auditFaltBotao(env, from, id); // v365
   if (id === 'apv_tudo') return aprovComandoDono(env, from, 'aprovar tudo'); // v346
@@ -9526,6 +9527,7 @@ async function prodMarcarPronto(env, ped, from, nome) {
     ped.fabFeitoPor = (ped.acabEm && !ped.fab2Resp) ? (ped.corteFeitoPor || fid) : (fid || ped.fabResp || ''); if (!ped.corteEm) { ped.corteEm = Date.now(); ped.corteFeitoPor = ped.corteFeitoPor || fid; }
   }
   ped.fabProntoEm = Date.now(); await salvarPedido(env, ped);
+  await env.HR_KV.put('prod:ultpronto', String(ped.id), { expirationTtl: 12 * 3600 }).catch(() => {}); // v481: o dono pode dizer "tem acabamento, vai pro Jefferson"
   let quemFez = (await respNome(env, ped.fabFeitoPor)) || nomeFabrica(env); // v146
   let terminou = 'terminou o pedido de';
   if (ped.acabEm && ped.acabResp && String(ped.acabResp) !== String(ped.fabFeitoPor)) { terminou = `cortou e *${await respNome(env, ped.acabResp)}* fez o acabamento. Ficou pronto o pedido de`; } // v149
@@ -11586,6 +11588,7 @@ async function diagnosticoFinanceiro(env) {
 }
 async function equipeExtrasComando(env, from, msg, bruto) {
   if (await etpcProcurarComando(env, from, msg).catch(e => { console.log('[ETPC] procurar:', e.message); return false; })) return true; // v398b
+  if (await prodFaltaAcabDono(env, from, msg).catch(e => { console.log('[PROD] falta acab:', e.message); return false; })) return true; // v481
   if (await etpajPerguntarAoFunc(env, from, msg).catch(e => { console.log('[ETPAJ] perguntar:', e.message); return false; })) return true; // v480: "pergunta a ele" quem ajudou
   if (await etpcCorrigirCliente(env, from, bruto, msg).catch(e => { console.log('[ETPC] corrigir:', e.message); return false; })) return true; // v403
   await eqCorrigirCadastroTexto(env, from, msg).catch(e => console.log('[EQ] corrigir cad:', e.message)); // v414
@@ -19878,6 +19881,35 @@ async function etpcPerguntarAjudante(env, from, x) {
   await enviarComBotoes(env, from, `Alguém ajudou o ${x.func} ${x.etapa ? 'no ' + ETAPA_NOME2[x.etapa] : ''} de *${x.cliente}*? (os pontos se dividem)`,
     [...cands.map(f => ({ id: `etpaj|${aid}|${f.id}`, titulo: (nm(f) + ' ajudou').slice(0, 20) })), { id: `etpaj|${aid}|n`, titulo: 'Só ele' }]);
 }
+// v481: "essa peça tem acabamento, vai pro Jefferson ou Lucas" → desfaz o "pronto" e passa para o acabamento
+async function prodFaltaAcabDono(env, from, msg) {
+  if (!/\b(tem|precisa( de)?|falta|faltou|leva|vai ter)\s+(o |a )?(acabamento|polimento|sainha|frontao|45)\b|\bacabamento\b.*\b(vai|manda|passa|mandar|passar)\b|\b(vai|manda|passa)\b.*\bacabamento\b/.test(msg) || msg.split(' ').length > 25) return false;
+  const pid = await env.HR_KV.get('prod:ultpronto'); if (!pid) return false;
+  const ped = await lerPedido(env, pid).catch(() => null); if (!ped || ped.entregueEm) return false;
+  const cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return false;
+  const nm = f => apelidoFunc(cfg, f) || String(f.nome).split(' ')[0];
+  const citados = cfg.funcs.filter(f => f.ativo !== false && [nm(f), String(f.nome).split(' ')[0]].some(n => new RegExp('\\b' + normaliza(n) + '\\b').test(msg)));
+  ped.fabProntoEm = null; ped.prontoEm = null; ped.entregaSegurada = null; ped.acabEm = null; ped.acabPerguntaEm = Date.now(); if (!ped.corteEm) ped.corteEm = Date.now();
+  ped.acabamento = ped.acabamento && ped.acabamento !== 'sem' ? ped.acabamento : 'com'; ped.atualizado = Date.now();
+  await env.HR_KV.delete('prod:ultpronto');
+  if (citados.length === 1) { await salvarPedido(env, ped); return prodAcabDefinir(env, from, ped, citados[0], cfg); }
+  await salvarPedido(env, ped);
+  const ops = (citados.length ? citados : cfg.funcs.filter(f => f.ativo !== false && f.tel && String(f.id) !== String(ped.corteFeitoPor || ped.fabResp || ''))).slice(0, 3);
+  await enviarComBotoes(env, from, `Certo: *${ped.nome}* (${resumoPecas(ped)}) ainda não está pronto, falta o acabamento. Não mandei entrega a ninguém. Quem faz o acabamento?`, ops.map(f => ({ id: `acbd|${ped.id}|${f.id}`, titulo: nm(f).slice(0, 20) })));
+  return true;
+}
+async function prodAcabDefinir(env, from, ped, f, cfg) {
+  const nm = apelidoFunc(cfg, f) || String(f.nome).split(' ')[0];
+  ped.acabResp = String(f.id); ped.atualizado = Date.now(); await salvarPedido(env, ped);
+  if (f.tel) await enviar(env, normalizarBR(String(f.tel)), `${avisoTeste(env)}🪨 ${nm}, as peças de *${ped.nome}* (${resumoPecas(ped)}) já estão cortadas. Pode fazer o *acabamento*. Quando terminar, me mande uma foto: _terminei o acabamento de ${String(ped.nome).split(' ')[0]}_.`).catch(() => {});
+  await enviar(env, from, `✅ O acabamento de *${ped.nome}* ficou com o ${nm}; já avisei ele. O pedido só fica pronto (e a entrega só sai) quando ele terminar. Se aparecer o botão "Enviar ao Gibson" deste pedido, toque em "Agora não".`);
+  return true;
+}
+async function prodAcabBotao(env, from, id) {
+  const [, pid, fid] = id.split('|'); const ped = await lerPedido(env, pid).catch(() => null); if (!ped) { await enviar(env, from, 'Não achei esse pedido.'); return true; }
+  const cfg = await pontoCfg(env).catch(() => null), f = cfg && cfg.funcs.find(x => String(x.id) === String(fid)); if (!f) { await enviar(env, from, 'Não achei esse funcionário.'); return true; }
+  return prodAcabDefinir(env, from, ped, f, cfg);
+}
 // v480: o dono responde "pergunta a ele" → a pergunta de quem ajudou vai para o próprio funcionário
 async function etpajPerguntarAoFunc(env, from, msg) {
   if (!/\b(pergunt\w*|ve|veja)\b.*\b(a|ao|pra|para|com)\s+(ele|o (fabricio|hugo|lucas|jefferson|gibson|tiago|funcionario))\b|^(ele|o (fabricio|hugo|lucas|jefferson)) (sabe|que sabe|diz|responde)/.test(msg) || msg.split(' ').length > 8) return false;
@@ -25896,11 +25928,12 @@ Clientes na produção: ${cli.join(', ') || '(nenhum)'}. Clientes de orçamentos
 Nomes de pedra (não são clientes): Preto São Gabriel, Branco Dallas, Branco Itaúnas, Verde Ubatuba, Cinza Andorinha, Marrom Absoluto, Preto Absoluto, Branco pinta verde.
 Corrija nomes mal transcritos para o cliente mais parecido da lista (ex.: "Osmarilto"→"Osmailton"). Etapa: corte, acabamento, fabricacao, polimento, instalacao ou inicio.
 Se ele não diz o nome do cliente, use o item e a pedra para achar o orçamento certo na lista (ex.: "balcão do preto são gabriel" → o cliente cujo orçamento é balcão em Preto São Gabriel); se houver mais de um possível, deixe cliente vazio.
+O dono da empresa é o Sr. Hangel (Giliarde Hangel): "Hangel" NUNCA é o cliente.
 Palavras como "iniciando", "começando", "terminei", "finalizado", "concluído", "serviço", "peças" NUNCA são nome de cliente. "Iniciando/começando/vou começar" = feito false, etapa inicio.
 Se ele fala só de UMA PARTE (ex.: "as sainhas do lavatório", "o acabamento dos frontões"), ponha essa parte em "parte".
 Responda SÓ JSON: {"cliente":"nome do cliente (só o nome, sem o que está entre parênteses) ou vazio","item":"cozinha/balcão/... ou vazio","pedra":"","etapa":"corte","feito":true,"parte":""}`;
   try { const r = lerJsonIA(await chamarIA(env, sis + `\nQuantidades e peças ("duas peças", "dois peitoris", "3 soleiras") NUNCA fazem parte do nome do cliente. "acabamento finalizado" = etapa acabamento.`, [], String(texto).slice(0, 600), { maxTokens: 150, model: env.AI_MODEL_RH || 'claude-haiku-5-5', cat: 'equipe' })); if (!r || typeof r !== 'object') return null;
-    r.cliente = limparNomeQtd(String(r.cliente || '').replace(/\s*\(.*$/, '')); if (/^(inician?do|comecando|começando|terminei|terminado|finalizado|concluido|concluído|servico|serviço|pecas|peças|corte|acabamento)\b/i.test(r.cliente)) r.cliente = ''; // v480: "Iniciando o corte" virava cliente "Iniciando"
+    r.cliente = limparNomeQtd(String(r.cliente || '').replace(/\s*\(.*$/, '')); if (/^(inician?do|comecando|começando|terminei|terminado|finalizado|concluido|concluído|servico|serviço|pecas|peças|corte|acabamento|hangel|giliarde)\b/i.test(r.cliente)) r.cliente = ''; // v480: "Iniciando o corte" virava cliente "Iniciando"
     if (/\b(inician?do|come[cç]ando|vou (come[cç]ar|iniciar|cortar)|come[cç]ei|iniciei)\b/i.test(texto) && !/\b(termin|finaliz|conclu|pront)/i.test(texto)) { r.feito = false; r.etapa = 'inicio'; }
     const et = etapaDaLegenda(texto); if (et && et !== 'finalizado' && et !== 'inicio') r.etapa = et; // v412: "Duas peças acabamento finalizado, Fábio" virava cliente "Duas Fabio" e etapa instalação
     return r; } catch (_) { return null; }
