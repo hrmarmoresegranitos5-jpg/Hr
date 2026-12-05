@@ -977,11 +977,20 @@
   function orcamentos() { try { var l = (typeof DB !== 'undefined' && Array.isArray(DB.q) && DB.q.length) ? DB.q : (JSON.parse(localStorage.getItem('hr_q') || '[]') || []); return (Array.isArray(l) ? l : []).filter(function (q) { return q && (q.ambSnap || []).length; }).slice(-40).reverse(); } catch (e) { return []; } }
   function bordasObs(q) { // v468: "Balcão: acabamento na frente, no fundo e na lateral direita"
     var NM = { fr: 'frente', fd: 'fundo', esq: 'lateral esquerda', dir: 'lateral direita' }, TP = { acabamento: 'acabamento (borda polida)', sainha: 'sainha', frontao: 'frontão', recorte45: 'recorte 45°' }, L = [];
-    (q.ambSnap || []).forEach(function (a) { (a.pecas || []).forEach(function (p) { if (!(+p.w > 0 && +p.h > 0) || !p.bordas) return; var g = {};
+    (q.ambSnap || []).forEach(function (a) { // v484: deixa claro para a fábrica quando é SÓ acabamento (sem sainha e sem frontão)
+      var svK = Object.keys(a.svState || {}), temS = svK.some(function (k) { return /^s_/.test(k); }), temF = svK.some(function (k) { return /^frontao/.test(k); });
+      (a.pecas || []).forEach(function (p) { ['fr', 'fd', 'esq', 'dir'].forEach(function (k) { var b = (p.bordas || {})[k]; if (b && b.tipo === 'sainha') temS = true; if (b && b.tipo === 'frontao') temF = true; }); });
+      var temAc = (a.pecas || []).some(function (p) { return ['fr', 'fd', 'esq', 'dir'].some(function (k) { var b = (p.bordas || {})[k]; return b && b.tipo === 'acabamento'; }); });
+      var nmA = String(a.tipo || 'Peça').replace(/^[^A-Za-zÀ-ú]+/, '');
+      if (temAc && !temS && !temF) L.push('ATENÇÃO, ' + nmA + ': SÓ ACABAMENTO (borda polida). SEM sainha e SEM frontão.');
+      else if (!temS || !temF) L.push(nmA + ': ' + [temS ? '' : 'sem sainha', temF ? '' : 'sem frontão'].filter(Boolean).join(' e ') + '.');
+    });
+    (q.ambSnap || []).forEach(function (a) { (a.pecas || []).forEach(function (p, ip) { if (!(+p.w > 0 && +p.h > 0) || !p.bordas) return; var g = {};
       ['fr', 'fd', 'esq', 'dir'].forEach(function (k) { var b = p.bordas[k]; if (b && b.tipo && TP[b.tipo]) (g[b.tipo] = g[b.tipo] || []).push(NM[k] + (k === 'esq' || k === 'dir' ? ' (' + Math.min(+p.w, +p.h) + ' cm)' : ' (' + Math.max(+p.w, +p.h) + ' cm)')); });
       var partes = Object.keys(g).map(function (t) { var l = g[t]; return TP[t] + ' na ' + (l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0]); });
       var semNada = ['fr', 'fd', 'esq', 'dir'].filter(function (k) { return !(p.bordas[k] && p.bordas[k].tipo); }).map(function (k) { return NM[k]; });
-      if (partes.length) L.push((p.desc || a.tipo || 'Peça') + ': ' + partes.join('; ') + (semNada.length ? '. Sem acabamento: ' + semNada.join(', ') : '') + '.');
+      var nx = (a.pecas || [])[ip + 1], rot = p.L ? (((a.pecas[ip - 1] || {}).desc || 'Balcão') + ' – lado 2 do L') : nx && nx.L ? (p.desc || 'Balcão') + ' – lado 1 do L' : (p.desc || String(a.tipo || 'Peça').replace(/^[^A-Za-zÀ-ú]+/, ''));
+      if (partes.length) L.push(rot + ': ' + partes.join('; ') + (semNada.length ? '. Sem acabamento: ' + semNada.join(', ') : '') + '.');
     }); });
     // v470: o que a fábrica precisa saber além das bordas — instalação, fixação (tubo de ferro / perfil chumbado), serviços e observações do orçamento
     var sv = {}; (q.ambSnap || []).forEach(function (a) { Object.keys(a.svState || {}).forEach(function (k) { sv[k] = a.svState[k] || {}; }); });
