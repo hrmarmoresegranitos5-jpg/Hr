@@ -40582,7 +40582,8 @@ async function olDados(env, slug) {
   const L = r.link || {}, pedraNome = L.pedra || (r.resumo && r.resumo.pedra) || '';
   const pf = await lerPortfolio(env).catch(() => []), np = normaliza(pedraNome);
   const pedraIt = np ? olPedraFoto(pf, pedraNome) : null, fotoDe = nm => { const it = olPedraFoto(pf, nm); return it ? '/portfolio/foto/' + encodeURIComponent(it.id) : ''; };
-  const ops = (L.ops || []).length >= 2 ? L.ops.map(o => ({ ...o, foto: fotoDe(o.nm) })) : [];
+  let ops = (L.ops || []).length >= 2 ? L.ops.map(o => ({ ...o, foto: fotoDe(o.nm) })).filter(o => o.atual || o.foto) : []; // v474: só pedras do catálogo (com foto)
+  if (ops.length < 2) ops = [];
   const ambs = (L.amb || []).map(a => normaliza(a.t)), obras = pf.filter(pfNoSite).map(i => {
     const tx = normaliza([i.cat, i.legenda, i.pedraNome].join(' ')); let sc = 0;
     if (np && normaliza(i.pedraNome || '').includes(np.split(' ')[0])) sc += 3; for (const a of ambs) if (a && tx.includes(a.split(' ')[0])) sc += 2; return { i, sc };

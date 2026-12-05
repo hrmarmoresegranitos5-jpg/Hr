@@ -9271,7 +9271,7 @@ function gerarPDF(){
   document.getElementById('pdfBtnPrint').onclick=function(){
     var w=window.open('','_blank');
     if(w){
-      w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}body{background:#fff;}</style></head><body>'+recHtml+'<script>window.onload=function(){window.print();};<\/script></body></html>');
+      w.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}body{background:#fff;}@page{size:A4;margin:10mm}#pdfReceipt{margin:0 auto}#pdfReceipt>div>div,#pdfReceipt>div,tr,table{break-inside:avoid;page-break-inside:avoid}[data-sh]{break-after:avoid;page-break-after:avoid}</style></head><body>'+recHtml+'<script>window.onload=function(){window.print();};<\/script></body></html>');
       w.document.close();
     }
   };
@@ -9298,15 +9298,17 @@ function gerarPDF(){
       var pageW=595.28, pageH=841.89;
       var escala=canvas.width/700, cssPg=Math.floor(700*pageH/pageW), totalCss=canvas.height/escala;
       _brk=_brk.filter(function(y){return y>0&&y<totalCss;}).sort(function(x,y){return x-y;});
-      var cortes=[0];
+      var cortes=[0], _continuo=!_umaFolha && !(CFG&&CFG.pdfA4); // v474: PDF do cliente numa folha contínua (sem dividir); para papel A4 use 🖨️ Imprimir
       if(_umaFolha && totalCss>cssPg){ cortes=[0,totalCss]; } // v450: folha única — encolhe para caber
+      else if(_continuo){ cortes=[0]; }
       else while(totalCss-cortes[cortes.length-1]>cssPg){
         var ini=cortes[cortes.length-1], lim=ini+cssPg, melhor=0;
         _brk.forEach(function(y){ if(y<=lim && y>ini+cssPg*0.45) melhor=Math.max(melhor,y); });
         cortes.push(melhor||lim);
       }
       cortes.push(totalCss);
-      var pdf=new jsPDF({orientation:'portrait',unit:'pt',format:'a4'}), _pgImgs=[];
+      var pdf=_continuo?new jsPDF({orientation:'portrait',unit:'pt',format:[pageW,Math.min(14000,pageW*totalCss/700)]}):new jsPDF({orientation:'portrait',unit:'pt',format:'a4'}), _pgImgs=[];
+      if(_continuo) pageH=Math.min(14000,pageW*totalCss/700);
       for(var pg=0;pg<cortes.length-1;pg++){
         var y0=Math.round(cortes[pg]*escala), hPx=Math.round(cortes[pg+1]*escala)-y0;
         var cv=document.createElement('canvas'); cv.width=canvas.width; cv.height=hPx;
@@ -9346,7 +9348,7 @@ function gerarPDF(){
       });
 
       if(navigator.share){
-        enableBtn('pdfBtnShare','&#8599; Compartilhar',function(){
+        enableBtn('pdfBtnShare','&#128242; WhatsApp',function(){
           var pdfFile=new File([pdfBlob],fileName,{type:'application/pdf'});
           var sd={title:'Orcamento '+orcNum+' — '+q.cli,text:emp.nome+'\n'+(_pdfIsProj?'Valor do projeto R$ '+fm(_projTotal)+(_dProj?' (desconto de R$ '+fm(_dProj.off)+' = '+_pctTxt(_dProj.pct)+'%, de R$ '+fm(_dProj.de)+')':'')+' — até 8× R$ '+fm(_proj8)+' sem juros ou '+(_projBaixo?'tudo na entrega':'50% + 50%'):(_pdfIsParc||_pdfIsPrazoDesc)?(_pdfIsPrazoDesc?'Valor do projeto R$ '+fm(q.vista)+(_dPrazo?' (desconto de R$ '+fm(_dPrazo.off)+' = '+_pctTxt(_dPrazo.pct)+'%)':'')+' ou ':'')+'10× R$ '+fm(_p10(q))+' (total R$ '+fm(q.parc)+')':(_pdfIsTres?'3 etapas: R$ '+fm(_pdfT.entrada)+' + R$ '+fm(_pdfT.meio)+' + R$ '+fm(_pdfT.entrega)+' (total R$ '+fm(_pdfT.total)+')':'R$ '+fm(q.vista)+' a vista'))};
           // v451: legenda curta que puxa o fechamento + link da página do orçamento (o bot avisa quando o cliente abre)
@@ -9376,9 +9378,17 @@ function gerarPDF(){
                 +(_lk?'\n\nMais detalhes e as formas de pagamento no link: '+_lk:'');
             }
           }catch(e){}
+          // v474: vai direto para a conversa do cliente no WhatsApp com a mensagem e o link (o PDF está no link) — nada de copiar e colar
+          var _u4=window._ultimoPdf, _lk4=_u4&&_u4.num===orcNum&&_u4.link?_u4.link:'';
+          if(_lk4){
+            if(sd.text.indexOf(_lk4)<0) sd.text+='\n\nVeja o orçamento completo e baixe o PDF: '+_lk4;
+            var _tl=String(q.tel||'').replace(/\D/g,''); if(_tl.length===10||_tl.length===11) _tl='55'+_tl; if(_tl.length<12) _tl='';
+            var _wa='https://wa.me/'+_tl+'?text='+encodeURIComponent(sd.text);
+            var _w=window.open(_wa,'_blank'); if(!_w) location.href=_wa;
+            return;
+          }
           if(navigator.canShare&&navigator.canShare({files:[pdfFile]}))sd.files=[pdfFile];
-          // v453: o WhatsApp descarta a legenda ao receber arquivo — deixa copiada para colar no campo "Adicione uma legenda"
-          try{ if(sd.files&&navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(sd.text).catch(function(){}); toast('Legenda copiada: no WhatsApp, segure no campo da legenda e toque em Colar'); } }catch(e){}
+          try{ if(sd.files&&navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(sd.text).catch(function(){}); toast('Sem link ainda: legenda copiada para colar no WhatsApp'); } }catch(e){}
           navigator.share(sd).catch(function(){});
         });
       }
