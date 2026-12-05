@@ -344,7 +344,7 @@
   function sentido(pc) { if (+pc.vista) return +pc.vista; return pc.tipo === 'L' ? (pc.perna === 'esq' ? 1 : -1) : 1; }
   function pj(x, y, z, c) { var tz = z; return [x + c * y, -(tz + KS * y)]; }
   function zv(z, T) { return z <= 0 ? z : z <= T ? z * T2(T) / T : T2(T) + (z - T); } // espessura um pouco exagerada p/ ler
-  function T2(T) { return Math.max(T, 5); }
+  function T2(T) { return T <= 2 ? 2.6 : Math.max(T, 5); } // v469: sem sainha a pedra fica fina (2 cm) — antes engrossava e parecia sainha 45°
   var PLANTA = false; // vista de cima (planta), como nos projetos de fora
   function proj(pc, g) {
     var c = KC * sentido(pc), T = g.T;
@@ -465,6 +465,12 @@
     lajes.forEach(function (b) { h += caixa(b, P, c, s, ox, oy, sw); if (b.k === 'main') R.forEach(function (r) { h += recorteSvg(r, P, s, ox, oy, g.T, sw * 0.85); }); });
     if (g.rebZ !== g.T) R.forEach(function (r) { if (!r.n) h += recorteSvg(r, P, s, ox, oy, zR(r), sw * 0.85); });
     ordenar(grp('fr'), c).forEach(function (b) { h += caixa(b, P, c, s, ox, oy, sw); });
+    if (pc.polido && pc.polido.length && pc.tipo !== 'L' && !MINI) { // v469: bordas só polidas (acabamento), em dourado, para não confundir com sainha
+      var Ed = { fr: [[0, 0], [g.A, 0]], fd: [[0, g.Ymax], [g.A, g.Ymax]], esq: [[0, 0], [0, g.Ymax]], dir: [[g.A, 0], [g.A, g.Ymax]] };
+      pc.polido.forEach(function (k) { var e = Ed[k]; if (!e) return; var a1 = S(e[0][0], e[0][1], g.T), a2 = S(e[1][0], e[1][1], g.T);
+        h += '<line x1="' + a1[0] + '" y1="' + a1[1] + '" x2="' + a2[0] + '" y2="' + a2[1] + '" stroke="#C9A84C" stroke-width="' + (sw * 2.2) + '" stroke-linecap="round" opacity=".95"/>'; });
+      var lg = S(0, 0, 0); h += '<g transform="translate(' + (lg[0]) + ',' + (lg[1] + 100) + ')"><line x1="0" y1="-6" x2="34" y2="-6" stroke="#C9A84C" stroke-width="' + (sw * 2.2) + '" stroke-linecap="round"/><text x="44" y="0" font-size="22" fill="#6b5a2e" font-family="Inter,Arial,sans-serif">dourado = borda polida (só acabamento)</text></g>';
+    }
     // medidas no estilo de projeto de arquiteto: linha de cota com linhas de chamada e tracinhos, número verde em cima
     var fs = 36, fs2 = 30, frH = num(pc.fr) > 0 && pc.frF && pc.tipo !== 'prateleira' ? num(pc.fr) : 0, zTop = g.T + frH;
     var rbs = R.filter(function (r) { return r.t === 'reb'; })[0], cortes = [];
@@ -1398,6 +1404,8 @@
     if (!q || !(q.ambSnap || []).length) { aviso('Esse orçamento não tem as peças salvas. Abra e salve o orçamento de novo.'); return; }
     abrir(); st.d = novo(); st.d.cliente = q.cli || ''; st.d.material = q.mat || ''; st.d.texto = textoDoOrcamento(q); st.d.pecas = interpretar(st.d.texto);
     st.d.obs = bordasObs(q); // v468: acabamento por lado do orçamento vai para as observações da ficha
+    try { var pb = []; (q.ambSnap || []).forEach(function (a) { (a.pecas || []).forEach(function (p) { if (+p.w > 0 && +p.h > 0) pb.push(p); }); }); // v469: bordas polidas no desenho
+      st.d.pecas.forEach(function (dp, i) { var op = pb[i]; if (!op || !op.bordas) return; dp.polido = ['fr', 'fd', 'esq', 'dir'].filter(function (k) { return op.bordas[k] && op.bordas[k].tipo === 'acabamento'; }); }); } catch (e) {}
     if (!st.d.pecas.length) { aviso('Não consegui montar as peças desse orçamento.'); return; }
     st.aberta = -1; st.sel = 0; st.det = false; st.esc = false; st.tela = 'editor'; render();
     aviso('📐 Ficha técnica pronta. Toque em 👷 Fabrício para mandar a ele, ou 📤 Imagem.');
