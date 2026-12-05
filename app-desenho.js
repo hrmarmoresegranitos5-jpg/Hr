@@ -253,10 +253,18 @@
     if (pag) h += '<text x="' + (W + 1) + '" y="' + (H + 14) + '" font-size="11" text-anchor="end" fill="#b08f2e" font-weight="700">sentido do veio →</text>';
     return h + '</svg>';
   }
+  // v472: logo original da HR (Configurações › Empresa) no lugar do "HR" desenhado
+  var _lgN = 0;
+  function logoHR(cx, cy, r) {
+    var src = (window.CFG && CFG.emp && CFG.emp.logoUrl) || (typeof DEF_EMP !== 'undefined' && DEF_EMP.logoUrl) || '';
+    if (!src) return '';
+    var id = 'lgHR' + (++_lgN), L = r * 2.68;
+    return '<defs><clipPath id="' + id + '"><circle cx="' + cx + '" cy="' + cy + '" r="' + r + '"/></clipPath></defs><image href="' + src + '" x="' + (cx - L / 2).toFixed(1) + '" y="' + (cy - L * 0.493).toFixed(1) + '" width="' + L.toFixed(1) + '" height="' + L.toFixed(1) + '" preserveAspectRatio="xMidYMid slice" clip-path="url(#' + id + ')"/><circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="#c9a84c" stroke-width="1.5" opacity=".7"/>';
+  }
   function paginacaoSvg(d, pl) { // folha de paginação para aprovar e mandar para a produção
     TOM = tomDe(d.material); var M = 34, W = FW - 2 * M, PH = Math.round(M + 128 + pl.bins.reduce(function (t, b) { return t + 34 + b.H * (W - 4) / b.W + 44; }, 0) + 100); PH = Math.max(700, Math.min(2400, PH)); pl.alturaFolha = PH; var FH = PH, h = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + FW + ' ' + FH + '" width="' + FW + '" height="' + FH + '" font-family="' + FONTE + '"><rect width="' + FW + '" height="' + FH + '" fill="#fff"/>';
     var T = function (x, y, t, fs, anc, cor, ext) { return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" font-size="' + fs + '" text-anchor="' + (anc || 'start') + '" fill="' + (cor || '#1f1d19') + '"' + (ext || '') + '>' + esc(t) + '</text>'; };
-    h += '<rect x="' + M + '" y="' + M + '" width="' + W + '" height="104" rx="14" fill="#1d1a14"/><rect x="' + (M + 22) + '" y="' + (M + 20) + '" width="64" height="64" rx="10" fill="none" stroke="#c9a84c" stroke-width="2.5"/>' + T(M + 54, M + 63, 'HR', 30, 'middle', '#c9a84c', ' font-weight="800"');
+    h += '<rect x="' + M + '" y="' + M + '" width="' + W + '" height="104" rx="14" fill="#1d1a14"/>' + (logoHR(M + 58, M + 52, 42) || '<rect x="' + (M + 22) + '" y="' + (M + 20) + '" width="64" height="64" rx="10" fill="none" stroke="#c9a84c" stroke-width="2.5"/>' + T(M + 54, M + 63, 'HR', 30, 'middle', '#c9a84c', ' font-weight="800"'));
     h += T(M + 108, M + 50, 'PAGINAÇÃO DAS CHAPAS', 27, 'start', '#f4efe2', ' font-weight="700" letter-spacing="2"') + T(M + 108, M + 82, (d.cliente || 'Projeto') + (d.material ? ' · ' + d.material : ''), 18, 'start', '#c9a84c');
     var y = M + 128, n = pl.bins.length, leg = (d.pecas || []).map(function (pc, i) { return 'P' + (i + 1) + ' = ' + nomePeca(pc); }).join('     ');
     var dispo = FH - y - 84, nC = 0;
@@ -700,10 +708,11 @@
     // faixa escura com a marca (preto e dourado, como o app)
     var HH = 128, y0 = M;
     h += '<rect x="' + M + '" y="' + y0 + '" width="' + W + '" height="' + HH + '" rx="14" fill="url(#faixa)"/>';
-    h += '<rect x="' + (M + 26) + '" y="' + (y0 + 26) + '" width="76" height="76" rx="10" fill="none" stroke="' + OURO + '" stroke-width="2.5"/>' + T(M + 64, y0 + 78, 'HR', 38, 'middle', OURO, ' font-weight="800" letter-spacing="1"');
-    h += T(M + 126, y0 + 62, 'MÁRMORES E GRANITOS', 30, 'start', '#f4efe2', ' font-weight="700" letter-spacing="3"');
+    var lg = logoHR(M + 72, y0 + 64, 52);
+    h += lg || ('<rect x="' + (M + 26) + '" y="' + (y0 + 26) + '" width="76" height="76" rx="10" fill="none" stroke="' + OURO + '" stroke-width="2.5"/>' + T(M + 64, y0 + 78, 'HR', 38, 'middle', OURO, ' font-weight="800" letter-spacing="1"'));
+    h += T(M + 142, y0 + 62, 'MÁRMORES E GRANITOS', 30, 'start', '#f4efe2', ' font-weight="700" letter-spacing="3"');
     var OS = !CLI && d.os ? d.os : null; // v471: ficha técnica / ordem de produção (A4, padrão de marmoraria)
-    h += T(M + 126, y0 + 94, OS ? 'FICHA TÉCNICA · ORDEM DE PRODUÇÃO' : 'Projeto 2D sob medida', 19, 'start', OURO, ' letter-spacing="1"' + (OS ? ' font-weight="700"' : ''));
+    h += T(M + 142, y0 + 94, OS ? 'FICHA TÉCNICA · ORDEM DE PRODUÇÃO' : 'Projeto 2D sob medida', 19, 'start', OURO, ' letter-spacing="1"' + (OS ? ' font-weight="700"' : ''));
     var dt = new Date(d.em || Date.now()), dtx = ('0' + dt.getDate()).slice(-2) + '/' + ('0' + (dt.getMonth() + 1)).slice(-2) + '/' + dt.getFullYear(), nro = String(d.id || '').replace(/\D/g, '').slice(-5) || '—';
     var xr = M + W - 26; h += lbl(xr, y0 + 44, 'Projeto nº', 'end', '#a39a86') + T(xr, y0 + 68, nro, 20, 'end', '#f4efe2', ' font-weight="700"') + lbl(xr, y0 + 94, 'Data', 'end', '#a39a86') + T(xr, y0 + 116, dtx, 18, 'end', '#f4efe2', ' font-weight="600"');
     y0 += HH + 22;
