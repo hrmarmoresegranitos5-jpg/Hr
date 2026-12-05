@@ -3861,16 +3861,18 @@ function updPcLtot(ambId,pcId,val){
 // desenho do L (vista de cima): lado 1 na parede de cima, lado 2 descendo na ponta direita
 function _svgL(a,b){
   var W1=+a.w||0,H1=+a.h||0,T2=+b.Ltot||((+b.w||0)+H1),H2=+b.h||0; if(!W1||!H1||!T2||!H2)return '';
+  var _int=!!b.Lint, _cabe=(W1<=300&&T2<=160)||(W1<=160&&T2<=300); // v483: inteiriça sai de um pedaço só da chapa 3,00×1,60
   var sc=Math.min(240/W1,150/T2), x0=40, y0=22, w1=W1*sc, h1=H1*sc, t2=T2*sc, h2=H2*sc;
   var p=[[x0,y0],[x0+w1,y0],[x0+w1,y0+t2],[x0+w1-h2,y0+t2],[x0+w1-h2,y0+h1],[x0,y0+h1]].map(function(q){return q[0].toFixed(1)+','+q[1].toFixed(1);}).join(' ');
   var g='<svg viewBox="0 0 330 '+Math.round(t2+60)+'" style="width:100%;max-width:330px;display:block;margin:4px auto 8px;">'
     +'<polygon points="'+p+'" fill="rgba(201,168,76,.10)" stroke="#C9A84C" stroke-width="2.5" stroke-linejoin="round"/>'
-    +'<line x1="'+(x0+w1-h2)+'" y1="'+(y0+h1)+'" x2="'+(x0+w1)+'" y2="'+(y0+h1)+'" stroke="rgba(201,168,76,.45)" stroke-dasharray="3 3"/>'
+    +(_int?'':'<line x1="'+(x0+w1-h2)+'" y1="'+(y0+h1)+'" x2="'+(x0+w1)+'" y2="'+(y0+h1)+'" stroke="rgba(201,168,76,.45)" stroke-dasharray="3 3"/>')
     +'<text x="'+(x0+w1/2)+'" y="'+(y0-7)+'" text-anchor="middle" font-size="11" fill="#C9A84C" font-family="monospace">'+W1+' cm</text>'
     +'<text x="'+(x0+w1+8)+'" y="'+(y0+t2/2)+'" font-size="11" fill="#C9A84C" font-family="monospace">'+T2+' cm</text>'
     +'<text x="'+(x0+(w1-h2)/2)+'" y="'+(y0+h1/2+4)+'" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.55)" font-family="monospace">lado 1</text>'
     +'<text x="'+(x0+w1-h2/2)+'" y="'+(y0+h1+(t2-h1)/2+4)+'" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.55)" font-family="monospace">lado 2</text>'
-    +'<text x="'+(x0+w1/2)+'" y="'+(y0+t2+20)+'" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.45)" font-family="monospace">largura '+H1+(H2!==H1?' / '+H2:'')+' cm · canto contado 1 vez</text>'
+    +'<text x="'+(x0+w1/2)+'" y="'+(y0+t2+20)+'" text-anchor="middle" font-size="10" fill="rgba(255,255,255,.45)" font-family="monospace">largura '+H1+(H2!==H1?' / '+H2:'')+' cm · '+(_int?'peça inteiriça, sem emenda':'canto contado 1 vez')+'</text>'
+    +(_int&&!_cabe?'<text x="'+(x0+w1/2)+'" y="'+(y0+t2+36)+'" text-anchor="middle" font-size="10" fill="#e07a5f" font-family="monospace">⚠ não cabe inteiriça numa chapa 3,00 × 1,60</text>':'')
     +'</svg>';
   return g;
 }
@@ -5961,6 +5963,7 @@ function renderAmbientes(){
         h+='<div style="font-size:.64rem;color:var(--t3);margin:-4px 0 8px;line-height:1.5;">Digite a medida <b>total</b> deste lado, do canto até a ponta. O app desconta os '+(+_pa.h||0)+' cm da peça '+pi+' para não cobrar o canto duas vezes.</div>';
         h+='<div class="r2"><div class="f"><label>Lado total (cm)</label><input id="pw-'+pc.id+'" type="number" style="background:var(--s3);" value="'+(pc.Ltot||'')+'" oninput="updPcLtot('+amb.id+','+pc.id+',+this.value);_updPcPreview('+amb.id+','+pc.id+')" onchange="renderAmbientes()"></div>';
         h+='<div class="f"><label>Largura (cm)</label><input id="ph-'+pc.id+'" type="number" style="background:var(--s3);" value="'+(pc.h||'')+'" oninput="updPcAmb('+amb.id+','+pc.id+',\'h\',+this.value);_updPcPreview('+amb.id+','+pc.id+')" onchange="renderAmbientes()"></div></div>';
+        h+='<div style="display:flex;gap:6px;margin:0 0 6px;">'+[[0,'Emendada no canto'],[1,'Inteiriça (sem emenda)']].map(function(o){var on=!!pc.Lint===!!o[0];return '<button type="button" onclick="updPcAmb('+amb.id+','+pc.id+',\'Lint\','+(o[0]?'true':'false')+');renderAmbientes()" style="flex:1;padding:8px 4px;border-radius:9px;border:1.5px solid '+(on?'var(--gold)':'var(--bd2)')+';background:'+(on?'rgba(201,168,76,.15)':'transparent')+';color:'+(on?'var(--gold2)':'var(--t3)')+';font-family:Outfit,sans-serif;font-size:.7rem;font-weight:700;">'+o[1]+'</button>';}).join('')+'</div>'; // v483
         h+=_svgL(_pa,pc);
         h+='<div style="font-size:.6rem;color:var(--t4);margin:-2px 0 8px;">O acabamento por lado abaixo é o do lado 2.</div>';
       }
@@ -14449,7 +14452,7 @@ function orcRefazer(id, e) {
       var amb={
         id:ambId,
         tipo:snap.tipo||'Cozinha',
-        pecas:snap.pecas.map(function(p){return {id:Date.now()+Math.random(),desc:p.desc||'',w:p.w||0,h:p.h||0,q:p.q||1,bordas:JSON.parse(JSON.stringify(p.bordas||{}))}}),
+        pecas:snap.pecas.map(function(p){var o={id:Date.now()+Math.random(),desc:p.desc||'',w:p.w||0,h:p.h||0,q:p.q||1,bordas:JSON.parse(JSON.stringify(p.bordas||{}))};if(p.L){o.L=true;o.Ltot=p.Ltot||0;if(p.Lint)o.Lint=true;}return o;}), // v483: não perde o L ao reabrir
         selCuba:snap.selCuba||null,
         svState:JSON.parse(JSON.stringify(snap.svState||{})),
         acState:JSON.parse(JSON.stringify(snap.acState||{})),

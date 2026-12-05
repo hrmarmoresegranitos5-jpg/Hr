@@ -166,6 +166,7 @@
     var frH = 0; frs.forEach(function (b) { if (b.k === 'frF' || b.k === 'frM') frH = Math.max(frH, b.z1 - b.z0); });
     var y0 = frH ? frH + K : 0, its = [], nm = nomePeca(pc), sa = temSaia(pc) ? num(pc.saiaAlt) : 0;
     var nomeL = function (b) { return (b.k === 'rebN' ? 'Pedra do rebaixo' : b.k === 'tE' ? 'Tampo à esquerda do rebaixo' : b.k === 'tD' ? 'Tampo à direita do rebaixo' : pc.tipo === 'L' ? (b.k === 'main' ? 'Bancada (parte maior)' : 'Bancada (perna do L)') : nm) + (b.em ? ' – parte ' + b.em : ''); };
+    if (pc.tipo === 'L' && pc.emenda === 'inteira') { var bx0 = lajes.filter(function (b) { return b.k === 'main' || b.k === 'perna'; }); if (bx0.length) { lajes = lajes.filter(function (b) { return bx0.indexOf(b) < 0; }); its.push({ nome: (pc.nome || 'Bancada') + ' em L – inteiriça', tipo: 'bancada', w: num(pc.A), h: g.Ymax, rx: 0, ry: y0 }); } } // v483
     lajes.forEach(function (b) { its.push({ nome: nomeL(b), tipo: 'bancada', w: b.x1 - b.x0, h: b.y1 - b.y0, rx: mx(b.x0), ry: y0 + (g.Ymax - b.y1) }); });
     frs.forEach(function (b) { if (b.k === 'frF' || b.k === 'frM') its.push({ nome: b.k === 'frM' ? 'Frontão da área molhada' : 'Frontão', tipo: 'frontao', w: b.x1 - b.x0, h: b.z1 - b.z0, rx: mx(b.x0), ry: frH - (b.z1 - b.z0) }); });
     if (sa && pc.tipo !== 'L' && ladoSaia(pc, 'F')) { // sainha da frente embaixo de cada parte do tampo
@@ -337,7 +338,7 @@
     R.forEach(function (r) {
       if (r.n || r.t === 'furo') return;
       if (r.x0 < 3 || r.x1 > g.A - 3 || r.y0 < m.y0 + 2 || r.y1 > m.y1 - 1) out.push(nm[r.t] + ' passa da borda da pedra — confira a medida.');
-      else if (r.x0 < m.x0 + 3 || r.x1 > m.x1 - 3) out.push(nm[r.t] + ' passa pela emenda do L — em "Quem fica com o canto", troque para ' + (pc.emenda === 'perna' ? 'Fundo' : 'Perna') + ' ou mude a posição.');
+      else if (pc.emenda !== 'inteira' && (r.x0 < m.x0 + 3 || r.x1 > m.x1 - 3)) out.push(nm[r.t] + ' passa pela emenda do L — em "Quem fica com o canto", troque para ' + (pc.emenda === 'perna' ? 'Fundo' : 'Perna') + ' ou mude a posição.');
     });
     var cb = R.filter(function (r) { return r.t === 'cuba'; })[0], rb = R.filter(function (r) { return r.t === 'reb'; })[0], ck = R.filter(function (r) { return r.t === 'cook'; })[0];
     if (cb && rb && (cb.x0 < rb.x0 || cb.x1 > rb.x1 || cb.y0 < rb.y0 || cb.y1 > rb.y1)) out.push('A cuba não cabe dentro do rebaixo.');
@@ -473,6 +474,8 @@
     lajes.forEach(function (b) { h += caixa(b, P, c, s, ox, oy, sw); if (b.k === 'main') R.forEach(function (r) { h += recorteSvg(r, P, s, ox, oy, g.T, sw * 0.85); }); });
     if (g.rebZ !== g.T) R.forEach(function (r) { if (!r.n) h += recorteSvg(r, P, s, ox, oy, zR(r), sw * 0.85); });
     ordenar(grp('fr'), c).forEach(function (b) { h += caixa(b, P, c, s, ox, oy, sw); });
+    if (pc.tipo === 'L' && pc.emenda === 'inteira') { var gi = geo(pc), mb = gi.boxes.filter(function (b) { return b.k === 'main'; })[0], pbx = gi.boxes.filter(function (b) { return b.k === 'perna'; })[0]; // v483: peça inteiriça → sem linha de emenda no canto
+      if (mb && pbx) { var yS = mb.y0 > pbx.y0 ? mb.y0 : pbx.y0, xa = Math.max(mb.x0, pbx.x0) + 0.4, xb = Math.min(mb.x1, pbx.x1) - 0.4, s1 = S(xa, yS, gi.T), s2 = S(xb, yS, gi.T); h += '<line x1="' + s1[0] + '" y1="' + s1[1] + '" x2="' + s2[0] + '" y2="' + s2[1] + '" stroke="' + TOM.top + '" stroke-width="' + (sw * 2.4) + '"/>'; } }
     if (pc.polido && pc.polido.length && pc.tipo !== 'L' && !MINI) { // v469: bordas só polidas (acabamento), em dourado, para não confundir com sainha
       var Ed = { fr: [[0, 0], [g.A, 0]], fd: [[0, g.Ymax], [g.A, g.Ymax]], esq: [[0, 0], [0, g.Ymax]], dir: [[g.A, 0], [g.A, g.Ymax]] };
       pc.polido.forEach(function (k) { var e = Ed[k]; if (!e) return; var a1 = S(e[0][0], e[0][1], g.T), a2 = S(e[1][0], e[1][1], g.T);
@@ -800,9 +803,11 @@
       if (mo > 0) { add('Moldura – topo/base (corte 45°)', 'saia', A + 2 * mo, mo, 2); add('Moldura – laterais (corte 45°)', 'saia', H + 2 * mo, mo, 2); }
       return L; }
     if (pc.tipo === 'placa') { add(nomePeca(pc), 'outro', num(pc.A), num(pc.H)); return L; }
-    var g = geo(pc), nm = nomePeca(pc);
+    var g = geo(pc), nm = nomePeca(pc), inteira = pc.tipo === 'L' && pc.emenda === 'inteira';
+    if (inteira) add((pc.nome || 'Bancada') + ' em L – peça inteiriça (sem emenda)', 'bancada', num(pc.A), g.Ymax); // v483
     g.boxes.forEach(function (b) {
       if (b.k === 'rebF') return;
+      if (inteira && b.g === 'slab' && (b.k === 'main' || b.k === 'perna')) return;
       if (b.g === 'slab') add((b.em ? '' : '') + (b.k === 'rebN' ? 'Pedra do rebaixo' : b.k === 'tE' ? 'Tampo à esquerda do rebaixo' : b.k === 'tD' ? 'Tampo à direita do rebaixo' : pc.tipo === 'L' ? (b.k === 'main' ? 'Bancada (parte maior)' : 'Bancada (perna do L)') : nm) + (b.em ? ' – parte ' + b.em : ''), 'bancada', b.x1 - b.x0, b.y1 - b.y0);
       if (b.g === 'fr') add(b.k === 'frM' ? 'Frontão da área molhada' : 'Frontão', 'frontao', Math.max(b.x1 - b.x0, b.y1 - b.y0), b.z1 - b.z0);
       if (b.g === 'pe') add('Pé estrutural', 'outro', b.z1 - b.z0, b.y1 - b.y0);
@@ -848,6 +853,7 @@
   var PALNUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
   function tipoDe(t) {
     var achados = [[/cozinha em l\b|\bem l\b|\bl\b/, 'L'], [/lavat|banheiro/, 'lavatorio'], [/pratel/, 'prateleira'], [/\bpia\b|bancada|balcao|ilha/, 'bancada'], [/nicho/, 'nicho'], [/divis|placa|soleira|peitor|tampo|degrau/, 'placa']];
+    if (/\bem l\b/.test(t)) return 'L'; // v483: "Balcão em L" é L (antes virava bancada reta)
     var best = null; achados.forEach(function (a) { var m = a[0].exec(t); if (m && (!best || m.index < best.i)) best = { i: m.index, t: a[1] }; });
     return best ? best.t : null;
   }
@@ -887,6 +893,7 @@
         }
         if (/saia|sainha/.test(c) || ctx === 'saia') { if (/45/.test(c)) { pc.saia = '45'; if (num(pc.saiaAlt) === 4 || num(pc.saiaAlt) === 10) pc.saiaAlt = 6; } else if (/slim/.test(c)) pc.saia = 'slim'; else if (/bolead/.test(c)) pc.saia = 'boleada'; else if (/reta/.test(c)) pc.saia = 'reta'; }
         if (/perna|lado da perna|l (pra|para)/.test(c) || (tp === 'L' && /^(pra |para )?(a )?(esquerda|direita)$/.test(c))) { if (/esquerd/.test(c)) pc.perna = 'esq'; if (/direit/.test(c)) pc.perna = 'dir'; usou = true; }
+        if (/inteiri[cç]|sem emenda|peca unica|uma peca so/.test(c)) { pc.emenda = 'inteira'; usou = true; } // v483
         if (/canto (na|da|fica na) perna/.test(c)) { pc.emenda = 'perna'; usou = true; } if (/canto (no|do|fica no) fundo/.test(c)) { pc.emenda = 'principal'; usou = true; }
         if (/vista|fundo p/.test(c)) { if (/esquerd/.test(c)) pc.vista = -1; if (/direit/.test(c)) pc.vista = 1; usou = true; }
         if (ctx === 'fr' && /lados|laterais|3 lados|tres lados/.test(c)) { frLados = 'ambos'; }
@@ -1027,6 +1034,10 @@
       var grandes = pcs.filter(function (p) { return Math.min(+p.w, +p.h) >= 30; }).sort(function (x, y) { return y.w * y.h - x.w * x.h; }), m = grandes[0] || pcs[0], lav = lavC;
       if (!lav && grandes.length >= 2 && /cozinha|pia|bancada|gourmet/.test(t)) { var a2 = grandes[1]; L.push('Cozinha em L ' + f1(Math.max(+m.w, +m.h)) + ' x ' + f1(Math.max(+a2.w, +a2.h)) + ', largura ' + f1(Math.min(+m.w, +m.h)) + (ex.length ? ', ' + ex.join(', ') : '')); return; }
       var nmA = lav ? 'Lavatório' : /balc/.test(t + ' ' + semAc(String(m.desc || ''))) ? 'Balcão' : /cozinha|pia|bancada|gourmet/.test(t) ? 'Pia' : /pratel/.test(t) ? 'Prateleira' : 'Bancada';
+      // v483: peça em L feita no orçamento (botão "Faz L com a peça N") → L de verdade na ficha, emendado ou inteiriço
+      var iL = -1; (a.pecas || []).forEach(function (p, i) { if (iL < 0 && p.L && i > 0 && +p.h > 0) iL = i; });
+      if (iL > 0) { var pL = a.pecas[iL], p1 = a.pecas[iL - 1], A1 = Math.max(+p1.w, +p1.h), W1 = Math.min(+p1.w, +p1.h), T2 = +pL.Ltot || ((+pL.w || 0) + W1);
+        L.push(nmA + ' em L ' + f1(A1) + ' x ' + f1(Math.max(5, T2 - W1)) + ', largura ' + f1(W1) + (pL.Lint ? ', inteiriço' : '') + (ex.length ? ', ' + ex.join(', ') : '')); return; }
 
       L.push(((+m.q || 1) > 1 ? (+m.q) + ' ' : '') + nmA + ' ' + f1(Math.max(+m.w, +m.h)) + ' x ' + f1(Math.min(+m.w, +m.h)) + (ex.length ? ', ' + ex.join(', ') : ''));
     });
@@ -1107,7 +1118,7 @@
       if (pc.tipo === 'L') {
         h += '<span class="des-l" style="margin-top:8px">Perna do L</span>' + chips('perna', pc.perna, [['esq', '⌙ Esquerda'], ['dir', '⌐ Direita']]);
         h += '<div class="des-g">' + campo('A', 'Comprimento (fundo)', pc.A, true) + campo('B', 'Perna (sem a largura da pia)', pc.B, true) + campo('p', 'Largura', pc.p, true) + '</div>';
-        h += '<div class="des-g2">' + campo('pB', 'Largura da perna', pc.pB, true) + '<div><span class="des-l">Quem fica com o canto</span>' + chips('emenda', pc.emenda, [['principal', 'Fundo'], ['perna', 'Perna']]) + '</div></div>';
+        h += '<div class="des-g2">' + campo('pB', 'Largura da perna', pc.pB, true) + '<div><span class="des-l">Quem fica com o canto</span>' + chips('emenda', pc.emenda, [['principal', 'Fundo'], ['perna', 'Perna'], ['inteira', 'Inteiriça']]) + '</div></div>';
       } else h += '<div class="des-g2">' + campo('A', 'Comprimento', pc.A, true) + campo('p', 'Largura', pc.p, true) + '</div>';
       h += '<span class="des-l" style="margin-top:9px">Sainha</span>' + chips('saia', pc.saia, SAIAS) + (pc.saia !== 'nenhuma' && pc.saia !== 'slim' ? '<div class="des-g2">' + campo('saiaAlt', 'Altura da sainha (cm)', pc.saiaAlt, true) + '<div></div></div>' : '');
       if (pc.tipo !== 'prateleira') {
