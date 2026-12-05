@@ -9460,7 +9460,23 @@ function gerarPDF(){
             if(sd.text.indexOf(_lk4)<0) sd.text+='\n\nVeja o orçamento completo e baixe o PDF: '+_lk4;
             var _tl=String(q.tel||'').replace(/\D/g,''); if(_tl.length===10||_tl.length===11) _tl='55'+_tl; if(_tl.length<12) _tl='';
             var _wa='https://wa.me/'+_tl+'?text='+encodeURIComponent(sd.text);
-            var _w=window.open(_wa,'_blank'); if(!_w) location.href=_wa;
+            // v476: 1º o PDF (arquivo), 2º a mensagem com o link — sem copiar e colar
+            var _passo2=function(){
+              var ov2=document.createElement('div'); ov2.style.cssText='position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.75);display:flex;align-items:flex-end;justify-content:center;';
+              ov2.innerHTML='<div style="background:#14120f;border:1px solid rgba(201,168,76,.4);border-radius:18px 18px 0 0;width:100%;max-width:480px;padding:20px 18px 26px;font-family:Outfit,sans-serif;color:#f3e3bf;">'
+                +'<div style="font-size:.7rem;letter-spacing:2px;color:#C9A84C;font-weight:800;margin-bottom:6px;">PASSO 2 DE 2</div>'
+                +'<div style="font-size:1rem;font-weight:700;margin-bottom:4px;">Agora a mensagem com o link</div>'
+                +'<div style="font-size:.8rem;color:#b9ad95;margin-bottom:14px;">Abre a conversa de '+escH(q.cli||'cliente')+' com o texto pronto. É só tocar em enviar.</div>'
+                +'<a id="wa2Go" href="'+_wa+'" target="_blank" style="display:block;text-align:center;background:#25d366;color:#05361a;font-weight:800;padding:14px;border-radius:12px;text-decoration:none;font-size:.95rem;">📲 Enviar a mensagem</a>'
+                +'<button id="wa2X" style="display:block;width:100%;margin-top:10px;background:none;border:none;color:#8a8070;font-family:Outfit,sans-serif;font-size:.8rem;padding:8px;">Fechar</button></div>';
+              document.body.appendChild(ov2);
+              ov2.querySelector('#wa2Go').onclick=function(){ setTimeout(function(){ ov2.remove(); },400); };
+              ov2.querySelector('#wa2X').onclick=function(){ ov2.remove(); };
+            };
+            if(navigator.canShare&&navigator.canShare({files:[pdfFile]})){
+              toast('Passo 1 de 2: escolha o cliente no WhatsApp para mandar o PDF');
+              navigator.share({files:[pdfFile],title:sd.title}).then(_passo2).catch(function(e){ if(!(e&&e.name==='AbortError')) _passo2(); });
+            } else { var _w=window.open(_wa,'_blank'); if(!_w) location.href=_wa; }
             return;
           }
           if(navigator.canShare&&navigator.canShare({files:[pdfFile]}))sd.files=[pdfFile];
