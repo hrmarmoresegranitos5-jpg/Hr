@@ -702,7 +702,8 @@
     h += '<rect x="' + M + '" y="' + y0 + '" width="' + W + '" height="' + HH + '" rx="14" fill="url(#faixa)"/>';
     h += '<rect x="' + (M + 26) + '" y="' + (y0 + 26) + '" width="76" height="76" rx="10" fill="none" stroke="' + OURO + '" stroke-width="2.5"/>' + T(M + 64, y0 + 78, 'HR', 38, 'middle', OURO, ' font-weight="800" letter-spacing="1"');
     h += T(M + 126, y0 + 62, 'MÁRMORES E GRANITOS', 30, 'start', '#f4efe2', ' font-weight="700" letter-spacing="3"');
-    h += T(M + 126, y0 + 94, 'Projeto 2D sob medida', 19, 'start', OURO, ' letter-spacing="1"');
+    var OS = !CLI && d.os ? d.os : null; // v471: ficha técnica / ordem de produção (A4, padrão de marmoraria)
+    h += T(M + 126, y0 + 94, OS ? 'FICHA TÉCNICA · ORDEM DE PRODUÇÃO' : 'Projeto 2D sob medida', 19, 'start', OURO, ' letter-spacing="1"' + (OS ? ' font-weight="700"' : ''));
     var dt = new Date(d.em || Date.now()), dtx = ('0' + dt.getDate()).slice(-2) + '/' + ('0' + (dt.getMonth() + 1)).slice(-2) + '/' + dt.getFullYear(), nro = String(d.id || '').replace(/\D/g, '').slice(-5) || '—';
     var xr = M + W - 26; h += lbl(xr, y0 + 44, 'Projeto nº', 'end', '#a39a86') + T(xr, y0 + 68, nro, 20, 'end', '#f4efe2', ' font-weight="700"') + lbl(xr, y0 + 94, 'Data', 'end', '#a39a86') + T(xr, y0 + 116, dtx, 18, 'end', '#f4efe2', ' font-weight="600"');
     y0 += HH + 22;
@@ -713,6 +714,11 @@
     y0 += 82; var dh = 40 + dl.length * 27;
     h += cartao(M, y0, W, dh) + lbl(M + 18, y0 + 26, 'Descrição'); dl.forEach(function (l, i) { h += T(M + 18, y0 + 52 + i * 27, l, 20, 'start', ESC); });
     y0 += dh + 10;
+    if (OS) { // telefone · obra · orçamento · entrega
+      var c4 = [['Telefone', OS.tel || '—'], ['Endereço da obra', OS.end || '—'], ['Orçamento', OS.num || '—'], ['Entrega prevista', OS.entrega || 'a combinar']], w4 = (W - 3 * 10) / 4;
+      c4.forEach(function (c, i) { var x = M + i * (w4 + 10); h += cartao(x, y0, w4, 62) + lbl(x + 14, y0 + 23, c[0]) + T(x + 14, y0 + 48, String(c[1]).slice(0, i === 1 ? 30 : 22), i === 1 ? 15 : 17, 'start', ESC, ' font-weight="700"'); });
+      y0 += 72;
+    }
     // rodapé
     var yf = FH - M - 30; h += hl(yf, null, null, LIN, 1.2);
     h += T(M, yf + 22, CLI ? 'Projeto ilustrativo · medidas em centímetros · conferidas na medição final' : 'Medidas em centímetros · conferir no local antes do corte', 14, 'start', CIN);
@@ -723,7 +729,13 @@
     NP.forEach(function (o) { blocos.push({ n: varias ? String(o.n) : '•', tit: varias ? o.nome : '', ls: quebra(o.itens.join(' · '), 88) }); });
     gerais.forEach(function (g) { blocos.push({ n: '•', tit: '', ls: quebra(g.trim(), 88) }); });
     var nl = 0, lhn = 24, bl2 = []; blocos.forEach(function (b) { if (nl >= 10) return; var ls = b.ls.slice(0, 10 - nl); nl += ls.length; bl2.push({ n: b.n, tit: b.tit, ls: ls }); });
-    var notH = bl2.length ? 46 + nl * lhn + 14 : 0, yn = yf - 14 - notH;
+    var sigH = OS ? 112 : 0, ySig = yf - 14 - sigH, base = OS ? ySig : yf;
+    if (OS) { // assinaturas da produção
+      var sg = ['Cortado por', 'Acabamento por', 'Conferido por', 'Data / Hora'], ws = (W - 3 * 10) / 4;
+      h += lbl(M + 4, ySig + 2, 'Controle de produção'); ySig += 8;
+      sg.forEach(function (t, i) { var x = M + i * (ws + 10); h += cartao(x, ySig + 8, ws, sigH - 8) + lbl(x + 14, ySig + 32, t) + hl(ySig + sigH - 24, x + 14, x + ws - 14, '#b9b3a5', 1.2); });
+    }
+    var notH = bl2.length ? 46 + nl * lhn + 14 : 0, yn = base - 14 - notH;
     if (notH) {
       var rs0 = resumo(d); h += cartao(M, yn, W, notH) + lbl(M + 18, yn + 28, 'Observações') + (CLI ? '' : T(M + W - 18, yn + 28, f1(Math.round(rs0.m2 * 100) / 100) + ' m² de pedra' + (rs0.saia ? ' · ' + f1(Math.round(rs0.saia * 10) / 10) + ' m de sainha' : '') + (rs0.fr ? ' · ' + f1(Math.round(rs0.fr * 10) / 10) + ' m de frontão' : ''), 14, 'end', CIN, ' font-weight="600"'));
       var yy = yn + 56; bl2.forEach(function (b) { h += '<circle cx="' + (M + 30) + '" cy="' + (yy - 6) + '" r="11" fill="' + (b.n === '•' ? OURO : ESC) + '"/>' + T(M + 30, yy - 1.5, b.n === '•' ? '' : b.n, 13, 'middle', '#fff', ' font-weight="700"');
@@ -731,15 +743,33 @@
     }
     // v32: LISTA DE CORTE (ficha técnica): todas as peças da folha, iguais somadas
     var agr = {}, ordem = []; (d.pecas || []).forEach(function (pc) { if (!pc) return; try { corte(pc).forEach(function (c) { var k = c.nome + '|' + c.c + '|' + c.l; if (!agr[k]) { agr[k] = { nome: c.nome, c: c.c, l: c.l, q: 0 }; ordem.push(k); } agr[k].q += c.qtd; }); } catch (e) {} });
-    var LC = CLI ? [] : ordem.map(function (k) { return agr[k]; }), lcRows = Math.ceil(Math.min(LC.length, 24) / 2), lcH = LC.length ? 50 + lcRows * 25 + 10 : 0, yl = (notH ? yn : yf) - 14 - lcH;
-    if (lcH) { var pecasTot = LC.reduce(function (t, x) { return t + x.q; }, 0);
+    var yTopo = notH ? yn : base;
+    if (OS) { // instalação e fixação em destaque (a fábrica precisa saber)
+      var wf = (W - 10) / 2, yI = yTopo - 14 - 70;
+      h += cartao(M, yI, wf, 70) + lbl(M + 14, yI + 24, 'Instalação') + T(M + 14, yI + 52, String(OS.inst || '—').slice(0, 44), 18, 'start', ESC, ' font-weight="700"');
+      h += cartao(M + wf + 10, yI, wf, 70) + lbl(M + wf + 24, yI + 24, 'Fixação') + T(M + wf + 24, yI + 52, String(OS.fix || '—').slice(0, 44), 18, 'start', ESC, ' font-weight="700"');
+      yTopo = yI;
+    }
+    var LC = CLI ? [] : ordem.map(function (k) { return agr[k]; }), lcRows = OS ? Math.min(LC.length, 14) : Math.ceil(Math.min(LC.length, 24) / 2), lcH = LC.length ? (OS ? 50 + 26 + lcRows * 26 + 8 : 50 + lcRows * 25 + 10) : 0, yl = yTopo - 14 - lcH;
+    if (OS && lcH) { // tabela de peças: nº, peça, comprimento, largura, qtd, m², espessura
+      var pt = LC.reduce(function (t, x) { return t + x.q; }, 0), m2t = 0;
+      h += cartao(M, yl, W, lcH) + lbl(M + 18, yl + 28, 'Peças para corte') + T(M + W - 18, yl + 28, pt + ' peça' + (pt > 1 ? 's' : '') + ' · espessura 2 cm', 14, 'end', CIN, ' font-weight="600"');
+      var cx = [M + 18, M + 70, M + 560, M + 690, M + 800, M + 900], cab = ['Nº', 'Peça', 'Comp. (cm)', 'Larg. (cm)', 'Qtd', 'm²'];
+      var yh = yl + 58; h += '<rect x="' + (M + 8) + '" y="' + (yh - 19) + '" width="' + (W - 16) + '" height="26" rx="5" fill="#efeadf"/>';
+      cab.forEach(function (t, i) { h += T(cx[i], yh, t, 13.5, i >= 2 ? 'start' : 'start', '#6b6457', ' font-weight="800" letter-spacing="1"'); });
+      LC.slice(0, lcRows).forEach(function (x, i) { var yy = yh + 26 * (i + 1), m2 = x.c * x.l * x.q / 1e4; m2t += m2;
+        if (i % 2) h += '<rect x="' + (M + 8) + '" y="' + (yy - 18) + '" width="' + (W - 16) + '" height="26" fill="#faf8f3"/>';
+        h += T(cx[0], yy, String(i + 1), 16, 'start', OURO, ' font-weight="800"') + T(cx[1], yy, String(x.nome).replace(/^Nicho – /, '').slice(0, 44), 16, 'start', ESC, ' font-weight="600"') + T(cx[2], yy, f1(x.c), 16, 'start', ESC) + T(cx[3], yy, f1(x.l), 16, 'start', ESC) + T(cx[4], yy, String(x.q), 16, 'start', ESC, ' font-weight="700"') + T(cx[5], yy, (Math.round(m2 * 1000) / 1000).toString().replace('.', ','), 16, 'start', ESC); });
+      LC = [];
+    }
+    if (lcH && !OS) { var pecasTot = LC.reduce(function (t, x) { return t + x.q; }, 0);
       h += cartao(M, yl, W, lcH) + lbl(M + 18, yl + 28, 'Lista de corte') + T(M + W - 18, yl + 28, pecasTot + ' peça' + (pecasTot > 1 ? 's' : ''), 14, 'end', CIN, ' font-weight="600"');
       LC.slice(0, 24).forEach(function (x, i) { var col = i < lcRows ? 0 : 1, row = col ? i - lcRows : i, xx = M + 18 + col * (W / 2), yy = yl + 56 + row * 25;
         h += T(xx, yy, x.q + '×', 16, 'start', OURO, ' font-weight="800"') + T(xx + 36, yy, String(x.nome).replace(/^Nicho – /, '').slice(0, 34), 16, 'start', ESC) + T(xx + W / 2 - 40, yy, f1(x.c) + ' × ' + f1(x.l), 16, 'end', ESC, ' font-weight="700"'); }); }
     // desenho
     var ps = (d.pecas || []).filter(function (pc) { return pc; });
     if (ps.length) {
-      var ay = y0 + 14, aH = (lcH ? yl - 10 : notH ? yn - 10 : yf - 14) - ay, Lay = layout(ps, M + 10, ay, W - 20, aH);
+      var ay = y0 + 14, aH = (lcH ? yl - 10 : OS ? yTopo - 10 : notH ? yn - 10 : yf - 14) - ay, Lay = layout(ps, M + 10, ay, W - 20, aH);
       ps.forEach(function (pc, i) {
         var o = Lay[i], b = bboxPeca(pc); h += '<g filter="url(#sombra)">' + (oblq(pc) ? pecaSvg(pc, o.s, o.x, o.y, i) : frenteSvg(pc, o.s, o.x, o.y, i)) + '</g>';
         if (!MINI) { var cx = o.x + b.w * o.s / 2, ty = o.y + b.h * o.s + b.mB - 12, tt = nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : ''), tw = tt.length * 10.5 + (varias ? 56 : 30);
@@ -1353,7 +1383,7 @@
     css(); var v = document.getElementById('hrDes'); if (v) v.remove(); st.tela = 'lista';
     var el = document.createElement('div'); el.id = 'hrDes';
     el.innerHTML = '<div class="des-top"><button class="des-ic" data-acao="voltar">←</button><div style="flex:1;"><b>📐 Projeto 2D</b><div class="des-sub" id="desSub"></div></div></div><div class="des-main" id="desMain"></div>'
-      + '<div class="des-bar" id="desBar" style="display:none"><button class="des-bt des-bt2" data-acao="salvar">💾 Salvar</button><button class="des-bt des-bt2" data-acao="png">📤 Imagem</button><button class="des-bt des-bt2" data-acao="func">👷 Fabrício</button><button class="des-bt des-bt2" data-acao="cli">📲 Cliente</button><button class="des-bt" data-acao="prod">🏭 Produção</button></div>';
+      + '<div class="des-bar" id="desBar" style="display:none"><button class="des-bt des-bt2" data-acao="salvar">💾 Salvar</button><button class="des-bt des-bt2" data-acao="png">📤 Imagem</button><button class="des-bt des-bt2" data-acao="a4">🖨️ A4</button><button class="des-bt des-bt2" data-acao="func">👷 Fabrício</button><button class="des-bt des-bt2" data-acao="cli">📲 Cliente</button><button class="des-bt" data-acao="prod">🏭 Produção</button></div>';
     document.body.appendChild(el);
     el.addEventListener('input', function (e) { var t = e.target.closest('[data-f]'); if (!t || st.tela !== 'editor') return; lerCampo(t); if (t.getAttribute('data-f') === 'texto' && !pcDe(t)) { var np = interpretar(t.value); if (np.length || !t.value.trim()) st.d.pecas = np; var en = document.getElementById('desEnt'); if (en) en.innerHTML = entendiHtml(); desenharCv(); return; } desenharCv(); clearTimeout(st.tm); st.tm = setTimeout(function () { var pc = pcDe(t), sel = t.closest('.des-selpc'); if (pc && sel) { sel.querySelectorAll('.des-av').forEach(function (x) { x.remove(); }); avisos(pc).forEach(function (x) { var dv = document.createElement('div'); dv.className = 'des-av'; dv.textContent = '⚠️ ' + x; sel.appendChild(dv); }); var tb = sel.querySelector('.des-tabs .on'); if (tb) tb.textContent = (st.d.pecas.indexOf(pc) + 1) + '. ' + nomePeca(pc); return; } if (pc) { var hd = document.querySelector('[data-pc="' + st.d.pecas.indexOf(pc) + '"] .des-pc-h[data-abrepc]'); if (hd) { var tmp = document.createElement('div'); tmp.innerHTML = painelPeca(pc, st.d.pecas.indexOf(pc)); var nh = tmp.querySelector('.des-pc-h'); hd.innerHTML = nh.innerHTML; var sec = hd.parentNode; sec.querySelectorAll('.des-av').forEach(function (a) { a.remove(); }); var rb2 = sec.querySelector('[data-dup]'); if (!rb2) return; var ref = rb2.parentNode; tmp.querySelectorAll('.des-av').forEach(function (a) { sec.insertBefore(a, ref); }); } } }, 500); });
     el.addEventListener('click', function (e) {
@@ -1395,7 +1425,8 @@
       if (k3 === 'png') { guardar(d); pngDe(d).then(function (b) { var nome = 'Projeto ' + (d.cliente || 'HR') + '.png', f = new File([b], nome, { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function () {}); var u2 = URL.createObjectURL(b), l = document.createElement('a'); l.href = u2; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u2); }, 4000); }).catch(function (er) { aviso('⚠️ ' + er.message); }); return; }
       if (k3 === 'prod') { guardar(d); enviarProducao(); return; }
       if (k3 === 'cli') { guardar(d); enviarAoCliente(d); return; } // v42: ficha técnica LIMPA para o cliente
-      if (k3 === 'func') { guardar(d); enviarAoFuncionario(d); return; } // v467: ficha técnica COMPLETA (com lista de corte) direto ao funcionário
+      if (k3 === 'func') { guardar(d); enviarAoFuncionario(d); return; }
+      if (k3 === 'a4') { guardar(d); pdfA4(d); return; } // v471: PDF A4 para imprimir // v467: ficha técnica COMPLETA (com lista de corte) direto ao funcionário
     });
     render();
   }
@@ -1418,6 +1449,12 @@
     if (!q || !(q.ambSnap || []).length) { aviso('Esse orçamento não tem as peças salvas. Abra e salve o orçamento de novo.'); return; }
     abrir(); st.d = novo(); st.d.cliente = q.cli || ''; st.d.material = q.mat || ''; st.d.texto = textoDoOrcamento(q); st.d.pecas = interpretar(st.d.texto);
     st.d.obs = bordasObs(q); // v468: acabamento por lado do orçamento vai para as observações da ficha
+    try { // v471: dados da ordem de produção (A4)
+      var oL = String(st.d.obs || '').split('\n'), pega = function (rx) { var l = oL.filter(function (x) { return rx.test(x); })[0]; return l ? l.replace(rx, '').replace(/\.$/, '').trim() : ''; };
+      var dEnt = q.prazoData || q.entrega || '';
+      st.d.os = { num: q.orcNum || ('ORC ' + String(q.id || '').slice(-6)), tel: String(q.tel || '').replace(/^55/, ''), end: [q.end, q.cidade].filter(Boolean).join(' · '), entrega: dEnt ? String(dEnt).split('-').reverse().join('/') : '', inst: pega(/^Instalação:\s*/), fix: pega(/^Fixação:\s*/) || '—' };
+      st.d.obs = oL.filter(function (x) { return !/^(Instalação|Fixação):/.test(x); }).join('\n');
+    } catch (e) {}
     try { var pb = []; (q.ambSnap || []).forEach(function (a) { (a.pecas || []).forEach(function (p) { if (+p.w > 0 && +p.h > 0) pb.push(p); }); }); // v469: bordas polidas no desenho
       st.d.pecas.forEach(function (dp, i) { var op = pb[i]; if (!op || !op.bordas) return; dp.polido = ['fr', 'fd', 'esq', 'dir'].filter(function (k) { return op.bordas[k] && op.bordas[k].tipo === 'acabamento'; }); }); } catch (e) {}
     if (!st.d.pecas.length) { aviso('Não consegui montar as peças desse orçamento.'); return; }
@@ -1467,6 +1504,20 @@
     try { (DB.q || []).slice().reverse().some(function (q) { if (q && q.tel && semAc(q.cli || '') === n) { t = q.tel; return true; } return false; }); } catch (e) {}
     if (!t) try { (CLDB.get() || []).some(function (c) { if (c && c.tel && semAc(c.nome || '') === n) { t = c.tel; return true; } return false; }); } catch (e) {}
     return String(t || '').replace(/\D/g, '');
+  }
+  // v471: ficha técnica em PDF A4 (folha inteira, pronta para imprimir)
+  function pdfA4(d) {
+    aviso('Gerando o PDF A4…');
+    var faz = function () {
+      pngDe(d).then(function (bl) { return new Promise(function (ok) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.readAsDataURL(bl); }); }).then(function (du) {
+        var pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }); pdf.addImage(du, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+        var nome = 'Ficha_tecnica_' + String(d.cliente || 'HR').replace(/[^\w]+/g, '_') + '.pdf', blob = pdf.output('blob'), f = new File([blob], nome, { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function () {});
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+      }).catch(function (e) { aviso('Não gerei o PDF: ' + e.message); });
+    };
+    if (window.jspdf && window.jspdf.jsPDF) return faz();
+    var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = faz; sc.onerror = function () { aviso('Sem internet para gerar o PDF.'); }; document.head.appendChild(sc);
   }
   // v467: manda a ficha técnica completa (desenho + lista de corte) ao funcionário pelo WhatsApp da HR (Helena)
   function enviarAoFuncionario(d) {
