@@ -40561,14 +40561,28 @@ function olEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => (
 function olM(cm) { const m = (Number(cm) || 0) / 100; return m.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function olDataBR(iso) { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(iso || '')); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
 function olDiaSemana(iso) { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(iso || '')); if (!m) return ''; return ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)).getUTCDay()]; }
+// v473: acha a foto da pedra mesmo com nome escrito diferente ("Branco Dallas/Fortaleza" → Branco Dallas,
+// "Marrom Café Imperial" → Café Imperial, "Cinza Andorinha" → Cinza Andorinhas, "Branco Itaúnas Extra" → Branco Itaúnas).
+function olPedraFoto(pf, nome) {
+  const tk = t => normaliza(t || '').replace(/[^a-z0-9/ ]/g, ' ').split(/[\s/]+/).filter(Boolean).map(w => w.length > 3 ? w.replace(/s$/, '') : w);
+  const n = normaliza(nome || '').trim(); if (!n) return null;
+  const ps = (pf || []).filter(i => i && i.tipo === 'pedra' && !i.semFoto);
+  const ex = ps.find(i => normaliza(i.nome || '').trim() === n); if (ex) return ex;
+  const partes = [n].concat(n.includes('/') ? [n.split('/')[0], n.split(/\s+/).slice(0, -1).join(' ') + ' ' + n.split('/').pop()] : []).map(tk);
+  let best = null, bs = 0;
+  for (const i of ps) {
+    const t = tk(i.nome); if (t.length < 2) continue;
+    for (const p of partes) { if (t.every(w => p.includes(w)) && t.length > bs) { best = i; bs = t.length; } }
+  }
+  return best;
+}
 async function olDados(env, slug) {
   const k = await env.HR_KV.get('ol:s:' + slug).catch(() => null); if (!k) return null;
   let r = null; try { r = JSON.parse((await env.HR_KV.get(k)) || 'null'); } catch (_) {} if (!r) return null;
   const L = r.link || {}, pedraNome = L.pedra || (r.resumo && r.resumo.pedra) || '';
   const pf = await lerPortfolio(env).catch(() => []), np = normaliza(pedraNome);
-  const fotoDe = nm => { const n = normaliza(nm || ''); if (!n) return ''; const it = pf.find(i => i && i.tipo === 'pedra' && !i.semFoto && normaliza(i.nome || '') === n) || pf.find(i => i && i.tipo === 'pedra' && !i.semFoto && n.length > 4 && normaliza(i.nome || '').includes(n)); return it ? '/portfolio/foto/' + encodeURIComponent(it.id) : ''; };
+  const pedraIt = np ? olPedraFoto(pf, pedraNome) : null, fotoDe = nm => { const it = olPedraFoto(pf, nm); return it ? '/portfolio/foto/' + encodeURIComponent(it.id) : ''; };
   const ops = (L.ops || []).length >= 2 ? L.ops.map(o => ({ ...o, foto: fotoDe(o.nm) })) : [];
-  const pedraIt = np ? pf.find(i => i && i.tipo === 'pedra' && !i.semFoto && normaliza(i.nome || '') === np) || pf.find(i => i && i.tipo === 'pedra' && !i.semFoto && np.length > 4 && normaliza(i.nome || '').includes(np)) : null;
   const ambs = (L.amb || []).map(a => normaliza(a.t)), obras = pf.filter(pfNoSite).map(i => {
     const tx = normaliza([i.cat, i.legenda, i.pedraNome].join(' ')); let sc = 0;
     if (np && normaliza(i.pedraNome || '').includes(np.split(' ')[0])) sc += 3; for (const a of ambs) if (a && tx.includes(a.split(' ')[0])) sc += 2; return { i, sc };
