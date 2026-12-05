@@ -937,6 +937,20 @@
       var semNada = ['fr', 'fd', 'esq', 'dir'].filter(function (k) { return !(p.bordas[k] && p.bordas[k].tipo); }).map(function (k) { return NM[k]; });
       if (partes.length) L.push((p.desc || a.tipo || 'Peça') + ': ' + partes.join('; ') + (semNada.length ? '. Sem acabamento: ' + semNada.join(', ') : '') + '.');
     }); });
+    // v470: o que a fábrica precisa saber além das bordas — instalação, fixação (tubo de ferro / perfil chumbado), serviços e observações do orçamento
+    var sv = {}; (q.ambSnap || []).forEach(function (a) { Object.keys(a.svState || {}).forEach(function (k) { sv[k] = a.svState[k] || {}; }); });
+    var acN = (q.acN || []).map(String), acT = semAc(acN.join(' | '));
+    var qt = function (k) { var o = sv[k] || {}; return +(o.qty || o.q || 0) || 0; };
+    var temInst = sv.inst || sv.inst_c || /instala/.test(acT), semInst = (q.ambSnap || []).length && (q.ambSnap || []).every(function (a) { return /soleira|peitoril/.test(semAc(a.tipo || '')); });
+    L.push('Instalação: ' + (temInst ? (sv.inst_c ? 'pela HR (instalação complexa)' : 'pela HR') : semInst ? 'NÃO fazemos (cliente instala)' : 'não está no orçamento — confirmar com o Sr. Hangel') + '.');
+    var fx = [];
+    if (sv.tubo || /tubo/.test(acT)) fx.push('tubo de ferro' + (qt('tubo') > 0 ? ' (' + qt('tubo') + ' un)' : ''));
+    if (sv.cant || /cantoneira|perfil/.test(acT)) fx.push('perfil chumbado na parede' + (qt('cant') > 0 ? ' (' + qt('cant') + ' un)' : ''));
+    if (/mao francesa|suporte/.test(acT)) fx.push('mão francesa / suporte');
+    if (!semInst) L.push('Fixação: ' + (fx.length ? fx.join(' + ') : 'sem tubo nem perfil no orçamento — confirmar') + '.');
+    var outros = acN.filter(function (x) { return !/^acabamento\b/i.test(x); });
+    if (outros.length) L.push('Serviços do orçamento: ' + outros.join(' · ') + '.');
+    if (q.obs && String(q.obs).trim()) L.push('Obs. do orçamento: ' + String(q.obs).trim().slice(0, 300));
     return L.join('\n');
   }
   function textoDoOrcamento(q) {
