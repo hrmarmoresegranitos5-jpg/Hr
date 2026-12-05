@@ -656,11 +656,12 @@ function _abrirModalStatusOrc(q, tipo) {
   var totalParc = (q.parc && q.parc > totalVista + 0.005) ? q.parc : totalVista; // valor com acréscimo do parcelado/cartão, quando existir
   var _misto = (q.formaPag === 'misto') ? _mistoCalc(q) : null; // entrada 50% + parcelado com juros
   var _tres = (q.formaPag === 'tres') ? _tresCalc(q) : null; // 3x HR: entrada = 1/3
+  var _bol = (q.formaPag === 'boleto') ? _boletoCalc(q) : null; // v475: 50% + boleto
   var _entFrac = _misto ? (_misto.entrada / (_misto.total || 1)) : (_tres ? (_tres.entrada / (_tres.total || 1)) : 0.5); // fração da entrada sobre o total (com juros)
-  var totalOrc = _misto ? _misto.total : totalVista; // referência atual — muda conforme a forma de pagamento escolhida (ver _stModalSetForma)
+  var totalOrc = _misto ? _misto.total : _bol ? _bol.total : totalVista; // referência atual — muda conforme a forma de pagamento escolhida (ver _stModalSetForma)
   var saldoAntes = Math.max(0, totalOrc - jaRecebido);
   var LIMITE_AVISTA = 1000; // até esse valor, sugere pagamento total; acima, sugere 50% de entrada
-  var sugere50 = isAceito && (!!_misto || !!_tres || totalOrc > LIMITE_AVISTA);
+  var sugere50 = isAceito && (!!_misto || !!_tres || !!_bol || totalOrc > LIMITE_AVISTA);
   var valorSugerido = isAceito ? (sugere50 ? totalOrc * _entFrac : totalOrc) : saldoAntes;
   // Valor no campo: arredonda em centavos (meio pra cima, igual ao fm) e mostra com vírgula (8494,68)
   var _stIn = function(n){ return (Math.round(((+n||0) + 1e-9) * 100) / 100).toFixed(2).replace('.', ','); };
@@ -6881,6 +6882,37 @@ function _mistoCalc(q) {
     total: Math.round((ent + restoTotal) * 100) / 100
   };
 }
+// ── v475: 50% de entrada à vista + o restante em boletos (1 a 5, conforme o valor), sem juros, base = valor do projeto ──
+var BOL_MIN_PARC = 200; // menor boleto que vale a pena emitir
+function _boletoMaxN(resto) { return Math.max(1, Math.min(5, Math.floor((+resto || 0) / BOL_MIN_PARC))); }
+function _boletoCalc(q) {
+  var total = Math.round(((q.parc > 0 ? q.parc : q.vista) || 0) * 100) / 100;
+  var ent = Math.round(total / 2 * 100) / 100, resto = Math.round((total - ent) * 100) / 100;
+  var max = _boletoMaxN(resto), n = Math.max(1, Math.min(max, +q.bolN || max));
+  var parc = Math.floor(resto / n * 100) / 100, ult = Math.round((resto - parc * (n - 1)) * 100) / 100;
+  return { total: total, entrada: ent, resto: resto, n: n, max: max, parcela: parc, ultima: ult };
+}
+function _buildPriceTextBoleto(q) {
+  var b = _boletoCalc(q);
+  var urg = q.urgPct > 0 ? '🚨 URGÊNCIA +' + q.urgPct + '% (+R$ ' + fm(q.urgVal) + ')\n\n' : '';
+  return urg
+    + 'ENTRADA + BOLETO\n'
+    + 'Entrada (50%, à vista): R$ ' + fm(b.entrada) + '\n'
+    + 'Restante: ' + (b.n > 1 ? b.n + ' boletos de R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' (último R$ ' + fm(b.ultima) + ')' : '') : '1 boleto de R$ ' + fm(b.resto)) + ', sem juros\n'
+    + '(1º boleto 30 dias após a assinatura' + (b.n > 1 ? ', os outros a cada 30 dias' : '') + ')\n\n'
+    + 'Valor total: R$ ' + fm(b.total) + '\n';
+}
+function _boletoRender() {
+  var el = document.getElementById('bolResult'), bx = document.getElementById('bolNs');
+  if (!pendQ || !el) return;
+  var b = _boletoCalc(pendQ); pendQ.bolN = b.n;
+  if (bx) bx.innerHTML = [1, 2, 3, 4, 5].map(function (n) { var ok = n <= b.max, on = n === b.n; return '<button type="button" ' + (ok ? 'onclick="setBolN(' + n + ')"' : 'disabled') + ' style="flex:1;padding:9px 0;border-radius:8px;border:1px solid ' + (on ? 'var(--gold2)' : 'var(--bd2)') + ';background:' + (on ? 'rgba(201,168,76,.15)' : 'var(--s3)') + ';color:' + (ok ? 'var(--tx)' : 'var(--t3)') + ';opacity:' + (ok ? 1 : .35) + ';font-family:Outfit,sans-serif;font-weight:800;font-size:.8rem;">' + n + '×</button>'; }).join('');
+  el.innerHTML = '<div style="display:flex;justify-content:space-between;"><span style="color:var(--t3);">Entrada 50% (Pix/dinheiro)</span><b>R$ ' + fm(b.entrada) + '</b></div>'
+    + '<div style="display:flex;justify-content:space-between;"><span style="color:var(--t3);">Restante no boleto</span><span>R$ ' + fm(b.resto) + '</span></div>'
+    + '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--bd2);margin-top:4px;padding-top:4px;"><span style="color:var(--t3);">Boletos (sem juros)</span><b style="color:var(--gold);">' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' · último R$ ' + fm(b.ultima) : '') + '</b></div>'
+    + '<div style="font-size:.62rem;color:var(--t3);margin-top:4px;">Até ' + b.max + ' boleto' + (b.max > 1 ? 's' : '') + ' para este valor (mínimo R$ ' + BOL_MIN_PARC + ' cada). Total R$ ' + fm(b.total) + '.</div>';
+}
+function setBolN(n) { if (!pendQ) return; pendQ.bolN = n; _boletoRender(); _refreshQuoteBoxText(); if (typeof DB !== 'undefined' && DB.sv) DB.sv(); }
 // ── 3x HR: entrada + meio do prazo + entrega, em 3 partes iguais, sem juros (base = valor à vista) ──
 function _tresCalc(q) {
   var base = q.vista || 0;
@@ -6973,6 +7005,7 @@ function _buildPriceTextPrazoDesc(q) {
 function _pickPriceText(q, forma) {
   if (forma === 'misto') return _buildPriceTextMisto(q);
   if (forma === 'tres') return _buildPriceTextTres(q);
+  if (forma === 'boleto') return _buildPriceTextBoleto(q);
   if (forma === 'parcelado') return _buildPriceTextParcelado(q);
   if (q && q.mostrarVista === false) return _temDescVista(q) ? _buildPriceTextPrazoDesc(q) : _buildPriceTextParcelado(q);
   return _buildPriceText(q);
@@ -7046,10 +7079,14 @@ function setFormaPag(forma) {
   if (lbl) lbl.textContent = forma === 'parcelado' ? '💳 Ajustando o valor PARCELADO — o cliente não verá o valor à vista'
     : forma === 'misto' ? '🔀 Desconto (se houver) incide sobre o valor base à vista, antes de dividir 50% / 50%'
     : forma === 'tres' ? '3️⃣ 3x HR — desconto (se houver) incide sobre o valor à vista, antes de dividir em 3 partes iguais'
+    : forma === 'boleto' ? '🧾 50% + Boleto — desconto (se houver) incide sobre o valor do projeto, antes de dividir'
     : '💰 Ajustando o valor À VISTA';
   // Painel de juros (só na opção Entrada + Parcelado com juros)
   var mSec = document.getElementById('mistoSec');
   if (mSec) mSec.style.display = forma === 'misto' ? 'block' : 'none';
+  var bSec = document.getElementById('bolSec');
+  if (bSec) bSec.style.display = forma === 'boleto' ? 'block' : 'none';
+  if (forma === 'boleto') { _boletoRender(); if (typeof DB !== 'undefined' && DB.sv) DB.sv(); }
   if (forma === 'misto') {
     var _pI = document.getElementById('mistoPct');
     var _nI = document.getElementById('mistoN');
@@ -7089,7 +7126,7 @@ function setVistaMode(mode) {
   document.getElementById('vistaAdjFixed').style.display = mode === 'fixed' ? 'block' : 'none';
   if (mode === 'none' && pendQ) {
     var forma = window._formaPagEscolhida || 'vista';
-    if (forma === 'parcelado' && pendQ._parcCalc) {
+    if ((forma === 'parcelado' || forma === 'boleto') && pendQ._parcCalc) {
       pendQ.parc = pendQ._parcCalc;
       pendQ.p8   = Math.round(pendQ.parc / 8 * 100) / 100;
     } else if (pendQ._vistaCalc) {
@@ -7121,8 +7158,8 @@ function aplicarVistaAdj() {
   var forma = window._formaPagEscolhida || 'vista';
   var mode = window._vistaAdjMode;
 
-  // ── Desconto aplicado sobre o valor PARCELADO (cliente escolheu parcelado) ──
-  if (forma === 'parcelado') {
+  // ── Desconto aplicado sobre o valor PARCELADO (cliente escolheu parcelado ou 50% + boleto) ──
+  if (forma === 'parcelado' || forma === 'boleto') {
     var baseParc = pendQ._parcCalc || pendQ.parc;
     var newParc;
     if (mode === 'pct') {
@@ -7259,6 +7296,7 @@ function _refreshQuoteBoxText() {
 function _applyVistaToUI() {
   if (!pendQ) return;
   if (window._formaPagEscolhida === 'misto') { pendQ.misto = _mistoCalc(pendQ); _mistoRenderResult(); }
+  if (window._formaPagEscolhida === 'boleto') _boletoRender();
   var rdV = document.getElementById('rdVistaVal');
   var rdP = document.getElementById('rdParc');
   if (rdV) rdV.textContent = 'R$ ' + fm(pendQ.vista);
@@ -8115,6 +8153,7 @@ function calcular(){
         +'<button type="button" data-formapag="parcelado" onclick="setFormaPag(\'parcelado\')" style="'+_bSt+'">💳 Parcelado</button>'
         +'<button type="button" data-formapag="misto" onclick="setFormaPag(\'misto\')" style="'+_bSt+'">🔀 50% + Juros</button>'
         +'<button type="button" data-formapag="tres" onclick="setFormaPag(\'tres\')" style="'+_bSt+'">3️⃣ 3x HR</button>'
+        +'<button type="button" data-formapag="boleto" onclick="setFormaPag(\'boleto\')" style="'+_bSt+'">🧾 50% + Boleto</button>'
       +'</div>'
       +'<div id="mostrarVistaRow" style="margin:8px 0;">'
         +'<label style="font-size:.62rem;color:var(--t3);font-weight:600;display:block;margin-bottom:5px;">Mostrar o valor à vista para o cliente?</label>'
@@ -8133,6 +8172,11 @@ function calcular(){
         +'</div>'
         +'<div id="mistoResult" style="margin-top:10px;font-size:.74rem;color:var(--tx);line-height:1.7;"></div>'
       +'</div>'
+      +'<div id="bolSec" style="display:none;margin:8px 0;background:var(--s2);border:1px solid var(--bd2);border-radius:10px;padding:10px 12px;">'
+        +'<div style="font-size:.66rem;color:var(--t3);margin-bottom:8px;">50% de entrada à vista e o restante no boleto, sem juros. Escolha em quantos boletos:</div>'
+        +'<div id="bolNs" style="display:flex;gap:6px;"></div>'
+        +'<div id="bolResult" style="margin-top:10px;font-size:.74rem;color:var(--tx);line-height:1.7;"></div>'
+      +'</div>'
       +'<div id="formaPagDiscLabel" style="font-size:.62rem;color:var(--t3);">💰 Ajustando o valor À VISTA</div>';
     adjSec.appendChild(_fDiv);
   } else {
@@ -8144,6 +8188,8 @@ function calcular(){
     });
     var _mSecReset=document.getElementById('mistoSec');
     if(_mSecReset)_mSecReset.style.display='none';
+    var _bSecReset=document.getElementById('bolSec');
+    if(_bSecReset)_bSecReset.style.display='none';
     var _mvRowR=document.getElementById('mostrarVistaRow');
     if(_mvRowR)_mvRowR.style.display='block';
     document.querySelectorAll('[data-mostrarvista]').forEach(function(b){var on=b.dataset.mostrarvista==='0';b.classList.toggle('on',on);b.style.opacity=on?'1':'.55';b.style.borderColor=on?'var(--gold2)':'var(--bd2)';});
@@ -8407,7 +8453,7 @@ function gerarPDF(){
   // "parcelado" = cliente fechou parcelado OU o vendedor escolheu NÃO mostrar o valor à vista
   // Padrão novo: o PDF mostra só o valor a prazo (cartão, até 10×). Se o vendedor deu desconto à vista,
   // mostra "Valor do projeto" + as parcelas no cartão. O valor à vista só aparece se o vendedor marcar "Mostrar à vista = Sim".
-  var _pdfSemVista = q.formaPag !== 'misto' && q.formaPag !== 'tres' && q.formaPag !== 'parcelado' && q.mostrarVista === false;
+  var _pdfSemVista = q.formaPag !== 'misto' && q.formaPag !== 'tres' && q.formaPag !== 'boleto' && q.formaPag !== 'parcelado' && q.mostrarVista === false;
   var _pdfIsPrazoDesc = _pdfSemVista && _temDescVista(q);
   var _pdfIsParc = q.formaPag === 'parcelado' || (_pdfSemVista && !_pdfIsPrazoDesc);
   // Vendedor escolheu NÃO mostrar o à vista: mostra UM valor do projeto bem destacado + opções (8× sem juros ou 50%/50%)
@@ -8428,6 +8474,7 @@ function gerarPDF(){
   var _pdfIsTres = q.formaPag === 'tres';
   var _pdfT = _pdfIsTres ? _tresCalc(q) : null;
   var _pdfTMeio = _pdfIsTres ? _tresDataMeio(window._pdfPrazoData) : '';
+  var _pdfIsBol = q.formaPag === 'boleto', _pdfB = _pdfIsBol ? _boletoCalc(q) : null; // v475
   // Para orçamentos pequenos (poucas peças de soleira/peitoril), não faz sentido
   // exigir entrada + entrega — deixa o cliente livre pra decidir quando paga.
   var _valorBaixo = q.vista < (CFG.limiarPagamentoSimples||600);
@@ -8858,7 +8905,7 @@ function gerarPDF(){
       +'</div>'
     +'</div>'):'') 
     // VALORES
-    +sh((_pdfIsParc||_pdfIsMisto||_pdfIsTres||_pdfIsPrazoDesc)?(_pdfIsProj?'Quanto Custa':'Valores do Projeto'):'Escolha como pagar')
+    +sh((_pdfIsParc||_pdfIsMisto||_pdfIsTres||_pdfIsBol||_pdfIsPrazoDesc)?(_pdfIsProj?'Quanto Custa':'Valores do Projeto'):'Escolha como pagar')
     +(_pdfIsMisto
       // ── Cliente fechou ENTRADA 50% + PARCELADO COM JUROS ──
       ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;">'
@@ -8879,6 +8926,28 @@ function gerarPDF(){
         +'</div>'
       +'</div>'
       +'<div style="text-align:right;font-size:13px;font-weight:900;color:#7a4400;margin:-8px 0 20px;">Valor total: R$ '+fm(_pdfM.total)+'</div>'
+      : _pdfIsBol
+      // ── v475: Cliente fechou 50% + BOLETO ──
+      ? '<div style="border:2px solid #C9A84C;border-radius:10px;overflow:hidden;box-shadow:0 3px 16px rgba(201,168,76,0.2);margin-bottom:14px;">'
+        +'<div style="background:#0f0c00;padding:12px 16px;"><div style="font-size:18px;font-weight:800;color:#fff;line-height:1.2;">Valor do projeto</div><div style="font-size:13px;color:rgba(255,255,255,0.78);margin-top:2px;">50% de entrada e o restante no boleto, sem juros</div></div>'
+        +'<div style="padding:14px 16px;background:#fff;"><div style="font-size:28px;font-weight:900;color:#7a4400;line-height:1;">R$ '+fm(_pdfB.total)+'</div></div>'
+      +'</div>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;">'
+        +'<div style="border:2px solid #C9A84C;border-radius:10px;overflow:hidden;box-shadow:0 3px 16px rgba(201,168,76,0.2);">'
+          +'<div style="background:#0f0c00;padding:10px 16px;"><span style="font-size:9.5px;letter-spacing:1.5px;text-transform:uppercase;color:#C9A84C;font-weight:900;">1. ENTRADA À VISTA</span></div>'
+          +'<div style="padding:14px 16px;background:#fff;">'
+            +'<div style="font-size:26px;font-weight:900;color:#7a4400;line-height:1;margin-bottom:5px;">R$ '+fm(_pdfB.entrada)+'</div>'
+            +'<div style="font-size:11px;color:#999;line-height:1.4;">50% na assinatura (Pix ou dinheiro), para iniciar a produção</div>'
+          +'</div>'
+        +'</div>'
+        +'<div style="border:1px solid #ddd5c5;border-radius:10px;overflow:hidden;">'
+          +'<div style="background:#0f0c00;padding:10px 16px;"><span style="font-size:9.5px;letter-spacing:1.5px;text-transform:uppercase;color:#C9A84C;font-weight:900;">2. RESTANTE NO BOLETO</span></div>'
+          +'<div style="padding:14px 16px;background:#faf8f4;">'
+            +'<div style="font-size:26px;font-weight:900;color:#555;line-height:1;margin-bottom:5px;">'+_pdfB.n+'× R$ '+fm(_pdfB.parcela)+'</div>'
+            +'<div style="font-size:11px;color:#999;line-height:1.4;">'+(_pdfB.ultima!==_pdfB.parcela?'Último boleto R$ '+fm(_pdfB.ultima)+'. ':'')+'1º vencimento 30 dias após a assinatura'+(_pdfB.n>1?', os demais a cada 30 dias':'')+'. Sem juros.</div>'
+          +'</div>'
+        +'</div>'
+      +'</div>'
       : _pdfIsTres
       // ── Cliente fechou 3x HR: entrada + metade do prazo + entrega ──
       ? '<div style="border:2px solid #C9A84C;border-radius:10px;overflow:hidden;box-shadow:0 3px 16px rgba(201,168,76,0.2);margin-bottom:14px;">'
@@ -9040,6 +9109,12 @@ function gerarPDF(){
           +'<div style="font-size:8px;letter-spacing:2.5px;text-transform:uppercase;color:#c0a860;margin-bottom:6px;font-weight:900;">ENTRADA + PARCELAMENTO</div>'
           +'<div style="font-size:12.5px;color:#555;line-height:1.7;">Na assinatura você paga <b>R$ '+fm(_pdfM.entrada)+'</b> (50%), para darmos início à produção. Os outros 50% (R$ '+fm(_pdfM.resto)+') são parcelados em <b>'+_pdfM.n+' parcelas mensais de R$ '+fm(_pdfM.parcela)+'</b>, já com juros de '+_fmPct(_pdfM.pct)+'%.</div>'
         +'</div>'
+      : _pdfIsBol
+      // ── v475: 50% + boleto ──
+      ? '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:12px;padding:18px 20px;margin-bottom:6px;">'
+          +'<div style="font-size:8px;letter-spacing:2.5px;text-transform:uppercase;color:#c0a860;margin-bottom:6px;font-weight:900;">ENTRADA + BOLETO</div>'
+          +'<div style="font-size:12.5px;color:#555;line-height:1.7;">Na assinatura você paga <b>R$ '+fm(_pdfB.entrada)+'</b> (50%) por Pix ou dinheiro, para darmos início à produção. O restante, <b>R$ '+fm(_pdfB.resto)+'</b>, fica em <b>'+(_pdfB.n>1?_pdfB.n+' boletos':'1 boleto')+'</b> sem juros, com o 1º vencimento 30 dias após a assinatura'+(_pdfB.n>1?' e os demais a cada 30 dias':'')+'. Para emitir os boletos precisamos do nome completo, CPF e comprovante de residência. Boleto pago após o vencimento tem multa e juros, como está no contrato.</div>'
+        +'</div>'
       : _pdfIsTres
       // ── 3x HR: explica as 3 etapas ──
       ? '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:12px;padding:18px 20px;margin-bottom:6px;">'
@@ -9102,7 +9177,7 @@ function gerarPDF(){
     // TRIBUTOS APROXIMADOS (informativo) — alíquota efetiva real do Simples sobre o valor mostrado
     +(function(){
       if(_pdfSimples) return '';
-      var base = _pdfIsMisto ? _pdfM.total : _pdfIsTres ? _pdfT.total : _pdfIsProj ? _projTotal : _pdfIsParc ? (q.parc||q.vista) : q.vista;
+      var base = _pdfIsMisto ? _pdfM.total : _pdfIsTres ? _pdfT.total : _pdfIsBol ? _pdfB.total : _pdfIsProj ? _projTotal : _pdfIsParc ? (q.parc||q.vista) : q.vista;
       var imp = _orcImposto(base);
       if(!(imp.valor>0)) return '';
       var _pctNum = Math.max(1, Math.min(100, imp.aliq*100));
@@ -9187,7 +9262,7 @@ function gerarPDF(){
   +'</div>';
 
   // v450: ORÇAMENTO DE UMA FOLHA — o cliente vê o que vai receber, a pedra, o preço e o prazo; o resto está no site
-  var _umaFolha=_pdfSimples&&!_pdfIsMisto&&!_pdfIsTres&&!_pdfIsPrazoDesc&&!_pdfCeara&&!_soInstPDF;
+  var _umaFolha=_pdfSimples&&!_pdfIsMisto&&!_pdfIsTres&&!_pdfIsBol&&!_pdfIsPrazoDesc&&!_pdfCeara&&!_soInstPDF;
   if(_umaFolha){
     var _cx=function(t,v,sub){return '<div style="flex:1;border:2px solid #e8dfc4;border-radius:10px;padding:10px 14px;background:#fdfaf3;">'
       +'<div style="font-size:12px;font-weight:900;color:#a06020;letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px;">'+t+'</div>'
@@ -9354,7 +9429,8 @@ function gerarPDF(){
           // v451: legenda curta que puxa o fechamento + link da página do orçamento (o bot avisa quando o cliente abre)
           try{
             var _pn=String(q.cli||'').trim().split(/\s+/)[0]||'', _u=window._ultimoPdf, _lk=_u&&_u.num===orcNum&&_u.link?_u.link:'';
-            var _preco=_pdfIsMisto||_pdfIsTres||_pdfIsPrazoDesc||_pdfCeara?null
+            var _preco=_pdfIsBol?'Valor total: R$ '+fm(_pdfB.total)+', com 50% de entrada e o restante em '+(_pdfB.n>1?_pdfB.n+' boletos de R$ '+fm(_pdfB.parcela):'1 boleto')+', sem juros.'
+              :_pdfIsMisto||_pdfIsTres||_pdfIsPrazoDesc||_pdfCeara?null
               :_pdfIsProj?'Valor total: R$ '+fm(_projTotal)+', em até 8x sem juros no cartão'+(_projBaixo?' ou tudo no dia da entrega.':' ou metade ao assinar e metade na entrega.')
               :_pdfIsParc?'Valor: 10x de R$ '+fm(_p10(q))+' no cartão (total R$ '+fm(q.parc||q.vista)+').'
               :(q.parc>q.vista+0.004?'À vista: R$ '+fm(q.vista)+(_pdfPctVista>0?' ('+_pctTxt((q.parc-q.vista)/q.parc*100)+'% de desconto)':'')+', ou 10x de R$ '+fm(_p10(q))+' no cartão.':'Valor: R$ '+fm(q.vista)+'.');
