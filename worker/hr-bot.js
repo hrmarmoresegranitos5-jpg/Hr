@@ -29968,6 +29968,23 @@ async function rotaBotInterna(req, env, url) {
     const idx = JSON.parse((await env.HR_KV.get('fichaimg:idx')) || '{}'); idx[qid] = String(b.hash || ''); await env.HR_KV.put('fichaimg:idx', JSON.stringify(idx));
     await fichaLog(env, 'img', qid, String(b.cliente || '') + ' ' + img.length);
     return jsonR({ ok: true }); }
+  if (p === '/bot/ficha/func' && req.method === 'POST') { // v467: o Sr. Hangel manda a ficha técnica (desenho + lista de corte) direto ao funcionário — o toque dele é a autorização
+    const b = await req.json().catch(() => ({})); const img = String(b.img || ''), alvo = normaliza(String(b.func || '')).split(' ')[0];
+    if (img.length < 100) return jsonR({ ok: false, erro: 'imagem vazia' }, 400);
+    const cfg = await pontoCfg(env), f = (cfg.funcs || []).find(x => alvo && normaliza(x.nome || '').startsWith(alvo) && x.ativo !== false) || (cfg.funcs || []).find(x => alvo && normaliza(x.nome || '').includes(alvo));
+    if (!f) return jsonR({ ok: false, erro: 'Não achei o funcionário "' + String(b.func || '') + '" no ponto.' });
+    const tel = String(f.tel || (await respTel(env, f.id).catch(() => '')) || '').replace(/\D/g, '');
+    if (tel.length < 10) return jsonR({ ok: false, erro: 'O ' + f.nome + ' está sem WhatsApp cadastrado no ponto.' });
+    const num = normalizarBR(tel.startsWith('55') ? tel : '55' + tel), pn = String(f.nome || '').split(' ')[0];
+    const cli = String(b.cliente || '').slice(0, 60), proj = String(b.projeto || '').slice(0, 70), mat = String(b.material || '').slice(0, 50), obs = String(b.obs || '').slice(0, 300);
+    const legenda = [`${pn}, ficha técnica${cli ? ' do serviço de ' + cli : ''}${proj ? ' (' + proj + ')' : ''}${mat ? ' em ' + mat : ''}.`, 'Confira as medidas e a lista de corte antes de cortar.', obs ? 'Recado do Sr. Hangel: ' + obs : ''].filter(Boolean).join('\n');
+    const mid = await subirImagemMeta(env, base64ParaBytes(img), 'Ficha ' + (cli || 'HR'));
+    if (await janela24h(env, num)) { await postarMsg(env, num, { type: 'image', image: { id: mid, caption: legenda } }); return jsonR({ ok: true, via: 'direto', nome: pn }); }
+    const tpl = env.TEMPLATE_RESPOSTA || ((await tplAprovado(env, 'hr_resposta')) ? 'hr_resposta' : (env.TEMPLATE_RESPOSTA_PADRAO || 'resposta_cliente'));
+    await postarMsg(env, num, { type: 'template', template: { name: tpl, language: { code: env.TEMPLATE_RESPOSTA_IDIOMA || env.TEMPLATE_IDIOMA || 'pt_BR' }, components: [{ type: 'body', parameters: [{ type: 'text', text: `${pn}, tenho uma ficha técnica de serviço para você. Responda esta mensagem para receber.` }] }] } });
+    await env.HR_KV.put('tplpend:' + num, JSON.stringify({ imgId: mid, legenda, nome: pn, em: Date.now(), qualquer: true }), { expirationTtl: 7 * 86400 });
+    return jsonR({ ok: true, via: 'aviso', nome: pn });
+  }
   if (p === '/bot/ficha/cliente' && req.method === 'POST') { // v351: o app manda a ficha técnica LIMPA (sem lista de corte) ao cliente pelo WhatsApp da empresa
     const b = await req.json().catch(() => ({})); const img = String(b.img || ''), nomeC = String(b.cliente || '').slice(0, 60);
     if (img.length < 100) return jsonR({ ok: false, erro: 'imagem vazia' }, 400);

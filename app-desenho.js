@@ -1315,7 +1315,7 @@
     css(); var v = document.getElementById('hrDes'); if (v) v.remove(); st.tela = 'lista';
     var el = document.createElement('div'); el.id = 'hrDes';
     el.innerHTML = '<div class="des-top"><button class="des-ic" data-acao="voltar">←</button><div style="flex:1;"><b>📐 Projeto 2D</b><div class="des-sub" id="desSub"></div></div></div><div class="des-main" id="desMain"></div>'
-      + '<div class="des-bar" id="desBar" style="display:none"><button class="des-bt des-bt2" data-acao="salvar">💾 Salvar</button><button class="des-bt des-bt2" data-acao="png">📤 Imagem</button><button class="des-bt des-bt2" data-acao="cli">📲 Cliente</button><button class="des-bt" data-acao="prod">🏭 Produção</button></div>';
+      + '<div class="des-bar" id="desBar" style="display:none"><button class="des-bt des-bt2" data-acao="salvar">💾 Salvar</button><button class="des-bt des-bt2" data-acao="png">📤 Imagem</button><button class="des-bt des-bt2" data-acao="func">👷 Fabrício</button><button class="des-bt des-bt2" data-acao="cli">📲 Cliente</button><button class="des-bt" data-acao="prod">🏭 Produção</button></div>';
     document.body.appendChild(el);
     el.addEventListener('input', function (e) { var t = e.target.closest('[data-f]'); if (!t || st.tela !== 'editor') return; lerCampo(t); if (t.getAttribute('data-f') === 'texto' && !pcDe(t)) { var np = interpretar(t.value); if (np.length || !t.value.trim()) st.d.pecas = np; var en = document.getElementById('desEnt'); if (en) en.innerHTML = entendiHtml(); desenharCv(); return; } desenharCv(); clearTimeout(st.tm); st.tm = setTimeout(function () { var pc = pcDe(t), sel = t.closest('.des-selpc'); if (pc && sel) { sel.querySelectorAll('.des-av').forEach(function (x) { x.remove(); }); avisos(pc).forEach(function (x) { var dv = document.createElement('div'); dv.className = 'des-av'; dv.textContent = '⚠️ ' + x; sel.appendChild(dv); }); var tb = sel.querySelector('.des-tabs .on'); if (tb) tb.textContent = (st.d.pecas.indexOf(pc) + 1) + '. ' + nomePeca(pc); return; } if (pc) { var hd = document.querySelector('[data-pc="' + st.d.pecas.indexOf(pc) + '"] .des-pc-h[data-abrepc]'); if (hd) { var tmp = document.createElement('div'); tmp.innerHTML = painelPeca(pc, st.d.pecas.indexOf(pc)); var nh = tmp.querySelector('.des-pc-h'); hd.innerHTML = nh.innerHTML; var sec = hd.parentNode; sec.querySelectorAll('.des-av').forEach(function (a) { a.remove(); }); var rb2 = sec.querySelector('[data-dup]'); if (!rb2) return; var ref = rb2.parentNode; tmp.querySelectorAll('.des-av').forEach(function (a) { sec.insertBefore(a, ref); }); } } }, 500); });
     el.addEventListener('click', function (e) {
@@ -1357,6 +1357,7 @@
       if (k3 === 'png') { guardar(d); pngDe(d).then(function (b) { var nome = 'Projeto ' + (d.cliente || 'HR') + '.png', f = new File([b], nome, { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function () {}); var u2 = URL.createObjectURL(b), l = document.createElement('a'); l.href = u2; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u2); }, 4000); }).catch(function (er) { aviso('⚠️ ' + er.message); }); return; }
       if (k3 === 'prod') { guardar(d); enviarProducao(); return; }
       if (k3 === 'cli') { guardar(d); enviarAoCliente(d); return; } // v42: ficha técnica LIMPA para o cliente
+      if (k3 === 'func') { guardar(d); enviarAoFuncionario(d); return; } // v467: ficha técnica COMPLETA (com lista de corte) direto ao funcionário
     });
     render();
   }
@@ -1380,7 +1381,7 @@
     abrir(); st.d = novo(); st.d.cliente = q.cli || ''; st.d.material = q.mat || ''; st.d.texto = textoDoOrcamento(q); st.d.pecas = interpretar(st.d.texto);
     if (!st.d.pecas.length) { aviso('Não consegui montar as peças desse orçamento.'); return; }
     st.aberta = -1; st.sel = 0; st.det = false; st.esc = false; st.tela = 'editor'; render();
-    aviso('📐 Ficha técnica pronta. Toque em 📤 Imagem para baixar ou mandar.');
+    aviso('📐 Ficha técnica pronta. Toque em 👷 Fabrício para mandar a ele, ou 📤 Imagem.');
   };
   // v38: a ficha técnica (este mesmo desenho) de TODO orçamento com peças vai sozinha para a Helena,
   // que manda no WhatsApp quando o Sr. Hangel pedir ("ficha técnica do nicho do Raimundo"). Só reenvia o que mudou.
@@ -1425,6 +1426,19 @@
     try { (DB.q || []).slice().reverse().some(function (q) { if (q && q.tel && semAc(q.cli || '') === n) { t = q.tel; return true; } return false; }); } catch (e) {}
     if (!t) try { (CLDB.get() || []).some(function (c) { if (c && c.tel && semAc(c.nome || '') === n) { t = c.tel; return true; } return false; }); } catch (e) {}
     return String(t || '').replace(/\D/g, '');
+  }
+  // v467: manda a ficha técnica completa (desenho + lista de corte) ao funcionário pelo WhatsApp da HR (Helena)
+  function enviarAoFuncionario(d) {
+    var cfg = null; try { cfg = _getBotCfg(); } catch (er) {} if (!cfg || !cfg.url) { aviso('A Helena não está configurada neste aparelho. Use 📤 Imagem.'); return; }
+    var nome = prompt('Mandar a ficha técnica para qual funcionário?', 'Fabrício'); if (!nome) return;
+    var obs = prompt('Recado junto (opcional):', ''); if (obs === null) return;
+    aviso('Enviando a ficha para ' + nome + '…');
+    pngDe(d).then(function (bl) { return b64(bl); }).then(function (img) {
+      return fetch(String(cfg.url).replace(/\/+$/, '') + '/bot/ficha/func', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, _botHeaders()), body: JSON.stringify({ func: nome, cliente: d.cliente || '', projeto: d.desc || '', material: d.material || '', obs: obs || '', img: img }) });
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) { aviso('Não enviei: ' + ((j && (j.erro || j.error)) || 'erro')); return; }
+      aviso(j.via === 'direto' ? '✅ Ficha técnica enviada a ' + j.nome + ' no WhatsApp.' : '✅ ' + j.nome + ' estava sem conversa recente: mandei um aviso; quando ele responder, a ficha vai sozinha.');
+    }).catch(function (er) { aviso('Não enviei: ' + er.message); });
   }
   function enviarAoCliente(d) {
     var dc = Object.assign({}, d, { paraCliente: true });

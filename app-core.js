@@ -432,6 +432,7 @@ function buildOrcList(list) {
     h += '<button class="btn btn-o" onclick="orcCopiar(\''+q.id+'\',event)">📋 Copiar</button>';
     h += '<button class="btn btn-o" onclick="orcPDF(\''+q.id+'\',event)">📄 PDF</button>';
     if(q.ambSnap&&q.ambSnap.some(function(s){return (s.tipo==='Soleira'||s.tipo==='Peitoril')&&s.pecas&&s.pecas.some(function(p){return p.w&&p.h;});})) h += '<button class="btn btn-o" style="background:rgba(96,200,160,.12);border-color:rgba(96,200,160,.35);color:#5ecb9a;" onclick="orcFichaCorte(\''+q.id+'\',event)">✂️ Ficha de Corte</button>';
+    if(q.ambSnap&&q.ambSnap.length&&typeof window.hrFichaTecnica==='function') h += '<button class="btn btn-o" style="background:rgba(120,160,230,.12);border-color:rgba(120,160,230,.35);color:#9db8f0;" onclick="event.stopPropagation();window.hrFichaTecnica(\''+q.id+'\')">📐 Ficha técnica</button>'; // v467: ficha técnica de qualquer serviço (abre o desenho; dali vai ao Fabrício ou ao cliente)
     h += '<button class="btn" style="background:#075e54;color:#fff;border:1px solid #128c7e;" onclick="orcWhatsApp(\''+q.id+'\',event)">📲 WhatsApp</button>';
     h += '<button class="btn btn-contrato" data-cid="'+q.id+'" onclick="gerarContrId(this,event)">📜 Contrato</button>';
     h += '<button class="btn btn-red" onclick="orcDel(\''+q.id+'\',event)">🗑</button>';
