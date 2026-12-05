@@ -9033,7 +9033,8 @@ function nomeNota(nomePed, tkTexto) { let best = 0; for (const w of tokensPedra(
 function nomeCasa(nomePed, tkTexto) { return nomeNota(nomePed, tkTexto) > 0; }
 // cliente que o dono/IA citou ("Ésio caveira"): TODAS as palavras precisam bater com o nome do pedido
 function nomeTodos(nomePed, tkCli) { const tp = tokensPedra(nomePed || ''); return tkCli.length > 0 && tkCli.every(w => tp.includes(w) || tp.some(x => tkCasa(x, w) > 0)); }
-function nomeMelhores(lista, tkTexto) { const ns = lista.map(p => nomeNota(p.nome, tkTexto)), mx = Math.max(0, ...ns); return mx ? lista.filter((_, i) => ns[i] === mx) : []; }
+function nomeQtd(nomePed, tkTexto) { return tokensPedra(nomePed || '').filter(w => w.length >= 3 && tkTexto.some(t => tkCasa(w, t) > 0)).length; } // v480
+function nomeMelhores(lista, tkTexto) { const ns = lista.map(p => nomeNota(p.nome, tkTexto)), mx = Math.max(0, ...ns); if (!mx) return []; const top = lista.filter((_, i) => ns[i] === mx); if (top.length < 2) return top; const qs = top.map(p => nomeQtd(p.nome, tkTexto)), mq = Math.max(...qs); return top.filter((_, i) => qs[i] === mq); }
 // v215: o funcionário pergunta pelo WhatsApp: "o que eu tenho hoje?", "quantos pontos eu tenho?", "to sem serviço", "cortou errado / trincou"
 async function minhasTarefas(env, f) {
   const id = String(f.id), l = await pedidosProducao(env, p => !p.entregueEm && p.status !== 'recusado'), out = [];
@@ -11585,6 +11586,7 @@ async function diagnosticoFinanceiro(env) {
 }
 async function equipeExtrasComando(env, from, msg, bruto) {
   if (await etpcProcurarComando(env, from, msg).catch(e => { console.log('[ETPC] procurar:', e.message); return false; })) return true; // v398b
+  if (await etpajPerguntarAoFunc(env, from, msg).catch(e => { console.log('[ETPAJ] perguntar:', e.message); return false; })) return true; // v480: "pergunta a ele" quem ajudou
   if (await etpcCorrigirCliente(env, from, bruto, msg).catch(e => { console.log('[ETPC] corrigir:', e.message); return false; })) return true; // v403
   await eqCorrigirCadastroTexto(env, from, msg).catch(e => console.log('[EQ] corrigir cad:', e.message)); // v414
   { // v398d: "o Lucas ajudou no corte do Raimundo" → entra junto na etapa (pontos divididos)
@@ -19871,15 +19873,31 @@ async function etpcPerguntarAjudante(env, from, x) {
   const mesmos = []; for (const f of outros) { const pp = await papelFuncionario(env, f, normalizarBR(String(f.tel || ''))).catch(() => ''); if (!papel || pp === papel) mesmos.push(f); }
   const cands = (mesmos.length ? mesmos : outros).slice(0, 2); if (!cands.length) return;
   const aid = estId(8); await env.HR_KV.put('etpaj:' + aid, JSON.stringify({ ...x, f0: f0 ? String(f0.id) : '' }), { expirationTtl: 2 * 86400 });
+  await env.HR_KV.put('etpaj:ult', aid, { expirationTtl: 6 * 3600 }); // v480
   const nm = f => apelidoFunc(cfg, f) || String(f.nome).split(' ')[0];
   await enviarComBotoes(env, from, `Alguém ajudou o ${x.func} ${x.etapa ? 'no ' + ETAPA_NOME2[x.etapa] : ''} de *${x.cliente}*? (os pontos se dividem)`,
     [...cands.map(f => ({ id: `etpaj|${aid}|${f.id}`, titulo: (nm(f) + ' ajudou').slice(0, 20) })), { id: `etpaj|${aid}|n`, titulo: 'Só ele' }]);
+}
+// v480: o dono responde "pergunta a ele" → a pergunta de quem ajudou vai para o próprio funcionário
+async function etpajPerguntarAoFunc(env, from, msg) {
+  if (!/\b(pergunt\w*|ve|veja)\b.*\b(a|ao|pra|para|com)\s+(ele|o (fabricio|hugo|lucas|jefferson|gibson|tiago|funcionario))\b|^(ele|o (fabricio|hugo|lucas|jefferson)) (sabe|que sabe|diz|responde)/.test(msg) || msg.split(' ').length > 8) return false;
+  const aid = await env.HR_KV.get('etpaj:ult'); if (!aid) return false;
+  let x = null; try { x = JSON.parse((await env.HR_KV.get('etpaj:' + aid)) || 'null'); } catch (_) {} if (!x || !x.from) return false;
+  const cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return false;
+  const nm = f => apelidoFunc(cfg, f) || String(f.nome).split(' ')[0];
+  const cands = cfg.funcs.filter(f => f.ativo !== false && String(f.id) !== String(x.f0 || '')).slice(0, 2);
+  await enviarComBotoes(env, x.from, `${x.func}, alguém te ajudou no ${ETAPA_NOME2[x.etapa] || 'serviço'} de *${x.cliente}*? (os pontos se dividem)`,
+    [...cands.map(f => ({ id: `etpaj|${aid}|${f.id}`, titulo: (nm(f) + ' ajudou').slice(0, 20) })), { id: `etpaj|${aid}|n`, titulo: 'Só eu' }]);
+  await env.HR_KV.delete('etpaj:ult');
+  await enviar(env, from, `Certo, perguntei ao ${x.func} quem ajudou no ${ETAPA_NOME2[x.etapa] || 'serviço'} de *${x.cliente}*. Quando ele responder, eu registro e te aviso.`);
+  return true;
 }
 async function etpcAjudanteBotao(env, from, id) {
   const [, aid, fid] = id.split('|'); let x = null; try { x = JSON.parse((await env.HR_KV.get('etpaj:' + aid)) || 'null'); } catch (_) {}
   if (!x) { await enviar(env, from, 'Essa pergunta já foi respondida ou expirou.'); return true; }
   await env.HR_KV.delete('etpaj:' + aid);
-  if (fid === 'n') { await enviar(env, from, `Certo, os pontos ficam só com o ${x.func}.`); return true; }
+  const doFunc = from !== numeroDono(env) && x.from && ultimos8(from) === ultimos8(x.from); // v480: o próprio funcionário respondeu
+  if (fid === 'n') { await enviar(env, from, doFunc ? `Certo, ${x.func}! Os pontos ficam só com você.` : `Certo, os pontos ficam só com o ${x.func}.`); if (doFunc) await pontoAvisarDono(env, `${x.func} disse que fez sozinho o ${ETAPA_NOME2[x.etapa] || 'serviço'} de *${x.cliente}*.`).catch(() => {}); return true; }
   const cfg = await pontoCfg(env).catch(() => null), f = cfg && cfg.funcs.find(y => String(y.id) === String(fid)); if (!f) { await enviar(env, from, 'Não achei esse funcionário.'); return true; }
   let p = x.pid ? await lerPedido(env, x.pid).catch(() => null) : null; // v398d: pelo id (a lista do KV demora a mostrar um registro novo)
   if (!p) { const tk = tokensPedra(x.cliente); let ps = []; try { ps = await pedidosProducao(env, q => nomeTodos(q.nome, tk) && Date.now() - (q.atualizado || q.criado || +q.id || 0) < 3 * 86400000); } catch (_) {} p = ps.sort((a, b) => (+b.id || 0) - (+a.id || 0))[0] || null; }
@@ -19889,7 +19907,8 @@ async function etpcAjudanteBotao(env, from, id) {
   if (x.etapa === 'corte' && !p.corteFeitoPor) p.corteFeitoPor = lg.por[0];
   p.atualizado = Date.now(); await salvarPedido(env, p);
   const nf = apelidoFunc(cfg, f) || String(f.nome).split(' ')[0];
-  await enviar(env, from, `✅ ${nf} entrou junto no ${ETAPA_NOME2[x.etapa]} de *${x.cliente}*: os pontos ficam divididos entre ${x.func} e ${nf}.`);
+  await enviar(env, doFunc ? numeroDono(env) : from, `✅ ${nf} entrou junto no ${ETAPA_NOME2[x.etapa]} de *${x.cliente}*: os pontos ficam divididos entre ${x.func} e ${nf}.`);
+  if (doFunc) await enviar(env, from, `Anotado, ${x.func}! ${nf} entra junto e os pontos se dividem.`).catch(() => {});
   if (f.tel) await enviar(env, normalizarBR(String(f.tel)), `✅ O Sr. Hangel registrou que você ajudou no ${ETAPA_NOME2[x.etapa]} de *${x.cliente}*. Os pontos entram para você também.`).catch(() => {});
   return true;
 }
@@ -25871,18 +25890,31 @@ function limparNomeQtd(n) { const w = String(n || '').trim().split(/\s+/); while
 async function servicoExtrair(env, f, texto) {
   const cfg = await pontoCfg(env).catch(() => ({ funcs: [] }));
   const cli = (await pedidosProducao(env, p => !p.entregueEm || Date.now() - p.entregueEm < 5 * 86400000).catch(() => [])).map(p => p.nome).filter(Boolean).slice(0, 40);
-  let orc = []; try { const snap = await lerSnapshotCompleto(env); orc = ((snap && snap.dados && snap.dados.orcamentos) || []).slice(-60).map(o => o.cliente).filter(Boolean); } catch (_) {}
+  let orc = []; try { const snap = await lerSnapshotCompleto(env); orc = ((snap && snap.dados && snap.dados.orcamentos) || []).slice(-60).filter(o => o && o.cliente).map(o => o.cliente + (o.projeto || o.material ? ' (' + [o.projeto, o.material].filter(Boolean).join(' · ') + ')' : '')); } catch (_) {} // v480: com ambiente e pedra
   const sis = `Um funcionário de marmoraria (${f.nome}) mandou uma mensagem (às vezes transcrita de áudio, com erros). Descubra de qual serviço ele fala.
 Clientes na produção: ${cli.join(', ') || '(nenhum)'}. Clientes de orçamentos recentes: ${[...new Set(orc)].join(', ') || '(nenhum)'}.
 Nomes de pedra (não são clientes): Preto São Gabriel, Branco Dallas, Branco Itaúnas, Verde Ubatuba, Cinza Andorinha, Marrom Absoluto, Preto Absoluto, Branco pinta verde.
 Corrija nomes mal transcritos para o cliente mais parecido da lista (ex.: "Osmarilto"→"Osmailton"). Etapa: corte, acabamento, fabricacao, polimento, instalacao ou inicio.
-Responda SÓ JSON: {"cliente":"nome do cliente ou vazio","item":"cozinha/balcão/... ou vazio","pedra":"","etapa":"corte","feito":true}`;
+Se ele não diz o nome do cliente, use o item e a pedra para achar o orçamento certo na lista (ex.: "balcão do preto são gabriel" → o cliente cujo orçamento é balcão em Preto São Gabriel); se houver mais de um possível, deixe cliente vazio.
+Palavras como "iniciando", "começando", "terminei", "finalizado", "concluído", "serviço", "peças" NUNCA são nome de cliente. "Iniciando/começando/vou começar" = feito false, etapa inicio.
+Se ele fala só de UMA PARTE (ex.: "as sainhas do lavatório", "o acabamento dos frontões"), ponha essa parte em "parte".
+Responda SÓ JSON: {"cliente":"nome do cliente (só o nome, sem o que está entre parênteses) ou vazio","item":"cozinha/balcão/... ou vazio","pedra":"","etapa":"corte","feito":true,"parte":""}`;
   try { const r = lerJsonIA(await chamarIA(env, sis + `\nQuantidades e peças ("duas peças", "dois peitoris", "3 soleiras") NUNCA fazem parte do nome do cliente. "acabamento finalizado" = etapa acabamento.`, [], String(texto).slice(0, 600), { maxTokens: 150, model: env.AI_MODEL_RH || 'claude-haiku-5-5', cat: 'equipe' })); if (!r || typeof r !== 'object') return null;
-    r.cliente = limparNomeQtd(r.cliente); const et = etapaDaLegenda(texto); if (et && et !== 'finalizado' && et !== 'inicio') r.etapa = et; // v412: "Duas peças acabamento finalizado, Fábio" virava cliente "Duas Fabio" e etapa instalação
+    r.cliente = limparNomeQtd(String(r.cliente || '').replace(/\s*\(.*$/, '')); if (/^(inician?do|comecando|começando|terminei|terminado|finalizado|concluido|concluído|servico|serviço|pecas|peças|corte|acabamento)\b/i.test(r.cliente)) r.cliente = ''; // v480: "Iniciando o corte" virava cliente "Iniciando"
+    if (/\b(inician?do|come[cç]ando|vou (come[cç]ar|iniciar|cortar)|come[cç]ei|iniciei)\b/i.test(texto) && !/\b(termin|finaliz|conclu|pront)/i.test(texto)) { r.feito = false; r.etapa = 'inicio'; }
+    const et = etapaDaLegenda(texto); if (et && et !== 'finalizado' && et !== 'inicio') r.etapa = et; // v412: "Duas peças acabamento finalizado, Fábio" virava cliente "Duas Fabio" e etapa instalação
     return r; } catch (_) { return null; }
 }
 async function prodServicoForaDaLista(env, f, from, texto, nome) {
-  const x = await servicoExtrair(env, f, texto); if (!x || !x.cliente || x.feito === false) return false;
+  const x = await servicoExtrair(env, f, texto); if (!x) return false;
+  if (x.feito === false && x.etapa === 'inicio') { // v480: começou uma etapa → aviso curto, sem pedir aprovação
+    const dk = 'inicioav:' + f.id + ':' + normaliza(String(texto)).slice(0, 40); if (await env.HR_KV.get(dk)) return false; await env.HR_KV.put(dk, '1', { expirationTtl: 6 * 3600 });
+    const oq = String(texto).replace(/^\s*(inician?do|come[cç]ando|come[cç]ei|iniciei)\s*/i, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    await pontoAvisarDono(env, `▶️ ${f.nome} começou: ${oq || 'um serviço'}${x.cliente ? ' (' + x.cliente + ')' : ''}.`).catch(() => {});
+    await enviar(env, from, `Certo, ${nome}! Anotei que você começou${oq ? ': ' + oq : ''}. Quando terminar, me avise com uma foto.`);
+    return true;
+  }
+  if (!x.cliente || x.feito === false) return false;
   const tk = tokensPedra(String(x.cliente)); if (!tk.length) return false;
   const naLista = await pedidosProducao(env, p => !p.entregueEm && nomeNota(p.nome, tk) > 0).catch(() => []);
   if (naLista.length) { // está na produção: o nome veio errado na transcrição → roda de novo com o nome certo
@@ -25892,7 +25924,7 @@ async function prodServicoForaDaLista(env, f, from, texto, nome) {
 }
 async function prodPedirDono(env, f, from, x, texto, nome) {
   const chave = 'etpdup:' + f.id + ':' + normaliza(String(x.cliente)).replace(/\s+/g, '') + ':' + (x.etapa || '');
-  const etp = ETAPA_NOME2[x.etapa] ? x.etapa : 'corte', art = /ção$/.test(ETAPA_NOME2[etp]) ? 'a' : 'o', o = `${ETAPA_NOME2[etp]}${x.item ? (/^(soleira|bancada|cozinha|pia|escada|mesa|prateleira|cuba|area|área)/i.test(x.item) ? ' da ' : ' do ') + x.item : ''}${x.pedra ? ' (' + x.pedra + ')' : ''} de *${x.cliente}*`;
+  let etp = ETAPA_NOME2[x.etapa] ? x.etapa : 'corte', art = /ção$/.test(ETAPA_NOME2[etp]) ? 'a' : 'o', o = `${ETAPA_NOME2[etp]}${x.item ? (/^(soleira|bancada|cozinha|pia|escada|mesa|prateleira|cuba|area|área)/i.test(x.item) ? ' da ' : ' do ') + x.item : ''}${x.pedra ? ' (' + x.pedra + ')' : ''} de *${x.cliente}*`;
   if (await env.HR_KV.get(chave)) { await enviar(env, from, `${nome}, ${art} ${o.replace(/\*/g, '')} já está com o Sr. Hangel para confirmar. Assim que ele confirmar, os pontos entram e eu te aviso.`); return true; }
   await env.HR_KV.put(chave, '1', { expirationTtl: 86400 });
   const cid = estId(8), leg = `${x.etapa === 'corte' ? 'cortei' : x.etapa === 'fabricacao' || x.etapa === 'acabamento' ? 'terminei' : 'fiz'} ${x.item || ''} ${x.pedra || ''}`.trim();
@@ -25904,7 +25936,8 @@ async function prodPedirDono(env, f, from, x, texto, nome) {
   if (midD) { await env.HR_KV.delete('prod:fotopend:' + ultimos8(from)); try { await postarMsg(env, numeroDono(env), { type: 'image', image: { id: midD, caption: `📷 ${f.nome}: "${String(texto).slice(0, 160)}" · serviço de *${x.cliente}*` } }); } catch (_) {} }
   if (orcP) { await etpcMostrarOrc(env, cid, { func: f.nome, etapa: etp, orc: orcP });
     await enviar(env, from, `Entendi, ${nome}: ${art} ${o.replace(/\*/g, '')}. Esse serviço não estava aberto na produção; mandei o orçamento para o Sr. Hangel confirmar. Quando ele confirmar, os pontos entram e eu te aviso.`); return true; }
-  await enviarComBotoes(env, numeroDono(env), `${f.nome} disse que fez ${art} ${o}: "${String(texto).slice(0, 220)}"\n\n${x.novo ? 'Essa peça/pedra não está no projeto aberto de ' + x.cliente + ' (é outro serviço dele).' : 'Esse serviço não está aberto na produção.'} Registro para ele (os pontos entram pelo tamanho do orçamento do app)?`,
+  if (x.parte) o = `${String(x.parte).slice(0, 60)} de *${x.cliente}*`; // v480: só uma parte (sainhas, frontões)
+  await enviarComBotoes(env, numeroDono(env), `${f.nome} disse que ${x.parte ? 'terminou' : 'fez ' + art} ${o}: "${String(texto).slice(0, 220)}"\n\n${x.novo ? 'Essa peça/pedra não está no projeto aberto de ' + x.cliente + ' (é outro serviço dele).' : 'Esse serviço não está aberto na produção.'} Registro para ele (os pontos entram pelo tamanho do orçamento do app)?`,
     [{ id: `etpc|${cid}|s`, titulo: 'Sim, registrar' }, { id: `etpc|${cid}|n`, titulo: 'Não' }]);
   await enviar(env, from, `Entendi, ${nome}: ${art} ${o.replace(/\*/g, '')}. ${x.novo ? 'Essa peça não está no projeto aberto de ' + x.cliente + ', por isso ainda não entrou ponto.' : 'Esse serviço não estava aberto na produção, por isso não entrou ponto.'} Já mandei para o Sr. Hangel confirmar; quando ele confirmar, os pontos entram e eu te aviso.`);
   return true;
@@ -35966,6 +35999,7 @@ async function rhAtenderFuncionario(env, from, m, ctx) {
   if (idB && /^fot\|/.test(idB)) return prodFotoEscolha(env, f, from, idB, nome); // v165
   if (idB && /^fotc\|/.test(idB)) return fotcEscolha(env, f, from, idB, nome); // v398c
   if (idB && /^cnt\|/.test(idB)) return contarBotao(env, f, from, idB, nome); // v174
+  if (idB && /^etpaj\|/.test(idB)) return etpcAjudanteBotao(env, from, idB); // v480: funcionário responde quem ajudou
   if (!idB && m.type === 'text' && /^\s*\d{1,3}\s*(pecas?|peças?|unidades?)?\s*$/i.test(String(m.text?.body || ''))) { let c = null; try { c = JSON.parse((await env.HR_KV.get('prod:contar:' + ultimos8(from))) || 'null'); } catch (_) {} if (c) return contarFinalizar(env, f, from, c, parseInt(String(m.text.body), 10), nome); } // v174
   if (!texto && idB && /^(fpr|fen|fgr|fgs|fgn|frs|acb|fdia)\|/.test(idB) && await producaoFuncionario(env, f, from, '', idB, nome).catch(() => false)) return true; // v133
   if (!texto) { await enviar(env, from, `${nome}, por aqui eu só consigo ler texto e áudio sobre o seu ponto, as suas horas e os pedidos.`); return true; }
