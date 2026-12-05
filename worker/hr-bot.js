@@ -9491,6 +9491,7 @@ async function prodMarcarPronto(env, ped, from, nome) {
   { // v146: quem cortou; se o serviço passa pelo Hugo (45°/cuba/bancada), o corte libera a fabricação
     const cfg = await pontoCfg(env), f = pontoFuncPorFone(cfg, from), fid = f ? String(f.id) : '';
     ped.prodLog = Array.isArray(ped.prodLog) ? ped.prodLog : [];
+    if (!ped.acabResp && !ped.acabEm && !ped.corteEm && fid && precisaAcab(ped) && !ped.fab2Resp) { const au = await acabadorAuto(env, { ...ped, fabResp: fid }).catch(() => ''); if (au) ped.acabResp = au; } // v482: já define quem faz o acabamento
     if (!ped.acabResp && !ped.acabEm && !ped.corteEm && fid && precisaAcab(ped) && !ped.fab2Resp) { // v177: cortou mas ninguém foi escolhido para o acabamento → anota o corte e pergunta (não dá o pedido como pronto)
       ped.corteEm = Date.now(); ped.corteFeitoPor = fid; ped.prodLog.push({ e: 'corte', por: [fid], ts: Date.now(), ...(ped.cortadas ? { pecas: Math.max(1, nPecasPed(ped) - ped.cortadas) } : {}) }); ped.acabPerguntaEm = Date.now(); await salvarPedido(env, ped);
       const { map } = await funcoesEquipe(env);
@@ -11327,9 +11328,25 @@ async function rotaGarantias(req, env, url) {
 //   faz 45° e abre cuba; Jefferson instala, entrega e faz acabamento). O bot distribui: corte para quem está com menos
 //   fichas; serviço com 45°/cuba/bancada passa pelo Hugo depois do corte; instalação com cuba/45° vai ao Gibson.
 // ═════════════════════════════════════════════════════════════════════════════
-const FUNC_PADRAO = { fabricio: ['corte'], lucas: ['corte', 'acabamento'], hugo: ['fabricacao', '45', 'cuba', 'rebaixo', 'acabamento'], gibson: ['instalacao', 'entrega', '45', 'cuba', 'rebaixo', 'acabamento'], jefferson: ['instalacao', 'entrega', 'acabamento'] };
+// v482 (regra do Sr. Hangel, 05/12/2026): Fabrício corta tudo; sainhas/45°/cuba = Gibson ou Hugo; frontões e acabamento = Lucas ou Jefferson
+const FUNC_PADRAO = { fabricio: ['corte'], lucas: ['acabamento'], hugo: ['fabricacao', '45', 'cuba', 'rebaixo'], gibson: ['instalacao', 'entrega', 'fabricacao', '45', 'cuba', 'rebaixo'], jefferson: ['instalacao', 'entrega', 'acabamento'] };
+async function funcoesRegra482(env) { // aplica a regra uma vez por cima do que estava salvo
+  if (await env.HR_KV.get('fix:func482')) return; const cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return;
+  let m = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; } catch (_) {}
+  for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); if (FUNC_PADRAO[pn]) m[f.id] = FUNC_PADRAO[pn].slice(); }
+  await env.HR_KV.put('equipe:funcoes', JSON.stringify(m)); await env.HR_KV.put('fix:func482', '1');
+}
+// acabamento (frontões, bordas polidas, soleira/peitoril com acabamento): quem tem "acabamento" e não faz 45°/fabricação/corte, o com menos serviço
+async function acabadorAuto(env, ped) {
+  const { map, cfg } = await funcoesEquipe(env), excl = String(ped.fabResp || ped.corteFeitoPor || '');
+  const ids = cfg.funcs.filter(f => f.ativo !== false && f.tel && (map[f.id] || []).includes('acabamento') && !(map[f.id] || []).some(k => ['fabricacao', '45', 'corte'].includes(k)) && String(f.id) !== excl).map(f => String(f.id));
+  if (!ids.length) return '';
+  const c = {}; for (const p of await pedidosProducao(env, p => !p.entregueEm && !p.prontoEm).catch(() => [])) { if (p.acabResp && !p.acabEm) c[p.acabResp] = (c[p.acabResp] || 0) + 1; if (p.poliResp && !p.poliEm) c[p.poliResp] = (c[p.poliResp] || 0) + 1; }
+  return ids.sort((a, b) => (c[a] || 0) - (c[b] || 0))[0];
+}
 const FUNC_TXT = { corte: 'corte de chapas', fabricacao: 'fabricação', '45': '45°', cuba: 'abrir cuba', rebaixo: 'rebaixo americano', acabamento: 'acabamento', instalacao: 'instalação', entrega: 'entrega' };
 async function funcoesEquipe(env) {
+  await funcoesRegra482(env).catch(() => {});
   let m = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; } catch (_) {}
   const cfg = await pontoCfg(env), out = {};
   for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); out[f.id] = m[f.id] || FUNC_PADRAO[pn] || []; }
@@ -12146,11 +12163,16 @@ async function premioConfigTool(env, a) {
 //   Ficha simples com acabamento: o bot pergunta ao cortador quem vai acabar (Lucas, Jefferson ou ele mesmo); quando ele
 //   corta, o acabador é avisado; "terminei o acabamento da Maria" → +1 ponto e o pedido fica pronto.
 // ═════════════════════════════════════════════════════════════════════════════
-function precisaAcab(p) { const r = p.resumoApp || {}; const its = (r.itens && r.itens.length) ? r.itens : [{ acabamento: p.acabamento || '' }]; return !pedComplexo(p) && its.some(i => i.acabamento && i.acabamento !== 'sem') || (!pedComplexo(p) && /peitoril/.test(normaliza(p.interesse || '')) && !its.some(i => i.acabamento === 'sem')); }
+function precisaAcab(p) { if (!pedComplexo(p) && /\b(balcao|balcoes|tampo|mesa|prateleira|banco|degrau|nicho|frontao|bordas? polidas?)\b/.test(normaliza([p.projetoApp, p.interesse, p.nome && '', JSON.stringify((p.resumoApp || {}).itens || [])].join(' ')))) return true; // v482
+  const r = p.resumoApp || {}; const its = (r.itens && r.itens.length) ? r.itens : [{ acabamento: p.acabamento || '' }]; return !pedComplexo(p) && its.some(i => i.acabamento && i.acabamento !== 'sem') || (!pedComplexo(p) && /peitoril/.test(normaliza(p.interesse || '')) && !its.some(i => i.acabamento === 'sem')); }
 const ETAPA_TXT = { inicio: 'começou', corte: 'cortou', polimento: 'poliu', acabamento: 'fez o acabamento', fabricacao: 'fabricou', finalizado: 'finalizou', instalacao: 'instalou', entrega: 'entregou', retirada: 'entregou na retirada' };
 const ETAPA_PL = { inicio: 'começaram', corte: 'cortaram', polimento: 'poliram', acabamento: 'fizeram o acabamento', fabricacao: 'fabricaram', finalizado: 'finalizaram', instalacao: 'instalaram', entrega: 'entregaram', retirada: 'entregaram na retirada' };
 async function prodPerguntarAcabador(env, ped, telCortador) {
   if (ped.acabResp || ped.acabPerguntaEm || !precisaAcab(ped) || !ped.fabResp) return;
+  const auto = await acabadorAuto(env, ped).catch(() => ''); // v482: distribui sozinho (Lucas ou Jefferson)
+  if (auto) { ped.acabResp = auto; ped.acabPerguntaEm = Date.now(); await salvarPedido(env, ped); const na = await respNome(env, auto);
+    if (telCortador) await enviar(env, telCortador, `${avisoTeste(env)}📋 ${await respNome(env, ped.fabResp)}, a ficha de *${ped.nome}* (${resumoPecas(ped)}) é sua para o *corte*. O acabamento fica com o ${na}; quando terminar o corte, me avise que eu passo para ele.`).catch(() => {});
+    return; }
   const { map, cfg } = await funcoesEquipe(env);
   const ops = cfg.funcs.filter(f => (map[f.id] || []).includes('acabamento') && !(map[f.id] || []).includes('fabricacao') && !(map[f.id] || []).includes('45') && String(f.id) !== String(ped.fabResp) && f.tel).slice(0, 2);
   const nm = await respNome(env, ped.fabResp); if (!telCortador) return;
@@ -14926,9 +14948,8 @@ function hugoPeloTexto(p) {
 }
 function hugoPtsBase(p) { return ((p.resumoApp || {}).itens || []).filter(i => (i.pecas || []).length).reduce((t, it) => t + servicosHugo(it).reduce((a, s) => a + s.pts, 0), 0); }
 async function polidorDe(env, ped) {
-  if (ped.poliResp) return String(ped.poliResp); const { map, cfg } = await funcoesEquipe(env);
-  const f = cfg.funcs.find(x => (map[x.id] || []).includes('acabamento') && !(map[x.id] || []).includes('fabricacao') && !(map[x.id] || []).some(k => ENT_F.includes(k)) && x.tel);
-  return f ? String(f.id) : (ped.acabResp ? String(ped.acabResp) : '');
+  if (ped.poliResp) return String(ped.poliResp);
+  return (await acabadorAuto(env, ped)) || (ped.acabResp ? String(ped.acabResp) : ''); // v482: Lucas ou Jefferson, o mais livre
 }
 // dono: "a cuba da Maria é flush" (ou embutida / de sobrepor) → corrige o tipo no pedido e os pontos do Hugo
 async function cubaTipoComando(env, from, msg) {
