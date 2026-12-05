@@ -826,6 +826,7 @@
         if (/sem (sainha|saia)/.test(c)) { pc.saia = 'nenhuma'; return; }
         if (/sem frontao|sem frontoes/.test(c)) { pc.frF = pc.frE = pc.frD = false; temFr = 'nao'; return; }
         if (/sem cuba/.test(c)) { pc.cuba.tipo = 'nenhuma'; return; }
+        if (/sem rebaixo/.test(c)) { if (pc.reb) pc.reb.on = false; return; } // v468
         if (/rebaixo|area molhada/.test(c)) { ctx = 'reb'; pc.reb.on = true; usou = true; if (/american/.test(c)) pc.reb.tipo = 'americano'; else if (/normal|comum|simples|separad/.test(c)) pc.reb.tipo = 'normal'; }
         else if (/cooktop|fogao/.test(c)) { ctx = 'cook'; pc.cook.on = true; usou = true; }
         else if (/cuba|bojo/.test(c)) { ctx = 'cuba'; usou = true; if (pc.cuba.tipo === 'nenhuma') pc.cuba.tipo = 'retangular'; }
@@ -922,6 +923,16 @@
   }
   // v4: puxar o projeto de um orçamento salvo no app (hr_q): cada ambiente vira uma linha do texto
   function orcamentos() { try { var l = (typeof DB !== 'undefined' && Array.isArray(DB.q) && DB.q.length) ? DB.q : (JSON.parse(localStorage.getItem('hr_q') || '[]') || []); return (Array.isArray(l) ? l : []).filter(function (q) { return q && (q.ambSnap || []).length; }).slice(-40).reverse(); } catch (e) { return []; } }
+  function bordasObs(q) { // v468: "Balcão: acabamento na frente, no fundo e na lateral direita"
+    var NM = { fr: 'frente', fd: 'fundo', esq: 'lateral esquerda', dir: 'lateral direita' }, TP = { acabamento: 'acabamento (borda polida)', sainha: 'sainha', frontao: 'frontão', recorte45: 'recorte 45°' }, L = [];
+    (q.ambSnap || []).forEach(function (a) { (a.pecas || []).forEach(function (p) { if (!(+p.w > 0 && +p.h > 0) || !p.bordas) return; var g = {};
+      ['fr', 'fd', 'esq', 'dir'].forEach(function (k) { var b = p.bordas[k]; if (b && b.tipo && TP[b.tipo]) (g[b.tipo] = g[b.tipo] || []).push(NM[k] + (k === 'esq' || k === 'dir' ? ' (' + Math.min(+p.w, +p.h) + ' cm)' : ' (' + Math.max(+p.w, +p.h) + ' cm)')); });
+      var partes = Object.keys(g).map(function (t) { var l = g[t]; return TP[t] + ' na ' + (l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0]); });
+      var semNada = ['fr', 'fd', 'esq', 'dir'].filter(function (k) { return !(p.bordas[k] && p.bordas[k].tipo); }).map(function (k) { return NM[k]; });
+      if (partes.length) L.push((p.desc || a.tipo || 'Peça') + ': ' + partes.join('; ') + (semNada.length ? '. Sem acabamento: ' + semNada.join(', ') : '') + '.');
+    }); });
+    return L.join('\n');
+  }
   function textoDoOrcamento(q) {
     var L = [];
     (q.ambSnap || []).forEach(function (a) {
@@ -947,10 +958,17 @@
       if (a.selCuba) { var cat = null; try { cat = ((a.selCuba.tipo === 'lav' ? (window.CFG || {}).lav : (window.CFG || {}).coz) || []).filter(function (x) { return x.id === a.selCuba.id; })[0]; } catch (e) {}
         var ct = semAc([ci, a.selCuba.nm, cat && cat.tipo, cat && cat.nm].join(' ')), forma = /esculp/.test(ct) ? 'esculpida' : /redond/.test(ct) ? 'redonda' : /oval/.test(ct) ? 'oval' : 'retangular', dm = cat && /(\d+(?:[.,]\d+)?)\s*x\s*(\d+(?:[.,]\d+)?)/.exec(String(cat.dim || ''));
         ex.push('cuba ' + (forma === 'esculpida' ? 'esculpida' : forma + (/sobrep|apoio/.test(ct) ? ' de sobrepor' : /flush/.test(ct) ? ' flush' : ' embutida')) + (dm ? ' ' + dm[1] + 'x' + dm[2] : '')); }
+      // v468: bordas do orçamento (acabamento por lado): sainha/frontão escolhidos borda a borda contam como extras
+      pcs.forEach(function (p) { var B = p.bordas || {}; ['fr', 'fd', 'esq', 'dir'].forEach(function (k) { var b = B[k]; if (!b || !b.tipo) return;
+        if (b.tipo === 'sainha' && !ex.some(function (x) { return /sainha/.test(x); })) ex.push(/45/.test(b.sub || '') ? 'sainha 45' : /slim/.test(b.sub || '') ? 'sainha slim' : /bolead/.test(b.sub || '') ? 'sainha boleada' : 'sainha reta');
+        if (b.tipo === 'frontao' && !ex.some(function (x) { return /frontao/.test(semAc(x)); })) ex.push('frontão 10'); }); });
+      var exT0 = semAc(ex.join(' '));
+      if (!/sainha/.test(exT0)) ex.push('sem saia'); if (!/frontao/.test(exT0)) ex.push('sem frontão'); if (!/cuba/.test(exT0)) ex.push('sem cuba'); if (!/rebaixo/.test(exT0)) ex.push('sem rebaixo');
       if (/soleira|peitoril|filete|rodape|degrau/.test(t)) { var nm = /soleira/.test(t) ? 'soleira' : /peitoril/.test(t) ? 'peitoril' : 'placa'; pcs.forEach(function (p) { L.push((+p.q > 1 ? (+p.q) + ' ' + nm + (nm === 'peitoril' ? 'is' : 's') : nm) + ' ' + f1(+p.w) + ' x ' + f1(+p.h)); }); return; }
       var grandes = pcs.filter(function (p) { return Math.min(+p.w, +p.h) >= 30; }).sort(function (x, y) { return y.w * y.h - x.w * x.h; }), m = grandes[0] || pcs[0], lav = lavC;
       if (!lav && grandes.length >= 2 && /cozinha|pia|bancada|gourmet/.test(t)) { var a2 = grandes[1]; L.push('Cozinha em L ' + f1(Math.max(+m.w, +m.h)) + ' x ' + f1(Math.max(+a2.w, +a2.h)) + ', largura ' + f1(Math.min(+m.w, +m.h)) + (ex.length ? ', ' + ex.join(', ') : '')); return; }
-      var nmA = lav ? 'Lavatório' : /cozinha|pia|bancada|gourmet|balc/.test(t) ? 'Pia' : /pratel/.test(t) ? 'Prateleira' : 'Bancada';
+      var nmA = lav ? 'Lavatório' : /balc/.test(t + ' ' + semAc(String(m.desc || ''))) ? 'Balcão' : /cozinha|pia|bancada|gourmet/.test(t) ? 'Pia' : /pratel/.test(t) ? 'Prateleira' : 'Bancada';
+
       L.push(((+m.q || 1) > 1 ? (+m.q) + ' ' : '') + nmA + ' ' + f1(Math.max(+m.w, +m.h)) + ' x ' + f1(Math.min(+m.w, +m.h)) + (ex.length ? ', ' + ex.join(', ') : ''));
     });
     return L.join('\n');
@@ -1379,6 +1397,7 @@
     var q = l.filter(function (x) { return x && String(x.id) === String(qId) && (x.ambSnap || []).length; })[0];
     if (!q || !(q.ambSnap || []).length) { aviso('Esse orçamento não tem as peças salvas. Abra e salve o orçamento de novo.'); return; }
     abrir(); st.d = novo(); st.d.cliente = q.cli || ''; st.d.material = q.mat || ''; st.d.texto = textoDoOrcamento(q); st.d.pecas = interpretar(st.d.texto);
+    st.d.obs = bordasObs(q); // v468: acabamento por lado do orçamento vai para as observações da ficha
     if (!st.d.pecas.length) { aviso('Não consegui montar as peças desse orçamento.'); return; }
     st.aberta = -1; st.sel = 0; st.det = false; st.esc = false; st.tela = 'editor'; render();
     aviso('📐 Ficha técnica pronta. Toque em 👷 Fabrício para mandar a ele, ou 📤 Imagem.');
