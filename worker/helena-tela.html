@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0a09">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Helena</title>
+<link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22Helena%22%2C%22short_name%22%3A%22Helena%22%2C%22display%22%3A%22fullscreen%22%2C%22background_color%22%3A%22%230b0a09%22%2C%22theme_color%22%3A%22%230b0a09%22%7D">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b0a09;color:#f3efe9;font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+.app{height:100%;display:flex;flex-direction:column;max-width:900px;margin:auto;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 4px 6px}
+.nome{font-size:20px;font-weight:700;letter-spacing:.3px}.nome small{display:block;font-size:12px;color:#9a8f83;font-weight:400;margin-top:2px}
+.hb{display:flex;gap:8px}.ic{width:40px;height:40px;border-radius:12px;background:#1a1816;border:1px solid #2a2622;color:#cfc6bb;display:grid;place-items:center;font-size:18px;cursor:pointer}
+.ic.on{background:#c8a165;color:#111;border-color:#c8a165}
+.palco{flex:0 0 auto;display:grid;place-items:center;padding:8px 0 4px;position:relative}
+.orbe{width:min(46vw,210px);height:min(46vw,210px);border-radius:50%;position:relative;cursor:pointer;
+ background:radial-gradient(circle at 35% 30%,#f6dfb4 0%,#c8a165 30%,#7a5a2e 62%,#2a1f14 100%);
+ box-shadow:0 0 60px rgba(200,161,101,.25),inset 0 -12px 30px rgba(0,0,0,.45);transition:transform .25s}
+.orbe::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:2px solid rgba(200,161,101,.25);opacity:0;transition:opacity .3s}
+.ouvindo .orbe{animation:pulsa 1.2s ease-in-out infinite}.ouvindo .orbe::after{opacity:1;animation:anel 1.2s ease-out infinite}
+.pensando .orbe{animation:gira 2.4s linear infinite;filter:saturate(.7) brightness(.9)}
+.falando .orbe{transform:scale(var(--s,1))}
+@keyframes pulsa{50%{transform:scale(1.06)}}@keyframes anel{from{transform:scale(.95);opacity:.8}to{transform:scale(1.25);opacity:0}}
+@keyframes gira{to{filter:hue-rotate(25deg) saturate(.7) brightness(.9);transform:rotate(360deg)}}
+.estado{text-align:center;color:#c8a165;font-size:14px;letter-spacing:.4px;margin-top:12px;min-height:20px}
+.dica{text-align:center;color:#7d746a;font-size:12px;margin-top:4px;min-height:16px}
+.conversa{flex:1;overflow-y:auto;padding:10px 2px 12px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth;mask-image:linear-gradient(transparent 0,#000 18px)}
+.b{max-width:86%;padding:11px 14px;border-radius:18px;font-size:16px;line-height:1.42;white-space:pre-wrap;word-wrap:break-word;animation:entra .25s ease-out}
+.eu{align-self:flex-end;background:#c8a165;color:#16110a;border-bottom-right-radius:6px}
+.ela{align-self:flex-start;background:#1a1816;border:1px solid #27231f;border-bottom-left-radius:6px}
+.ela b{color:#e8c98f}.ela a{color:#e8c98f}.ela img{max-width:100%;border-radius:12px;margin-top:6px;display:block}
+.erro{align-self:center;color:#ff8a7a;font-size:13px;background:#2a1513;padding:8px 12px;border-radius:12px}
+@keyframes entra{from{opacity:0;transform:translateY(6px)}}
+.atalhos{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}.atalhos::-webkit-scrollbar{display:none}
+.at{flex:0 0 auto;padding:9px 13px;border-radius:999px;background:#171513;border:1px solid #2a2622;color:#d9d0c4;font-size:14px;cursor:pointer;white-space:nowrap}
+.barra{display:flex;gap:8px;padding:0 0 14px;align-items:center}
+.barra input{flex:1;min-width:0;height:52px;border-radius:26px;border:1px solid #2a2622;background:#141210;color:#f3efe9;padding:0 18px;font-size:16px;outline:none}
+.barra input:focus{border-color:#c8a165}
+.mic{width:60px;height:60px;border-radius:50%;border:0;background:#c8a165;color:#111;font-size:24px;display:grid;place-items:center;cursor:pointer;flex:0 0 auto;box-shadow:0 6px 20px rgba(200,161,101,.25)}
+.mic.gravando{background:#e0533d;color:#fff;animation:pulsa 1s infinite}
+.env{width:52px;height:52px;border-radius:50%;border:1px solid #2a2622;background:#1a1816;color:#c8a165;font-size:20px;cursor:pointer;flex:0 0 auto}
+.ent{position:fixed;inset:0;background:#0b0a09;display:grid;place-items:center;z-index:5;text-align:center;padding:30px}
+.ent h1{font-size:30px;margin:18px 0 6px}.ent p{color:#9a8f83;font-size:15px;max-width:340px;margin:auto}
+.ent button{margin-top:26px;padding:16px 30px;border-radius:999px;border:0;background:#c8a165;color:#111;font-size:17px;font-weight:600}
+.conversando .orbe{width:96px;height:96px}.conversando .estado{margin-top:8px}.orbe{transition:transform .25s,width .35s,height .35s}
+@media (min-width:700px){.orbe{width:220px;height:220px}.conversando .orbe{width:150px;height:150px}.b{font-size:18px}}
+@media (max-height:560px){.palco{display:none}}
+</style>
+</head>
+<body>
+<div class="ent" id="ent"><div><div class="orbe" style="margin:auto;width:150px;height:150px"></div><h1>Helena</h1><p>Toque para começar. Depois é só falar <b>"Helena"</b> e o pedido, ou tocar no microfone.</p><button id="comecar">Começar</button></div></div>
+<div class="app" id="app">
+ <header><div class="nome">Helena<small id="sub">HR Mármores e Granitos</small></div>
+  <div class="hb"><div class="ic" id="bEscuta" title="Sempre ouvindo">👂</div><div class="ic" id="bVoz" title="Resposta falada">🔊</div><div class="ic" id="bTela" title="Tela cheia">⛶</div></div></header>
+ <div class="palco"><div><div class="orbe" id="orbe"></div><div class="estado" id="estado">Pronta</div><div class="dica" id="dica"></div></div></div>
+ <div class="conversa" id="conv"></div>
+ <div class="atalhos" id="atalhos"></div>
+ <div class="barra"><input id="txt" placeholder="Escreva ou fale com a Helena…" autocomplete="off" enterkeyhint="send"><button class="env" id="bEnv">➤</button><button class="mic" id="bMic">🎤</button></div>
+</div>
+<script>
+const K = new URLSearchParams(location.search).get('k') || '';
+const API = location.pathname.replace(/\/$/, '') + '/api?k=' + encodeURIComponent(K);
+const $ = id => document.getElementById(id);
+const conv = $('conv'), app = $('app');
+const ATALHOS = ['Quanto entrou hoje?', 'Resumo do dia', 'Quem me deve?', 'Pedidos em produção', 'Agenda de amanhã', 'Gastos da semana'];
+let cfg = { escuta: true, voz: true }; try { Object.assign(cfg, JSON.parse(localStorage.getItem('helena:cfg') || '{}')); } catch (_) {}
+const salvar = () => { try { localStorage.setItem('helena:cfg', JSON.stringify(cfg)); } catch (_) {} };
+let ocupado = false, audioAtual = null, wake = null;
+
+function estado(t, classe, dica) { $('estado').textContent = t; $('dica').textContent = dica || ''; app.classList.remove('ouvindo', 'pensando', 'falando'); if (classe) app.classList.add(classe); }
+function esc(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+function fmt(s) { return esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/_([^_\n]+)_/g, '<i>$1</i>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank">$1</a>'); }
+function bolha(t, quem) { const d = document.createElement('div'); d.className = 'b ' + quem; if (quem === 'ela') d.innerHTML = fmt(t); else d.textContent = t; conv.appendChild(d); if (conv.children.length > 2) app.classList.add('conversando'); conv.scrollTop = conv.scrollHeight; return d; }
+function erro(t) { const d = document.createElement('div'); d.className = 'erro'; d.textContent = t; conv.appendChild(d); conv.scrollTop = conv.scrollHeight; }
+ATALHOS.forEach(a => { const b = document.createElement('div'); b.className = 'at'; b.textContent = a; b.onclick = () => perguntar(a); $('atalhos').appendChild(b); });
+
+// ── conversa com o bot ──
+async function enviarAoBot(corpo, tipo) {
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': tipo || 'application/json' }, body: corpo });
+  const j = await r.json().catch(() => ({ erro: 'Resposta inválida (' + r.status + ')' }));
+  if (!r.ok || j.erro) throw new Error(j.erro || ('erro ' + r.status));
+  return j;
+}
+async function perguntar(texto, audio) {
+  if (ocupado) return; ocupado = true; pararAudio(); pararEscuta();
+  try {
+    estado('Pensando…', 'pensando');
+    if (texto) bolha(texto, 'eu');
+    const j = audio ? await enviarAoBot(audio, audio.type || 'audio/webm') : await enviarAoBot(JSON.stringify({ texto, voz: cfg.voz }));
+    if (audio && j.ouvi) bolha(j.ouvi, 'eu');
+    (j.respostas || []).forEach(t => bolha(t, 'ela'));
+    if (!(j.respostas || []).length) bolha('Feito.', 'ela');
+    if (cfg.voz && j.audio) await tocar(j.audio, j.mime); else if (cfg.voz && j.fala && 'speechSynthesis' in window) await falarNavegador(j.fala);
+  } catch (e) { erro(e.message); }
+  ocupado = false; estado('Pronta', '', cfg.escuta ? 'Diga "Helena" e o pedido' : ''); iniciarEscuta();
+}
+function pararAudio() { if (audioAtual) { try { audioAtual.pause(); } catch (_) {} audioAtual = null; } try { speechSynthesis.cancel(); } catch (_) {} }
+function tocar(b64, mime) {
+  return new Promise(res => {
+    const a = new Audio('data:' + (mime || 'audio/ogg') + ';base64,' + b64); audioAtual = a;
+    estado('Falando…', 'falando', 'Toque na bolinha para interromper');
+    let ctx, an, raf; try { ctx = new (window.AudioContext || window.webkitAudioContext)(); const src = ctx.createMediaElementSource(a); an = ctx.createAnalyser(); an.fftSize = 256; src.connect(an); an.connect(ctx.destination);
+      const d = new Uint8Array(an.frequencyBinCount); const loop = () => { an.getByteFrequencyData(d); let s = 0; for (const v of d) s += v; $('orbe').style.setProperty('--s', (1 + Math.min(.16, s / d.length / 600)).toFixed(3)); raf = requestAnimationFrame(loop); }; loop(); } catch (_) {}
+    const fim = () => { cancelAnimationFrame(raf); $('orbe').style.setProperty('--s', 1); try { ctx && ctx.close(); } catch (_) {} audioAtual = null; res(); };
+    a.onended = fim; a.onerror = fim; a.play().catch(fim);
+  });
+}
+function falarNavegador(t) { return new Promise(res => { const u = new SpeechSynthesisUtterance(t); u.lang = 'pt-BR'; u.onend = res; u.onerror = res; estado('Falando…', 'falando'); speechSynthesis.speak(u); }); }
+
+// ── ouvir: reconhecimento do próprio celular (grátis); sem ele, grava e manda para o bot ──
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, escutando = false, modoPedido = false, gravador = null, pedaços = [];
+function iniciarEscuta() {
+  if (!cfg.escuta || !SR || ocupado || escutando || document.hidden) return;
+  rec = new SR(); rec.lang = 'pt-BR'; rec.continuous = true; rec.interimResults = true;
+  let acumulado = '', timer = null;
+  rec.onresult = ev => {
+    let txt = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+    const n = txt.toLowerCase();
+    const i = n.search(/\b(helena|elena)\b/);
+    if (!modoPedido && i >= 0) { modoPedido = true; estado('Ouvindo…', 'ouvindo', 'Pode falar'); }
+    if (modoPedido) {
+      acumulado = i >= 0 ? txt.slice(i).replace(/^\s*h?elena[,.!\s]*/i, '') : txt;
+      $('dica').textContent = acumulado || 'Pode falar';
+      clearTimeout(timer); timer = setTimeout(() => { const t = acumulado.trim(); modoPedido = false; if (t.length > 1) perguntar(t); else estado('Pronta', '', 'Diga "Helena" e o pedido'); }, 1400);
+    }
+  };
+  rec.onend = () => { escutando = false; if (!ocupado) setTimeout(iniciarEscuta, 300); };
+  rec.onerror = e => { escutando = false; if (e.error === 'not-allowed') { cfg.escuta = false; salvar(); botoes(); erro('Sem permissão do microfone.'); } };
+  try { rec.start(); escutando = true; } catch (_) {}
+}
+function pararEscuta() { if (rec) { try { rec.onend = null; rec.abort(); } catch (_) {} } rec = null; escutando = false; modoPedido = false; }
+
+// botão do microfone: fala uma vez (reconhecimento do celular) ou grava e manda o áudio
+async function micToque() {
+  if (gravador) { gravador.stop(); return; }
+  if (ocupado) return; pararAudio(); pararEscuta();
+  if (SR) {
+    const r = new SR(); r.lang = 'pt-BR'; r.interimResults = true; let final = '';
+    estado('Ouvindo…', 'ouvindo', 'Pode falar'); $('bMic').classList.add('gravando');
+    r.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; final = t; $('dica').textContent = t; };
+    r.onend = () => { $('bMic').classList.remove('gravando'); if (final.trim()) perguntar(final.trim()); else { estado('Pronta', '', 'Não ouvi nada'); iniciarEscuta(); } };
+    r.onerror = () => {};
+    try { r.start(); } catch (_) {} return;
+  }
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    pedaços = []; gravador = new MediaRecorder(st); gravador.ondataavailable = e => e.data.size && pedaços.push(e.data);
+    gravador.onstop = () => { st.getTracks().forEach(t => t.stop()); $('bMic').classList.remove('gravando'); const b = new Blob(pedaços, { type: gravador.mimeType || 'audio/webm' }); gravador = null; perguntar('', b); };
+    gravador.start(); $('bMic').classList.add('gravando'); estado('Gravando…', 'ouvindo', 'Toque de novo para enviar');
+    setTimeout(() => gravador && gravador.stop(), 30000);
+  } catch (e) { erro('Não consegui usar o microfone: ' + e.message); }
+}
+
+// ── botões ──
+function botoes() { $('bEscuta').classList.toggle('on', !!cfg.escuta); $('bVoz').classList.toggle('on', !!cfg.voz); if (!SR) $('bEscuta').style.display = 'none'; }
+$('bEscuta').onclick = () => { cfg.escuta = !cfg.escuta; salvar(); botoes(); if (cfg.escuta) { iniciarEscuta(); estado('Pronta', '', 'Diga "Helena" e o pedido'); } else { pararEscuta(); estado('Pronta', '', ''); } };
+$('bVoz').onclick = () => { cfg.voz = !cfg.voz; salvar(); botoes(); if (!cfg.voz) pararAudio(); };
+$('bTela').onclick = () => { const d = document.documentElement; if (!document.fullscreenElement) (d.requestFullscreen || d.webkitRequestFullscreen || (() => {})).call(d); else document.exitFullscreen(); };
+$('bMic').onclick = micToque;
+$('orbe').onclick = () => { if (audioAtual || app.classList.contains('falando')) { pararAudio(); estado('Pronta', '', ''); iniciarEscuta(); } else micToque(); };
+const envTxt = () => { const t = $('txt').value.trim(); if (!t) return; $('txt').value = ''; $('txt').blur(); perguntar(t); };
+$('bEnv').onclick = envTxt; $('txt').addEventListener('keydown', e => { if (e.key === 'Enter') envTxt(); });
+async function telaAcesa() { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (_) {} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { telaAcesa(); iniciarEscuta(); } else pararEscuta(); });
+$('comecar').onclick = async () => {
+  $('ent').remove(); telaAcesa(); botoes();
+  try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); } catch (_) {}
+  estado('Pronta', '', cfg.escuta && SR ? 'Diga "Helena" e o pedido' : 'Toque no microfone para falar'); iniciarEscuta();
+  const h = new Date().getHours(); bolha((h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', Sr. Hangel! Estou aqui. É só me chamar.', 'ela');
+};
+if (!K) document.body.innerHTML = '<p style="padding:40px;color:#ff8a7a">Link incompleto. Mande "link da Helena" no WhatsApp.</p>';
+</script>
+</body>
+</html>
