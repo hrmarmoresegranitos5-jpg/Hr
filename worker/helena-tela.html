@@ -23,7 +23,16 @@ header{display:flex;align-items:center;justify-content:space-between;padding:14p
 .orbe::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:2px solid rgba(200,161,101,.25);opacity:0;transition:opacity .3s}
 .ouvindo .orbe{animation:pulsa 1.2s ease-in-out infinite}.ouvindo .orbe::after{opacity:1;animation:anel 1.2s ease-out infinite}
 .pensando .orbe{animation:gira 2.4s linear infinite;filter:saturate(.7) brightness(.9)}
-.falando .orbe{transform:scale(var(--s,1))}
+
+
+.rosto{width:min(52vw,230px);height:min(52vw,230px);border-radius:50%;position:relative;cursor:pointer;overflow:hidden;
+ background:radial-gradient(circle at 50% 40%,#4a3520 0%,#22190f 55%,#0e0b08 100%);box-shadow:0 0 0 2px rgba(200,161,101,.35),0 0 50px rgba(200,161,101,.18);transition:width .35s,height .35s,box-shadow .3s}
+.rosto svg{width:100%;height:100%;display:block}
+.ouvindo .rosto{box-shadow:0 0 0 3px #c8a165,0 0 60px rgba(200,161,101,.45)}
+.falando .rosto{box-shadow:0 0 0 2px rgba(200,161,101,.6),0 0 70px rgba(200,161,101,.3)}
+.pensando .rosto{box-shadow:0 0 0 2px rgba(200,161,101,.35),0 0 40px rgba(120,150,255,.18)}
+.conversando .rosto{width:120px;height:120px}
+@media (min-width:700px){.rosto{width:240px;height:240px}.conversando .rosto{width:170px;height:170px}}
 @keyframes pulsa{50%{transform:scale(1.06)}}@keyframes anel{from{transform:scale(.95);opacity:.8}to{transform:scale(1.25);opacity:0}}
 @keyframes gira{to{filter:hue-rotate(25deg) saturate(.7) brightness(.9);transform:rotate(360deg)}}
 .estado{text-align:center;color:#c8a165;font-size:14px;letter-spacing:.4px;margin-top:12px;min-height:20px}
@@ -52,11 +61,39 @@ header{display:flex;align-items:center;justify-content:space-between;padding:14p
 </style>
 </head>
 <body>
-<div class="ent" id="ent"><div><div class="orbe" style="margin:auto;width:150px;height:150px"></div><h1>Helena</h1><p>Toque para começar. Depois é só falar <b>"Helena"</b> e o pedido, ou tocar no microfone.</p><button id="comecar">Começar</button></div></div>
+<div class="ent" id="ent"><div><div class="rosto" id="rostoEnt" style="margin:auto;width:170px;height:170px"></div><h1>Helena</h1><p>Toque para começar. Depois é só falar <b>"Helena"</b> e o pedido, ou tocar no microfone.</p><button id="comecar">Começar</button></div></div>
 <div class="app" id="app">
  <header><div class="nome">Helena<small id="sub">HR Mármores e Granitos</small></div>
   <div class="hb"><div class="ic" id="bEscuta" title="Sempre ouvindo">👂</div><div class="ic" id="bVoz" title="Resposta falada">🔊</div><div class="ic" id="bTela" title="Tela cheia">⛶</div></div></header>
- <div class="palco"><div><div class="orbe" id="orbe"></div><div class="estado" id="estado">Pronta</div><div class="dica" id="dica"></div></div></div>
+ <div class="palco"><div><div class="rosto" id="orbe"><svg viewBox="40 60 320 320" aria-label="Helena"><defs>
+<radialGradient id="pele" cx="50%" cy="40%" r="65%"><stop offset="0" stop-color="#f1c6a2"/><stop offset=".7" stop-color="#e2ad86"/><stop offset="1" stop-color="#cf966f"/></radialGradient>
+<linearGradient id="cabelo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a2c1a"/><stop offset="1" stop-color="#2a170d"/></linearGradient>
+<clipPath id="cE"><ellipse cx="170" cy="207" rx="15" ry="10"/></clipPath><clipPath id="cD"><ellipse cx="230" cy="207" rx="15" ry="10"/></clipPath>
+<clipPath id="cB"><path id="bocaClip" d=""/></clipPath></defs>
+<g id="corpo">
+<path d="M112,195 C98,95 165,52 204,52 C262,54 306,100 296,205 C300,285 316,360 332,440 L68,440 C88,360 102,282 112,195Z" fill="url(#cabelo)"/>
+<path d="M176,292 L224,292 L229,356 L171,356Z" fill="#cf966f"/>
+<path d="M58,440 C70,382 118,352 168,346 L232,346 C282,352 330,382 342,440Z" fill="#1d1b19"/>
+<path d="M168,346 L200,394 L232,346Z" fill="#dca37c"/>
+<path d="M176,352 Q200,386 224,352" fill="none" stroke="#c8a165" stroke-width="2.2"/><circle cx="200" cy="381" r="4" fill="#e8c98f"/>
+<g id="cabeca">
+<ellipse cx="129" cy="214" rx="11" ry="19" fill="#d9a27b"/><ellipse cx="271" cy="214" rx="11" ry="19" fill="#d9a27b"/>
+<circle cx="129" cy="238" r="3.6" fill="#e8c98f"/><circle cx="271" cy="238" r="3.6" fill="#e8c98f"/>
+<path d="M130,190 C130,128 165,100 200,100 C235,100 270,128 270,190 C270,256 240,306 200,311 C160,306 130,256 130,190Z" fill="url(#pele)"/>
+<ellipse id="bochE" cx="159" cy="250" rx="15" ry="9" fill="#ea8a76" opacity=".22"/><ellipse id="bochD" cx="241" cy="250" rx="15" ry="9" fill="#ea8a76" opacity=".22"/>
+<path id="sobE" d="" fill="none" stroke="#3a2214" stroke-width="5" stroke-linecap="round"/><path id="sobD" d="" fill="none" stroke="#3a2214" stroke-width="5" stroke-linecap="round"/>
+<g clip-path="url(#cE)"><ellipse cx="170" cy="207" rx="15" ry="10" fill="#fbf6f0"/><g id="irisE"><circle cx="170" cy="207" r="7.4" fill="#6b4523"/><circle cx="170" cy="207" r="3.6" fill="#1b120b"/><circle cx="172.4" cy="204.6" r="1.7" fill="#fff"/></g>
+<rect id="palpSE" x="154" y="196" width="32" height="0" fill="#e2ad86"/><rect id="palpIE" x="154" y="218" width="32" height="0" fill="#e2ad86"/></g>
+<g clip-path="url(#cD)"><ellipse cx="230" cy="207" rx="15" ry="10" fill="#fbf6f0"/><g id="irisD"><circle cx="230" cy="207" r="7.4" fill="#6b4523"/><circle cx="230" cy="207" r="3.6" fill="#1b120b"/><circle cx="232.4" cy="204.6" r="1.7" fill="#fff"/></g>
+<rect id="palpSD" x="214" y="196" width="32" height="0" fill="#e2ad86"/><rect id="palpID" x="214" y="218" width="32" height="0" fill="#e2ad86"/></g>
+<path id="cilE" d="M154,205 Q170,193 187,204" fill="none" stroke="#24150c" stroke-width="2.8" stroke-linecap="round"/><path id="cilD" d="M213,204 Q230,193 246,205" fill="none" stroke="#24150c" stroke-width="2.8" stroke-linecap="round"/>
+<path d="M201,214 Q197,236 192,243 Q200,248 208,243" fill="none" stroke="#c0835f" stroke-width="2.4" stroke-linecap="round"/>
+<path id="bocaDentro" d="" fill="#4a1c1f"/><rect id="dentes" x="170" y="0" width="60" height="0" fill="#fffaf4" clip-path="url(#cB)"/>
+<path id="labios" d="" fill="#b9575c" fill-rule="evenodd"/>
+<path d="M128,186 C118,118 160,84 205,85 C252,86 288,122 274,192 C268,150 246,126 214,120 C190,134 160,140 139,160 C133,168 130,177 128,186Z" fill="url(#cabelo)"/>
+<path d="M130,178 C117,230 120,292 104,346 L126,346 C136,292 139,238 141,196Z" fill="url(#cabelo)"/><path d="M270,178 C283,230 280,292 296,346 L274,346 C264,292 261,238 259,196Z" fill="url(#cabelo)"/>
+<path d="M150,128 C170,108 205,102 232,110" fill="none" stroke="#6a4027" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+</g></g></svg></div><div class="estado" id="estado">Pronta</div><div class="dica" id="dica"></div></div></div>
  <div class="conversa" id="conv"></div>
  <div class="atalhos" id="atalhos"></div>
  <div class="barra"><input id="txt" placeholder="Escreva ou fale com a Helena…" autocomplete="off" enterkeyhint="send"><button class="env" id="bEnv">➤</button><button class="mic" id="bMic">🎤</button></div>
@@ -71,12 +108,60 @@ let cfg = { escuta: true, voz: true }; try { Object.assign(cfg, JSON.parse(local
 const salvar = () => { try { localStorage.setItem('helena:cfg', JSON.stringify(cfg)); } catch (_) {} };
 let ocupado = false, audioAtual = null, wake = null;
 
-function estado(t, classe, dica) { $('estado').textContent = t; $('dica').textContent = dica || ''; app.classList.remove('ouvindo', 'pensando', 'falando'); if (classe) app.classList.add(classe); }
+function estado(t, classe, dica) { $('estado').textContent = t; $('dica').textContent = dica || ''; app.classList.remove('ouvindo', 'pensando', 'falando'); if (classe) app.classList.add(classe); if (classe === 'pensando') emocao('pensando'); else if (classe === 'ouvindo') emocao('atenta'); else if (!classe) setTimeout(() => { if (!app.classList.contains('falando') && !app.classList.contains('pensando')) emocao('neutro'); }, 2500); }
 function esc(s) { return String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
 function fmt(s) { return esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/_([^_\n]+)_/g, '<i>$1</i>').replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank">$1</a>'); }
 function bolha(t, quem) { const d = document.createElement('div'); d.className = 'b ' + quem; if (quem === 'ela') d.innerHTML = fmt(t); else d.textContent = t; conv.appendChild(d); if (conv.children.length > 2) app.classList.add('conversando'); conv.scrollTop = conv.scrollHeight; return d; }
 function erro(t) { const d = document.createElement('div'); d.className = 'erro'; d.textContent = t; conv.appendChild(d); conv.scrollTop = conv.scrollHeight; }
 ATALHOS.forEach(a => { const b = document.createElement('div'); b.className = 'at'; b.textContent = a; b.onclick = () => perguntar(a); $('atalhos').appendChild(b); });
+
+// ── ROSTO: piscar, olhar, boca no ritmo da voz e emoções ──
+const R = id => document.getElementById(id);
+let nivelVoz = 0, falandoFake = false, emo = 'neutro';
+const EMO = { neutro: { s: .35, b: 0, w: 0, q: 0, t: 0 }, feliz: { s: 1, b: .35, w: 0, q: .35, t: 1.5 }, pensando: { s: .05, b: .45, w: .2, q: .1, t: 4 },
+  surpresa: { s: .3, b: 1, w: 0, q: -.2, t: 0 }, preocupada: { s: -.35, b: .2, w: 1, q: 0, t: -2 }, atenta: { s: .5, b: .4, w: 0, q: 0, t: -1.5 } };
+const cur = { s: .35, b: 0, w: 0, q: 0, t: 0, o: 0, lx: 0, ly: 0, pis: 0 };
+let alvoOlhar = { x: 0, y: 0 }, proxOlhar = 0, proxPisc = performance.now() + 2500, piscando = 0;
+function emocao(e) { emo = EMO[e] ? e : 'neutro'; }
+function emocaoDoTexto(t) { t = String(t || '').toLowerCase();
+  if (/n[aã]o consegui|erro|falhou|infelizmente|atrasad|vencid|cuidado|aten[cç][aã]o|problema|n[aã]o encontrei/.test(t)) return 'preocupada';
+  if (/nossa|uau|caramba|recorde/.test(t)) return 'surpresa';
+  if (/pronto|feito|certo|[oó]tim|perfeito|entrou|recebid|pago|conclu|bom dia|boa tarde|boa noite|!/.test(t)) return 'feliz';
+  return 'neutro'; }
+function bocaPath(o, s) { const cx = 200, cy = 268, w = 23 + s * 4, ly = cy - s * 6, up = cy - 3 - o * 2;
+  const lo = cy + 5 + o * 22 + Math.max(0, s) * 3;
+  return { lab: `M${cx - w},${ly} C${cx - w * .55},${up - 1} ${cx - 7},${cy - 6} ${cx},${cy - 3.5} C${cx + 7},${cy - 6} ${cx + w * .55},${up - 1} ${cx + w},${ly} C${cx + w * .6},${lo} ${cx - w * .6},${lo} ${cx - w},${ly}Z`,
+    den: o > .06 ? `M${cx - w * .8},${ly + 1} C${cx - w * .4},${cy - 1 - o} ${cx + w * .4},${cy - 1 - o} ${cx + w * .8},${ly + 1} C${cx + w * .5},${cy + 2 + o * 19} ${cx - w * .5},${cy + 2 + o * 19} ${cx - w * .8},${ly + 1}Z` : '' }; }
+function sobPath(lado, b, w) { const k = lado < 0 ? 1 : -1, ox = lado < 0 ? 152 : 248, ix = lado < 0 ? 188 : 212, mx = lado < 0 ? 170 : 230;
+  const oy = 181 - b * 7 + w * 3, iy = 178 - b * 8 - w * 7, my = 170 - b * 9 - w * 1; return `M${ox},${oy} Q${mx},${my} ${ix},${iy}`; }
+function animar(ts) {
+  const t = ts / 1000, a = EMO[emo]; const k = .08;
+  for (const c of ['s', 'b', 'w', 'q', 't']) cur[c] += (a[c] - cur[c]) * k;
+  // boca: nível da voz (com tremidinha de sílaba) ou fala do navegador
+  let alvoO = 0; if (app.classList.contains('falando')) alvoO = falandoFake ? (.25 + .25 * Math.abs(Math.sin(t * 11)) * Math.abs(Math.sin(t * 3.7))) : Math.min(1, nivelVoz * 1.8);
+  if (emo === 'surpresa' && !app.classList.contains('falando')) alvoO = .3;
+  cur.o += (alvoO - cur.o) * (alvoO > cur.o ? .55 : .3);
+  const bp = bocaPath(cur.o, cur.s); R('labios').setAttribute('d', bp.lab + (bp.den ? ' ' + bp.den : '')); R('bocaDentro').setAttribute('d', bp.den); R('bocaClip').setAttribute('d', bp.den || 'M0,0Z');
+  R('dentes').setAttribute('y', (266 - cur.o * 2 - cur.s * 6).toFixed(1)); R('dentes').setAttribute('height', bp.den ? (4 + cur.o * 4).toFixed(1) : 0);
+  R('sobE').setAttribute('d', sobPath(-1, cur.b, cur.w)); R('sobD').setAttribute('d', sobPath(1, cur.b, cur.w));
+  // olhar: passeia devagar; ao falar e ouvir olha para a pessoa; pensando olha para cima
+  if (ts > proxOlhar) { proxOlhar = ts + 1500 + Math.random() * 2500; alvoOlhar = (app.classList.contains('falando') || app.classList.contains('ouvindo')) ? { x: (Math.random() - .5) * 1.5, y: 0 } : { x: (Math.random() - .5) * 7, y: (Math.random() - .5) * 3 }; }
+  const ol = emo === 'pensando' ? { x: 4, y: -3.5 } : alvoOlhar; cur.lx += (ol.x - cur.lx) * .12; cur.ly += (ol.y - cur.ly) * .12;
+  R('irisE').setAttribute('transform', `translate(${cur.lx.toFixed(2)},${cur.ly.toFixed(2)})`); R('irisD').setAttribute('transform', `translate(${cur.lx.toFixed(2)},${cur.ly.toFixed(2)})`);
+  // piscar (às vezes duas vezes)
+  if (!piscando && ts > proxPisc) { piscando = ts; proxPisc = ts + 2200 + Math.random() * 3800 + (Math.random() < .2 ? -1900 : 0); }
+  let fech = 0; if (piscando) { const d = ts - piscando; fech = d < 70 ? d / 70 : d < 150 ? 1 - (d - 70) / 80 : 0; if (d >= 150) piscando = 0; }
+  const hS = 22 * Math.max(fech, emo === 'surpresa' ? 0 : .08), hI = 22 * Math.max(0, cur.q) * .45;
+  for (const l of ['E', 'D']) { R('palpS' + l).setAttribute('height', hS.toFixed(1)); R('palpI' + l).setAttribute('height', hI.toFixed(1)); R('palpI' + l).setAttribute('y', (217 - hI).toFixed(1)); R('cil' + l).setAttribute('transform', `translate(0,${(hS * .9 - (emo === 'surpresa' ? 2 : 0)).toFixed(1)})`); }
+  R('bochE').setAttribute('opacity', (.18 + Math.max(0, cur.s) * .14).toFixed(2)); R('bochD').setAttribute('opacity', (.18 + Math.max(0, cur.s) * .14).toFixed(2));
+  // cabeça e respiração
+  const fala = app.classList.contains('falando') ? Math.sin(t * 2.3) * 1.2 + cur.o * 1.5 : 0;
+  R('cabeca').setAttribute('transform', `rotate(${(Math.sin(t * .45) * 1.3 + cur.t + fala * .6).toFixed(2)} 200 300) translate(0,${(fala * .5).toFixed(2)})`);
+  R('corpo').setAttribute('transform', `translate(0,${(Math.sin(t * 1.25) * 1.6).toFixed(2)})`);
+  requestAnimationFrame(animar);
+}
+requestAnimationFrame(animar);
+setTimeout(() => { const e = R('rostoEnt'); if (e) e.innerHTML = R('orbe').innerHTML.replace(/ id="/g, ' data-x="'); }, 120);
 
 // ── conversa com o bot ──
 async function enviarAoBot(corpo, tipo) {
@@ -92,10 +177,10 @@ async function perguntar(texto, audio) {
     if (texto) bolha(texto, 'eu');
     const j = audio ? await enviarAoBot(audio, audio.type || 'audio/webm') : await enviarAoBot(JSON.stringify({ texto, voz: cfg.voz }));
     if (audio && j.ouvi) bolha(j.ouvi, 'eu');
-    (j.respostas || []).forEach(t => bolha(t, 'ela'));
+    (j.respostas || []).forEach(t => bolha(t, 'ela')); emocao(emocaoDoTexto((j.respostas || []).join(' ')));
     if (!(j.respostas || []).length) bolha('Feito.', 'ela');
     if (cfg.voz && j.audio) await tocar(j.audio, j.mime); else if (cfg.voz && j.fala && 'speechSynthesis' in window) await falarNavegador(j.fala);
-  } catch (e) { erro(e.message); }
+  } catch (e) { erro(e.message); emocao('preocupada'); }
   ocupado = false; estado('Pronta', '', cfg.escuta ? 'Diga "Helena" e o pedido' : ''); iniciarEscuta();
 }
 function pararAudio() { if (audioAtual) { try { audioAtual.pause(); } catch (_) {} audioAtual = null; } try { speechSynthesis.cancel(); } catch (_) {} }
@@ -104,12 +189,12 @@ function tocar(b64, mime) {
     const a = new Audio('data:' + (mime || 'audio/ogg') + ';base64,' + b64); audioAtual = a;
     estado('Falando…', 'falando', 'Toque na bolinha para interromper');
     let ctx, an, raf; try { ctx = new (window.AudioContext || window.webkitAudioContext)(); const src = ctx.createMediaElementSource(a); an = ctx.createAnalyser(); an.fftSize = 256; src.connect(an); an.connect(ctx.destination);
-      const d = new Uint8Array(an.frequencyBinCount); const loop = () => { an.getByteFrequencyData(d); let s = 0; for (const v of d) s += v; $('orbe').style.setProperty('--s', (1 + Math.min(.16, s / d.length / 600)).toFixed(3)); raf = requestAnimationFrame(loop); }; loop(); } catch (_) {}
-    const fim = () => { cancelAnimationFrame(raf); $('orbe').style.setProperty('--s', 1); try { ctx && ctx.close(); } catch (_) {} audioAtual = null; res(); };
+      const d = new Uint8Array(an.frequencyBinCount); const loop = () => { an.getByteFrequencyData(d); let s = 0; for (let i = 2; i < 40; i++) s += d[i]; nivelVoz = Math.max(0, s / 38 / 255 - .08) * 1.6; raf = requestAnimationFrame(loop); }; loop(); } catch (_) {}
+    const fim = () => { cancelAnimationFrame(raf); nivelVoz = 0; try { ctx && ctx.close(); } catch (_) {} audioAtual = null; res(); };
     a.onended = fim; a.onerror = fim; a.play().catch(fim);
   });
 }
-function falarNavegador(t) { return new Promise(res => { const u = new SpeechSynthesisUtterance(t); u.lang = 'pt-BR'; u.onend = res; u.onerror = res; estado('Falando…', 'falando'); speechSynthesis.speak(u); }); }
+function falarNavegador(t) { return new Promise(res => { const u = new SpeechSynthesisUtterance(t); u.lang = 'pt-BR'; falandoFake = true; const ok = () => { falandoFake = false; res(); }; u.onend = ok; u.onerror = ok; estado('Falando…', 'falando'); speechSynthesis.speak(u); }); }
 
 // ── ouvir: reconhecimento do próprio celular (grátis); sem ele, grava e manda para o bot ──
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -171,7 +256,7 @@ $('comecar').onclick = async () => {
   $('ent').remove(); telaAcesa(); botoes();
   try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); } catch (_) {}
   estado('Pronta', '', cfg.escuta && SR ? 'Diga "Helena" e o pedido' : 'Toque no microfone para falar'); iniciarEscuta();
-  const h = new Date().getHours(); bolha((h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', Sr. Hangel! Estou aqui. É só me chamar.', 'ela');
+  const h = new Date().getHours(); bolha((h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', Sr. Hangel! Estou aqui. É só me chamar.', 'ela'); emocao('feliz'); setTimeout(() => emocao('neutro'), 3000);
 };
 if (!K) document.body.innerHTML = '<p style="padding:40px;color:#ff8a7a">Link incompleto. Mande "link da Helena" no WhatsApp.</p>';
 </script>
