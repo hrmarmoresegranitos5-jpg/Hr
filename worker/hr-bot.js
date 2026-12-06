@@ -1,3 +1,4 @@
+// v491 (06/12/2026): PAINEL DE GASTOS DA IA — gasto por função e por serviço (link "painel de gastos"), resumo semanal de gastos toda segunda no WhatsApp ("gastos da semana"), legenda palavra por palavra no vídeo do dia (tempos da voz da Helena pelo Whisper da Cloudflare).
 // v490 (06/12/2026): ECONOMIA DE IA — áudio transcrito pela IA da Cloudflare (Whisper, binding AI) e voz pelo Google Chirp 3 HD (GOOGLE_TTS_KEY, 1 milhão de caracteres grátis/mês); a OpenAI só entra se esses falharem
 // v168 (19/11/2026): orçamento com DIA E HORA da entrega (hoje inclusive) e conferência do expediente combinado (meio período/folga entram em dia útil, prazos e horários)
 // v167 (19/11/2026): orçamento com entrega HOJE (pronta entrega) e aviso de feriado na data; "manda a ficha técnica pra Fabrício" vai para a IA
@@ -2087,7 +2088,85 @@ function custoModeloTok(model) { const m = String(model || ''); if (/haiku/.test
 async function custoAnotar(env, chave, n, qtd, usd) {
   try { if (!env || !env.HR_DB) return; if (!globalThis.__custoTab) { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS custo_uso (dia TEXT, chave TEXT, n INTEGER DEFAULT 0, qtd REAL DEFAULT 0, usd REAL DEFAULT 0, PRIMARY KEY (dia, chave))').run(); globalThis.__custoTab = true; }
     await env.HR_DB.prepare('INSERT INTO custo_uso (dia, chave, n, qtd, usd) VALUES (?, ?, ?, ?, ?) ON CONFLICT(dia, chave) DO UPDATE SET n = n + excluded.n, qtd = qtd + excluded.qtd, usd = usd + excluded.usd').bind(dataBahia(), String(chave).slice(0, 80), n, qtd, usd).run();
+    // v491: PAINEL ÚNICO — o mesmo gasto também por FUNÇÃO (atendimento, conversas com o dono, vídeos, Instagram, rotinas...)
+    if (!globalThis.__custoFuncTab) { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS custo_func (dia TEXT, func TEXT, n INTEGER DEFAULT 0, usd REAL DEFAULT 0, PRIMARY KEY (dia, func))').run(); globalThis.__custoFuncTab = true; }
+    const fn = String(env._func || (globalThis.__custoEnv && globalThis.__custoEnv._func) || 'Outros').slice(0, 40);
+    await env.HR_DB.prepare('INSERT INTO custo_func (dia, func, n, usd) VALUES (?, ?, ?, ?) ON CONFLICT(dia, func) DO UPDATE SET n = n + excluded.n, usd = usd + excluded.usd').bind(dataBahia(), fn, n, usd).run();
   } catch (e) { console.log('[CUSTO]', e.message); }
+}
+// qual função do sistema está gastando agora (vale para a requisição inteira)
+function custoFunc(env, nome) { try { env._func = nome; if (globalThis.__custoEnv) globalThis.__custoEnv._func = nome; } catch (_) {} }
+function custoFuncDaRota(p) {
+  if (/^\/editor/.test(p)) return 'Vídeos (editor)';
+  if (/^\/(ig|instagram|estudio|post)/.test(p)) return 'Instagram e posts';
+  if (/^\/(totem|loja|catalogo|site)/.test(p)) return 'Site, loja e totem';
+  if (/^\/(app|painel|func|equipe|ponto|bot)/.test(p)) return 'App e painel';
+  return 'Outros';
+}
+async function custosPainelChave(env) { let k = await env.HR_KV.get('custos:painelk'); if (!k) { k = estId(24); await env.HR_KV.put('custos:painelk', k); } return k; }
+// v491: PAINEL ÚNICO DE GASTOS DA IA — uma página só (abre no celular pelo link do comando "painel de gastos")
+async function custosPainelHTML(env, dias) {
+  const dol = +(env.DOLAR || 5.6), R = v => 'R$ ' + reais((+v || 0) * dol), esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const de = dataBahia(-(dias - 1)), ate = dataBahia(), a = await custosPeriodo(env, de, ate), sem = await custosPeriodo(env, dataBahia(-6), ate), ant = await custosPeriodo(env, dataBahia(-13), dataBahia(-7));
+  const mapa = {}; a.dias.forEach(x => mapa[x.dia] = +x.usd || 0); const serie = []; for (let i = dias - 1; i >= 0; i--) { const d = dataBahia(-i); serie.push({ d, v: mapa[d] || 0 }); }
+  const mx = Math.max(...serie.map(x => x.v), 0.000001), W = 340, H = 120, bw = W / serie.length;
+  const barras = serie.map((x, i) => { const h = Math.max(x.v > 0 ? 2 : 0, x.v / mx * (H - 18)); return `<rect x="${(i * bw + 1).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${i === serie.length - 1 ? '#c8a165' : '#3a3a3c'}"><title>${x.d.slice(8)}/${x.d.slice(5, 7)}: ${R(x.v)}</title></rect>`; }).join('');
+  const lista = (arr, nome, val) => { const m = Math.max(...arr.map(val), 0.000001); return arr.map(x => `<div class="li"><div class="lt"><span>${esc(nome(x))}</span><b>${R(val(x))}</b></div><div class="bar"><i style="width:${Math.max(2, val(x) / m * 100).toFixed(0)}%"></i></div></div>`).join('') || '<p class="vz">Sem registros ainda.</p>'; };
+  const dif = ant.tot > 0 ? Math.round((sem.tot - ant.tot) / ant.tot * 100) : null, t = await tetoInfo(env).catch(() => null);
+  const mes = dataBahia().slice(0, 7), m = await custosPeriodo(env, mes + '-01', ate), gg = Math.min(100, Math.round(m.chGG / 10000));
+  const ndias = Math.max(1, serie.filter(x => x.v > 0).length || 1);
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gastos da IA · HR</title><style>
+*{box-sizing:border-box;margin:0}body{font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:#000;color:#f5f5f7;padding:18px 14px 40px;max-width:520px;margin:auto}
+h1{font-size:20px;font-weight:700}.sub{color:#8e8e93;font-size:13px;margin:2px 0 16px}.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.c{background:#1c1c1e;border-radius:16px;padding:14px}.c small{color:#8e8e93;font-size:12px;display:block}.c b{font-size:22px;display:block;margin-top:4px}.c em{font-style:normal;font-size:12px}
+.up{color:#ff6b5e}.dn{color:#4cd964}.sec{background:#1c1c1e;border-radius:16px;padding:14px;margin-bottom:12px}.sec h2{font-size:14px;color:#c8a165;margin-bottom:10px;font-weight:600;letter-spacing:.3px;text-transform:uppercase}
+.li{margin:9px 0}.lt{display:flex;justify-content:space-between;font-size:14px;gap:8px}.lt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar{height:6px;background:#2c2c2e;border-radius:4px;margin-top:5px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#c8a165,#e8c98f);border-radius:4px}
+.ok{background:linear-gradient(135deg,#123d22,#0d2616);border:1px solid #1f6b3a}.ok b{color:#4cd964}.vz{color:#8e8e93;font-size:13px}svg{width:100%;height:auto;display:block}.ax{display:flex;justify-content:space-between;color:#8e8e93;font-size:11px;margin-top:4px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}.tabs a{flex:1;text-align:center;padding:8px;border-radius:10px;background:#1c1c1e;color:#f5f5f7;text-decoration:none;font-size:13px}.tabs a.on{background:#c8a165;color:#000;font-weight:600}
+</style></head><body><h1>Gastos da IA</h1><p class="sub">HR Mármores · Helena · atualizado ${esc(new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }))}</p>
+<div class="tabs">${[7, 30, 90].map(n => `<a href="?k=${esc(globalThis.__painelK || '')}&dias=${n}" class="${n === dias ? 'on' : ''}">${n} dias</a>`).join('')}</div>
+<div class="cards"><div class="c"><small>Últimos 7 dias</small><b>${R(sem.tot)}</b>${dif === null ? '' : `<em class="${dif > 0 ? 'up' : 'dn'}">${dif > 0 ? '▲' : '▼'} ${Math.abs(dif)}% vs semana anterior</em>`}</div>
+<div class="c"><small>Projeção do mês</small><b>${R(a.tot / Math.min(dias, ndias) * 30)}</b><em style="color:#8e8e93">${t && t.valor > 0 ? `teto R$ ${reais(t.valor)} · ${t.pct}% usado` : 'sem teto definido'}</em></div></div>
+<div class="c ok" style="margin-bottom:12px"><small style="color:#9fd8b0">Economia com Cloudflare e Google (${dias} dias)</small><b>${R(a.econ)}</b><em style="color:#9fd8b0">${Math.round(a.minCF)} min de áudio pela Cloudflare · voz Google: ${Math.round(m.chGG / 1000)} mil de 1 milhão de letras grátis no mês (${gg}%)</em></div>
+<div class="sec"><h2>Gasto por dia</h2><svg viewBox="0 0 ${W} ${H}">${barras}</svg><div class="ax"><span>${serie[0].d.slice(8)}/${serie[0].d.slice(5, 7)}</span><span>total ${R(a.tot)}</span><span>hoje</span></div></div>
+<div class="sec"><h2>Por função</h2>${lista(a.funcs, x => x.func, x => +x.usd || 0)}${a.funcs.length ? '' : '<p class="vz">A divisão por função começa a contar a partir de hoje.</p>'}</div>
+<div class="sec"><h2>Por serviço</h2>${lista(Object.entries(a.grp).sort((x, y) => y[1] - x[1]), x => x[0], x => x[1])}</div>
+<div class="sec"><h2>Onde mais gastou</h2>${lista(a.itens.slice(0, 10), x => (String(x.chave).split(' · ').slice(1).join(' · ') || x.chave) + ' · ' + x.n + '×', x => +x.usd || 0)}</div>
+<p class="vz" style="text-align:center;margin-top:16px">Valores estimados pelos preços públicos (dólar a R$ ${reais(dol)}). Toda segunda a Helena manda o resumo no WhatsApp.</p></body></html>`;
+}
+// Quanto a OpenAI cobraria pelo que agora sai pela Cloudflare/Google (para mostrar a economia)
+const ECON_REF = { whisperMin: 0.006, vozChar: 0.000012 };
+async function custosPeriodo(env, de, ate) {
+  const q = (sql, ...b) => env.HR_DB.prepare(sql).bind(...b).all().then(r => r.results || []).catch(() => []);
+  const itens = await q('SELECT chave, SUM(n) n, SUM(qtd) qtd, SUM(usd) usd FROM custo_uso WHERE dia >= ? AND dia <= ? GROUP BY chave ORDER BY usd DESC', de, ate);
+  const funcs = await q('SELECT func, SUM(n) n, SUM(usd) usd FROM custo_func WHERE dia >= ? AND dia <= ? GROUP BY func ORDER BY usd DESC', de, ate);
+  const dias = await q('SELECT dia, SUM(usd) usd FROM custo_uso WHERE dia >= ? AND dia <= ? GROUP BY dia ORDER BY dia', de, ate);
+  const grp = {}; let tot = 0, econ = 0, minCF = 0, chGG = 0;
+  for (const x of itens) { const g = String(x.chave).split(' · ')[0]; grp[g] = (grp[g] || 0) + (+x.usd || 0); tot += +x.usd || 0;
+    if (/^Cloudflare · Whisper/.test(x.chave)) { const m = +x.qtd || 0; /* minutos (antes da v491 era 1 por áudio: ~1 min cada) */ minCF += m; econ += Math.max(0, m * ECON_REF.whisperMin - (+x.usd || 0)); }
+    if (/^Google · voz/.test(x.chave)) { chGG += +x.qtd || 0; econ += (+x.qtd || 0) * ECON_REF.vozChar; } }
+  return { itens, funcs, dias, grp, tot, econ, minCF, chGG };
+}
+function semanaTxtBarra(v, max) { const n = max > 0 ? Math.round(v / max * 10) : 0; return '▰'.repeat(n) + '▱'.repeat(10 - n); }
+async function custosSemanaTexto(env) {
+  if (!env.HR_DB) return '';
+  const dol = +(env.DOLAR || 5.6), R = v => 'R$ ' + reais(v * dol);
+  const a = await custosPeriodo(env, dataBahia(-7), dataBahia(-1)), b = await custosPeriodo(env, dataBahia(-14), dataBahia(-8));
+  if (!a.itens.length) return '';
+  const dif = b.tot > 0 ? Math.round((a.tot - b.tot) / b.tot * 100) : null;
+  const mes = dataBahia().slice(0, 7), m = await custosPeriodo(env, mes + '-01', dataBahia());
+  const maxF = Math.max(...a.funcs.map(x => +x.usd || 0), 0.000001);
+  const L = ['💰 *Gastos da Helena na semana* (seg a dom)', '',
+    `*Total:* ~${R(a.tot)}${dif === null ? '' : ` (${dif > 0 ? '+' : ''}${dif}% vs semana anterior, que foi ~${R(b.tot)})`}`,
+    `*Projeção do mês:* ~${R(a.tot / 7 * 30)}`, ''];
+  if (a.funcs.length) { L.push('*Por função:*'); a.funcs.slice(0, 7).forEach(x => L.push(`${semanaTxtBarra(+x.usd || 0, maxF)} ${x.func}: ~${R(+x.usd || 0)}`)); L.push(''); }
+  L.push('*Por serviço:*'); Object.entries(a.grp).sort((x, y) => y[1] - x[1]).forEach(([g, v]) => L.push(`• ${g}: ~${R(v)}`)); L.push('');
+  const top = a.itens.slice(0, 3).map(x => `• ${String(x.chave).split(' · ').slice(1).join(' · ') || x.chave}: ${x.n}× · ~${R(+x.usd || 0)}`); if (top.length) L.push('*Onde mais gastou:*', ...top, '');
+  if (a.econ > 0.0001) L.push(`✅ *Economia com Cloudflare/Google:* ~${R(a.econ)} na semana${a.minCF ? ` (${Math.round(a.minCF)} min de áudio ouvidos de graça)` : ''}.`);
+  if (m.chGG) L.push(`🎙️ Voz do Google este mês: ${Math.round(m.chGG / 1000)} mil de 1 milhão de letras grátis (${Math.round(m.chGG / 10000)}%).`);
+  const t = await tetoInfo(env).catch(() => null); if (t && t.valor > 0) L.push(`📊 Teto do mês: ${t.pct}% usado (R$ ${reais(t.gasto)} de R$ ${reais(t.valor)}).`);
+  L.push('', 'Detalhes: *gastos* · painel: *painel de gastos*');
+  return L.join('\n');
 }
 // olha cada chamada às APIs pagas (IA e WhatsApp) e anota quanto custou, sem mexer na chamada
 function custoObservar(env, u, o, resp) {
@@ -2120,6 +2199,8 @@ async function custosTexto(env, dias = 30) {
   return [`*Gastos estimados* (últimos ${Math.min(dias, nd)} dia(s))`, '', ...Object.entries(grp).sort((a, b) => b[1] - a[1]).map(([g, v]) => `*${g}:* ~R$ ${reais(v * dol)}`), `*Total:* ~R$ ${reais(tot * dol)} · por mês ~R$ ${reais(tot / Math.min(dias, nd) * 30 * dol)}`, '', '*Onde mais gastou:*', ...L.slice(0, 10).map(x => `• ${String(x.chave).split(' · ').slice(1).join(' · ')}: ${x.n}× · ~R$ ${reais((+x.usd || 0) * dol)}`), '', `Modo economia: *${(await econ(env)) ? 'ligado' : 'desligado'}*. _Valores aproximados pelos preços públicos (dólar a R$ ${String(dol).replace('.', ',')}); a fatura real vem da Meta e da OpenAI/Anthropic._`].join('\n');
 }
 async function econComandoDono(env, from, msg) {
+  if (/^(gastos?|custos?) (da|desta|dessa) semana$|^relat[oó]rio semanal de gastos$/.test(msg)) { await enviarTextoPuro(env, from, (await custosSemanaTexto(env)) || 'Ainda não tenho gastos registrados nesta semana.'); return true; } // v491
+  if (/^(painel|tela) (de|dos) (gastos|custos)( da (ia|helena))?$|^painel da ia$/.test(msg)) { await enviarTextoPuro(env, from, `📊 *Painel de gastos da IA* (abre no celular):\n${await urlDoWorker(env)}/gastos/painel?k=${await custosPainelChave(env)}\n\nMostra o gasto de cada dia, por função (atendimento, vídeos, Instagram...) e por serviço (Claude, OpenAI, Cloudflare, Google, WhatsApp), e quanto a Cloudflare/Google já economizaram.`); return true; } // v491
   if (/^(gastos?|custos?|quanto (estou|to|tô|ta|tá) gastando|relatorio de gastos|relatório de gastos)( (da|com a|com) (ia|helena|meta|whatsapp))?\??$/.test(msg)) { await enviarTextoPuro(env, from, await custosTexto(env)); return true; }
   const mt = /^teto( de gastos?)?( da helena)?\s*(?:r\$\s*)?(\d{1,4})(?:[.,]\d+)?\s*(reais)?$/.exec(msg);
   if (mt) { await tetoDefinir(env, +mt[3]); const t = await tetoInfo(env); await enviarTextoPuro(env, from, t.valor > 0 ? `Teto de gastos da Helena: *R$ ${reais(t.valor)} por mês*. Este mês já foram ~R$ ${reais(t.gasto)} (${t.pct}%). Aviso aos 80%; ao passar, ela responde os clientes só em texto até o mês virar.` : 'Teto de gastos desligado.'); return true; } // v378
@@ -3250,10 +3331,19 @@ async function sttCloudflare(env, buf, prompt, comTempo) {
     if (prompt) inp.initial_prompt = String(prompt).slice(0, 600);
     const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', inp);
     const texto = String((r && r.text) || '').trim();
-    await custoAnotar(env, 'Cloudflare · Whisper (áudio)', 1, 1, ((r && r.transcription_info && r.transcription_info.duration) || 30) / 60 * 0.0005).catch(() => {});
-    if (!texto || ALFABETO_ESTRANHO.test(texto)) return texto ? null : { texto: '', partes: [] };
-    return { texto, partes: comTempo ? (r.segments || []).map(x => ({ ini: Number(x.start) || 0, fim: Number(x.end) || 0, texto: String(x.text || '').trim() })).filter(x => x.texto) : [] };
+    const dur = +((r && r.transcription_info && r.transcription_info.duration) || 30);
+    await custoAnotar(env, 'Cloudflare · Whisper (áudio)', 1, dur / 60, dur / 60 * 0.0005).catch(() => {}); // qtd = minutos (o relatório calcula a economia contra a OpenAI)
+    if (!texto || ALFABETO_ESTRANHO.test(texto)) return texto ? null : { texto: '', partes: [], palavras: [] };
+    if (!comTempo) return { texto, partes: [], palavras: [] };
+    const segs = r.segments || [];
+    return { texto, duracao: dur, partes: segs.map(x => ({ ini: Number(x.start) || 0, fim: Number(x.end) || 0, texto: String(x.text || '').trim() })).filter(x => x.texto), palavras: sttPalavras(segs.flatMap(x => x.words || []), segs) };
   } catch (e) { console.log('[STT] Cloudflare:', e.message); return null; }
+}
+// v491: palavra por palavra com início e fim (legenda animada do vídeo do dia). Sem tempo por palavra, reparte o trecho pelo tamanho das palavras.
+function sttPalavras(ws, segs) {
+  let out = (ws || []).map(w => ({ p: String(w.word || w.text || '').trim(), ini: +w.start || 0, fim: +w.end || 0 })).filter(w => w.p && w.fim >= w.ini);
+  if (!out.length) for (const sg of (segs || [])) { const ps = String(sg.text || '').trim().split(/\s+/).filter(Boolean), a = +sg.start || 0, b = +sg.end || a, tot = ps.reduce((n, x) => n + x.length + 1, 0) || 1; let t = a; for (const x of ps) { const d = (b - a) * (x.length + 1) / tot; out.push({ p: x, ini: +t.toFixed(2), fim: +(t + d).toFixed(2) }); t += d; } }
+  return out.map(w => ({ p: w.p, ini: +(+w.ini).toFixed(2), fim: +(+w.fim).toFixed(2) }));
 }
 // Google Chirp 3 HD (pt-BR): 1 milhão de caracteres grátis por mês, depois US$ 30/milhão. Sai em OGG/Opus (nota de voz do WhatsApp) ou MP3.
 const VOZ_GOOGLE_PADRAO = 'pt-BR-Chirp3-HD-Leda';
@@ -3266,7 +3356,8 @@ async function vozGoogle(env, fala, voz, formato, velocidade) {
   const j = await r.json().catch(() => null);
   if (!r.ok || !j || !j.audioContent) throw new Error('google ' + r.status + ': ' + String((j && j.error && j.error.message) || '').slice(0, 160));
   const bin = atob(j.audioContent), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  await custoAnotar(env, 'Google · voz Chirp 3 HD', 1, texto.length, texto.length * 0.00003).catch(() => {});
+  let usado = 0; try { const q = env.HR_DB && await env.HR_DB.prepare("SELECT SUM(qtd) q FROM custo_uso WHERE dia >= ? AND chave LIKE 'Google · voz%'").bind(dataBahia().slice(0, 7) + '-01').first(); usado = +(q && q.q) || 0; } catch (_) {}
+  await custoAnotar(env, 'Google · voz Chirp 3 HD', 1, texto.length, (Math.max(0, usado + texto.length - 1e6) - Math.max(0, usado - 1e6)) * 0.00003).catch(() => {}); // v491: 1 milhão de letras por mês sai de graça
   return { audio: u.buffer, via: 'gg:' + nome, mime: formato === 'mp3' ? 'audio/mpeg' : 'audio/ogg' };
 }
 
@@ -23845,6 +23936,7 @@ async function tratarVision(env, from, m, dono, tipo) {
 
 async function tratarMensagem(env0, m) {
   const ctx = { voz: false, falou: false, cliente: false, textos: [], suprimiu: false, de: normalizarBR(m.from), citado: (m.context && m.context.id) || '', paraDono: [], agente: false, bruto: '', tx: [], crm: [] };
+  custoFunc(env0, ehDono(env0, m.from) ? 'Conversas com o senhor' : 'Atendimento (clientes e equipe)'); // v491
   const env = Object.create(env0);
   env._ctx = ctx; env._filaId = String(m.id || '').replace(/#r$/, ''); env._t0 = Date.now() - (m._esperou || 0);
   if (!ehDono(env0, m.from)) { // v62: transcrição
@@ -28162,7 +28254,8 @@ Regras: use SÓ as informações dadas; não invente medida, prazo, cliente, pre
   txt = txt.split(' ').slice(0, pal + 6).join(' ');
   await vozEscolhaCarregar(env).catch(() => {}); const g = await gerarVoz(env, txt, globalThis.__voz || ''); if (!g || !g.audio) return null;
   await env.HR_KV.put('vdnarr:' + j.id, g.audio, { expirationTtl: 3 * 86400 });
-  return { texto: txt, url: '/editor/narr/' + j.id };
+  let palavras = []; try { const tr = await sttCloudflare(env, g.audio, txt, true); if (tr && tr.palavras && tr.palavras.length >= txt.split(' ').length * 0.6) palavras = tr.palavras; } catch (_) {} // v491: legenda palavra por palavra no ritmo da voz
+  return { texto: txt, url: '/editor/narr/' + j.id, palavras, mime: g.mime || 'audio/ogg' };
 }
 async function vdPlano(env, j) {
   const o = (j.mix ? { desc: 'compilação', cat: '', pedra: '', midias: [] } : await acvLer(env, j.obraId)) || { desc: j.desc, midias: [] };
@@ -28359,11 +28452,11 @@ async function estTranscreverComTempo(env, md) {
   if (!chave) return null;
   const fd = new FormData();
   fd.append('file', new Blob(partes, { type: 'video/mp4' }), 'video.mp4');
-  fd.append('model', 'whisper-1'); fd.append('language', 'pt'); fd.append('response_format', 'verbose_json');
+  fd.append('model', 'whisper-1'); fd.append('language', 'pt'); fd.append('response_format', 'verbose_json'); fd.append('timestamp_granularities[]', 'segment'); fd.append('timestamp_granularities[]', 'word');
   fd.append('prompt', 'Vídeo de obra de marmoraria: granito, mármore, quartzo, bancada, cuba, soleira, peitoril, porcelanato, instalação.');
   const r = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${chave}` }, body: fd });
   const j = await r.json().catch(() => null); if (!r.ok) throw new Error('transcrição ' + r.status);
-  return { texto: String(j.text || ''), partes: (j.segments || []).map(s => ({ ini: Number(s.start) || 0, fim: Number(s.end) || 0, texto: String(s.text || '').trim() })).filter(s => s.texto) };
+  return { texto: String(j.text || ''), partes: (j.segments || []).map(s => ({ ini: Number(s.start) || 0, fim: Number(s.end) || 0, texto: String(s.text || '').trim() })).filter(s => s.texto), palavras: sttPalavras(j.words || [], j.segments || []) };
 }
 async function rotaEditor(req, env, url) {
   const p = url.pathname;
@@ -28419,9 +28512,9 @@ async function rotaEditor(req, env, url) {
   if (mm[1] === 'plano') {
     let tr = null; try { tr = await estTranscreverComTempo(env, j.midias[0].md); } catch (e) { console.log('[ESTUDIO] transcrição:', e.message); }
     await estPrepararLegenda(env, j, tr ? tr.texto : '');
-    j.legendas = tr ? tr.partes : []; await estGravar(env, j);
+    j.legendas = tr ? tr.partes : []; j.palavras = tr ? (tr.palavras || []) : []; await estGravar(env, j);
     let logo = ''; try { logo = /^https:\/\//.test(String(env.LOGO_VIDEO_URL || env.LOGO_URL || '')) ? (env.LOGO_VIDEO_URL || env.LOGO_URL) : ''; } catch (_) {}
-    return J({ ok: true, gancho: j.gancho || '', cta: j.cta || 'Orçamento no WhatsApp', whats: await igWhatsFormatado(env).catch(() => ''), legendas: j.legendas, destino: j.destino, logo, empresa: env.EMPRESA || 'HR Mármores e Granitos' });
+    return J({ ok: true, gancho: j.gancho || '', cta: j.cta || 'Orçamento no WhatsApp', whats: await igWhatsFormatado(env).catch(() => ''), legendas: j.legendas, palavras: j.palavras || [], destino: j.destino, logo, empresa: env.EMPRESA || 'HR Mármores e Granitos' });
   }
   if (mm[1] === 'erro') {
     let b = {}; try { b = await req.json(); } catch (_) {}
@@ -31175,6 +31268,7 @@ async function rotinaDiaria(env, opts = {}) {
   await passo('snapshot', () => avisoSnapshotVelho(e2, snap));
   if (diaSemanaISO(hoje) === 1 || opts.semana) {
     await passo('semanal', async () => { if (!(await jaAvisou(e2, 'semana:' + hoje))) await avisarDono(e2, await resumoSemanal(e2, snap)); });
+    if (String(env.RELATORIO_GASTOS ?? '1') !== '0') await passo('gastos da semana', async () => { const t = await custosSemanaTexto(e2); if (t && !(await jaAvisou(e2, 'custosem:' + hoje))) await avisarDono(e2, t); }); // v491
   }
   await passo('clientes', async () => { const r = await rotinaClientes(e2, opts); if (r && r.length) feitos.push(...r); });
   await passo('cartões de feriado', () => cartoesDatas(e2)); // v91
@@ -40504,6 +40598,7 @@ export default {
   async scheduled(event, env, ctx) {
     env = comKV(env); // v24: conversas gravadas com metadados (ver "ECONOMIA DO KV")
     silencioMarcarFetch(env); globalThis.__custoEnv = env; env._ctxW = p => { try { ctx.waitUntil(p); } catch (_) {} }; // v370: relatório de gastos
+    custoFunc(env, 'Rotinas automáticas'); // v491
     await googleLinkCarregar(env).catch(() => {}); // v151
     await eqModoCarregar(env).catch(() => {}); // v154
     await expCarregar(env).catch(() => {}); // v168
@@ -40563,6 +40658,8 @@ export default {
     if (ctx && ctx.waitUntil) try { env._waitUntil = p => ctx.waitUntil(p); } catch (_) {} // v63k: tarefas depois da resposta
     await tplAutoEnv(env, ctx).catch(() => {}); // v73b
     const url = new URL(req.url);
+    custoFunc(env, custoFuncDaRota(url.pathname)); // v491: painel de gastos por função
+    if (url.pathname === '/gastos/painel' && env.HR_DB) { const k = url.searchParams.get('k') || ''; if (!k || k !== await env.HR_KV.get('custos:painelk')) return new Response('Link vencido. Mande "painel de gastos" no WhatsApp da Helena.', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }); globalThis.__painelK = k; return new Response(await custosPainelHTML(env, [7, 30, 90].includes(+url.searchParams.get('dias')) ? +url.searchParams.get('dias') : 30), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }); } // v491
 
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (req.method === 'GET' && /^\/voz-video\/[a-z]+$/.test(url.pathname)) return vozVideoRota(env, url.pathname.split('/')[2]); // v200
