@@ -1,3 +1,4 @@
+// v492 (06/12/2026): GASTAR MENOS COM A OPENAI — cache das instruções (mesma chave + 24 h de retenção, com recuo automático), pergunta simples do dono vai para o gpt-4.1-mini (volta ao principal se não resolver ou se precisar mudar algo), preço certo do gpt-4.1 e do cache no relatório, alerta de gasto alto no mesmo dia.
 // v491 (06/12/2026): PAINEL DE GASTOS DA IA — gasto por função e por serviço (link "painel de gastos"), resumo semanal de gastos toda segunda no WhatsApp ("gastos da semana"), legenda palavra por palavra no vídeo do dia (tempos da voz da Helena pelo Whisper da Cloudflare).
 // v490 (06/12/2026): ECONOMIA DE IA — áudio transcrito pela IA da Cloudflare (Whisper, binding AI) e voz pelo Google Chirp 3 HD (GOOGLE_TTS_KEY, 1 milhão de caracteres grátis/mês); a OpenAI só entra se esses falharem
 // v168 (19/11/2026): orçamento com DIA E HORA da entrega (hoje inclusive) e conferência do expediente combinado (meio período/folga entram em dia útil, prazos e horários)
@@ -2084,7 +2085,7 @@ function tplEconBloqueia(env, nome) {
 }
 // preços públicos aproximados (US$) — só para estimar
 const CUSTO_TAB = { 'gpt-4o-transcribe': { min: 0.006 }, 'gpt-4o-mini-transcribe': { min: 0.003 }, 'whisper-1': { min: 0.006 }, 'gpt-4o-mini-tts': { chr: 0.000012 }, 'tts-1': { chr: 0.000015 } };
-function custoModeloTok(model) { const m = String(model || ''); if (/haiku/.test(m)) return { i: 1, o: 5 }; if (/opus/.test(m)) return { i: 5, o: 25 }; if (/sonnet|claude/.test(m)) return { i: 3, o: 15 }; if (/gpt-4o-mini|gpt-4\.1-mini|gpt-5-mini|mini/.test(m)) return { i: 0.15, o: 0.6 }; if (/realtime/.test(m)) return { i: 4, o: 16 }; return { i: 2.5, o: 10 }; }
+function custoModeloTok(model) { const m = String(model || ''); if (/gpt-4\.1-nano/.test(m)) return { i: 0.1, o: 0.4, c: 0.25 }; if (/gpt-4\.1-mini/.test(m)) return { i: 0.4, o: 1.6, c: 0.25 }; if (/gpt-4\.1/.test(m)) return { i: 2, o: 8, c: 0.25 }; if (/gpt-5.*mini/.test(m)) return { i: 0.25, o: 2, c: 0.1 }; if (/gpt-5/.test(m)) return { i: 1.25, o: 10, c: 0.1 }; if (/haiku/.test(m)) return { i: 1, o: 5 }; if (/opus/.test(m)) return { i: 5, o: 25 }; if (/sonnet|claude/.test(m)) return { i: 3, o: 15 }; if (/gpt-4o-mini|gpt-4\.1-mini|gpt-5-mini|mini/.test(m)) return { i: 0.15, o: 0.6 }; if (/realtime/.test(m)) return { i: 4, o: 16 }; return { i: 2.5, o: 10 }; }
 async function custoAnotar(env, chave, n, qtd, usd) {
   try { if (!env || !env.HR_DB) return; if (!globalThis.__custoTab) { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS custo_uso (dia TEXT, chave TEXT, n INTEGER DEFAULT 0, qtd REAL DEFAULT 0, usd REAL DEFAULT 0, PRIMARY KEY (dia, chave))').run(); globalThis.__custoTab = true; }
     await env.HR_DB.prepare('INSERT INTO custo_uso (dia, chave, n, qtd, usd) VALUES (?, ?, ?, ?, ?) ON CONFLICT(dia, chave) DO UPDATE SET n = n + excluded.n, qtd = qtd + excluded.qtd, usd = usd + excluded.usd').bind(dataBahia(), String(chave).slice(0, 80), n, qtd, usd).run();
@@ -2178,9 +2179,11 @@ function custoObservar(env, u, o, resp) {
       if (/audio\/speech/.test(url)) { const ch = String(corpo.input || '').length, md = String(corpo.model || 'tts'); return custoAnotar(env, prov + ' · voz (' + md.replace(/-20\d\d.*$/, '') + ')', 1, ch, ch * (/mini/.test(md) ? 0.000012 : 0.000015)); }
       if (/audio\/transcriptions/.test(url)) { let md = 'transcrição'; try { md = o.body && o.body.get ? String(o.body.get('model') || md) : md; } catch (_) {} return resp.clone().json().then(j => { const t = j && j.usage; const usd = t && t.input_tokens ? ((+t.input_tokens || 0) * (/mini/.test(md) ? 1.25 : 2.5) + (+t.output_tokens || 0) * (/mini/.test(md) ? 5 : 10)) / 1e6 : (+(j && j.usage && j.usage.seconds) || 30) / 60 * ((CUSTO_TAB[md] || {}).min || 0.006); return custoAnotar(env, prov + ' · transcrição de áudio (' + md + ')', 1, 0, usd); }).catch(() => {}); }
       return resp.clone().json().then(j => { const us = (j && j.usage) || {}; const md = String((j && j.model) || corpo.model || ''), p = custoModeloTok(md);
-        const inp = (+us.input_tokens || +us.prompt_tokens || 0) + (+us.cache_creation_input_tokens || 0) * 1.25, cr = +us.cache_read_input_tokens || 0, out = +us.output_tokens || +us.completion_tokens || 0;
+        const crOA = +((us.prompt_tokens_details && us.prompt_tokens_details.cached_tokens) || 0); // v492: a OpenAI conta o cache dentro de prompt_tokens
+        const inp = (+us.input_tokens || +us.prompt_tokens || 0) - crOA + (+us.cache_creation_input_tokens || 0) * 1.25, cr = (+us.cache_read_input_tokens || 0) + crOA, out = +us.output_tokens || +us.completion_tokens || 0;
+        if (crOA) custoAnotar(env, 'Cache · lido (OpenAI)', 1, crOA, 0).catch(() => {});
         const img = JSON.stringify(corpo.messages || '').includes('"image') ? ' com foto' : '';
-        return custoAnotar(env, prov + ' · texto' + img + ' (' + md.replace(/-20\d\d.*$/, '').slice(0, 30) + ')', 1, inp + out, (inp * p.i + cr * p.i * 0.1 + out * p.o) / 1e6); }).catch(() => {});
+        return custoAnotar(env, prov + ' · texto' + img + ' (' + md.replace(/-20\d\d.*$/, '').slice(0, 30) + ')', 1, inp + out, (inp * p.i + cr * p.i * (p.c || 0.1) + out * p.o) / 1e6); }).catch(() => {});
     }
     if (/graph\.facebook\.com\/[^/]+\/[^/]+\/messages/.test(url) && o && typeof o.body === 'string' && /"type"\s*:\s*"template"/.test(o.body) && resp.ok) {
       let nome = 'modelo'; try { nome = JSON.parse(o.body).template.name; } catch (_) {}
@@ -4202,7 +4205,7 @@ async function chamarIA(env, sistema, historico, pergunta, opts = {}) {
       method: 'POST', signal: ctl.signal,
       headers: { 'Authorization': `Bearer ${env.AI_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: modeloOpenAI(opts.model || env.AI_MODEL),
+        model: modeloOpenAI(opts.model || env.AI_MODEL), ...oaCache('hr-' + (opts.cat || 'geral')),
         response_format: { type: 'json_object' },
         messages: [{ role: 'system', content: sistema }, ...msgs],
       }),
@@ -17916,11 +17919,15 @@ async function responderAgente(env, from, bruto, F, voz) {
     const msgs = [...hist, { role: 'user', content: bruto }];
     const notas = [];
     let resposta = '', terminou = false, usouFerr = 0, cobrouFerr = 0;
+    env._modeloAgente = agenteModeloLeve(env, bruto); if (env._modeloAgente) console.log('[AGENTE] pergunta simples → ' + env._modeloAgente); // v492
+    const nMsgs0 = msgs.length; let mexeu = 0;
+    for (let tent = 0; tent < 2; tent++) { // v492: se o modelo leve não resolver, refaz no principal
+    if (tent) { msgs.length = nMsgs0; resposta = ''; terminou = false; usouFerr = 0; cobrouFerr = 0; env._modeloAgente = ''; console.log('[AGENTE] modelo leve não resolveu: refazendo no principal'); }
     for (let volta = 0; volta < AGENTE_MAX_VOLTAS && !terminou; volta++) {
       filaPasso(env, 'agente volta ' + (volta + 1));
       const r = await chamarModeloAgente(env, [blocoRegras, blocoDados, blocoVivo], msgs); // v184: ordem para o cache
       const blocos = Array.isArray(r.content) ? r.content : [];
-      const usos = blocos.filter(b => b.type === 'tool_use'); usouFerr += usos.length;
+      const usos = blocos.filter(b => b.type === 'tool_use'); usouFerr += usos.length; if (usos.some(u => !/^(consultar|buscar|ver|listar|ler|pesquisar)/.test(String(u.name || '')))) mexeu = 1;
       if (r.stop_reason !== 'tool_use' || !usos.length) {
         resposta = blocos.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
         if (!usouFerr && !cobrouFerr && volta + 1 < AGENTE_MAX_VOLTAS && /\b(registr(ei|ado|ada|ados|adas)|anotei|anotado|lancei|lan[cç]ado|marquei|atualizei|atualizado|salvei|corrigi|apaguei|enviei|mandei|alterei|mudei|ajustei|cancelei|desfiz|enviad[oa]|est[aá] com o senhor|vou (cancelar|corrigir|desfazer|ajustar|atualizar|apagar|voltar))\b/i.test(resposta)) { // v339: disse que fez sem chamar ferramenta nenhuma
@@ -17943,6 +17950,8 @@ async function responderAgente(env, from, bruto, F, voz) {
         resultados.push({ type: 'tool_result', tool_use_id: u.id, content: out.texto, is_error: !!out.erro });
       }
       msgs.push({ role: 'user', content: resultados });
+    }
+    if (!env._modeloAgente || notas.length || mexeu || (resposta && !/n[aã]o (consegui|encontrei|achei|tenho (acesso|essa|esse|como)|sei|localizei)|sem (acesso|informa)/i.test(resposta))) break;
     }
 
     const soOk = /^ok\.?$/i.test(resposta);
@@ -17988,7 +17997,7 @@ async function chamarOpenAIFerramentas(env, sistemaBlocos, msgs) {
       method: 'POST', signal: ctl.signal,
       headers: { 'Authorization': `Bearer ${env.AI_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: modeloOpenAI(env.AI_MODEL),
+        model: env._modeloAgente || modeloOpenAI(env.AI_MODEL), ...oaCache(env._modeloAgente ? 'hr-agente-leve' : 'hr-agente'), // v492: cache e modelo leve para pergunta simples
         messages: oa,
         tools: comNomeDonoObj(env, FERRAMENTAS).map(f => ({ type: 'function', function: { name: f.name, description: f.description, parameters: f.input_schema } })), // v24: descrições com o DONO_NOME
       }),
@@ -18008,6 +18017,29 @@ async function chamarOpenAIFerramentas(env, sistemaBlocos, msgs) {
   } finally { clearTimeout(timer); }
 }
 
+// v492: CACHE DA OPENAI — a mesma chave manda as perguntas para o mesmo servidor (o começo igual do prompt sai 75% mais barato)
+//   e pede para guardar por 24 h (sem isso o cache some em ~10 min sem uso). Se a conta não aceitar a retenção, desliga sozinho.
+function oaCache(chave) { const o = { prompt_cache_key: chave }; if (!globalThis.__oaSemRet && String(globalThis.__custoEnv && globalThis.__custoEnv.OA_CACHE_24H || '1') !== '0') o.prompt_cache_retention = '24h'; return o; }
+if (!globalThis.__oaRetWrap) { // se a OpenAI recusar o campo de retenção, repete sem ele e não manda mais
+  globalThis.__oaRetWrap = true; const _f0 = globalThis.fetch;
+  globalThis.fetch = async function (u, o) {
+    const r = await _f0.apply(this, arguments);
+    try { if (r.status === 400 && /api\.openai\.com\/v1\/chat\/completions/.test(String(u)) && o && typeof o.body === 'string' && o.body.includes('prompt_cache_retention')) { const t = await r.clone().text(); if (/prompt_cache_retention|prompt_cache_key|unrecognized|unknown parameter/i.test(t)) { globalThis.__oaSemRet = true; const b = JSON.parse(o.body); delete b.prompt_cache_retention; if (/prompt_cache_key/.test(t)) delete b.prompt_cache_key; console.log('[CACHE] OpenAI recusou a retenção: sigo sem ela'); return _f0.call(this, u, { ...o, body: JSON.stringify(b) }); } } } catch (_) {}
+    return r;
+  };
+}
+// v492: PERGUNTA SIMPLES → MODELO LEVE. Consulta curta ("quanto entrou hoje?", "o João já pagou?") vai para o gpt-4.1-mini
+//   (5× mais barato que o gpt-4.1); qualquer pedido que REGISTRA, ENVIA, COBRA ou MUDA algo continua no modelo principal.
+function agenteModeloLeve(env, bruto) {
+  if (String(env.AI_PROVIDER || 'openai').toLowerCase() === 'anthropic') return '';
+  const leve = String(env.AI_MODEL_SIMPLES ?? 'gpt-4.1-mini'); if (!leve || leve === '0' || leve === String(env.AI_MODEL || '')) return '';
+  const t = normaliza(String(bruto || '')).trim(); if (!t || t.length > 90 || /\[|\n/.test(t)) return '';
+  const temInterr = /\?\s*$/.test(String(bruto || '')), pergunta = temInterr || /^(quanto|quantos|quantas|qual|quais|quem|quando|onde|como|ja |o que |oq )/.test(t);
+  if (!pergunta && /pagou|pago|receb|entreg|instal|termin|finaliz|cort/.test(t)) return '';
+  if (/registr|lanc|anot|pague|gaste|compre|abastec|cobr|pix|qr|link|boleto|orcamento (pra|para)|mand|envi|avis|marc|agend|remarc|desmarc|cri[ae]|ger[ae]|fa[cz]|apag|exclu|cancel|tir[ae]|aprov|reprov|ficha|pdf|memoriz|lembr|sempre|nunca|a partir de|mud[ae]|troc|alter|corrig|atualiz|cadastr|empresta|desconta|abat|permuta|ponto|entrou \d|sai[ue] \d|\d{2,}/.test(t)) return '';
+  if (!/^(quanto|quantos|quantas|qual|quais|quem|quando|onde|como (esta|ta|anda|foi|ficou)|ja |tem |teve |o que |oq |me (diz|fala|mostra)|mostra|lista|ver |veja|resumo|status|situacao|e (o|a) )/.test(t) && !temInterr) return '';
+  return leve;
+}
 function chamarModeloAgente(env, blocos, msgs) {
   return String(env.AI_PROVIDER || 'openai').toLowerCase() === 'anthropic'
     ? chamarAnthropicFerramentas(env, blocos, msgs)
@@ -40607,6 +40639,7 @@ export default {
     ctx.waitUntil(filaReprocessar(env, 2).catch(e => console.log('[FILA]', e.message)).then(() => donoTravadoRotina(env)).catch(e => console.log('[FILA] travado:', e.message))); // v288 · v369b: mensagem que ficou sem resposta (o agendamento tem mais tempo para responder)
     await tplAutoEnv(env, ctx).catch(() => {}); // v73b
     ctx.waitUntil(tetoRotina(env).catch(e => console.log('[TETO]', e.message))); // v378
+    ctx.waitUntil(custoPicoRotina(env).catch(e => console.log('[PICO]', e.message))); // v492
     // v19: gatilho opcional de 5 em 5 min só para o aviso de app parado (defina CRON_ALERTA_APP com o mesmo texto do gatilho criado no Cloudflare)
     if (env.CRON_ALERTA_APP && event && event.cron === env.CRON_ALERTA_APP && event.cron !== (env.CRON_AVALIACAO || '*/15 * * * *')) {
       ctx.waitUntil(alertaAppParado(env).catch(e => falhou(env, 'rotina: app parado', e)));
@@ -41314,6 +41347,24 @@ async function tetoRotina(env) {
     await env.HR_KV.put('teto:on:' + mes, '1', { expirationTtl: 40 * 86400 }); globalThis.__tetoEm = 0; globalThis.__econEm = 0; globalThis.__vozCfgEm = 0;
     await enviar(env, numeroDono(env), `A Helena chegou no teto de gastos: R$ ${reais(t.gasto)} de R$ ${reais(t.valor)} este mês. Até o mês virar ela continua atendendo, mas responde os clientes só em texto (sem áudio) e não manda mensagens pagas. Para liberar: *teto 0* (sem teto) ou um valor maior, ex.: *teto 120*.`).catch(() => {});
   }
+}
+// v492: ALERTA DE PICO — se hoje a Helena já gastou o dobro de um dia normal, avisa na hora (1× por dia) e diz o que disparou
+async function custoPicoRotina(env) {
+  if (!env.HR_DB || String(env.ALERTA_PICO ?? '1') === '0') return; const hoje = dataBahia(), h = agoraBahia().min / 60;
+  if (h < 10 || await env.HR_KV.get('custopico:' + hoje)) return;
+  const q = (sql, ...b) => env.HR_DB.prepare(sql).bind(...b).all().then(r => r.results || []).catch(() => []);
+  const [hj] = await q('SELECT SUM(usd) usd FROM custo_uso WHERE dia = ?', hoje); const gHoje = +(hj && hj.usd) || 0;
+  const dias = (await q('SELECT dia, SUM(usd) usd FROM custo_uso WHERE dia >= ? AND dia < ? GROUP BY dia', dataBahia(-14), hoje)).map(x => +x.usd || 0).sort((a, b) => a - b);
+  if (dias.length < 5) return; const med = dias[Math.floor(dias.length / 2)], lim = Math.max(med * 2, +(env.ALERTA_PICO_MIN_USD || 1));
+  if (gHoje < lim) return;
+  await env.HR_KV.put('custopico:' + hoje, '1', { expirationTtl: 2 * 86400 });
+  const dol = +(env.DOLAR || 5.6), R = v => 'R$ ' + reais(v * dol);
+  const fs = await q('SELECT func, SUM(n) n, SUM(usd) usd FROM custo_func WHERE dia = ? GROUP BY func ORDER BY usd DESC LIMIT 2', hoje);
+  const it = await q('SELECT chave, SUM(n) n, SUM(usd) usd FROM custo_uso WHERE dia = ? GROUP BY chave ORDER BY usd DESC LIMIT 2', hoje);
+  await avisarDono(env, [`⚠️ *Gasto alto hoje:* a Helena já gastou ~${R(gHoje)} (${Math.round(gHoje / Math.max(med, 0.0001) * 10) / 10}× um dia normal, que fica em ~${R(med)}).`,
+    fs.length ? `*Quem mais gastou:* ${fs.map(x => `${x.func} (~${R(+x.usd || 0)}, ${x.n} chamadas)`).join('; ')}` : '',
+    it.length ? `*Em quê:* ${it.map(x => `${String(x.chave).split(' · ').slice(1).join(' · ') || x.chave} (${x.n}×, ~${R(+x.usd || 0)})`).join('; ')}` : '',
+    '', 'Se não era esperado, mande *painel de gastos* para ver os detalhes, ou *teto 150* para pôr um limite no mês.'].filter((x, i) => x || i === 3).join('\n'));
 }
 async function tetoDefinir(env, valor) {
   valor = Math.max(0, Math.min(5000, Math.round(+valor || 0)));
