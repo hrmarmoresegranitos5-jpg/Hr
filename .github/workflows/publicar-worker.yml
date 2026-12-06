@@ -48,6 +48,34 @@ jobs:
           [ "$(echo "$RESP" | jq -r '.success')" = "true" ] || { echo "::error::O Cloudflare recusou o código."; exit 1; }
           echo "✅ Worker $WORKER atualizado."
 
+      - name: Ligar a IA da Cloudflare no worker (binding AI, para ouvir áudios sem gastar OpenAI)
+        run: |
+          if [ -z "$CF_ACCOUNT" ]; then CF_ACCOUNT=$(curl -s -H "Authorization: Bearer $CF_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id'); fi
+          S=$(curl -s -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/$WORKER/settings")
+          if [ "$(echo "$S" | jq -r '.success')" != "true" ]; then echo "::warning::Não consegui ler as configurações do worker: $(echo "$S" | jq -c '.errors')"; exit 0; fi
+          if echo "$S" | jq -e '.result.bindings[]? | select(.type=="ai")' >/dev/null; then echo "IA da Cloudflare já está ligada (binding $(echo "$S" | jq -r '.result.bindings[] | select(.type=="ai") | .name'))."; exit 0; fi
+          # mantém todos os vínculos que já existem (KV, D1, segredos...) e só acrescenta o AI
+          NOVO=$(echo "$S" | jq -c '{bindings: ([.result.bindings[]? | {name: .name, type: "inherit"}] + [{type: "ai", name: "AI"}])}')
+          R=$(curl -s -X PATCH "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/$WORKER/settings" \
+            -H "Authorization: Bearer $CF_TOKEN" -F "settings=$NOVO;type=application/json")
+          echo "$R" | jq -c '{success, errors}'
+          if [ "$(echo "$R" | jq -r '.success')" = "true" ]; then echo "✅ IA da Cloudflare ligada no worker."; else echo "::warning::Não liguei a IA da Cloudflare. O bot continua ouvindo pela OpenAI. Ligue em Cloudflare > Workers > $WORKER > Settings > Bindings > Add > Workers AI (nome AI)."; fi
+
+      - name: Copiar a chave de voz do Google para o worker
+        env:
+          GG_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+          GG_VOZ: ${{ secrets.GOOGLE_TTS_VOICE }}
+        run: |
+          if [ -z "$GG_KEY" ]; then echo "Sem GOOGLE_TTS_KEY no GitHub: pulei (a voz continua como está)."; exit 0; fi
+          if [ -z "$CF_ACCOUNT" ]; then CF_ACCOUNT=$(curl -s -H "Authorization: Bearer $CF_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id'); fi
+          for NOME in GOOGLE_TTS_KEY GOOGLE_TTS_VOICE; do
+            if [ "$NOME" = GOOGLE_TTS_KEY ]; then VAL="$GG_KEY"; else VAL="$GG_VOZ"; fi
+            [ -z "$VAL" ] && continue
+            BODY=$(jq -n --arg n "$NOME" --arg v "$VAL" '{name:$n,text:$v,type:"secret_text"}')
+            R=$(curl -s -X PUT "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/$WORKER/secrets" -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data "$BODY")
+            echo "$NOME: $(echo "$R" | jq -c '{success, errors}')"
+          done
+
       - name: Copiar segredos do Mercado Livre para o worker
         env:
           ML_ID: ${{ secrets.ML_CLIENT_ID }}

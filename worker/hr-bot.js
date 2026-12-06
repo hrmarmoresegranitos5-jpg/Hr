@@ -1,3 +1,4 @@
+// v490 (06/12/2026): ECONOMIA DE IA — áudio transcrito pela IA da Cloudflare (Whisper, binding AI) e voz pelo Google Chirp 3 HD (GOOGLE_TTS_KEY, 1 milhão de caracteres grátis/mês); a OpenAI só entra se esses falharem
 // v168 (19/11/2026): orçamento com DIA E HORA da entrega (hoje inclusive) e conferência do expediente combinado (meio período/folga entram em dia útil, prazos e horários)
 // v167 (19/11/2026): orçamento com entrega HOJE (pronta entrega) e aviso de feriado na data; "manda a ficha técnica pra Fabrício" vai para a IA
 // v166 (19/11/2026): DICA DE FOTOS para a equipe (uma vez para cada um; "dica das fotos" reenvia) e o manual explica as fotos
@@ -3237,6 +3238,37 @@ function chaveVoz(env) {
   if (String(env.AI_PROVIDER || 'openai').toLowerCase() === 'openai' && env.AI_KEY) return env.AI_KEY;
   return '';
 }
+// v490: ECONOMIA — quem ouve e quem fala sem gastar OpenAI
+const temOuvido = env => !!(env.AI || chaveVoz(env)); // Whisper da Cloudflare (binding AI) ou OpenAI
+const temVoz = env => !!(env.GOOGLE_TTS_KEY || env.ELEVENLABS_KEY || chaveVoz(env));
+const ALFABETO_ESTRANHO = /[\u0400-\u04FF\u0590-\u06FF\u3040-\u30FF\u4E00-\u9FFF]/;
+// Whisper large v3 turbo na Cloudflare: ~US$ 0,0005/min (10 mil neurons/dia grátis). Devolve null se não der (aí cai na OpenAI).
+async function sttCloudflare(env, buf, prompt, comTempo) {
+  if (!env.AI || !buf || buf.byteLength > 20 * 1024 * 1024) return null;
+  try {
+    const inp = { audio: bufB64(buf), language: 'pt', task: 'transcribe', vad_filter: true };
+    if (prompt) inp.initial_prompt = String(prompt).slice(0, 600);
+    const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', inp);
+    const texto = String((r && r.text) || '').trim();
+    await custoAnotar(env, 'Cloudflare · Whisper (áudio)', 1, 1, ((r && r.transcription_info && r.transcription_info.duration) || 30) / 60 * 0.0005).catch(() => {});
+    if (!texto || ALFABETO_ESTRANHO.test(texto)) return texto ? null : { texto: '', partes: [] };
+    return { texto, partes: comTempo ? (r.segments || []).map(x => ({ ini: Number(x.start) || 0, fim: Number(x.end) || 0, texto: String(x.text || '').trim() })).filter(x => x.texto) : [] };
+  } catch (e) { console.log('[STT] Cloudflare:', e.message); return null; }
+}
+// Google Chirp 3 HD (pt-BR): 1 milhão de caracteres grátis por mês, depois US$ 30/milhão. Sai em OGG/Opus (nota de voz do WhatsApp) ou MP3.
+const VOZ_GOOGLE_PADRAO = 'pt-BR-Chirp3-HD-Leda';
+async function vozGoogle(env, fala, voz, formato, velocidade) {
+  if (!env.GOOGLE_TTS_KEY) throw new Error('falta GOOGLE_TTS_KEY');
+  const nome = /^pt-BR-/.test(voz || '') ? voz : VOZ_GOOGLE_PADRAO;
+  const texto = vozNormalizar(String(fala || '')).slice(0, 4500);
+  const r = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(env.GOOGLE_TTS_KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: { text: texto }, voice: { languageCode: 'pt-BR', name: nome }, audioConfig: { audioEncoding: formato === 'mp3' ? 'MP3' : 'OGG_OPUS', speakingRate: Math.min(1.2, Math.max(0.8, +velocidade || 1.06)) } }) });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.audioContent) throw new Error('google ' + r.status + ': ' + String((j && j.error && j.error.message) || '').slice(0, 160));
+  const bin = atob(j.audioContent), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  await custoAnotar(env, 'Google · voz Chirp 3 HD', 1, texto.length, texto.length * 0.00003).catch(() => {});
+  return { audio: u.buffer, via: 'gg:' + nome, mime: formato === 'mp3' ? 'audio/mpeg' : 'audio/ogg' };
+}
 
 // Baixa o áudio da Meta e transcreve. Devolve o texto, ou null (já avisou o dono do problema).
 // v284: nomes que aparecem nos áudios (equipe, clientes da produção e dos orçamentos, pedras) — ajudam a transcrição a escrever certo
@@ -3312,9 +3344,9 @@ Troque SÓ trechos que são claramente um nome da lista (ou peça/pedra) mal ouv
 }
 async function ouvirAudio(env, from, m, dono = true) {
   const chave = chaveVoz(env);
-  if (!chave) {
+  if (!temOuvido(env)) {
     await enviar(env, from, dono
-      ? 'Sr. Hangel, ainda não consigo ouvir áudios.\n\n_Falta cadastrar a chave OPENAI_KEY no Worker. Enquanto isso, escreva a mensagem que responderei normalmente._'
+      ? 'Sr. Hangel, ainda não consigo ouvir áudios.\n\n_Falta ligar a IA da Cloudflare (binding AI) ou a chave OPENAI_KEY no Worker. Enquanto isso, escreva a mensagem que responderei normalmente._'
       : 'No momento não consigo ouvir áudios. Por gentileza, escreva o que precisa.');
     return null;
   }
@@ -3327,17 +3359,22 @@ async function ouvirAudio(env, from, m, dono = true) {
       await enviar(env, from, dono ? 'Sr. Hangel, esse áudio é grande demais. Poderia enviar um mais curto?' : 'Esse áudio é grande demais. Poderia enviar um mais curto?');
       return null;
     }
+    const sttPrompt = 'Conversa de WhatsApp com uma marmoraria da Bahia. Valores em reais, medidas em centímetros e metros, soleira, peitoril, peitoris, bancada, balcão, cozinha, lavatório, nicho, túmulo, orçamento, granito, mármore, Preto São Gabriel, pontos, meus pontos, corte, cortei, acabamento, polimento, fabricação, instalação, instalei, frontão, sainha, rebaixo, cuba, Sr. Hangel. Nomes: ' + (await vocabVoz(env).catch(() => ''));
+    let texto = '';
+    const cf = await sttCloudflare(env, buf, sttPrompt); // v490: primeiro a Cloudflare (quase de graça)
+    if (cf) texto = cf.texto;
+    else if (chave) {
     const fd = new FormData();
     fd.append('file', new Blob([buf], { type: 'audio/ogg' }), 'audio.ogg');
     fd.append('model', env.STT_MODEL || (globalThis.__econ === false ? 'gpt-4o-transcribe' : 'gpt-4o-mini-transcribe')); // v284: o modelo completo erra bem menos nomes
     fd.append('language', 'pt');
-    fd.append('prompt', 'Conversa de WhatsApp com uma marmoraria da Bahia. Valores em reais, medidas em centímetros e metros, soleira, peitoril, peitoris, bancada, balcão, cozinha, lavatório, nicho, túmulo, orçamento, granito, mármore, Preto São Gabriel, pontos, meus pontos, corte, cortei, acabamento, polimento, fabricação, instalação, instalei, frontão, sainha, rebaixo, cuba, Sr. Hangel. Nomes: ' + (await vocabVoz(env).catch(() => '')));
+    fd.append('prompt', sttPrompt);
     const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
       method: 'POST', headers: { Authorization: `Bearer ${chave}` }, body: fd,
     });
     const j = await r.json().catch(() => null);
     if (!r.ok) throw new Error(`${r.status}: ${(j?.error?.message || 'erro na transcrição').slice(0, 200)}`);
-    let texto = String(j?.text || '').trim();
+    texto = String(j?.text || '').trim();
     if (texto && /[\u0400-\u04FF\u0590-\u06FF\u3040-\u30FF\u4E00-\u9FFF]/.test(texto)) { // v122: veio em russo/ucraniano/etc.: refaz forçando português
       try { const fd2 = new FormData(); fd2.append('file', new Blob([buf], { type: 'audio/ogg' }), 'audio.ogg'); fd2.append('model', 'whisper-1'); fd2.append('language', 'pt');
         fd2.append('prompt', 'Conversa em português do Brasil com uma marmoraria da Bahia.');
@@ -3345,6 +3382,7 @@ async function ouvirAudio(env, from, m, dono = true) {
         const j2 = await r2.json().catch(() => null); const t2 = String((j2 && j2.text) || '').trim();
         texto = t2 && !/[\u0400-\u04FF\u0590-\u06FF\u3040-\u30FF\u4E00-\u9FFF]/.test(t2) ? t2 : '';
       } catch (_) { texto = ''; }
+    }
     }
     if (texto && vozEcoPrompt(texto)) { console.log('[BOT] áudio: transcrição devolveu o prompt'); texto = ''; } // v338: áudio mudo/ruído -> o modelo repete o prompt
     if (!texto) {
@@ -3394,6 +3432,11 @@ const VOZES_FEMININAS = ['marin', 'coral', 'nova', 'shimmer', 'sage'];
 function vozFeminina(env) { const v = String(env.TTS_VOICE || '').toLowerCase().trim(); return VOZES_FEMININAS.includes(v) ? v : 'shimmer'; } // v128: shimmer é a mais suave
 // v160: VOZ MAIS NATURAL — vozes brasileiras, entrega de conversa (não de locutora), texto preparado para fala e escolha pelo WhatsApp ("voz")
 const VOZ_OPCOES = [
+  { k: 'gg_leda', prov: 'gg', id: 'pt-BR-Chirp3-HD-Leda', nome: 'Leda (Google, brasileira, jovem)' },
+  { k: 'gg_aoede', prov: 'gg', id: 'pt-BR-Chirp3-HD-Aoede', nome: 'Aoede (Google, brasileira, leve)' },
+  { k: 'gg_kore', prov: 'gg', id: 'pt-BR-Chirp3-HD-Kore', nome: 'Kore (Google, brasileira, firme)' },
+  { k: 'gg_despina', prov: 'gg', id: 'pt-BR-Chirp3-HD-Despina', nome: 'Despina (Google, brasileira, simpática)' },
+  { k: 'gg_sulafat', prov: 'gg', id: 'pt-BR-Chirp3-HD-Sulafat', nome: 'Sulafat (Google, brasileira, calorosa)' },
   { k: 'el_roberta', prov: 'el', id: 'RGymW84CSmfVugnA5tvA', nome: 'Roberta (brasileira, conversa)' },
   { k: 'el_keren', prov: 'el', id: '33B4UnXyTNbgLmdEDh5P', nome: 'Keren (brasileira, jovem e doce)' },
   { k: 'oa_marin', prov: 'oa', id: 'marin', nome: 'Marin (OpenAI, a mais natural)' },
@@ -3410,6 +3453,11 @@ const VOZ_INSTR = 'O nome do dono é Rangel (escrito Hangel): pronuncie sempre R
 async function gerarVoz(env, fala, escolha) {
   fala = String(fala || '').replace(/\bSr\.? Hangel\b/g, 'seu Rangel').replace(/\bHangel\b/g, 'Rangel').replace(/\bHANGEL\b/g, 'RANGEL'); // v362: escreve Hangel, fala Rangel
   const op = VOZ_OPCOES.find(x => x.k === escolha) || null;
+  // v490: Google Chirp 3 HD primeiro (escolhida ou padrão quando há GOOGLE_TTS_KEY); se falhar, segue a ordem antiga
+  if (env.GOOGLE_TTS_KEY && (!op || op.prov === 'gg')) {
+    try { const g = await vozGoogle(env, fala, op ? op.id : (env.GOOGLE_TTS_VOICE || VOZ_GOOGLE_PADRAO), 'opus', env.GOOGLE_TTS_VEL); await vozUso(env, g.via, fala.length); return g; }
+    catch (e) { console.log('[BOT] voz Google:', e.message); if (op) throw e; }
+  } else if (op && op.prov === 'gg') throw new Error('falta a chave GOOGLE_TTS_KEY');
   const elId = op && op.prov === 'el' ? op.id : (!op && env.ELEVENLABS_KEY ? (env.ELEVENLABS_VOICE || 'RGymW84CSmfVugnA5tvA') : '');
   if (env.ELEVENLABS_KEY && elId) {
     try {
@@ -3614,6 +3662,9 @@ function vozInstrucoes(cfg, texto) {
 function vozMesmosNumeros(a, b) { const nums = t => (String(t).match(/\d+(?:[.,]\d+)?/g) || []).map(x => x.replace(/[.,]/g, '')).sort().join('|'); return nums(a) === nums(b); }
 // (3) INTEGRAÇÃO OPENAI
 async function vozSpeech(env, fala, cfg, formato) {
+  if (env.GOOGLE_TTS_KEY && cfg.provedor !== 'openai') { // v490: narração dos vídeos, painel e totem também saem pelo Google
+    try { return await vozGoogle(env, fala, env.GOOGLE_TTS_VOICE || VOZ_GOOGLE_PADRAO, formato, env.GOOGLE_TTS_VEL || cfg.velocidade); } catch (e) { console.log('[VOZ] Google falhou, uso a OpenAI:', e.message); }
+  }
   const chave = chaveVoz(env); if (!chave) throw new Error('sem chave de voz (OPENAI_KEY)');
   const modelo = /realtime/.test(cfg.modelo) ? 'gpt-4o-mini-tts-2025-12-15' : cfg.modelo;
   const r = await fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: { Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json' },
@@ -3673,7 +3724,7 @@ async function vozVersoesWhatsApp(env, texto) {
 async function vozUso(env, via, chars, seg) {
   try {
     const k = 'voz:uso:' + dataBahia().slice(0, 7), u = JSON.parse((await env.HR_KV.get(k)) || '{}');
-    const s = seg || chars / 14, usd = s / 60 * (/^rt:/.test(via) ? 0.02 : 0.015);
+    const s = seg || chars / 14, usd = /^gg:/.test(via) ? chars * 0.00003 : s / 60 * (/^rt:/.test(via) ? 0.02 : 0.015);
     u.n = (u.n || 0) + 1; u.chars = (u.chars || 0) + chars; u.seg = Math.round(((u.seg || 0) + s) * 10) / 10; u.usd = Math.round(((u.usd || 0) + usd) * 10000) / 10000;
     await env.HR_KV.put(k, JSON.stringify(u), { expirationTtl: 400 * 86400 });
   } catch (_) {}
@@ -3712,12 +3763,12 @@ async function enviarVoz(env, para, texto, opts = {}) {
 // dono: "voz" → ouve amostras e escolhe; "voz 2" → escolhe
 async function vozComando(env, from, msg) {
   const m = msg.match(/^(?:voz|vozes|trocar (?:a )?voz|mudar (?:a )?voz|testar (?:a )?voz)(?:\s+(\d))?$/); if (!m) return false;
-  const disp = VOZ_OPCOES.filter(x => x.prov === 'oa' ? !!chaveVoz(env) : !!env.ELEVENLABS_KEY);
+  const disp = VOZ_OPCOES.filter(x => x.prov === 'oa' ? !!chaveVoz(env) : x.prov === 'gg' ? !!env.GOOGLE_TTS_KEY : !!env.ELEVENLABS_KEY);
   if (m[1]) { const op = disp[+m[1] - 1]; if (!op) { await enviar(env, from, `Escolha um número de 1 a ${disp.length}.`); return true; }
     await env.HR_KV.put('cfg:voz', op.k); globalThis.__voz = op.k; globalThis.__vozEm = Date.now();
     await enviar(env, from, `✅ Voz trocada para *${op.nome}*. A partir de agora todos os áudios saem com ela.`);
     await enviarVoz(env, from, 'Pronto, chefe! Agora é essa a minha voz. Gostou?').catch(() => {}); return true; }
-  if (!disp.length) { await enviar(env, from, 'Não tenho nenhuma chave de voz ligada (OPENAI_KEY ou ELEVENLABS_KEY).'); return true; }
+  if (!disp.length) { await enviar(env, from, 'Não tenho nenhuma chave de voz ligada (GOOGLE_TTS_KEY, ELEVENLABS_KEY ou OPENAI_KEY).'); return true; }
   await enviar(env, from, `🎙️ Vou mandar ${disp.length} amostras. Ouça e me diga o número da que achar mais natural: _voz 1_, _voz 2_…${!env.ELEVENLABS_KEY ? '\n\n_As vozes mais naturais (brasileiras de verdade) são da ElevenLabs. Para liberar, cadastre a chave ELEVENLABS_KEY no Cloudflare (plano pago a partir de uns US$ 5/mês)._' : ''}`);
   const frase = 'Oi, chefe! Tudo bem? Aqui é a Helena, da HR. Olha só, o pedido da Maria ficou prontinho e o Gibson já tá saindo pra instalar, viu?';
   for (let k = 0; k < disp.length; k++) {
@@ -3867,7 +3918,8 @@ async function tratarAgente(env, from, msg) {
       l.push(rmp.ok ? '*Mercado Pago:* conectado (consulta de ganhos e links de pagamento disponíveis)' : `*Mercado Pago:* FALHOU (${rmp.status}). Confira o MP_ACCESS_TOKEN (precisa ser o de PRODUÇÃO).`);
     } catch (e) { l.push(`*Mercado Pago:* sem resposta (${String(e.message).slice(0, 80)})`); }
   } else l.push('*Mercado Pago:* desligado. Falta a variável MP_ACCESS_TOKEN.');
-  l.push(chaveVoz(env) ? '*Áudio:* funcionando' : '*Áudio:* desligado. Falta a variável OPENAI_KEY (chave da OpenAI); com a Anthropic, o áudio depende dela.');
+  l.push('*Ouvir áudio:* ' + (env.AI ? 'IA da Cloudflare (Whisper)' + (chaveVoz(env) ? ', reserva OpenAI' : '') : chaveVoz(env) ? 'OpenAI (ligue o binding AI da Cloudflare para economizar)' : 'desligado'));
+  l.push('*Voz:* ' + (env.GOOGLE_TTS_KEY ? 'Google Chirp 3 HD (' + (env.GOOGLE_TTS_VOICE || VOZ_GOOGLE_PADRAO).replace('pt-BR-Chirp3-HD-', '') + ')' : env.ELEVENLABS_KEY ? 'ElevenLabs' : chaveVoz(env) ? 'OpenAI (cadastre GOOGLE_TTS_KEY para economizar)' : 'desligada'));
   await enviar(env, from, l.join('\n'));
   return true;
 }
@@ -24815,9 +24867,11 @@ async function igDescreverFoto(env, url) {
   } catch (e) { console.log('[IG] foto:', e.message); return ''; }
 }
 async function igTranscrever(env, url) {
-  const chave = chaveVoz(env); if (!chave) return '';
+  const chave = chaveVoz(env); if (!temOuvido(env)) return '';
   try {
     const { buf, tipo } = await igBaixar(url, VOZ_MAX_BYTES);
+    const cf = await sttCloudflare(env, buf, ''); if (cf) return cf.texto.slice(0, 1000); // v490
+    if (!chave) return '';
     const fd = new FormData();
     fd.append('file', new Blob([buf], { type: tipo || 'audio/mp4' }), /ogg/.test(tipo) ? 'audio.ogg' : 'audio.mp4');
     fd.append('model', env.STT_MODEL || 'gpt-4o-mini-transcribe'); fd.append('language', 'pt');
@@ -28296,10 +28350,13 @@ async function estComandoDono(env, from, bruto, msg) {
 }
 // ── rotas do editor do computador ──
 async function estTranscreverComTempo(env, md) {
-  const chave = chaveVoz(env); if (!chave) return null;
+  const chave = chaveVoz(env); if (!temOuvido(env)) return null;
   let meta; try { meta = JSON.parse((await env.HR_KV.get(`md:${md}:meta`)) || 'null'); } catch (_) {}
   if (!meta || meta.tam > 24 * 1024 * 1024) return null;
   const partes = []; for (let i = 0; i < meta.partes; i++) partes.push(new Uint8Array(await env.HR_KV.get(`md:${md}:${i}`, 'arrayBuffer')));
+  { const tudo = new Uint8Array(partes.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of partes) { tudo.set(x, o); o += x.length; }
+    const cf = await sttCloudflare(env, tudo.buffer, 'Vídeo de obra de marmoraria: granito, mármore, quartzo, bancada, cuba, soleira, peitoril, porcelanato, instalação.', true); if (cf) return cf; } // v490
+  if (!chave) return null;
   const fd = new FormData();
   fd.append('file', new Blob(partes, { type: 'video/mp4' }), 'video.mp4');
   fd.append('model', 'whisper-1'); fd.append('language', 'pt'); fd.append('response_format', 'verbose_json');
@@ -39699,10 +39756,12 @@ async function totemAtendente(env, b) {
   return { ok: true };
 }
 async function totemOuvir(env, req) {
-  const chave = chaveVoz(env); if (!chave) return { erro: 'sem voz' };
+  const chave = chaveVoz(env); if (!temOuvido(env)) return { erro: 'sem voz' };
   const tipo = String(req.headers.get('content-type') || 'audio/webm').split(';')[0];
   const buf = await req.arrayBuffer();
   if (!buf.byteLength || buf.byteLength > 3 * 1024 * 1024) return { erro: 'áudio inválido' };
+  { const cf = await sttCloudflare(env, buf, 'Cliente falando no balcão de uma marmoraria da Bahia: granito, mármore, quartzo, soleira, peitoril, bancada, cozinha, banheiro, cuba, nicho, metro quadrado, orçamento.'); if (cf) return { texto: cf.texto }; } // v490
+  if (!chave) return { erro: 'sem voz' };
   const ext = /mp4|m4a|aac/.test(tipo) ? 'm4a' : /ogg/.test(tipo) ? 'ogg' : /wav/.test(tipo) ? 'wav' : 'webm';
   const fd = new FormData();
   fd.append('file', new Blob([buf], { type: tipo }), 'fala.' + ext);
