@@ -532,12 +532,28 @@ function respondeSoPorVoz(env, para) {
   if (globalThis.__tetoEstourou) return false; // v378: passou do teto de gastos → clientes em texto
   return !!(c && c.voz && (c.cliente || c.func) && c.de && normalizarBR(para) === c.de); // v284: funcionário que mandou áudio também recebe áudio
 }
+// v538: a Helena não chama o cliente pelo nome em toda mensagem ("Obrigada, Moisés!", "Recebi, Moisés!", "Moisés, confira…").
+//   Usa o nome no máximo uma vez a cada 40 min por cliente; nas outras tira só o vocativo, sem mexer em "Nome: Moisés Lopes".
+async function menosNomeCliente(env, para, texto) {
+  try {
+    if (!texto || ehDono(env, para)) return texto;
+    const c = await lerCliente(env, normalizarBR(String(para))); const pn = String(c.nome || '').trim().split(/\s+/)[0];
+    if (!pn || pn.length < 3) return texto;
+    const esc = pn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), k = 'nmuso:' + ultimos8(para);
+    const reVoc = new RegExp(`,\\s*${esc}(?=\\s*[!.?,])|^(\\s*(?:\\*?)?)${esc},\\s*`, 'gm');
+    if (!reVoc.test(texto)) return texto; reVoc.lastIndex = 0;
+    const ult = +(await env.HR_KV.get(k)) || 0;
+    if (Date.now() - ult > 40 * 60000) { await env.HR_KV.put(k, String(Date.now()), { expirationTtl: 86400 }); return texto; } // 1ª vez: fica
+    return texto.replace(reVoc, (m0, ini) => ini != null ? ini : '').replace(/^(\s*\*?)([a-zà-ú])/gm, (m0, a, b) => a + b.toUpperCase());
+  } catch (_) { return texto; }
+}
 async function enviar(env, para, texto) {
   texto = String(texto == null ? '' : texto).replace(/(?:data:image\/\w+;base64,)?(?:\/9j\/|iVBORw0K)[A-Za-z0-9+/=]{60,}/g, '').replace(/[A-Za-z0-9+/]{300,}={0,2}/g, '').trim(); if (!texto) return; // v365: imagem em base64 nunca vai como texto (o QR do Pix saiu como "/9j/4AAQ...")
   try { if (env && env._ctx && ultimos8(para) === ultimos8(env._ctx.de)) (env._ctx.saidas = env._ctx.saidas || []).push(String(texto || '').slice(0, 400)); } catch (_) {} // v329: o que a Helena respondeu nesta mensagem (diário de erros)
   if (/Confirme em UMA frase/.test(String(texto || ''))) texto = String(texto).replace(/\s*Confirme em UMA frase( curta)?\.?/g, ''); // v338: instrução para a IA nunca vai no WhatsApp
   if (ehDono(env, para)) texto = variarTratamentoDono(env, texto); // só o dono recebe apelidos
   texto = comNomeDono(env, texto);
+  texto = await menosNomeCliente(env, para, texto);
   if (respondeSoPorVoz(env, para)) { env._ctx.suprimiu = true; registrarFala(env, semEmoji(texto), para); return; }
   let idMsg = null; // v419: resposta grande vai em 2-3 mensagens (dono e clientes)
   const partes = String(env.PARTIR_MSG ?? '1') !== '0' ? partirMensagem(texto) : [texto];
