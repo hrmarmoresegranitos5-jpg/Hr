@@ -1,3 +1,4 @@
+// v502b (08/12/2026): áudio da equipe lido duas vezes não volta mais vazio (transcrição guardada); "faltam 21.599999999999998 pontos" virou "faltam 21,6"
 // v502 (08/12/2026): PONTOS DA EQUIPE — a aprovação não recusa mais sozinha o registro pendente de outra pessoa/etapa (ex.: fabricação do Hugo recusada quando entrava o acabamento do Lucas); recusas erradas dos últimos 45 dias voltam para "esperando aprovação" com aviso ao dono; serviço com etapa da equipe fica guardado 75 dias (antes sumia em 14/30 dias e levava os pontos do mês)
 // v493 (06/12/2026): HELENA NA TELA (com a FOTO da Helena animada: respira, mexe a cabeça, pisca e abre a boca no ritmo da voz; de Natal em dezembro; desenho animado de reserva) — página /helena (link pelo comando "link da helena") para usar num celular velho, tablet ou PC: "Helena, ..." por voz (reconhecimento do próprio aparelho, grátis) ou microfone/escrita; mesma inteligência do WhatsApp, resposta em texto e na voz dela.
 // v492 (06/12/2026): GASTAR MENOS COM A OPENAI — cache das instruções (mesma chave + 24 h de retenção, com recuo automático), pergunta simples do dono vai para o gpt-4.1-mini (volta ao principal se não resolver ou se precisar mudar algo), preço certo do gpt-4.1 e do cache no relatório, alerta de gasto alto no mesmo dia.
@@ -3450,7 +3451,7 @@ async function ouvirAudio(env, from, m, dono = true) {
   try {
     const id = m.audio?.id;
     if (!id) throw new Error('áudio sem identificador');
-    if (await env.HR_KV.get('aud:' + id).catch(() => null)) return null; await env.HR_KV.put('aud:' + id, '1', { expirationTtl: 86400 }).catch(() => {}); // v365: o WhatsApp reenviou o mesmo áudio (respondia "Mensagem entendida" duas vezes)
+    { const ja = await env.HR_KV.get('aud:' + id).catch(() => null); if (ja && ja !== '1') return ja; if (ja) return null; } await env.HR_KV.put('aud:' + id, '1', { expirationTtl: 86400 }).catch(() => {}); // v365: o WhatsApp reenviou o mesmo áudio (respondia "Mensagem entendida" duas vezes) · v502b: já transcrito → devolve o texto guardado (a 2ª leitura do mesmo áudio voltava vazia e o funcionário ouvia "só consigo ler texto e áudio")
     const { buf } = await baixarMidia(env, id);
     if (buf.byteLength > VOZ_MAX_BYTES) {
       await enviar(env, from, dono ? 'Sr. Hangel, esse áudio é grande demais. Poderia enviar um mais curto?' : 'Esse áudio é grande demais. Poderia enviar um mais curto?');
@@ -3489,6 +3490,7 @@ async function ouvirAudio(env, from, m, dono = true) {
     texto = await vozCorrigirNomes(env, texto, from, dono).catch(e => { console.log('[VOZ] nomes:', e.message); return texto; }); // v347: barulho da fábrica → nome de cliente mal ouvido ("caput boy" = Caco Bola)
     // mostra o que foi entendido (importante para conferir valores)
     if (dono) await enviar(env, from, `_Mensagem entendida: “${texto.slice(0, 600)}”_`);
+    await env.HR_KV.put('aud:' + id, texto.slice(0, 4000), { expirationTtl: 86400 }).catch(() => {}); // v502b
     return texto;
   } catch (e) {
     console.log('[BOT] áudio:', e.message);
@@ -12388,7 +12390,7 @@ async function metasRotina(env) {
   const ag = agoraBahia(), hoje = dataBahia(), cfg = await pontoCfg(env);
   if (ag.dia === 5 && ag.min >= 14 * 60 && ag.min < 16 * 60 && !(await env.HR_KV.get('meta:sex:' + hoje)) && await travaEnvio(env, 'meta:sex:' + hoje)) { // sexta: "faltam X"
     await env.HR_KV.put('meta:sex:' + hoje, '1', { expirationTtl: 3 * 86400 });
-    for (const f of cfg.funcs) { const pn = await metaPainel(env, f.id); const tel = await respTel(env, f.id); if (!tel || pn.pct >= 100 || (!pn.pts && !pn.tarefas.length)) continue; await enviar(env, tel, `${avisoTeste(env)}⏳ ${apelidoFunc(cfg, f) || f.nome.split(' ')[0]}, faltam *${pn.falta} pontos* para a meta da semana (${pn.pts}/${pn.meta}). Dá pra fechar até amanhã! 💪`).catch(() => {}); }
+    for (const f of cfg.funcs) { const pn = await metaPainel(env, f.id); const tel = await respTel(env, f.id); if (!tel || pn.pct >= 100 || (!pn.pts && !pn.tarefas.length)) continue; await enviar(env, tel, `${avisoTeste(env)}⏳ ${apelidoFunc(cfg, f) || f.nome.split(' ')[0]}, faltam *${vPt(pn.falta)} pontos* para a meta da semana (${vPt(pn.pts)} de ${vPt(pn.meta)}). Dá pra fechar até amanhã! 💪`).catch(() => {}); }
   }
   if (ag.dia === 6 && ag.min >= 13 * 60 && !(await env.HR_KV.get('meta:fim:' + hoje)) && await travaEnvio(env, 'meta:fim:' + hoje)) { // sábado: fechamento
     await env.HR_KV.put('meta:fim:' + hoje, '1', { expirationTtl: 3 * 86400 });
