@@ -11502,11 +11502,17 @@ async function bolTesteCriar(env, from, nome, cpf) { // passo 1: cobrança da EN
 async function bolEntradaMandar(env, to, e) {
   const pn = nomeDeTratamento(e.nome), texto = `${e.prefixo || ''}${pn ? pn + ', p' : 'P'}ara confirmar o seu pedido, a entrada é de *R$ ${reais(e.valor)}*. Assim que o Pix cair, eu já te mando o carnê com os boletos do restante.`;
   const nativo = await pixCartaoNativo(env, to, { ref: e.ref, valor: e.valor, code: e.code, texto });
-  if (!nativo) {
-    let foi = false;
-    if (e.qrB64) try { const mid = await subirMidiaMeta(env, Uint8Array.from(atob(e.qrB64), c => c.charCodeAt(0)), 'image/png', 'pix.png'); await postarMsg(env, to, { type: 'image', image: { id: mid, caption: texto.replace(/\*/g, '') + '\nPague pelo QR Code ou copie o código Pix da próxima mensagem.' } }); foi = true; } catch (err) { console.log('[BOL] QR da entrada:', err.message); }
-    if (!foi) await enviar(env, to, texto + '\nCopie o código Pix da próxima mensagem e cole no app do seu banco (Pix > Pix Copia e Cola).');
-    if (e.code) await enviarTextoPuro(env, to, e.code);
+  if (!nativo) { // v503: como o Pix do Mercado Pago: imagem do QR + botão "Copiar Pix" (o código só vai se o cliente tocar)
+    const bid = 'bolpix|' + String(e.ref).slice(0, 40); let foi = false;
+    if (e.code) await env.HR_KV.put('bolpix:' + String(e.ref).slice(0, 40), e.code, { expirationTtl: 30 * 86400 }).catch(() => {});
+    const corpo = texto + '\n\nPague pelo QR Code' + (e.code ? ' ou toque em *Copiar Pix* aqui embaixo.' : '.') + ' O pagamento é confirmado aqui na hora.';
+    const botoes = e.code ? { buttons: [{ type: 'reply', reply: { id: bid, title: 'Copiar Pix' } }] } : null;
+    if (e.qrB64) try { const mid = await subirMidiaMeta(env, Uint8Array.from(atob(e.qrB64), c => c.charCodeAt(0)), 'image/png', 'pix.png');
+      if (botoes) await postarMsg(env, to, { type: 'interactive', interactive: { type: 'button', header: { type: 'image', image: { id: mid } }, body: { text: corpo }, action: botoes } });
+      else await postarMsg(env, to, { type: 'image', image: { id: mid, caption: corpo.replace(/\*/g, '') } });
+      foi = true; } catch (err) { console.log('[BOL] QR da entrada:', err.message); }
+    if (!foi && botoes) try { await postarMsg(env, to, { type: 'interactive', interactive: { type: 'button', body: { text: corpo }, action: botoes } }); foi = true; } catch (err) { console.log('[BOL] botão da entrada:', err.message); }
+    if (!foi) { await enviar(env, to, texto + '\nCopie o código Pix da próxima mensagem e cole no app do seu banco (Pix > Pix Copia e Cola).'); if (e.code) await enviarTextoPuro(env, to, e.code); }
   }
   try { const qr = e.qrB64 ? await pdfImagem(Uint8Array.from(atob(e.qrB64), c => c.charCodeAt(0))) : null;
     const pdf = await pdfCarneHR(env, { nome: e.nome, projeto: e.projeto || '', cnpj: env.EMPRESA_CNPJ || '64.639.182/0001-28', benef: 'HR MARMORES E GRANITOS - PA', end: 'Av. Rodolfo de Queiroz Filho, 653, Centro, Pilão Arcado – BA', parcelas: [{ entrada: 1, venc: e.venc, valor: e.valor, qr, pix: e.code }] });
@@ -11543,7 +11549,10 @@ async function bolComandoDono(env, from, bruto, msg) {
   if (await env.HR_KV.get('bolteste:aguarda').catch(() => null)) {
     const linhas = String(bruto).split(/\n+/).map(x => x.trim()).filter(Boolean), li = linhas.map(x => /\d{3}\D?\d{3}\D?\d{3}\D?\d{2}/.test(x)).lastIndexOf(true);
     const alvo = li < 0 ? '' : (/[a-zà-ú]{3,}/i.test(linhas[li].replace(/\b(cpf|nome)\b/gi, '')) ? linhas[li] : (linhas[li - 1] || '') + ' ' + linhas[li]);
-    const cpf = (alvo.replace(/[.\-\s\/]/g, '').match(/\d{11}/) || [])[0], nome = alvo.replace(/[\d.\-\/,:]+/g, ' ').replace(/\b(cpf|nome|teste|testar|boletos?)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    const cpf = (alvo.replace(/[.\-\s\/]/g, '').match(/\d{11}/) || [])[0]; let nome = alvo.replace(/[\d.\-\/,:]+/g, ' ').replace(/\b(cpf|nome|teste|testar|boletos?)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    const so = String(bruto).trim();
+    if (!cpf && /^[\p{L} .'-]{5,80}$/u.test(so) && so.split(/\s+/).length >= 2) { await env.HR_KV.put('bolteste:nome', so, { expirationTtl: 1800 }); await enviar(env, from, `Anotado: ${so}. Agora me mande o CPF.`); return true; }
+    if (cpf && nome.split(' ').length < 2) { const nn = await env.HR_KV.get('bolteste:nome').catch(() => null); if (nn) nome = nn; }
     if (cpf && nome.split(' ').length >= 2) {
       if (!cpfValido(cpf)) { await enviar(env, from, 'Esse CPF não confere (dígito verificador). Confira e mande de novo.'); return true; }
       await env.HR_KV.delete('bolteste:aguarda');
@@ -24633,6 +24642,9 @@ async function tratarMensagemBase(env, m, ctx) {
   }
   if (!dono && !atenderClientes(env)) return; // modo só-dono: ignora os demais, sem responder
   ctx.cliente = !dono;
+  { const bp = m.type === 'interactive' ? String(m.interactive?.button_reply?.id || '') : ''; // v503: "Copiar Pix" da entrada/boleto
+    if (/^bolpix\|/.test(bp)) { const cod = await env.HR_KV.get('bolpix:' + bp.slice(7)).catch(() => null);
+      if (cod) { await enviarTextoPuro(env, from, cod); await enviar(env, from, 'Toque em *Copiar código Pix* na mensagem acima e cole no app do seu banco (Pix > Pix Copia e Cola).'); } else await enviar(env, from, 'Esse código Pix expirou. Me avise que eu mando um novo.'); return; } }
   // v24: estas três marcas só gravam quando mudaram (antes eram 3 gravações em TODA mensagem de cliente)
   if (!dono) await kvMarcarHora(env, 'ult:' + from, 3 * 24 * 60 * 60, ULT_REGRAVAR_MS).catch(() => {});
   if (!dono && (m.type === 'audio' || m.type === 'text')) await kvGravarSeMudou(env, 'clivoz:' + ultimos8(from), m.type === 'audio' ? '1' : '0', 3 * 24 * 60 * 60).catch(() => {});
