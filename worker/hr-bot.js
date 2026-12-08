@@ -10734,10 +10734,22 @@ async function onbIniciar(env, from, a) {
 }
 // v508: o Sr. Hangel marcou no app "Cliente aceitou · Helena dá continuidade" — vem com o número (colado do WhatsApp)
 //   e o que ficou combinado no orçamento (forma, entrada, nº de boletos, base à vista). A Helena assume dali.
+// v534: número que é da própria HR (o dono ou alguém da equipe) nunca recebe mensagem de cliente
+async function numeroDaCasa(env, num) {
+  if (ehDono(env, num)) return 'do senhor';
+  const cfg = await pontoCfg(env).catch(() => null), f = cfg && pontoFuncPorFone(cfg, num);
+  return f ? 'de ' + (apelidoFunc(cfg, f) || String(f.nome || '').split(' ')[0]) + ' (equipe)' : '';
+}
+async function onbLimparNumero(env, num, qId) { // apaga o atendimento que começou no número errado (só se ainda não andou)
+  const o = await onbLer(env, num).catch(() => null);
+  if (o && (!qId || (o.orc && o.orc.qId === qId)) && ['intro', 'modelo'].includes(o.etapa)) { await env.HR_KV.delete(ONB_C + num).catch(() => {}); await env.HR_KV.delete('tplpend:' + num).catch(() => {}); }
+}
 async function onbIniciarApp(env, b) {
   let d = String(b.num || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d;
   const num = normalizarBR(d); if (!/^55\d{10,11}$/.test(num)) return { error: 'Número inválido. Cole o WhatsApp com DDD.' };
   const nome = String(b.nome || '').trim().slice(0, 60); if (!nome) return { error: 'Orçamento sem nome do cliente.' };
+  { const eq = await numeroDaCasa(env, num); if (eq) { await onbLimparNumero(env, num); return { error: `Esse número é ${eq}, não do cliente ${nome.split(' ')[0]}. Cole o WhatsApp do cliente.` }; } } // v534: o do Moisés estava com o número da Ellen
+  { const qk = 'onb:q:' + String(b.qId || ''); if (b.qId) { const velho = await env.HR_KV.get(qk); if (velho && velho !== num) await onbLimparNumero(env, velho, String(b.qId)); await env.HR_KV.put(qk, num, { expirationTtl: 30 * 86400 }); } } // trocou o número do orçamento → a Helena esquece o número errado
   const ant = await onbLer(env, num), pn0 = nomeDeTratamento(String(b.nome || '')) || 'o cliente';
   const ONB_ST = { modelo: `${pn0} estava fora das 24 h do WhatsApp: mandei o aviso aprovado e espero ele responder para seguir (dados, contrato e entrada).`, dados: `A Helena já falou com ${pn0} e está esperando o nome completo, o CPF e o endereço.`, dados_conf: `${pn0} mandou os dados e está conferindo se estão certos.`, bol_docs: `Esperando ${pn0} mandar o CEP e as fotos do documento e do comprovante.`, bol_aprov: `A ficha de ${pn0} está esperando a aprovação do senhor no WhatsApp.`, pdf: `Refazendo o orçamento de ${pn0} com os dados completos.`, contrato: `O contrato foi para ${pn0}; esperando ele tocar em "Li e concordo".`, fluxo: `${pn0} já aceitou o contrato; a Helena segue com o pagamento e a entrega.` };
   if (ant && ant.orc && ant.orc.qId && ant.orc.qId === String(b.qId || '') && Date.now() - (ant.em || 0) < 3 * 86400000 && !['fim', 'cancelado', 'intro'].includes(ant.etapa)) { // v533: 'intro' = a 1ª mensagem não saiu → tenta de novo
@@ -10933,6 +10945,7 @@ async function onbRotina(env) {
   const l = await env.HR_KV.list({ prefix: ONB_C, limit: 100 }).catch(() => ({ keys: [] }));
   for (const k of l.keys) {
     let o = null; try { o = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
+    if (o && o.num && ['intro', 'modelo', 'dados'].includes(o.etapa) && await numeroDaCasa(env, o.num)) { await env.HR_KV.delete(k.name).catch(() => {}); await env.HR_KV.delete('tplpend:' + o.num).catch(() => {}); continue; } // v534: atendimento aberto por engano num número da equipe
     if (o && o.etapa === 'pdf' && o.pdfPedidoEm && Date.now() - o.pdfPedidoEm > 20 * 60000) { if (o.orc.orcNum) await env.HR_KV.delete('onb:pdf:' + o.orc.orcNum); if (o.orc.qId) await env.HR_KV.delete('onb:pdf:id' + o.orc.qId); await onbContrato(env, o); await pontoAvisarDono(env, `📄 O app não refez o PDF de ${o.nome} (fechado?). Mandei o contrato e segui.`).catch(() => {}); }
     if (o && o.etapa === 'dados' && o.pediuEm && Date.now() - o.pediuEm > 24 * 3600000 && !o.lembrou) { o.lembrou = 1; await onbSalvar(env, o); if (await janela24h(env, o.num)) await enviar(env, o.num, `${nomeDeTratamento(o.nome) ? nomeDeTratamento(o.nome) + ', p' : 'P'}assando para lembrar: ${ONB_PEDE.charAt(0).toLowerCase() + ONB_PEDE.slice(1)}`).catch(() => {}); }
   }
@@ -31382,6 +31395,7 @@ async function rotaBotInterna(req, env, url) {
     const body = await req.json().catch(() => null); if (!body) return jsonR({ ok: false, erro: 'JSON inválido' });
     let d = String(body.tel || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d;
     if (!/^55\d{10,11}$/.test(d)) return jsonR({ ok: false, erro: 'WhatsApp do cliente inválido (use DDD + número).' });
+    { const eq = await numeroDaCasa(env, normalizarBR(d)); if (eq) return jsonR({ ok: false, erro: `Esse número é ${eq}, não do cliente. Cole o WhatsApp do cliente.` }); } // v534
     const rq = /^[a-z0-9]{6,24}$/.test(String(body.reqId || '')) ? 'orcreq:' + body.reqId : ''; // v515: nova tentativa do app não manda em dobro
     if (rq) { const ja = await kvJson(env, rq, null); if (ja) return jsonR(ja.pend ? { ok: true, texto: 'A Helena já está mandando este orçamento.', link: '' } : ja); await env.HR_KV.put(rq, JSON.stringify({ pend: 1 }), { expirationTtl: 600 }); }
     if (typeof body.pdf !== 'string' || body.pdf.length > PDF_MAX_BYTES * 1.4) return jsonR({ ok: false, erro: 'PDF ausente ou grande demais.' });
