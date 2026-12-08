@@ -1,3 +1,4 @@
+// v528 (08/12/2026): app HR Ponto — pontos sem número quebrado (21,6 e não 21.599999999999998) e com vírgula; tarefa de serviço já entregue some de "Minhas tarefas"
 // v527 (08/12/2026): ponto de 02/12 com os horários de verdade (batidas offline do celular, tentativas fora da oficina avisadas ao dono e o que cada um disse à Helena) no lugar dos aproximados
 // v526 (08/12/2026): ponto de 02/12 de Gibson, Jefferson e Hugo (túmulo fora da cidade, 5h às 20h): lança o que faltou, mantém o que já foi batido
 // v525 (08/12/2026): a IA que responde às mensagens livres da equipe conhece a função de cada um (perfil v521) para registrar a etapa certa
@@ -8147,6 +8148,11 @@ async function lembretesDono(env) {
   if (mudou) await env.HR_KV.put('lemb:dono', JSON.stringify(l.filter(x => !x.feito || agora - x.ts < 3600000)));
 }
 async function pedirAvaliacoes(env) {
+  // v528: correções únicas de 08/12 PRIMEIRO (no fim da fila podiam não rodar se a rotina estourasse o tempo); depois de feitas, só checam uma chave
+  await aprovRestaurarRecusas(env).catch(e => console.log('[APROV] restaurar:', e.message)); // v520
+  await ponto0212Corrigir(env).catch(e => console.log('[PONTO0212]', e.message)); // v526
+  await ponto0212Exato(env).catch(e => console.log('[PONTO0212b]', e.message)); // v527
+  if (await env.HR_KV.get('aprov:restaura:v520')) await pontosCorrecaoV504(env).catch(e => console.log('[V504]', e.message)); // v522: depois da devolução das recusas
   await lembretesDono(env).catch(e => console.log('[LEMB]', e.message));
   await saiLembretes(env).catch(e => console.log('[SAI] lembrete:', e.message)); // v132
   await fechRotina(env).catch(e => console.log('[AG] rotina:', e.message)); // v135
@@ -8175,10 +8181,6 @@ async function pedirAvaliacoes(env) {
   await auditRotina(env).catch(e => console.log('[AUDIT] rotina:', e.message)); // v365
   await helenaAuditoriaRotina(env).catch(e => console.log('[FALHA] auditoria:', e.message)); // v329
   await aprovLembrete(env).catch(e => console.log('[APROV] lembrete:', e.message)); // v346
-  await aprovRestaurarRecusas(env).catch(e => console.log('[APROV] restaurar:', e.message)); // v520
-  await ponto0212Corrigir(env).catch(e => console.log('[PONTO0212]', e.message)); // v526
-  await ponto0212Exato(env).catch(e => console.log('[PONTO0212b]', e.message)); // v527
-  if (await env.HR_KV.get('aprov:restaura:v520')) await pontosCorrecaoV504(env).catch(e => console.log('[V504]', e.message)); // v522: depois da devolução das recusas
   await prodLixoChecar(env).catch(e => console.log('[LIXO]', e.message)); // v349
   await siteDetRotina(env).catch(e => console.log('[DET] rotina:', e.message)); // v359
   await crmRotina(env).catch(e => console.log('[CRM] rotina:', e.message)); // v363
@@ -37401,7 +37403,7 @@ async function rotaPonto(req, env, ctx, url) {
       if (acao === 'entregue') { await prodMarcarEntregue(env, ped, tel, nome, ''); return J({ ok: true, titulo: 'Entrega anotada ✓', texto: 'Se a Helena pedir foto ou o recebimento, responda no WhatsApp.' }); }
       return J({ erro: 'Ação inválida.' }, 400);
     }
-    if (p === '/ponto/metas') { const mp = await metaPainel(env, dev.funcId); mp.premio = await premioPainelFunc(env, dev.funcId).catch(() => null); return J(mp); } // v147/v148
+    if (p === '/ponto/metas') { const mp = await metaPainel(env, dev.funcId); mp.premio = await premioPainelFunc(env, dev.funcId).catch(() => null); const arr = v => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : Array.isArray(v) ? v.map(arr) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, arr(x)])) : v; return J(arr(mp)); } // v147/v148 · v528: sem 21.599999999999998
     if (p === '/ponto/meu') {
       const dias = [];
       for (let i = 0; i < 7; i++) { const d = dataBahia(-i); const l = await pontoDia(env, d, dev.funcId); if (l.length || i === 0) dias.push({ data: d, batidas: l.map(pontoPublico) }); }
@@ -38451,26 +38453,27 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
     }else $('relCard').hidden=true;
   }
   // ── v147: minha meta da semana ──
+  function fx(n){n=Math.round((+n||0)*10)/10;return String(n).replace('.',',')} // v528: 21.599999999999998 → 21,6
   function carregarMeta(){
     api('/ponto/metas',{token:TOKEN}).then(function(m){
       if(!m||!m.ok)return;var C=$('metaCard');if(!C)return;
       var R=44,L=2*Math.PI*R,pc=Math.min(100,m.pct),cor=m.pct>=100?'#4cc38a':'#c4a46a';
-      var h='<div class="mh"><div class="anel"><svg width="104" height="104"><circle cx="52" cy="52" r="'+R+'" stroke="rgba(255,255,255,.08)" stroke-width="10" fill="none"/><circle id="mArc" cx="52" cy="52" r="'+R+'" stroke="'+cor+'" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="'+L+'" stroke-dashoffset="'+L+'" style="transition:stroke-dashoffset 1.2s cubic-bezier(.2,.9,.25,1)"/></svg><div class="c"><b id="mPts">0</b><small>de '+m.meta+' pts</small></div></div>'
-        +'<div style="flex:1;min-width:0"><h3>🎯 Minha meta da semana</h3><div class="big">'+(m.pct>=100?'Meta batida! '+m.pct+'%':'Faltam '+m.falta+' pontos')+'</div>'
-        +'<div class="sub">'+(m.pct>=100?'Cada ponto a mais conta no ranking.':(m.diasRest>0?'Uns '+m.porDia+' por dia até sábado.':'Último dia!'))+(m.bonus?' · Bônus R$ '+m.bonus.toFixed(2).replace('.',','):'')+'</div>'
+      var h='<div class="mh"><div class="anel"><svg width="104" height="104"><circle cx="52" cy="52" r="'+R+'" stroke="rgba(255,255,255,.08)" stroke-width="10" fill="none"/><circle id="mArc" cx="52" cy="52" r="'+R+'" stroke="'+cor+'" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="'+L+'" stroke-dashoffset="'+L+'" style="transition:stroke-dashoffset 1.2s cubic-bezier(.2,.9,.25,1)"/></svg><div class="c"><b id="mPts">0</b><small>de '+fx(m.meta)+' pts</small></div></div>'
+        +'<div style="flex:1;min-width:0"><h3>🎯 Minha meta da semana</h3><div class="big">'+(m.pct>=100?'Meta batida! '+m.pct+'%':'Faltam '+fx(m.falta)+' pontos')+'</div>'
+        +'<div class="sub">'+(m.pct>=100?'Cada ponto a mais conta no ranking.':(m.diasRest>0?'Uns '+fx(m.porDia)+' por dia até sábado.':'Último dia!'))+(m.bonus?' · Bônus R$ '+m.bonus.toFixed(2).replace('.',','):'')+'</div>'
         +((m.seq+(m.pct>=100?1:0))?'<div class="sub">🔥 '+(m.seq+(m.pct>=100?1:0))+' semana(s) seguida(s) batendo a meta</div>':'')+(m.pos?'<div class="sub">🏅 '+m.pos+'º lugar na equipe</div>':'')+'</div></div>';
       if(m.carreira){var F=[['🥉',80],['🥈',100],['🥇',125],['💎',150]];h+='<div class="sec">Faixas da semana</div><div style="display:flex;gap:6px;margin:4px 0 2px">'+F.map(function(f){var ok=m.pts/m.meta*100>=f[1];return '<div style="flex:1;text-align:center;padding:6px 0;border-radius:10px;font-size:.78rem;background:'+(ok?'linear-gradient(135deg,#c4a46a,#8a6d3b)':'rgba(255,255,255,.05)')+';opacity:'+(ok?1:.55)+'">'+f[0]+'<br><small>'+f[1]+'%</small></div>'}).join('')+'</div>'+(m.prox?'<div class="sub">Próxima: '+m.prox.ico+' '+m.prox.nome.replace(' (meta)','')+' em '+String(m.prox.faltam).replace('.',',')+' pontos</div>':'<div class="sub">💎 Você está no topo desta semana!</div>');
-        var K=m.carreira;h+='<div class="sec">Minha carreira na HR</div><div style="display:flex;align-items:center;gap:10px"><div style="font-size:1.8rem">'+K.ico+'</div><div style="flex:1"><b>'+K.nome+'</b> <small style="color:var(--t2)">· '+String(m.xp).replace('.',',')+' pts</small><div style="height:8px;border-radius:6px;background:rgba(255,255,255,.08);margin-top:5px;overflow:hidden"><div style="height:100%;width:'+K.pctProx+'%;background:linear-gradient(90deg,#c4a46a,#f0d9a0)"></div></div><small style="color:var(--t2)">'+(K.prox?'Próximo: '+K.prox.ico+' '+K.prox.nome+' em '+K.prox.faltam+' pontos':'Nível máximo 🏛️')+'</small></div></div>';}
+        var K=m.carreira;h+='<div class="sec">Minha carreira na HR</div><div style="display:flex;align-items:center;gap:10px"><div style="font-size:1.8rem">'+K.ico+'</div><div style="flex:1"><b>'+K.nome+'</b> <small style="color:var(--t2)">· '+String(m.xp).replace('.',',')+' pts</small><div style="height:8px;border-radius:6px;background:rgba(255,255,255,.08);margin-top:5px;overflow:hidden"><div style="height:100%;width:'+K.pctProx+'%;background:linear-gradient(90deg,#c4a46a,#f0d9a0)"></div></div><small style="color:var(--t2)">'+(K.prox?'Próximo: '+K.prox.ico+' '+K.prox.nome+' em '+fx(K.prox.faltam)+' pontos':'Nível máximo 🏛️')+'</small></div></div>';}
       if(m.premio&&m.premio.st!=='sem'){var P=m.premio,cores={caminho:'#4cc38a',coringa:'#e0a530',fora:'#f07a7a'};h+='<div class="sec">🏆 Prêmio do mês · R$ '+P.valor.toFixed(2).replace('.',',')+(P.lider?' · líder +R$ '+P.lider.toFixed(2).replace('.',','):'')+(P.liderTexto?' ('+P.liderTexto+')':'')+'</div>'
-        +'<div style="display:flex;gap:6px;margin:4px 0 6px">'+P.semanas.map(function(w,i){var bg=w.futura?'rgba(255,255,255,.05)':w.bateu?'linear-gradient(135deg,#4cc38a,#2f9a68)':w.atual?'rgba(196,164,106,.25)':'rgba(240,122,122,.35)';return '<div style="flex:1;border-radius:10px;padding:7px 4px;text-align:center;background:'+bg+';font-size:.66rem"><b style="display:block;font-size:.9rem">'+(w.futura?'—':w.pts)+'</b>sem '+(i+1)+(w.meta&&!w.futura?'<br><small style="opacity:.7">meta '+w.meta+'</small>':'')+'</div>'}).join('')+'</div>'
+        +'<div style="display:flex;gap:6px;margin:4px 0 6px">'+P.semanas.map(function(w,i){var bg=w.futura?'rgba(255,255,255,.05)':w.bateu?'linear-gradient(135deg,#4cc38a,#2f9a68)':w.atual?'rgba(196,164,106,.25)':'rgba(240,122,122,.35)';return '<div style="flex:1;border-radius:10px;padding:7px 4px;text-align:center;background:'+bg+';font-size:.66rem"><b style="display:block;font-size:.9rem">'+(w.futura?'—':fx(w.pts))+'</b>sem '+(i+1)+(w.meta&&!w.futura?'<br><small style="opacity:.7">meta '+fx(w.meta)+'</small>':'')+'</div>'}).join('')+'</div>'
         +'<div class="sub" style="color:'+(cores[P.st]||'')+'">'+P.txt+(P.ehLider?' · 🥇 você está liderando!':'')+'</div>'}
       if(m.medalhas.length)h+='<div class="med">'+m.medalhas.map(function(x,i){return '<span style="animation-delay:'+(i*.12)+'s">'+x.i+' '+x.t+'</span>'}).join('')+'</div>';
-      if(m.rank.length>1){var mx=Math.max.apply(null,m.rank.map(function(r){return r.pts}))||1;h+='<div class="sec">Ranking da semana</div>'+m.rank.map(function(r,i){return '<div class="rk'+(i+1===m.pos?' eu':'')+'"><i>'+(['🥇','🥈','🥉'][i]||(i+1))+'</i><span style="width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+r.nome+'</span><div class="bar"><u style="width:'+Math.round(r.pts/mx*100)+'%"></u></div><span>'+r.pts+'</span></div>'}).join('')}
+      if(m.rank.length>1){var mx=Math.max.apply(null,m.rank.map(function(r){return r.pts}))||1;h+='<div class="sec">Ranking da semana</div>'+m.rank.map(function(r,i){return '<div class="rk'+(i+1===m.pos?' eu':'')+'"><i>'+(['🥇','🥈','🥉'][i]||(i+1))+'</i><span style="width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+r.nome+'</span><div class="bar"><u style="width:'+Math.round(r.pts/mx*100)+'%"></u></div><span>'+fx(r.pts)+'</span></div>'}).join('')}
       if(m.hist.length){var hm=Math.max.apply(null,m.hist.map(function(x){return x.pts}).concat([m.meta]))||1;h+='<div class="sec">Últimas semanas</div><div class="hs">'+m.hist.map(function(x){return '<div class="'+(x.pts>=m.meta?'ok':'')+'" style="height:'+Math.max(6,Math.round(x.pts/hm*60))+'px" title="'+x.pts+'"></div>'}).join('')+'</div>'}
-      if(m.tarefas.length)h+='<div class="sec">O que você fez nesta semana</div>'+m.tarefas.map(function(t){return '<div class="tf"><span>'+t.tipo+' · '+t.nome+'</span><b>+'+t.pts+'</b></div>'}).join('');
+      if(m.tarefas.length)h+='<div class="sec">O que você fez nesta semana</div>'+m.tarefas.map(function(t){return '<div class="tf"><span>'+t.tipo+' · '+t.nome+'</span><b>+'+fx(t.pts)+'</b></div>'}).join('');
       h+='<details style="margin-top:10px"><summary style="font-size:.76rem;color:var(--t2)">Como ganhar pontos</summary><div class="rg" style="margin-top:6px">'+m.regras.map(function(r){return '<span>'+r[0]+'</span><b>'+r[1]+'</b>'}).join('')+'</div></details>';
       C.innerHTML=h;C.hidden=false;C.classList.toggle('festa',m.pct>=100);
-      requestAnimationFrame(function(){var a=document.getElementById('mArc');if(a)a.style.strokeDashoffset=String(L*(1-pc/100));var e=document.getElementById('mPts'),n=0,alvo=m.pts,st=Math.max(1,Math.ceil(alvo/30));var iv=setInterval(function(){n=Math.min(alvo,n+st);if(e)e.textContent=n;if(n>=alvo)clearInterval(iv)},30)});
+      requestAnimationFrame(function(){var a=document.getElementById('mArc');if(a)a.style.strokeDashoffset=String(L*(1-pc/100));var e=document.getElementById('mPts'),n=0,alvo=m.pts,st=Math.max(1,Math.ceil(alvo/30));var iv=setInterval(function(){n=Math.min(alvo,n+st);if(e)e.textContent=fx(n);if(n>=alvo)clearInterval(iv)},30)});
     }).catch(function(){});
   }
   // ── v411: minhas tarefas de hoje (botões, sem precisar escrever no WhatsApp) ──
