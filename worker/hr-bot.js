@@ -11093,6 +11093,52 @@ async function bolPdfDoBoleto(env, x) { // v498: PDF profissional do boleto (com
 // ═════════════════════════════════════════════════════════════════════════════
 async function zlibInflar(bytes) { const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate')); return new Uint8Array(await new Response(s).arrayBuffer()); }
 async function zlibComprimir(bytes) { const s = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate')); return new Uint8Array(await new Response(s).arrayBuffer()); }
+// PNG → { w, h, rgb } (qualquer profundidade: 1, 2, 4, 8 ou 16 bits; cinza, paleta, RGB, com ou sem transparência → fundo branco)
+async function pngDecodificar(bytes) {
+  if (!bytes || bytes[0] !== 0x89 || bytes[1] !== 0x50) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); let p = 8, w = 0, h = 0, prof = 0, tipo = 0, entrel = 0, pal = null, trns = null; const idat = [];
+  while (p + 8 <= bytes.length) { const len = dv.getUint32(p), t = String.fromCharCode(...bytes.slice(p + 4, p + 8)), d = bytes.slice(p + 8, p + 8 + len);
+    if (t === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); prof = d[8]; tipo = d[9]; entrel = d[12]; } else if (t === 'PLTE') pal = d; else if (t === 'tRNS') trns = d; else if (t === 'IDAT') idat.push(d); else if (t === 'IEND') break;
+    p += 12 + len; }
+  if (entrel || !w || !h) return null;
+  const nc = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[tipo]; if (!nc) return null;
+  const bitsPx = nc * prof, lin = Math.ceil(w * bitsPx / 8), bpp = Math.max(1, Math.ceil(bitsPx / 8));
+  const tot = idat.reduce((s, x) => s + x.length, 0), z = new Uint8Array(tot); let o = 0; for (const x of idat) { z.set(x, o); o += x.length; }
+  const raw = await zlibInflar(z), lin8 = new Uint8Array(lin * h); let prev = new Uint8Array(lin);
+  for (let y = 0; y < h; y++) { const f = raw[y * (lin + 1)], cur = raw.subarray(y * (lin + 1) + 1, (y + 1) * (lin + 1)), out = new Uint8Array(lin);
+    for (let x = 0; x < lin; x++) { const a = x >= bpp ? out[x - bpp] : 0, b = prev[x], c = x >= bpp ? prev[x - bpp] : 0; let v = cur[x];
+      if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1; else if (f === 4) { const pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      out[x] = v & 255; }
+    lin8.set(out, y * lin); prev = out; }
+  const amostra = (y, i) => { // i-ésima amostra da linha y (normalizada para 0..255, exceto índice de paleta)
+    if (prof === 8) return lin8[y * lin + i]; if (prof === 16) return lin8[y * lin + i * 2];
+    const bit = i * prof, byte = lin8[y * lin + (bit >> 3)], v = (byte >> (8 - prof - (bit & 7))) & ((1 << prof) - 1);
+    return tipo === 3 ? v : Math.round(v * 255 / ((1 << prof) - 1)); };
+  const rgb = new Uint8Array(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, s0 = x * nc; let r, g, b, al = 255;
+    if (tipo === 0) { r = g = b = amostra(y, s0); } else if (tipo === 4) { r = g = b = amostra(y, s0); al = amostra(y, s0 + 1); }
+    else if (tipo === 2) { r = amostra(y, s0); g = amostra(y, s0 + 1); b = amostra(y, s0 + 2); } else if (tipo === 6) { r = amostra(y, s0); g = amostra(y, s0 + 1); b = amostra(y, s0 + 2); al = amostra(y, s0 + 3); }
+    else { const k = amostra(y, s0); r = pal ? pal[k * 3] : 0; g = pal ? pal[k * 3 + 1] : 0; b = pal ? pal[k * 3 + 2] : 0; if (trns && k < trns.length) al = trns[k]; }
+    rgb[i * 3] = (r * al + 255 * (255 - al)) / 255; rgb[i * 3 + 1] = (g * al + 255 * (255 - al)) / 255; rgb[i * 3 + 2] = (b * al + 255 * (255 - al)) / 255; }
+  return { w, h, rgb };
+}
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+async function pngCodificar(w, h, rgb) { // PNG RGB 8 bits comum (o que o WhatsApp aceita)
+  const lin = w * 3, raw = new Uint8Array((lin + 1) * h); for (let y = 0; y < h; y++) { raw[y * (lin + 1)] = 0; raw.set(rgb.subarray(y * lin, (y + 1) * lin), y * (lin + 1) + 1); }
+  const idat = await zlibComprimir(raw), partes = [Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10])];
+  const chunk = (tp, d) => { const b = new Uint8Array(12 + d.length), v = new DataView(b.buffer); v.setUint32(0, d.length); for (let i = 0; i < 4; i++) b[4 + i] = tp.charCodeAt(i); b.set(d, 8); v.setUint32(8 + d.length, crc32(b.subarray(4, 8 + d.length))); partes.push(b); };
+  const ih = new Uint8Array(13), iv = new DataView(ih.buffer); iv.setUint32(0, w); iv.setUint32(4, h); ih[8] = 8; ih[9] = 2; chunk('IHDR', ih); chunk('IDAT', idat); chunk('IEND', new Uint8Array(0));
+  const out = new Uint8Array(partes.reduce((s, x) => s + x.length, 0)); let o = 0; for (const x of partes) { out.set(x, o); o += x.length; } return out;
+}
+// QR do Asaas (base64) → PNG comum, ampliado e com margem branca: { png, img (para o PDF) }
+async function qrLimpo(b64) {
+  try { const d = await pngDecodificar(Uint8Array.from(atob(b64), c => c.charCodeAt(0))); if (!d) return null;
+    const k = Math.max(1, Math.ceil(560 / Math.max(d.w, d.h))), mg = 28, W2 = d.w * k + 2 * mg, H2 = d.h * k + 2 * mg, out = new Uint8Array(W2 * H2 * 3).fill(255);
+    for (let y = 0; y < d.h * k; y++) for (let x = 0; x < d.w * k; x++) { const si = (((y / k) | 0) * d.w + ((x / k) | 0)) * 3, di = ((y + mg) * W2 + x + mg) * 3; out[di] = d.rgb[si]; out[di + 1] = d.rgb[si + 1]; out[di + 2] = d.rgb[si + 2]; }
+    return { png: await pngCodificar(W2, H2, out), img: { w: d.w, h: d.h, cs: 'DeviceRGB', filtro: 'FlateDecode', dados: await zlibComprimir(d.rgb) } };
+  } catch (e) { console.log('[BOL] QR:', e.message); return null; }
+}
 // imagem → objeto de imagem do PDF. JPEG vai direto (DCTDecode); PNG é decodificado e regravado em RGB (fundo branco)
 async function pdfImagem(bytes) {
   if (!bytes || bytes.length < 24) return null;
@@ -11102,26 +11148,8 @@ async function pdfImagem(bytes) {
       i += 2 + len; }
     return null;
   }
-  if (bytes[0] !== 0x89 || bytes[1] !== 0x50) return null; // PNG
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); let p = 8, w = 0, h = 0, prof = 0, tipo = 0, entrel = 0, pal = null, trns = null; const idat = [];
-  while (p + 8 <= bytes.length) { const len = dv.getUint32(p), t = String.fromCharCode(...bytes.slice(p + 4, p + 8)), d = bytes.slice(p + 8, p + 8 + len);
-    if (t === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); prof = d[8]; tipo = d[9]; entrel = d[12]; } else if (t === 'PLTE') pal = d; else if (t === 'tRNS') trns = d; else if (t === 'IDAT') idat.push(d); else if (t === 'IEND') break;
-    p += 12 + len; }
-  if (prof !== 8 || entrel) return null;
-  const nc = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[tipo]; if (!nc) return null;
-  const tot = idat.reduce((s, x) => s + x.length, 0), z = new Uint8Array(tot); let o = 0; for (const x of idat) { z.set(x, o); o += x.length; }
-  const raw = await zlibInflar(z), lin = w * nc, px = new Uint8Array(lin * h); let prev = new Uint8Array(lin);
-  for (let y = 0; y < h; y++) { const f = raw[y * (lin + 1)], cur = raw.subarray(y * (lin + 1) + 1, (y + 1) * (lin + 1)), out = new Uint8Array(lin);
-    for (let x = 0; x < lin; x++) { const a = x >= nc ? out[x - nc] : 0, b = prev[x], c = x >= nc ? prev[x - nc] : 0; let v = cur[x];
-      if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1; else if (f === 4) { const pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
-      out[x] = v & 255; }
-    px.set(out, y * lin); prev = out; }
-  const rgb = new Uint8Array(w * h * 3);
-  for (let i = 0; i < w * h; i++) { let r, g, b, al = 255; const s = i * nc;
-    if (tipo === 0) { r = g = b = px[s]; } else if (tipo === 4) { r = g = b = px[s]; al = px[s + 1]; } else if (tipo === 2) { r = px[s]; g = px[s + 1]; b = px[s + 2]; } else if (tipo === 6) { r = px[s]; g = px[s + 1]; b = px[s + 2]; al = px[s + 3]; }
-    else { const k = px[s]; r = pal ? pal[k * 3] : 0; g = pal ? pal[k * 3 + 1] : 0; b = pal ? pal[k * 3 + 2] : 0; if (trns && k < trns.length) al = trns[k]; }
-    rgb[i * 3] = (r * al + 255 * (255 - al)) / 255; rgb[i * 3 + 1] = (g * al + 255 * (255 - al)) / 255; rgb[i * 3 + 2] = (b * al + 255 * (255 - al)) / 255; }
-  return { w, h, cs: 'DeviceRGB', filtro: 'FlateDecode', dados: await zlibComprimir(rgb) };
+  const d = await pngDecodificar(bytes); if (!d) return null;
+  return { w: d.w, h: d.h, cs: 'DeviceRGB', filtro: 'FlateDecode', dados: await zlibComprimir(d.rgb) };
 }
 async function pdfLogoHR(env) { // a logo original (do app) para os PDFs
   try { const cat = await siteLerCatalogo(env); const f = String((cat && cat.emp && cat.emp.logoUrl) || ''); const m = f.match(/^data:image\/[a-z+]+;base64,(.+)$/);
@@ -11218,7 +11246,7 @@ async function bolPdfHR(env, b, prefEntrada) {
   const its = [];
   for (const x of b.parcelas.filter(p => !['cancelada', 'estornada'].includes(p.st))) {
     const [qr, lf] = await Promise.all([asaasApi(env, '/payments/' + x.id + '/pixQrCode').catch(() => null), asaasApi(env, '/payments/' + x.id + '/identificationField').catch(() => null)]);
-    its.push({ n: x.n, de: b.parcelas.length, venc: x.venc, valor: x.valor, linha: lf && lf.identificationField || '', barras: lf && lf.barCode || '', pix: qr && qr.payload || '', qr: qr && qr.encodedImage ? await pdfImagem(Uint8Array.from(atob(qr.encodedImage), c => c.charCodeAt(0))).catch(() => null) : null });
+    its.push({ n: x.n, de: b.parcelas.length, venc: x.venc, valor: x.valor, linha: lf && lf.identificationField || '', barras: lf && lf.barCode || '', pix: qr && qr.payload || '', qr: qr && qr.encodedImage ? ((await qrLimpo(qr.encodedImage)) || {}).img || null : null });
   }
   if (!its.length) return null;
   return pdfCarneHR(env, { nome: b.nome, projeto: b.projeto || '', cnpj: env.EMPRESA_CNPJ || '64.639.182/0001-28', benef: 'HR MARMORES E GRANITOS - PA', end: 'Av. Rodolfo de Queiroz Filho, 653, Centro, Pilão Arcado – BA', parcelas: its });
@@ -11517,20 +11545,21 @@ async function bolTesteCriar(env, from, nome, cpf) { // passo 1: cobrança da EN
 // v502: cobrança da entrada para o cliente — texto curto + cartão de Pix do WhatsApp + PDF da HR com o QR Code
 async function bolEntradaMandar(env, to, e) {
   const pn = nomeDeTratamento(e.nome), texto = `${e.prefixo || ''}${pn ? pn + ', p' : 'P'}ara confirmar o seu pedido, a entrada é de *R$ ${reais(e.valor)}*. Assim que o Pix cair, eu já te mando o carnê com os boletos do restante.`;
-  const nativo = await pixCartaoNativo(env, to, { ref: e.ref, valor: e.valor, code: e.code, texto });
+  const nativo = env.PIX_NATIVO === '1' ? await pixCartaoNativo(env, to, { ref: e.ref, valor: e.valor, code: e.code, texto }) : false; // o cartão nativo só com a conta liberada pela Meta
   if (!nativo) { // v503: como o Pix do Mercado Pago: imagem do QR + botão "Copiar Pix" (o código só vai se o cliente tocar)
     const bid = 'bolpix|' + String(e.ref).slice(0, 40); let foi = false;
     if (e.code) await env.HR_KV.put('bolpix:' + String(e.ref).slice(0, 40), e.code, { expirationTtl: 30 * 86400 }).catch(() => {});
     const corpo = texto + '\n\nPague pelo QR Code' + (e.code ? ' ou toque em *Copiar Pix* aqui embaixo.' : '.') + ' O pagamento é confirmado aqui na hora.';
     const botoes = e.code ? { buttons: [{ type: 'reply', reply: { id: bid, title: 'Copiar Pix' } }] } : null;
-    if (e.qrB64) try { const mid = await subirMidiaMeta(env, Uint8Array.from(atob(e.qrB64), c => c.charCodeAt(0)), 'image/png', 'pix.png');
+    const ql = e.qrB64 ? await qrLimpo(e.qrB64) : null;
+    if (ql) try { const mid = await subirMidiaMeta(env, ql.png, 'image/png', 'pix.png');
       if (botoes) await postarMsg(env, to, { type: 'interactive', interactive: { type: 'button', header: { type: 'image', image: { id: mid } }, body: { text: corpo }, action: botoes } });
       else await postarMsg(env, to, { type: 'image', image: { id: mid, caption: corpo.replace(/\*/g, '') } });
       foi = true; } catch (err) { console.log('[BOL] QR da entrada:', err.message); }
     if (!foi && botoes) try { await postarMsg(env, to, { type: 'interactive', interactive: { type: 'button', body: { text: corpo }, action: botoes } }); foi = true; } catch (err) { console.log('[BOL] botão da entrada:', err.message); }
     if (!foi) { await enviar(env, to, texto + '\nCopie o código Pix da próxima mensagem e cole no app do seu banco (Pix > Pix Copia e Cola).'); if (e.code) await enviarTextoPuro(env, to, e.code); }
   }
-  try { const qr = e.qrB64 ? await pdfImagem(Uint8Array.from(atob(e.qrB64), c => c.charCodeAt(0))) : null;
+  try { const qr = e.qrB64 ? ((await qrLimpo(e.qrB64)) || {}).img || null : null;
     const pdf = await pdfCarneHR(env, { nome: e.nome, projeto: e.projeto || '', cnpj: env.EMPRESA_CNPJ || '64.639.182/0001-28', benef: 'HR MARMORES E GRANITOS - PA', end: 'Av. Rodolfo de Queiroz Filho, 653, Centro, Pilão Arcado – BA', parcelas: [{ entrada: 1, venc: e.venc, valor: e.valor, qr, pix: e.code }] });
     await bolMandarPdf(env, to, pdf, 'Entrada HR Marmores e Granitos.pdf', 'Entrada · HR Mármores e Granitos');
   } catch (err) { console.log('[BOL] PDF da entrada:', err.message); }
