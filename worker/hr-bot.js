@@ -1,3 +1,4 @@
+// v531 (08/12/2026): pontos extras (túmulo) só entram no cálculo geral, não quando o cálculo é de um pedido só (não duplica)
 // v530 (08/12/2026): ponto — dia que já passou com só entrada + "saída para o almoço" depois das 14h vira entrada + SAÍDA (pegou direto, sem almoço); corrige os últimos 20 dias de todos uma vez
 // v529 (08/12/2026): HR Ponto — o quadro da quinzena/decêndio mostra o SALDO (trabalhei − esperado) em vez de só somar as horas a mais (Gibson via +10h12 com saldo de +2h04)
 // v528 (08/12/2026): app HR Ponto — pontos sem número quebrado (21,6 e não 21.599999999999998) e com vírgula; tarefa de serviço já entregue some de "Minhas tarefas"
@@ -12748,7 +12749,7 @@ async function metasPontos(env, de, ate, lista) { globalThis.__envRegua = env; a
       else for (const id of x.por) add(String(id), cada, rotX, p, x.ts, ex);
     }
   }
-  for (const x of await ptsExtraLer(env)) { const d = diaDe(x.ts); if (d >= de && d <= ate && !x.anulado) add(String(x.fid), +x.pts || 0, '⭐ ' + (x.motivo || 'pontos extras'), { nome: x.cliente || x.motivo || 'extra', id: null }, x.ts, null); } // v522: dia de trabalho / pontos dados pelo Sr. Hangel
+  if (!lista) for (const x of await ptsExtraLer(env)) { const d = diaDe(x.ts); if (d >= de && d <= ate && !x.anulado) add(String(x.fid), +x.pts || 0, '⭐ ' + (x.motivo || 'pontos extras'), { nome: x.cliente || x.motivo || 'extra', id: null }, x.ts, null); } // v522: dia de trabalho / pontos dados pelo Sr. Hangel
   try { if (env.HR_DB) { const rs = await env.HR_DB.prepare('SELECT func, cliente, ts FROM perda WHERE dia BETWEEN ? AND ?').bind(de, ate).all(); for (const x of rs.results || []) if (x.func) add(String(x.func), -1, '💥 quebra/perda', { nome: x.cliente || 'peça', id: null }, x.ts, null); } } catch (_) {} // v181
   return out;
 }
