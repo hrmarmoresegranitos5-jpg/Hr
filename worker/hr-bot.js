@@ -24568,7 +24568,7 @@ async function tratarMensagemBase(env, m, ctx) {
     if (await pontoRespostaTexto(env, from, msg).catch(e => { console.log('[PONTO] texto:', e.message); return false; })) return; // v123
     if (await pqRespostaDono(env, from, bruto, msg).catch(e => { console.log('[PQ] resposta do dono:', e.message); return false; })) return; // v119
     if (/\basaas\b|\bcarne\b|boletos? (dos? )?clientes?/.test(msg)) env._ctx && (env._ctx.asaasCmd = 1);
-    if (await bolComandoDono(env, from, bruto, msg).catch(async e => { console.log('[ASAAS] comando:', e.message); if (/\basaas\b/.test(msg)) await enviar(env, from, 'Erro no comando do Asaas: ' + String(e.message).slice(0, 200)).catch(() => {}); return /\basaas\b/.test(msg); })) return; // v442 · v444: erro aparece em vez da IA inventar
+    if (await bolComandoDono(env, from, bruto, msg).catch(async e => { console.log('[ASAAS] comando:', e.message); const visivel = /\basaas\b|\bboletos?\b|\bcarne\b|\bcobranca\b/.test(msg) || /\d{3}\D?\d{3}\D?\d{3}\D?\d{2}/.test(String(bruto)); if (visivel) await enviar(env, from, 'Erro no comando de boletos: ' + String(e.message).slice(0, 200)).catch(() => {}); return visivel; })) return; // v499: erro aparece // v442 · v444: erro aparece em vez da IA inventar
     if (await onbComandoDono(env, from, bruto, msg).catch(e => { console.log('[ONB] comando:', e.message); return false; })) return; // v143
     if (await fechComandoDono(env, from, bruto, msg).catch(e => { console.log('[FECH] comando:', e.message); return false; })) return; // v134
     if (await painelProdDono(env, from, msg).catch(e => { console.log('[PROD] painel:', e.message); return false; })) return; // v137
