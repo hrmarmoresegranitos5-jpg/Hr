@@ -634,7 +634,7 @@ function _helenaTel(v) {
   return '';
 }
 // entrada já recebida (em mãos) vale como a entrada combinada: o resto é que vai nos boletos
-function _bolComEntradaPaga(q) { var pg = +q._valorRecebido || 0; if (!(pg > 0.005)) return q; var c = Object.assign({}, q); c.bolEnt = Math.round(pg * 100) / 100; return c; }
+function _bolComEntradaPaga(q) { var pg = +q._valorRecebido || 0; if (!(pg > 0.005)) return q; var c = Object.assign({}, q); c.bolEnt = Math.round(pg * 100) / 100; c._entForaPix = 1; return c; }
 function _helenaCombinado(q) {
   var fp = q.formaPag || 'vista';
   if (fp === 'boleto') { var b = _boletoCalc(_bolComEntradaPaga(q)); return { forma: 'boleto', valor: b.total, bol: { n: b.n, ent: b.entrada, tot: b.total }, txt: (b.especial ? 'Entrada + boleto no valor à vista' : 'Entrada + boleto') + ' · entrada R$ ' + fm(b.entrada) + ' · ' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' (último R$ ' + fm(b.ultima) + ')' : '') + ' · total R$ ' + fm(b.total) + ' (com R$ ' + fm(b.taxa) + ' de taxas)' }; }
@@ -6990,7 +6990,7 @@ function _boletoCalc(q) {
   var _fx = +q.bolEnt > 0 && +q.bolEnt < base; // v495: entrada com valor combinado (ex.: R$ 800)
   var ent0 = _fx ? Math.round(+q.bolEnt * 100) / 100 : Math.round(base / 2 * 100) / 100;
   var max = _boletoMaxN(base - ent0), n = Math.max(1, Math.min(max, +q.bolN || max));
-  var taxa = Math.round((n * BOL_TX_BOLETO + ent0 * BOL_TX_PIX) * 100) / 100;
+  var taxa = Math.round((n * BOL_TX_BOLETO + (q._entForaPix ? 0 : ent0 * BOL_TX_PIX)) * 100) / 100; // entrada recebida em mãos: sem a taxa do Pix
   var total = Math.round((base + taxa) * 100) / 100;
   var ent = _fx ? ent0 : Math.round(total / 2 * 100) / 100, resto = Math.round((total - ent) * 100) / 100;
   var parc = Math.floor(resto / n * 100) / 100, ult = Math.round((resto - parc * (n - 1)) * 100) / 100;
