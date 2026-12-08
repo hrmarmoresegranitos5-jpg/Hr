@@ -1,3 +1,4 @@
+// v532 (08/12/2026): HR Ponto testado tela por tela — lembretes/push voltam a ligar (Service-Worker-Allowed), botão do tablet some do celular pessoal, "Terminei/Entreguei" não mostra falha quando só o aviso do WhatsApp falhou
 // v531 (08/12/2026): pontos extras (túmulo) só entram no cálculo geral, não quando o cálculo é de um pedido só (não duplica)
 // v530 (08/12/2026): ponto — dia que já passou com só entrada + "saída para o almoço" depois das 14h vira entrada + SAÍDA (pegou direto, sem almoço); corrige os últimos 20 dias de todos uma vez
 // v529 (08/12/2026): HR Ponto — o quadro da quinzena/decêndio mostra o SALDO (trabalhei − esperado) em vez de só somar as horas a mais (Gibson via +10h12 com saldo de +2h04)
@@ -37348,7 +37349,7 @@ async function rotaPonto(req, env, ctx, url) {
     if (p === '/ponto/manifest.json') return new Response(JSON.stringify({ name: 'HR Ponto', short_name: 'HR Ponto', start_url: '/ponto', scope: '/ponto', display: 'standalone', background_color: '#141415', theme_color: '#141415', icons: [{ src: '/ponto/icone.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: '/ponto/icone.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }] }), { headers: { 'Content-Type': 'application/manifest+json' } });
     if (p === '/ponto/icone.png') return new Response(Uint8Array.from(atob(PONTO_ICONE_PNG), c => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' } }); // v35
     if (p === '/ponto/icone.svg') return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#141415"/><circle cx="256" cy="256" r="150" fill="none" stroke="#c4a46a" stroke-width="28"/><path d="M256 170v95l60 40" fill="none" stroke="#ecd5a3" stroke-width="28" stroke-linecap="round"/></svg>', { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' } });
-    if (p === '/ponto/sw.js') return new Response(PONTO_SW, { headers: { 'Content-Type': 'application/javascript', 'Cache-Control': 'no-cache' } });
+    if (p === '/ponto/sw.js') return new Response(PONTO_SW, { headers: { 'Content-Type': 'application/javascript', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/ponto' } }); // v532: sem isso o navegador recusa o scope '/ponto' (o arquivo está em /ponto/) → lembretes e push do HR Ponto nunca ligavam
     if (p === '/ponto/hora') return J({ ts: Date.now() });
     if (p === '/ponto/vapid') return J({ pub: (await pushVapid(env)).pub }); // v35
     if (req.method !== 'POST' && p !== '/ponto/meu') return J({ erro: 'Método inválido.' }, 405);
@@ -37447,8 +37448,10 @@ async function rotaPonto(req, env, ctx, url) {
       if (!ped) return J({ erro: 'Não achei esse serviço. Atualize a tela.' }, 404);
       if (![ped.fabResp, ped.fab2Resp, ped.acabResp, ped.entResp, ...(ped.entAjud || [])].map(String).includes(id)) return J({ erro: 'Esse serviço não está com você. Fale com o Sr. Hangel.' }, 403);
       if (acao === 'inicio') { const k = b.etapa === 'acabamento' ? 'acabIni' : 'corteIni'; ped[k + 'Em'] = Date.now(); ped[k + 'Por'] = id; await salvarPedido(env, ped); return J({ ok: true, titulo: 'Começou', texto: (b.etapa === 'acabamento' ? 'Acabamento' : 'Corte') + ' anotado. Quando terminar, toque em Terminei.' }); }
-      if (acao === 'pronto') { await prodMarcarPronto(env, ped, tel, nome); return J({ ok: true, titulo: 'Terminado ✓', texto: 'Anotado. Os pontos entram quando o Sr. Hangel aprovar.' }); }
-      if (acao === 'entregue') { await prodMarcarEntregue(env, ped, tel, nome, ''); return J({ ok: true, titulo: 'Entrega anotada ✓', texto: 'Se a Helena pedir foto ou o recebimento, responda no WhatsApp.' }); }
+      // v532: se o WhatsApp falhar DEPOIS de marcar (Meta fora do ar), não mostra "Falha no servidor" — o serviço já ficou anotado; ele tentaria de novo e duplicaria
+      const marcou = async (e) => { const p2 = await lerPedido(env, ped.id).catch(() => null), sig = x => x ? [x.acabEm, x.fabProntoEm, x.prontoEm, x.entregueEm, (x.prodLog || []).length].join('|') : ''; if (p2 && sig(p2) !== sig(ped)) { console.log('[PONTO] tarefa marcada, aviso falhou:', e && e.message); return true; } return false; };
+      if (acao === 'pronto') { try { await prodMarcarPronto(env, JSON.parse(JSON.stringify(ped)), tel, nome); } catch (e) { if (!(await marcou(e))) throw e; } return J({ ok: true, titulo: 'Terminado ✓', texto: 'Anotado. Os pontos entram quando o Sr. Hangel aprovar.' }); }
+      if (acao === 'entregue') { try { await prodMarcarEntregue(env, JSON.parse(JSON.stringify(ped)), tel, nome, ''); } catch (e) { if (!(await marcou(e))) throw e; } return J({ ok: true, titulo: 'Entrega anotada ✓', texto: 'Se a Helena pedir foto ou o recebimento, responda no WhatsApp.' }); }
       return J({ erro: 'Ação inválida.' }, 400);
     }
     if (p === '/ponto/metas') { const mp = await metaPainel(env, dev.funcId); mp.premio = await premioPainelFunc(env, dev.funcId).catch(() => null); const arr = v => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : Array.isArray(v) ? v.map(arr) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, arr(x)])) : v; return J(arr(mp)); } // v147/v148 · v528: sem 21.599999999999998
@@ -38302,7 +38305,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
 .kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.kgrid button{padding:22px 10px;border-radius:16px;border:1.5px solid var(--ouro,#c4a46a);background:var(--s1,#1e1e20);color:var(--tx,#f2efe8);font:inherit;font-size:1.15rem;font-weight:800;cursor:pointer}.kgrid button:active{transform:scale(.97)}.kgrid small{display:block;font-size:.72rem;font-weight:500;color:var(--t2,#aaa);margin-top:4px}
 #shPrev{display:block;max-width:100%;max-height:200px;margin:10px auto 0;border-radius:10px}#shPrev[hidden]{display:none}
 .cam[hidden]{display:none}
-</style></head><body>
+[hidden]{display:none!important} /* v532: .outro{display:block} vencia o hidden e o "Voltar para os nomes" do tablet aparecia no celular de todos */</style></head><body>
 <div class="top"><b>HR Ponto</b><span>__EMPRESA__</span></div>
 
 <div id="telaAtivar" hidden>
@@ -38478,15 +38481,15 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
     if(R&&R.dias){
       var T=R.total||{};
       $('resT').textContent=(R.label||'Meu período')+' · '+per(R);
-      var SD=T.saldo!=null?T.saldo:(T.extra||0)-(T.menos||0); // v529: o que vale é o saldo (as horas a menos descontam das extras)
-      $('resNum').innerHTML='<div>Trabalhei<b>'+hm2(T.feito)+'</b></div><div>Esperado<b>'+hm2(T.esperado)+'</b></div><div class="x"'+(SD<0?' style="color:var(--warn)"':'')+'>Saldo<b'+(SD<0?' style="color:#f07a7a"':'')+'>'+(SD>=0?'+':'−')+hm2(Math.abs(SD))+'</b></div>'
+      var SD=T.saldo!=null?T.saldo:(T.esperado==null?null:(T.extra||0)-(T.menos||0)); // v529: o que vale é o saldo (as horas a menos descontam das extras)
+      $('resNum').innerHTML='<div>Trabalhei<b>'+hm2(T.feito)+'</b></div><div>Esperado<b>'+(T.esperado==null?'—':hm2(T.esperado))+'</b></div><div class="x">Saldo<b'+(SD!=null&&SD<0?' style="color:#f07a7a"':'')+'>'+(SD==null?'—':(SD>=0?'+':'−')+hm2(Math.abs(SD)))+'</b></div>'
         +((T.extra||T.menos)?'<div style="grid-column:1/-1;background:none;padding:2px 4px;font-size:.76rem;color:var(--t2);text-align:center">Horas a mais: +'+hm2(T.extra||0)+' · Horas a menos: −'+hm2(T.menos||0)+'<br><small>As horas a menos descontam das extras no pagamento.</small></div>':'');
       $('res').innerHTML=(R.dias.length?tabela(R):'<div class="lin"><small>Nenhuma batida neste período ainda.</small></div>')+'<div class="leg">Horas em cinza ainda não foram conferidas pelo RH. O valor que vale para o pagamento é o do RH.</div>';
       $('resCard').hidden=false;
     }
     var RL=j.relatorio;
     if(RL&&RL.dias&&!offline){
-      $('relT').textContent='📋 Relatório do '+RL.label+' · '+per(RL);
+      $('relT').textContent='📋 Relatório '+(/ª/.test(RL.label||'')?'da ':'do ')+RL.label+' · '+per(RL);
       $('relTab').innerHTML=(RL.valor!=null?'<div style="font-size:1.05rem;font-weight:800;margin:2px 0 10px;color:var(--claro)">💰 '+(RL.pago?'Já quitado':'Você vai receber R$ '+Number(RL.valor).toFixed(2).replace('.',','))+'</div>':'')+tabela(RL);
       if(RL.status==='aprovado')$('relBt').innerHTML='<div class="leg" style="color:var(--ok);font-size:.85rem">✅ Você aprovou este relatório. Obrigada!</div>';
       else $('relBt').innerHTML=(RL.status==='duvida'?'<div class="leg" style="color:var(--warn)">Você marcou dúvida. A secretária responde pelo WhatsApp.</div>':'<div class="leg">Confira os seus horários e as horas extras.</div>')+'<div class="relbt"><button type="button" class="sim" data-a="ok">✅ Está certo</button><button type="button" class="nao" data-a="duvida">❓ Tenho dúvida</button></div>';
