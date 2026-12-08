@@ -10768,6 +10768,11 @@ async function onbClienteMsg(env, from, m) {
   const btn = m.type === 'interactive' ? (m.interactive?.button_reply?.id || '') : '';
   if (btn.startsWith('onb_ct_ok|')) return onbContratoAceito(env, o, from);
   if (btn.startsWith('onb_ct_dv|')) { await enviar(env, from, 'Claro! Qual é a sua dúvida sobre o contrato? Pode escrever ou mandar áudio.'); return true; }
+  if (btn.startsWith('onb_dc_ok|') && o.etapa === 'dados_conf') return onbDadosConfirmados(env, o, from); // v504
+  if (btn.startsWith('onb_dc_no|') && o.etapa === 'dados_conf') { o.etapa = 'dados'; await onbSalvar(env, o); await enviar(env, from, 'Sem problema! Me mande só o que está errado, já com o dado certo (por exemplo: o CPF certo é 123.456.789-09).'); return true; }
+  if (o.etapa === 'dados_conf' && m.type === 'text') { const t = normaliza(String(m.text?.body || ''));
+    if (/^(sim|isso|ok|certo|esta certo|ta certo|tudo certo|correto|esta correto|confirmo|pode seguir|pode)\b/.test(t) && t.split(' ').length <= 5) return onbDadosConfirmados(env, o, from);
+    o.etapa = 'dados'; await onbSalvar(env, o); } // mandou correção: volta a ler os dados
   if (btn.startsWith('onb_cf|')) { o.formaPag = btn.split('|')[2]; await onbSalvar(env, o); await enviar(env, from, `Anotado: ${ONB_FP_TXT[o.formaPag]}. 👍`); await onbAvancar(env, o); return true; }
   if (!['dados', 'forma_cli'].includes(o.etapa)) return false;
   let texto = m.type === 'text' ? String(m.text?.body || '') : (m._texto || '');
@@ -10788,9 +10793,20 @@ async function onbClienteMsg(env, from, m) {
     o.cpfPedido = (o.cpfPedido || 0) + (falta.some(f => /^CPF/.test(f)) ? 1 : 0); await onbSalvar(env, o);
     await enviar(env, from, `Obrigada${pn ? ', ' + pn : ''}! Anotei. Só falta: ${falta.join(', ')}.`); return true;
   }
-  await enviar(env, from, `Perfeito${pn ? ', ' + pn : ''}! Recebi tudo:\n• ${o.dados.nome || o.nome}${o.dados.cpf ? '\n• CPF ' + cpfFmt(o.dados.cpf) : ''}\n• ${o.dados.end}${o.dados.cidade && !normaliza(o.dados.end).includes(normaliza(o.dados.cidade)) ? ', ' + o.dados.cidade : ''}`);
+  o.etapa = 'dados_conf'; await onbSalvar(env, o); // v504: o cliente confere antes de seguir
+  await onbPedirConfirmacao(env, o);
+  return true;
+}
+async function onbPedirConfirmacao(env, o) {
+  const pn = nomeDeTratamento(o.dados.nome || o.nome), d = o.dados;
+  await enviarComBotoes(env, o.num, `${pn ? pn + ', c' : 'C'}onfira os seus dados, por favor. Eles vão no contrato${o.formaPag === 'boleto' ? ' e nos boletos' : ''}:\n\n*Nome:* ${d.nome || o.nome}\n*CPF:* ${d.cpf ? cpfFmt(d.cpf) : '—'}\n*Endereço:* ${d.end || '—'}${d.cidade && !normaliza(d.end || '').includes(normaliza(d.cidade)) ? ', ' + d.cidade : ''}\n\nEstá tudo certo?`,
+    [{ id: 'onb_dc_ok|' + o.num, titulo: 'Está certo' }, { id: 'onb_dc_no|' + o.num, titulo: 'Corrigir' }]);
+}
+async function onbDadosConfirmados(env, o, from) {
+  const pn = nomeDeTratamento(o.dados.nome || o.nome);
   o.etapa = 'dados_ok'; await onbSalvar(env, o);
-  await cadastrarClienteApp(env, o.dados.nome || o.nome, num, { cidade: o.dados.cidade || '', end: o.dados.end || '' }).catch(() => {});
+  await enviar(env, from, `Obrigada${pn ? ', ' + pn : ''}! Dados confirmados. ✅`);
+  await cadastrarClienteApp(env, o.dados.nome || o.nome, o.num, { cidade: o.dados.cidade || '', end: o.dados.end || '' }).catch(() => {});
   await onbAvancar(env, o);
   return true;
 }
@@ -11555,9 +11571,8 @@ async function bolComandoDono(env, from, bruto, msg) {
     if (cpf && nome.split(' ').length < 2) { const nn = await env.HR_KV.get('bolteste:nome').catch(() => null); if (nn) nome = nn; }
     if (cpf && nome.split(' ').length >= 2) {
       if (!cpfValido(cpf)) { await enviar(env, from, 'Esse CPF não confere (dígito verificador). Confira e mande de novo.'); return true; }
-      await env.HR_KV.delete('bolteste:aguarda');
-      await enviar(env, from, 'Gerando o boleto de teste no Asaas...');
-      try { await bolTesteCriar(env, from, nome.slice(0, 80), cpf); } catch (e) { await enviar(env, from, 'O Asaas recusou o teste: ' + String(e.message).slice(0, 200)); }
+      await env.HR_KV.put('bolteste:conf', JSON.stringify({ nome: nome.slice(0, 80), cpf }), { expirationTtl: 1800 }); // v504: confere antes de gerar
+      await enviarComBotoes(env, from, `[TESTE · o cliente confere os dados]\n\nConfira os seus dados, por favor. Eles vão no contrato e nos boletos:\n\n*Nome:* ${nome.slice(0, 80)}\n*CPF:* ${cpfFmt(cpf)}\n\nEstá tudo certo?`, [{ id: 'bolteste|ok', titulo: 'Está certo' }, { id: 'bolteste|no', titulo: 'Corrigir' }]);
       return true;
     }
   }
@@ -24643,6 +24658,13 @@ async function tratarMensagemBase(env, m, ctx) {
   if (!dono && !atenderClientes(env)) return; // modo só-dono: ignora os demais, sem responder
   ctx.cliente = !dono;
   { const bp = m.type === 'interactive' ? String(m.interactive?.button_reply?.id || '') : ''; // v503: "Copiar Pix" da entrada/boleto
+    if (/^bolteste\|/.test(bp) && dono) { let t = null; try { t = JSON.parse((await env.HR_KV.get('bolteste:conf')) || 'null'); } catch (_) {}
+      if (!t) { await enviar(env, from, 'Esse teste expirou. Mande: teste boleto'); return; }
+      if (bp.endsWith('|no')) { await env.HR_KV.delete('bolteste:conf'); await env.HR_KV.delete('bolteste:nome').catch(() => {}); await env.HR_KV.put('bolteste:aguarda', '1', { expirationTtl: 1800 }); await enviar(env, from, 'Sem problema! Me mande de novo o nome completo e o CPF certos.'); return; }
+      await env.HR_KV.delete('bolteste:conf'); await env.HR_KV.delete('bolteste:aguarda').catch(() => {}); await env.HR_KV.delete('bolteste:nome').catch(() => {});
+      await enviar(env, from, 'Dados confirmados. ✅ Gerando a cobrança da entrada no Asaas...');
+      try { await bolTesteCriar(env, from, t.nome, t.cpf); } catch (e) { await enviar(env, from, 'O Asaas recusou o teste: ' + String(e.message).slice(0, 200)); }
+      return; }
     if (/^bolpix\|/.test(bp)) { const cod = await env.HR_KV.get('bolpix:' + bp.slice(7)).catch(() => null);
       if (cod) { await enviarTextoPuro(env, from, cod); await enviar(env, from, 'Toque em *Copiar código Pix* na mensagem acima e cole no app do seu banco (Pix > Pix Copia e Cola).'); } else await enviar(env, from, 'Esse código Pix expirou. Me avise que eu mando um novo.'); return; } }
   // v24: estas três marcas só gravam quando mudaram (antes eram 3 gravações em TODA mensagem de cliente)
