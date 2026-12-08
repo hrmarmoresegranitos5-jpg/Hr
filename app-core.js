@@ -657,11 +657,26 @@ function _helenaAssumir(q, telBruto, cb) {
     .catch(function () { q._helenaEm = 0; DB.sv(); toast('Sem internet: tente de novo'); if (cb) cb(false); });
   return true;
 }
-function _helenaBlocoHtml(q, idTel, acao) {
+function _helenaOpcoesHtml(q) {
+  var fp = q.formaPag || 'vista', bt = function (on, ok) { return 'flex:1;padding:9px 4px;border-radius:9px;border:1px solid ' + (on ? 'var(--gold2,#C9A84C)' : 'var(--bd2)') + ';background:' + (on ? 'rgba(201,168,76,.18)' : 'var(--s2)') + ';color:' + (ok === false ? 'var(--t3)' : 'var(--tx)') + ';opacity:' + (ok === false ? .35 : 1) + ';font-family:Outfit,sans-serif;font-weight:' + (on ? 800 : 600) + ';font-size:.72rem;cursor:pointer;'; };
+  var lb = function (t) { return '<div style="font-size:.6rem;color:var(--t3);margin:8px 0 5px;">' + t + '</div>'; };
+  var formas = [['vista', 'À vista'], ['parcelado', 'Cartão'], ['boleto', 'Entrada + boleto']];
+  if (fp === 'misto') formas.push(['misto', '50% + juros']); if (fp === 'tres') formas.push(['tres', '3x HR']);
+  var h = lb('Forma de pagamento combinada:') + '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + formas.map(function (f) { return '<button type="button" onclick="window._stHelSet(\'forma\',\'' + f[0] + '\')" style="' + bt(fp === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>';
+  if (fp === 'boleto') {
+    var b = _boletoCalc(q);
+    h += lb('Base do cálculo:') + '<div style="display:flex;gap:6px;">' + [['', 'Valor do projeto'], ['vista', 'Valor à vista']].map(function (o) { return '<button type="button" onclick="window._stHelSet(\'base\',\'' + o[0] + '\')" style="' + bt((q.bolBase || '') === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    h += lb('Entrada (R$) · em branco = 50%:') + '<div style="display:flex;gap:6px;"><input id="_stHelEnt" inputmode="decimal" placeholder="50% · R$ ' + fm(Math.round(b.total / 2 * 100) / 100) + '" value="' + (b.livre ? String(q.bolEnt).replace('.', ',') : '') + '" onchange="window._stHelSet(\'ent\',this.value)" style="flex:1;min-width:0;padding:9px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.82rem;"><button type="button" onclick="window._stHelSet(\'ent\',\'\')" style="' + bt(!b.livre).replace('flex:1;', '') + 'padding:9px 12px;">50%</button></div>';
+    h += lb('Quantos boletos:') + '<div style="display:flex;gap:6px;">' + [1, 2, 3, 4, 5].map(function (n) { var ok = n <= b.max; return '<button type="button" ' + (ok ? 'onclick="window._stHelSet(\'n\',' + n + ')"' : 'disabled') + ' style="' + bt(n === b.n, ok) + '">' + n + '×</button>'; }).join('') + '</div>';
+  }
+  return '<div style="margin:-4px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--bd2);">' + h + '</div>';
+}
+function _helenaBlocoHtml(q, idTel, acao, opcoes) {
   var c = _helenaCombinado(q), ja = q._helenaEm && Date.now() - q._helenaEm < 30 * 86400000;
   return '<div style="background:rgba(201,168,76,.07);border:1px solid var(--gold3,#C9A84C);border-radius:12px;padding:12px 14px;margin:10px 0 14px;">'
     + '<div style="font-size:.62rem;letter-spacing:1px;text-transform:uppercase;color:var(--gold);font-weight:800;margin-bottom:6px;">Combinado no orçamento</div>'
     + '<div style="font-size:.78rem;color:var(--tx);line-height:1.5;margin-bottom:10px;">' + escH(c.txt) + '</div>'
+    + (opcoes ? _helenaOpcoesHtml(q) : '')
     + '<div style="font-size:.62rem;color:var(--t3);margin-bottom:5px;">WhatsApp do cliente (pode colar do jeito que vem):</div>'
     + '<input id="' + idTel + '" type="tel" inputmode="tel" value="' + escH(q.tel || '') + '" placeholder="+55 74 99999-9999" style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.9rem;margin-bottom:9px;">'
     + '<button type="button" onclick="' + acao + '" style="width:100%;padding:13px;border-radius:11px;border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;font-family:Outfit,sans-serif;font-weight:800;font-size:.86rem;cursor:pointer;">' + (ja ? '🤖 Mandar de novo para a Helena' : '🤖 Cliente aceitou · Helena dá continuidade') + '</button>'
@@ -746,12 +761,12 @@ function _abrirModalStatusOrc(q, tipo) {
   }
   h += '</div></div>';
 
-  if (isAceito) h += _helenaBlocoHtml(q, '_stHelTel', 'window._stModalHelena()');
+  if (isAceito) h += _helenaBlocoHtml(q, '_stHelTel', 'window._stModalHelena()', true);
   // ── valor recebido ──
   h += '<label style="display:block;font-size:.65rem;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:6px;">Valor recebido agora</label>';
   if (isAceito && totalOrc > 0.005) {
     h += '<div style="display:flex;gap:8px;margin-bottom:8px;">';
-    h += '<button type="button" data-stpct="50" onclick="window._stModalSetPct(50)" style="flex:1;padding:8px 6px;border-radius:9px;cursor:pointer;font-family:Outfit,sans-serif;font-size:.72rem;font-weight:'+(sugere50?'800':'600')+';border:1px solid '+(sugere50?'var(--gold3)':'var(--bd2)')+';background:'+(sugere50?'rgba(201,168,76,.15)':'var(--s2)')+';color:'+(sugere50?'var(--gold)':'var(--t3)')+';">50% entrada · R$ '+fm(totalOrc*_entFrac)+'</button>';
+    h += '<button type="button" data-stpct="50" onclick="window._stModalSetPct(50)" style="flex:1;padding:8px 6px;border-radius:9px;cursor:pointer;font-family:Outfit,sans-serif;font-size:.72rem;font-weight:'+(sugere50?'800':'600')+';border:1px solid '+(sugere50?'var(--gold3)':'var(--bd2)')+';background:'+(sugere50?'rgba(201,168,76,.15)':'var(--s2)')+';color:'+(sugere50?'var(--gold)':'var(--t3)')+';">'+(_bol && _bol.livre ? 'Entrada' : (_tres ? '1/3 entrada' : '50% entrada'))+' · R$ '+fm(totalOrc*_entFrac)+'</button>';
     h += '<button type="button" data-stpct="100" onclick="window._stModalSetPct(100)" style="flex:1;padding:8px 6px;border-radius:9px;cursor:pointer;font-family:Outfit,sans-serif;font-size:.72rem;font-weight:'+(!sugere50?'800':'600')+';border:1px solid '+(!sugere50?'var(--gold3)':'var(--bd2)')+';background:'+(!sugere50?'rgba(201,168,76,.15)':'var(--s2)')+';color:'+(!sugere50?'var(--gold)':'var(--t3)')+';">Valor cheio · R$ '+fm(totalOrc)+'</button>';
     h += '</div>';
   }
@@ -883,6 +898,17 @@ function _abrirModalStatusOrc(q, tipo) {
 
   window._stModalNaoPagou = function(){ _modal.remove(); _orcMarcarEntregue(q, true); };
   window._stModalSemEntrada = function(){ _modal.remove(); _aceitarSolPeitSemEntrada(q); };
+  window._stHelSet = function(k, v){
+    if (k === 'forma') { q.formaPag = v; if (v === 'boleto' && q.bolBase == null) q.bolBase = ''; }
+    else if (k === 'base') { q.bolBase = v || ''; }
+    else if (k === 'ent') { var x = parseFloat(String(v || '').replace(/[^\d,.]/g, '').replace(/\./g, '').replace(',', '.')); q.bolEnt = x > 0 ? Math.round(x * 100) / 100 : 0; }
+    else if (k === 'n') { q.bolN = +v; }
+    if (q.formaPag === 'boleto') q.bolN = _boletoCalc(q).n;
+    DB.sv();
+    var tel = document.getElementById('_stHelTel'), tv = tel ? tel.value : '', box = _modal.firstElementChild, st = box ? box.scrollTop : 0;
+    _modal.remove(); _abrirModalStatusOrc(q, 'aceito');
+    var nm = document.querySelector('[data-st-modal]'); if (nm) { var t2 = document.getElementById('_stHelTel'); if (t2 && tv) t2.value = tv; if (nm.firstElementChild) nm.firstElementChild.scrollTop = st; }
+  };
   window._stModalHelena = function(){ var el = document.getElementById('_stHelTel'); if (!_helenaTel(el ? el.value : q.tel)) { toast('Cole o WhatsApp do cliente (com DDD)'); if (el) el.focus(); return; } _helenaAssumir(q, el.value, function(ok){ if (ok) { _modal.remove(); if (q.status !== 'aceito') _aceitarSolPeitSemEntrada(q); } }); };
 
   window._stModalConfirmar = function() {
