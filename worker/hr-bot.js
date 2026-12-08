@@ -1,3 +1,4 @@
+// v529 (08/12/2026): HR Ponto — o quadro da quinzena/decêndio mostra o SALDO (trabalhei − esperado) em vez de só somar as horas a mais (Gibson via +10h12 com saldo de +2h04)
 // v528 (08/12/2026): app HR Ponto — pontos sem número quebrado (21,6 e não 21.599999999999998) e com vírgula; tarefa de serviço já entregue some de "Minhas tarefas"
 // v527 (08/12/2026): ponto de 02/12 com os horários de verdade (batidas offline do celular, tentativas fora da oficina avisadas ao dono e o que cada um disse à Helena) no lugar dos aproximados
 // v526 (08/12/2026): ponto de 02/12 de Gibson, Jefferson e Hugo (túmulo fora da cidade, 5h às 20h): lança o que faltou, mantém o que já foi batido
@@ -35850,7 +35851,7 @@ async function pontoResumo(env, funcId, hoje) {
   return pontoResumoDe(env, funcId, per, hoje);
 }
 async function pontoResumoDe(env, funcId, per, hoje) {
-  const dias = []; let d = per.di, tF = 0, tE = 0, tX = 0, temEsp = false;
+  const dias = []; let d = per.di, tF = 0, tE = 0, tX = 0, tM = 0, temEsp = false; // v529: tM = horas a menos nos dias já fechados
   while (d <= hoje && dias.length < 31) {
     const bat = (await pontoDia(env, d, funcId)).filter(b => b.status !== 'recusada');
     const of = (per.dias || {})[d] || {}, reg = (of.reg && of.reg.s && of.reg.h > 0) ? of.reg : null; // só dia fechado no RH vale como oficial
@@ -35861,9 +35862,10 @@ async function pontoResumoDe(env, funcId, per, hoje) {
     else if (linha.e && linha.s) { const t = pontoMin(linha.s) - pontoMin(linha.e) - ((linha.ai && linha.af) ? pontoMin(linha.af) - pontoMin(linha.ai) : 0); if (t > 0) { linha.feito = t; linha.extra = linha.esp != null ? Math.max(0, t - linha.esp) : null; } }
     if (linha.e || linha.s || linha.esp) dias.push(linha);
     if (linha.feito != null) tF += linha.feito; if (linha.extra) tX += linha.extra; if (linha.esp != null && (d < hoje || linha.feito != null)) { tE += linha.esp; temEsp = true; }
+    if (linha.esp > 0 && d < hoje) { const menos = Math.max(0, linha.esp - (linha.feito || 0)); if (menos) { tM += menos; linha.menos = menos; } } // v529: dia que faltou hora (ou sem batida) — desconta das extras no pagamento
     const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10);
   }
-  return { label: per.label, di: per.di, df: per.df, dias, total: { feito: tF, esperado: temEsp ? tE : null, extra: tX } };
+  return { label: per.label, di: per.di, df: per.df, dias, total: { feito: tF, esperado: temEsp ? tE : null, extra: tX, menos: tM, saldo: temEsp ? tF - tE : null } };
 }
 function pontoRostoRotulo(d) { return d == null ? '' : d <= 0.52 ? 'confere' : d <= 0.6 ? 'parecido' : 'diferente'; }
 
@@ -38421,16 +38423,18 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
     var tabela=function(R){
       var t='<table class="tab"><tr><th>Dia</th><th>Ent.</th><th>Alm.</th><th>Volta</th><th>Saída</th><th>Feito</th><th>Esper.</th><th>Extra</th></tr>';
       R.dias.slice().reverse().forEach(function(l){
-        t+='<tr><td>'+dd(l.data)+(l.aguardando?' <small>⏳</small>':'')+'</td><td>'+(l.e||'—')+'</td><td>'+(l.ai||'—')+'</td><td>'+(l.af||'—')+'</td><td>'+(l.s||'—')+'</td><td'+(l.oficial?'':' class="est"')+'>'+hm(l.feito)+'</td><td class="est">'+hm(l.esp)+'</td><td class="x">'+(l.extra?'+'+hm(l.extra):'—')+'</td></tr>'});
+        t+='<tr><td>'+dd(l.data)+(l.aguardando?' <small>⏳</small>':'')+'</td><td>'+(l.e||'—')+'</td><td>'+(l.ai||'—')+'</td><td>'+(l.af||'—')+'</td><td>'+(l.s||'—')+'</td><td'+(l.oficial?'':' class="est"')+'>'+hm(l.feito)+'</td><td class="est">'+hm(l.esp)+'</td><td class="x"'+(l.menos&&!l.extra?' style="color:#f07a7a"':'')+'>'+(l.extra?'+'+hm(l.extra):l.menos?'−'+hm(l.menos):'—')+'</td></tr>'});
       var T=R.total||{};
-      return t+'<tr class="tot"><td>Total</td><td colspan="4"></td><td>'+hm(T.feito)+'</td><td>'+hm(T.esperado)+'</td><td>'+(T.extra?'+'+hm(T.extra):'—')+'</td></tr></table>';
+      return t+'<tr class="tot"><td>Total</td><td colspan="4"></td><td>'+hm(T.feito)+'</td><td>'+hm(T.esperado)+'</td><td>'+(T.saldo!=null?(T.saldo>=0?'+':'−')+hm(Math.abs(T.saldo)):(T.extra?'+'+hm(T.extra):'—'))+'</td></tr></table>';
     };
     var per=function(R){var p1=R.di.split('-'),p2=R.df.split('-');return p1[2]+'/'+p1[1]+' a '+p2[2]+'/'+p2[1]};
     var R=j.resumo;
     if(R&&R.dias){
       var T=R.total||{};
       $('resT').textContent=(R.label||'Meu período')+' · '+per(R);
-      $('resNum').innerHTML='<div>Trabalhei<b>'+hm2(T.feito)+'</b></div><div>Esperado<b>'+hm2(T.esperado)+'</b></div><div class="x">Extras<b>'+(T.extra?'+'+hm2(T.extra):'0h00')+'</b></div>';
+      var SD=T.saldo!=null?T.saldo:(T.extra||0)-(T.menos||0); // v529: o que vale é o saldo (as horas a menos descontam das extras)
+      $('resNum').innerHTML='<div>Trabalhei<b>'+hm2(T.feito)+'</b></div><div>Esperado<b>'+hm2(T.esperado)+'</b></div><div class="x"'+(SD<0?' style="color:var(--warn)"':'')+'>Saldo<b'+(SD<0?' style="color:#f07a7a"':'')+'>'+(SD>=0?'+':'−')+hm2(Math.abs(SD))+'</b></div>'
+        +((T.extra||T.menos)?'<div style="grid-column:1/-1;background:none;padding:2px 4px;font-size:.76rem;color:var(--t2);text-align:center">Horas a mais: +'+hm2(T.extra||0)+' · Horas a menos: −'+hm2(T.menos||0)+'<br><small>As horas a menos descontam das extras no pagamento.</small></div>':'');
       $('res').innerHTML=(R.dias.length?tabela(R):'<div class="lin"><small>Nenhuma batida neste período ainda.</small></div>')+'<div class="leg">Horas em cinza ainda não foram conferidas pelo RH. O valor que vale para o pagamento é o do RH.</div>';
       $('resCard').hidden=false;
     }
