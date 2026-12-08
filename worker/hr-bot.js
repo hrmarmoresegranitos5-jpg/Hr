@@ -1,3 +1,4 @@
+// v509 (08/12/2026): orçamento de soleira/peitoril com "hoje às 14h" dito depois das 14h vale entrega HOJE (antes recusava e a Helena se perdia, perguntando o prazo 3 vezes); "ação concluída no aplicativo" não chega mais em dobro
 // v523 (08/12/2026): "já está anotado" com trabalho a mais → o Sr. Hangel decide com um toque (+1/+2/não); repetição da mesma mensagem não incomoda
 // v522 (08/12/2026): PONTOS POR DIA DE TRABALHO (ferramenta pontos_extra; KV pts:extra entra na meta) e CORREÇÃO ÚNICA: aprova o que estava parado, túmulo de Francis Ramos (02/12) = 5 pts para Gibson, Jefferson e Hugo, auditoria de 30 dias de cada um lançando o que faltou
 // v521 (08/12/2026): PERFIL DE FUNÇÕES QUE APRENDE — regra nova (Fabrício corta tudo; Lucas acabamento e ajuda no corte; Jefferson acabamento + entrega/instalação com o Gibson; Gibson 45°/rebaixo/cuba + instalação; Hugo só 45°/rebaixo/cuba); aprende com o que é aprovado (60 dias); a Helena usa o perfil para entender a etapa e pontuar; aviso ao dono quando foge da função; tela no app (/bot/equipe/funcoes)
@@ -10704,6 +10705,34 @@ async function onbIniciar(env, from, a) {
   await enviar(env, from, `Já falei com *${a.nome}* ✅ (${fechRotulo(o.cands[0])}).\nVou pegar nome completo, CPF e endereço, refazer o PDF com esses dados, mandar o contrato e seguir com ${o.pix ? 'a chave Pix' : 'o pagamento'}, entrega e produção.`);
   return onbPerguntarForma(env, from, o);
 }
+// v508: o Sr. Hangel marcou no app "Cliente aceitou · Helena dá continuidade" — vem com o número (colado do WhatsApp)
+//   e o que ficou combinado no orçamento (forma, entrada, nº de boletos, base à vista). A Helena assume dali.
+async function onbIniciarApp(env, b) {
+  let d = String(b.num || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d;
+  const num = normalizarBR(d); if (!/^55\d{10,11}$/.test(num)) return { error: 'Número inválido. Cole o WhatsApp com DDD.' };
+  const nome = String(b.nome || '').trim().slice(0, 60); if (!nome) return { error: 'Orçamento sem nome do cliente.' };
+  const ant = await onbLer(env, num);
+  if (ant && ant.orc && ant.orc.qId && ant.orc.qId === String(b.qId || '') && Date.now() - (ant.em || 0) < 3 * 86400000 && !['fim', 'cancelado'].includes(ant.etapa)) return { ok: true, ja: true, etapa: ant.etapa };
+  const fp = ['vista', 'prazo', 'boleto'].includes(b.formaPag) ? (b.formaPag === 'boleto' && !asaasAtivo(env) ? 'vista' : b.formaPag) : '?';
+  const bol = b.bol && +b.bol.tot > 0 && +b.bol.n >= 1 ? { n: Math.round(+b.bol.n), ent: Math.round(+b.bol.ent * 100) / 100, tot: Math.round(+b.bol.tot * 100) / 100 } : null;
+  const orc = { qId: String(b.qId || ''), orcNum: orcNumNorm(b.orcNum || ''), valor: Math.round((+b.valor || 0) * 100) / 100, projeto: String(b.projeto || '').slice(0, 60), material: String(b.material || '').slice(0, 60), prazo: +b.prazo || 0, ...(bol && fp === 'boleto' ? { bol } : {}) };
+  if (!orc.valor) { const h = await orcDoHistPorId(env, orc.qId, orc.orcNum).catch(() => null); if (h) { orc.valor = +h.valor || 0; orc.projeto = orc.projeto || h.projeto || ''; orc.material = orc.material || h.material || ''; } }
+  await env.HR_KV.delete(ONB_CARD).catch(() => {});
+  const c = { fonte: 'app', qId: orc.qId, orcNum: orc.orcNum, nome, valor: orc.valor, tel: num, projeto: orc.projeto, material: orc.material, prazo: orc.prazo };
+  const combinado = String(b.combinado || '').slice(0, 160);
+  if (fp !== 'boleto' && !fechTemInstalacao(c) && orc.valor > 0 && orc.valor < await onbLimite(env)) { // compra pequena: fechamento simples, como no WhatsApp
+    await fechSalvar(env, { etapa: 'escolha', nome, cands: [c], sel: c, num, forma: fp === 'vista' ? 'pix' : '', em: Date.now() });
+    await fechExecutar(env, numeroDono(env), { sel: c, num, forma: fp === 'vista' ? 'pix' : '', etapa: 'escolha', nome, cands: [c], em: Date.now() }).catch(e => console.log('[onbApp] fech', e.message));
+    return { ok: true, simples: true };
+  }
+  const o = { num, nome, pix: fp === 'vista', formaPag: fp, etapa: 'intro', dados: {}, em: Date.now(), cands: [], orc, viaApp: 1, combinado };
+  await onbSalvar(env, o);
+  await gravarCliente(env, num, { nome }).catch(() => {});
+  await onbContatoCliente(env, o);
+  const p = fp === 'boleto' ? bolPlanoOrc(orc) : null;
+  await pontoAvisarDono(env, `${nome} aceitou (marcado no app) · ${fechRotulo(c)}\nCombinado: ${combinado || ONB_FP_TXT[fp]}\nJá mandei mensagem a ele. Vou pegar nome completo, CPF e endereço, confirmar com ele, mandar o contrato${p ? `, cobrar a entrada de R$ ${reais(p.entrada)} no Pix e, depois que cair, mandar o carnê com ${p.n} boleto${p.n > 1 ? 's' : ''}` : fp === '?' ? ' e perguntar como ele prefere pagar' : ' e seguir com o pagamento'}. Te aviso em cada etapa.`).catch(() => {});
+  return { ok: true };
+}
 async function onbPerguntarForma(env, from, o) {
   if (o.formaPag) return true;
   await env.HR_KV.put(ONB_D, JSON.stringify({ num: o.num, etapa: 'forma', em: Date.now() }), { expirationTtl: 6 * 3600 });
@@ -10777,6 +10806,11 @@ async function onbClienteMsg(env, from, m) {
   const btn = m.type === 'interactive' ? (m.interactive?.button_reply?.id || '') : '';
   if (btn.startsWith('onb_ct_ok|')) return onbContratoAceito(env, o, from);
   if (btn.startsWith('onb_ct_dv|')) { await enviar(env, from, 'Claro! Qual é a sua dúvida sobre o contrato? Pode escrever ou mandar áudio.'); return true; }
+  if (btn.startsWith('onb_dc_ok|') && o.etapa === 'dados_conf') return onbDadosConfirmados(env, o, from); // v504
+  if (btn.startsWith('onb_dc_no|') && o.etapa === 'dados_conf') { o.etapa = 'dados'; await onbSalvar(env, o); await enviar(env, from, 'Sem problema! Me mande só o que está errado, já com o dado certo (por exemplo: o CPF certo é 123.456.789-09).'); return true; }
+  if (o.etapa === 'dados_conf' && m.type === 'text') { const t = normaliza(String(m.text?.body || ''));
+    if (/^(sim|isso|ok|certo|esta certo|ta certo|tudo certo|correto|esta correto|confirmo|pode seguir|pode)\b/.test(t) && t.split(' ').length <= 5) return onbDadosConfirmados(env, o, from);
+    o.etapa = 'dados'; await onbSalvar(env, o); } // mandou correção: volta a ler os dados
   if (btn.startsWith('onb_cf|')) { o.formaPag = btn.split('|')[2]; await onbSalvar(env, o); await enviar(env, from, `Anotado: ${ONB_FP_TXT[o.formaPag]}. 👍`); await onbAvancar(env, o); return true; }
   if (!['dados', 'forma_cli'].includes(o.etapa)) return false;
   let texto = m.type === 'text' ? String(m.text?.body || '') : (m._texto || '');
@@ -10797,9 +10831,20 @@ async function onbClienteMsg(env, from, m) {
     o.cpfPedido = (o.cpfPedido || 0) + (falta.some(f => /^CPF/.test(f)) ? 1 : 0); await onbSalvar(env, o);
     await enviar(env, from, `Obrigada${pn ? ', ' + pn : ''}! Anotei. Só falta: ${falta.join(', ')}.`); return true;
   }
-  await enviar(env, from, `Perfeito${pn ? ', ' + pn : ''}! Recebi tudo:\n• ${o.dados.nome || o.nome}${o.dados.cpf ? '\n• CPF ' + cpfFmt(o.dados.cpf) : ''}\n• ${o.dados.end}${o.dados.cidade && !normaliza(o.dados.end).includes(normaliza(o.dados.cidade)) ? ', ' + o.dados.cidade : ''}`);
+  o.etapa = 'dados_conf'; await onbSalvar(env, o); // v504: o cliente confere antes de seguir
+  await onbPedirConfirmacao(env, o);
+  return true;
+}
+async function onbPedirConfirmacao(env, o) {
+  const pn = nomeDeTratamento(o.dados.nome || o.nome), d = o.dados;
+  await enviarComBotoes(env, o.num, `${pn ? pn + ', c' : 'C'}onfira os seus dados, por favor. Eles vão no contrato${o.formaPag === 'boleto' ? ' e nos boletos' : ''}:\n\n*Nome:* ${d.nome || o.nome}\n*CPF:* ${d.cpf ? cpfFmt(d.cpf) : '—'}\n*Endereço:* ${d.end || '—'}${d.cidade && !normaliza(d.end || '').includes(normaliza(d.cidade)) ? ', ' + d.cidade : ''}\n\nEstá tudo certo?`,
+    [{ id: 'onb_dc_ok|' + o.num, titulo: 'Está certo' }, { id: 'onb_dc_no|' + o.num, titulo: 'Corrigir' }]);
+}
+async function onbDadosConfirmados(env, o, from) {
+  const pn = nomeDeTratamento(o.dados.nome || o.nome);
   o.etapa = 'dados_ok'; await onbSalvar(env, o);
-  await cadastrarClienteApp(env, o.dados.nome || o.nome, num, { cidade: o.dados.cidade || '', end: o.dados.end || '' }).catch(() => {});
+  await enviar(env, from, `Obrigada${pn ? ', ' + pn : ''}! Dados confirmados. ✅`);
+  await cadastrarClienteApp(env, o.dados.nome || o.nome, o.num, { cidade: o.dados.cidade || '', end: o.dados.end || '' }).catch(() => {});
   await onbAvancar(env, o);
   return true;
 }
@@ -11080,13 +11125,198 @@ async function bolEnviarCarne(env, ped) {
 async function bolPdfDoBoleto(env, x) { // v498: PDF profissional do boleto (com o QR Code do Pix quando a conta tem chave)
   try { const pg = await asaasApi(env, '/payments/' + x.id); const u = pg.bankSlipUrl || x.url; if (!u) return null; const r = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!r.ok || !/pdf/i.test(r.headers.get('content-type') || '')) return null; return new Uint8Array(await r.arrayBuffer()); } catch (e) { console.log('[ASAAS] PDF boleto:', e.message); return null; }
 }
+// ═════════════════════════════════════════════════════════════════════════════
+// v502: CARNÊ E COBRANÇA DA ENTRADA EM PDF COM A MARCA DA HR (logo original, cinza e dourado, QR Code do Pix,
+//   linha digitável legível e código de barras). Desenho próprio, sem bibliotecas: PDF montado à mão.
+// ═════════════════════════════════════════════════════════════════════════════
+async function zlibInflar(bytes) { const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate')); return new Uint8Array(await new Response(s).arrayBuffer()); }
+async function zlibComprimir(bytes) { const s = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate')); return new Uint8Array(await new Response(s).arrayBuffer()); }
+// PNG → { w, h, rgb } (qualquer profundidade: 1, 2, 4, 8 ou 16 bits; cinza, paleta, RGB, com ou sem transparência → fundo branco)
+async function pngDecodificar(bytes) {
+  if (!bytes || bytes[0] !== 0x89 || bytes[1] !== 0x50) return null;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); let p = 8, w = 0, h = 0, prof = 0, tipo = 0, entrel = 0, pal = null, trns = null; const idat = [];
+  while (p + 8 <= bytes.length) { const len = dv.getUint32(p), t = String.fromCharCode(...bytes.slice(p + 4, p + 8)), d = bytes.slice(p + 8, p + 8 + len);
+    if (t === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); prof = d[8]; tipo = d[9]; entrel = d[12]; } else if (t === 'PLTE') pal = d; else if (t === 'tRNS') trns = d; else if (t === 'IDAT') idat.push(d); else if (t === 'IEND') break;
+    p += 12 + len; }
+  if (entrel || !w || !h) return null;
+  const nc = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[tipo]; if (!nc) return null;
+  const bitsPx = nc * prof, lin = Math.ceil(w * bitsPx / 8), bpp = Math.max(1, Math.ceil(bitsPx / 8));
+  const tot = idat.reduce((s, x) => s + x.length, 0), z = new Uint8Array(tot); let o = 0; for (const x of idat) { z.set(x, o); o += x.length; }
+  const raw = await zlibInflar(z), lin8 = new Uint8Array(lin * h); let prev = new Uint8Array(lin);
+  for (let y = 0; y < h; y++) { const f = raw[y * (lin + 1)], cur = raw.subarray(y * (lin + 1) + 1, (y + 1) * (lin + 1)), out = new Uint8Array(lin);
+    for (let x = 0; x < lin; x++) { const a = x >= bpp ? out[x - bpp] : 0, b = prev[x], c = x >= bpp ? prev[x - bpp] : 0; let v = cur[x];
+      if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1; else if (f === 4) { const pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      out[x] = v & 255; }
+    lin8.set(out, y * lin); prev = out; }
+  const amostra = (y, i) => { // i-ésima amostra da linha y (normalizada para 0..255, exceto índice de paleta)
+    if (prof === 8) return lin8[y * lin + i]; if (prof === 16) return lin8[y * lin + i * 2];
+    const bit = i * prof, byte = lin8[y * lin + (bit >> 3)], v = (byte >> (8 - prof - (bit & 7))) & ((1 << prof) - 1);
+    return tipo === 3 ? v : Math.round(v * 255 / ((1 << prof) - 1)); };
+  const rgb = new Uint8Array(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, s0 = x * nc; let r, g, b, al = 255;
+    if (tipo === 0) { r = g = b = amostra(y, s0); } else if (tipo === 4) { r = g = b = amostra(y, s0); al = amostra(y, s0 + 1); }
+    else if (tipo === 2) { r = amostra(y, s0); g = amostra(y, s0 + 1); b = amostra(y, s0 + 2); } else if (tipo === 6) { r = amostra(y, s0); g = amostra(y, s0 + 1); b = amostra(y, s0 + 2); al = amostra(y, s0 + 3); }
+    else { const k = amostra(y, s0); r = pal ? pal[k * 3] : 0; g = pal ? pal[k * 3 + 1] : 0; b = pal ? pal[k * 3 + 2] : 0; if (trns && k < trns.length) al = trns[k]; }
+    rgb[i * 3] = (r * al + 255 * (255 - al)) / 255; rgb[i * 3 + 1] = (g * al + 255 * (255 - al)) / 255; rgb[i * 3 + 2] = (b * al + 255 * (255 - al)) / 255; }
+  return { w, h, rgb };
+}
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+async function pngCodificar(w, h, rgb) { // PNG RGB 8 bits comum (o que o WhatsApp aceita)
+  const lin = w * 3, raw = new Uint8Array((lin + 1) * h); for (let y = 0; y < h; y++) { raw[y * (lin + 1)] = 0; raw.set(rgb.subarray(y * lin, (y + 1) * lin), y * (lin + 1) + 1); }
+  const idat = await zlibComprimir(raw), partes = [Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10])];
+  const chunk = (tp, d) => { const b = new Uint8Array(12 + d.length), v = new DataView(b.buffer); v.setUint32(0, d.length); for (let i = 0; i < 4; i++) b[4 + i] = tp.charCodeAt(i); b.set(d, 8); v.setUint32(8 + d.length, crc32(b.subarray(4, 8 + d.length))); partes.push(b); };
+  const ih = new Uint8Array(13), iv = new DataView(ih.buffer); iv.setUint32(0, w); iv.setUint32(4, h); ih[8] = 8; ih[9] = 2; chunk('IHDR', ih); chunk('IDAT', idat); chunk('IEND', new Uint8Array(0));
+  const out = new Uint8Array(partes.reduce((s, x) => s + x.length, 0)); let o = 0; for (const x of partes) { out.set(x, o); o += x.length; } return out;
+}
+// QR do Asaas (base64) → PNG comum, ampliado e com margem branca: { png, img (para o PDF) }
+async function qrLimpo(b64) {
+  try { const d = await pngDecodificar(Uint8Array.from(atob(b64), c => c.charCodeAt(0))); if (!d) return null;
+    const k = Math.max(1, Math.ceil(560 / Math.max(d.w, d.h))), mg = 28, W2 = d.w * k + 2 * mg, H2 = d.h * k + 2 * mg, out = new Uint8Array(W2 * H2 * 3).fill(255);
+    for (let y = 0; y < d.h * k; y++) for (let x = 0; x < d.w * k; x++) { const si = (((y / k) | 0) * d.w + ((x / k) | 0)) * 3, di = ((y + mg) * W2 + x + mg) * 3; out[di] = d.rgb[si]; out[di + 1] = d.rgb[si + 1]; out[di + 2] = d.rgb[si + 2]; }
+    return { png: await pngCodificar(W2, H2, out), img: { w: d.w, h: d.h, cs: 'DeviceRGB', filtro: 'FlateDecode', dados: await zlibComprimir(d.rgb) } };
+  } catch (e) { console.log('[BOL] QR:', e.message); return null; }
+}
+// imagem → objeto de imagem do PDF. JPEG vai direto (DCTDecode); PNG é decodificado e regravado em RGB (fundo branco)
+async function pdfImagem(bytes) {
+  if (!bytes || bytes.length < 24) return null;
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) { // JPEG
+    let i = 2; while (i < bytes.length) { if (bytes[i] !== 0xff) { i++; continue; } const mk = bytes[i + 1], len = (bytes[i + 2] << 8) | bytes[i + 3];
+      if (mk >= 0xc0 && mk <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(mk)) { const h = (bytes[i + 5] << 8) | bytes[i + 6], w = (bytes[i + 7] << 8) | bytes[i + 8], nc = bytes[i + 9]; return { w, h, cs: nc === 1 ? 'DeviceGray' : nc === 4 ? 'DeviceCMYK' : 'DeviceRGB', filtro: 'DCTDecode', dados: bytes }; }
+      i += 2 + len; }
+    return null;
+  }
+  const d = await pngDecodificar(bytes); if (!d) return null;
+  return { w: d.w, h: d.h, cs: 'DeviceRGB', filtro: 'FlateDecode', dados: await zlibComprimir(d.rgb) };
+}
+async function pdfLogoHR(env) { // a logo original (do app) para os PDFs
+  try { const cat = await siteLerCatalogo(env); const f = String((cat && cat.emp && cat.emp.logoUrl) || ''); const m = f.match(/^data:image\/[a-z+]+;base64,(.+)$/);
+    if (m) return await pdfImagem(Uint8Array.from(atob(m[1]), c => c.charCodeAt(0)));
+    if (/^https:\/\//.test(f)) { const r = await fetch(f, { signal: AbortSignal.timeout(8000) }); if (r.ok) return await pdfImagem(new Uint8Array(await r.arrayBuffer())); } } catch (e) { console.log('[PDF] logo:', e.message); }
+  return null;
+}
+// código de barras do boleto (Intercalado 2 de 5, 44 dígitos): devolve as barras [x, largura]
+function itfBarras(cod, x0, n) {
+  const P = ['00110', '10001', '01001', '11000', '00101', '10100', '01100', '00011', '10010', '01010'], W = 3 * n, out = []; let x = x0;
+  const barra = (w, preto) => { if (preto) out.push([x, w]); x += w; };
+  barra(n, 1); barra(n, 0); barra(n, 1); barra(n, 0);
+  for (let i = 0; i + 1 < cod.length; i += 2) { const a = P[+cod[i]], b = P[+cod[i + 1]]; for (let k = 0; k < 5; k++) { barra(a[k] === '1' ? W : n, 1); barra(b[k] === '1' ? W : n, 0); } }
+  barra(W, 1); barra(n, 0); barra(n, 1);
+  return { barras: out, fim: x };
+}
+const linhaDigitavelFmt = t => { const d = String(t || '').replace(/\D/g, ''); return d.length === 47 ? `${d.slice(0, 5)}.${d.slice(5, 10)}  ${d.slice(10, 15)}.${d.slice(15, 21)}  ${d.slice(21, 26)}.${d.slice(26, 32)}  ${d.slice(32, 33)}  ${d.slice(33)}` : String(t || ''); };
+// d = { nome, projeto, cnpj, end, parcelas: [{ n, de, venc, valor, linha, barras, qr (img do PDF), pix }], entrada? }
+async function pdfCarneHR(env, d) {
+  const W = 595, H = 842, M = 34, emp = env.EMPRESA || 'HR Mármores e Granitos';
+  const enc = t => { let o = ''; for (const ch of String(t)) { const c = ch.codePointAt(0); o += c === 0x2014 ? '\x97' : c === 0x2013 ? '\x96' : c === 0x2022 ? '\x95' : c === 0x2019 ? '\x92' : c < 256 ? ch : '?'; } return o.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)'); };
+  const cw = ch => /[0-9]/.test(ch) ? .556 : /[ .,:;'|!il]/.test(ch) ? .278 : /[A-Z]/.test(ch) ? (/[MW]/.test(ch) ? .85 : /[IJ]/.test(ch) ? .3 : .68) : /[mw]/.test(ch) ? .8 : /[ftjr]/.test(ch) ? .33 : .53;
+  const larg = (t, s, f) => f === 'F4' ? String(t).length * .6 * s : [...String(t)].reduce((x, ch) => x + cw(ch), 0) * s * (f === 'F2' ? 1.06 : 1);
+  const rgb = h => [1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
+  const GRAF = '#3a3a3c', GRAF2 = '#2b2b2d', GOLD = '#b8923a', GOLD2 = '#d9b75e', INK = '#1f1f21', MUTE = '#6e6e72', LINE = '#d8d4cc', SOFT = '#f5f3ef';
+  const imgs = []; const imgRef = im => { if (!im) return null; const k = imgs.indexOf(im); if (k >= 0) return 'Im' + k; imgs.push(im); return 'Im' + (imgs.length - 1); };
+  const logo = await pdfLogoHR(env);
+  const paginas = []; let ops = [];
+  const txt = (t, x, y, s, f, cor, al) => { const w = larg(t, s, f || 'F1'); const xx = al === 'r' ? x - w : al === 'c' ? x - w / 2 : x; ops.push(`BT /${f || 'F1'} ${s} Tf ${rgb(cor || INK)} rg ${xx.toFixed(1)} ${y.toFixed(1)} Td (${enc(t)}) Tj ET`); };
+  const rect = (x, y, w, h, fill, stroke, lw) => ops.push(`${fill ? rgb(fill) + ' rg ' : ''}${stroke ? rgb(stroke) + ' RG ' + (lw || 0.8) + ' w ' : ''}${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re ${fill && stroke ? 'B' : fill ? 'f' : 'S'}`);
+  const img = (im, x, y, w, h) => { const n = imgRef(im); if (n) ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)} cm /${n} Do Q`); };
+  const logoCirculo = (cx, cy, r) => { if (!logo) return; const k = r * 0.5523; ops.push(`q ${cx + r} ${cy} m ${cx + r} ${cy + k} ${cx + k} ${cy + r} ${cx} ${cy + r} c ${cx - k} ${cy + r} ${cx - r} ${cy + k} ${cx - r} ${cy} c ${cx - r} ${cy - k} ${cx - k} ${cy - r} ${cx} ${cy - r} c ${cx + k} ${cy - r} ${cx + r} ${cy - k} ${cx + r} ${cy} c W n`); const s = Math.max(2 * r / logo.w, 2 * r / logo.h); img(logo, cx - logo.w * s / 2, cy - logo.h * s / 2, logo.w * s, logo.h * s); ops.push('Q'); ops.push(`${rgb(GOLD2)} RG 1.4 w ${cx + r} ${cy} m ${cx + r} ${cy + k} ${cx + k} ${cy + r} ${cx} ${cy + r} c ${cx - k} ${cy + r} ${cx - r} ${cy + k} ${cx - r} ${cy} c ${cx - r} ${cy - k} ${cx - k} ${cy - r} ${cx} ${cy - r} c ${cx + k} ${cy - r} ${cx + r} ${cy - k} ${cx + r} ${cy} c S`); };
+  const quebra = (t, s, w, f) => { const out = []; let cur = ''; for (const p of String(t).split(' ')) { const t2 = cur ? cur + ' ' + p : p; if (larg(t2, s, f) > w && cur) { out.push(cur); cur = p; } else cur = t2; } if (cur) out.push(cur); return out; };
+  const R = v => 'R$ ' + reais(Math.round(v * 100) / 100);
+  // um bloco (boleto ou entrada) de altura ~390 a partir do topo yT
+  const bloco = (p, yT) => {
+    const bh = 386, x0 = M, bw = W - 2 * M, y0 = yT - bh;
+    rect(x0, y0, bw, bh, '#ffffff', LINE);
+    rect(x0, yT - 62, bw, 62, GRAF2); rect(x0, yT - 64.5, bw, 2.5, GOLD);
+    logoCirculo(x0 + 34, yT - 31, 22);
+    txt(emp, x0 + 66, yT - 27, 15.5, 'F2', '#f2efe8'); txt(p.entrada ? 'Cobrança da entrada · Pix' : 'Carnê de pagamento', x0 + 66, yT - 44, 9, 'F1', GOLD2);
+    txt(p.entrada ? 'ENTRADA' : `PARCELA ${p.n} DE ${p.de}`, x0 + bw - 16, yT - 27, 11, 'F2', GOLD2, 'r'); txt(d.projeto ? String(d.projeto).slice(0, 44) : '', x0 + bw - 16, yT - 44, 8.6, 'F1', '#cfcac0', 'r');
+    // dados
+    let y = yT - 92; const xL = x0 + 18;
+    txt('PAGADOR', xL, y, 7.6, 'F2', MUTE); y -= 14; txt(String(d.nome || '').slice(0, 46), xL, y, 11.5, 'F2', INK);
+    y -= 26; txt('VENCIMENTO', xL, y, 7.6, 'F2', MUTE); txt('VALOR', xL + 150, y, 7.6, 'F2', MUTE);
+    y -= 22; txt(dataBR(p.venc), xL, y, 19, 'F2', INK); txt(R(p.valor), xL + 150, y, 21, 'F2', GOLD);
+    y -= 24; for (const l of quebra(p.entrada ? 'Assim que a entrada for paga, você recebe os boletos do restante por aqui no WhatsApp.' : 'Após o vencimento: multa de 2% e juros de 1% ao mês, proporcionais aos dias de atraso, conforme o contrato.', 8.6, 300)) { txt(l, xL, y, 8.6, 'F1', MUTE); y -= 11.5; }
+    // QR do Pix
+    const qs = 132, qx = x0 + bw - qs - 22, qy = yT - 92 - qs + 6;
+    rect(qx - 8, qy - 26, qs + 16, qs + 44, SOFT, LINE);
+    txt('PAGUE COM PIX', qx + qs / 2, qy + qs + 6, 8.4, 'F2', GRAF, 'c');
+    if (p.qr) img(p.qr, qx, qy, qs, qs); else txt('QR Code na página do link', qx + qs / 2, qy + qs / 2, 8, 'F1', MUTE, 'c');
+    txt('Abra o app do banco: Pix > Ler QR Code', qx + qs / 2, qy - 15, 7.2, 'F1', MUTE, 'c');
+    // linha digitável + código de barras (boleto) ou copia e cola (entrada)
+    y = y0 + 118; ops.push(`${rgb(LINE)} RG 0.6 w ${x0 + 14} ${y + 16} m ${x0 + bw - 14} ${y + 16} l S`);
+    if (!p.entrada && p.linha) {
+      txt('LINHA DIGITÁVEL', xL, y, 7.6, 'F2', MUTE); y -= 18; txt(linhaDigitavelFmt(p.linha), xL, y, 12.2, 'F4', INK);
+      if (p.barras && /^\d{44}$/.test(p.barras)) { const n = 0.86, b = itfBarras(p.barras, xL, n); ops.push(`${rgb('#000000')} rg ` + b.barras.map(([bx, bw2]) => `${bx.toFixed(2)} ${y0 + 24} ${bw2.toFixed(2)} 46 re`).join(' ') + ' f'); }
+      txt(`Beneficiário: ${d.benef || emp} · CNPJ ${d.cnpj || ''} · Pague no app do banco, na lotérica ou pelo Pix acima.`, xL, y0 + 9, 7.2, 'F1', MUTE);
+    } else if (p.entrada) {
+      txt('COMO FUNCIONA', xL, y, 7.6, 'F2', MUTE); y -= 18;
+      [['1', 'Pague a entrada pelo QR Code ou pelo botão "Copiar código Pix" no WhatsApp.'], ['2', 'O pagamento é confirmado na hora, sem precisar mandar comprovante.'], ['3', 'Em seguida você recebe o carnê com os boletos do restante, também em PDF.']].forEach(([n, t]) => {
+        rect(xL, y - 4, 14, 14, GOLD); txt(n, xL + 7, y, 8.4, 'F2', '#ffffff', 'c'); txt(t, xL + 22, y, 9.4, 'F1', INK); y -= 20; });
+      txt(`Recebedor: ${d.benef || emp} · CNPJ ${d.cnpj || ''}`, xL, y0 + 9, 7.2, 'F1', MUTE);
+    }
+  };
+  const rodape = (pg, tot) => { rect(0, 0, W, 3, GOLD); txt(`${emp} · CNPJ ${d.cnpj || ''} · ${d.end || ''}`, W / 2, 14, 7.2, 'F1', MUTE, 'c'); if (tot > 1) txt(`${pg}/${tot}`, W - M, 14, 7.2, 'F1', MUTE, 'r'); };
+  const itens = d.parcelas;
+  for (let i = 0; i < itens.length; i += 2) {
+    ops = [];
+    bloco(itens[i], H - 30);
+    if (itens[i + 1]) { ops.push(`${rgb('#9c9890')} RG 0.7 w [4 4] 0 d ${M - 10} ${H / 2 - 4} m ${W - M + 10} ${H / 2 - 4} l S [] 0 d`); txt('recorte aqui', W / 2, H / 2 - 1, 6.8, 'F1', '#9c9890', 'c'); bloco(itens[i + 1], H / 2 - 14); }
+    paginas.push(ops);
+  }
+  paginas.forEach((o, i) => { ops = o; rodape(i + 1, paginas.length); });
+  // montagem do PDF
+  const objs = [], add = o => { objs.push(o); return objs.length; }, bin = [];
+  const fontes = { F1: 'Helvetica', F2: 'Helvetica-Bold', F4: 'Courier' }, fid = {};
+  for (const [k, v] of Object.entries(fontes)) fid[k] = add(`<< /Type /Font /Subtype /Type1 /BaseFont /${v} /Encoding /WinAnsiEncoding >>`);
+  const iid = imgs.map(im => { const n = add(null); bin.push([n, `<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /${im.cs} /BitsPerComponent 8 /Filter /${im.filtro} /Length ${im.dados.length} >>`, im.dados]); return n; });
+  const recursos = `/Resources << /Font << ${Object.keys(fid).map(k => `/${k} ${fid[k]} 0 R`).join(' ')} >> /XObject << ${iid.map((n, i) => `/Im${i} ${n} 0 R`).join(' ')} >> >>`;
+  const pagesId = objs.length + 1 + paginas.length * 2; const kids = [];
+  for (const o of paginas) { const st = o.join('\n'); const cid = add(`<< /Length ${st.length} >>\nstream\n${st}\nendstream`); kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] ${recursos} /Contents ${cid} 0 R >>`)); }
+  add(`<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`); const cat = add(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+  const partes = []; let pos = 0; const offs = []; const push = s => { const b = typeof s === 'string' ? Uint8Array.from(s, c => c.charCodeAt(0) & 255) : s; partes.push(b); pos += b.length; };
+  push('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+  objs.forEach((o, i) => { offs.push(pos); const b = bin.find(x => x[0] === i + 1); if (b) { push(`${i + 1} 0 obj\n${b[1]}\nstream\n`); push(b[2]); push('\nendstream\nendobj\n'); } else push(`${i + 1} 0 obj\n${o}\nendobj\n`); });
+  const xref = pos; push(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  const out = new Uint8Array(pos); let q = 0; for (const b of partes) { out.set(b, q); q += b.length; } return out;
+}
+// junta, para cada parcela em aberto, o QR do Pix, a linha digitável e o código de barras (Asaas) e gera o PDF
+async function bolPdfHR(env, b, prefEntrada) {
+  const its = [];
+  for (const x of b.parcelas.filter(p => !['cancelada', 'estornada'].includes(p.st))) {
+    const [qr, lf] = await Promise.all([asaasApi(env, '/payments/' + x.id + '/pixQrCode').catch(() => null), asaasApi(env, '/payments/' + x.id + '/identificationField').catch(() => null)]);
+    its.push({ n: x.n, de: b.parcelas.length, venc: x.venc, valor: x.valor, linha: lf && lf.identificationField || '', barras: lf && lf.barCode || '', pix: qr && qr.payload || '', qr: qr && qr.encodedImage ? ((await qrLimpo(qr.encodedImage)) || {}).img || null : null });
+  }
+  if (!its.length) return null;
+  return pdfCarneHR(env, { nome: b.nome, projeto: b.projeto || '', cnpj: env.EMPRESA_CNPJ || '64.639.182/0001-28', benef: 'HR MARMORES E GRANITOS - PA', end: 'Av. Rodolfo de Queiroz Filho, 653, Centro, Pilão Arcado – BA', parcelas: its });
+}
+
+// cartão de Pix nativo do WhatsApp para qualquer cobrança (entrada do boleto, teste): mostra o valor, o nome da HR e o botão Copiar
+async function pixCartaoNativo(env, to, o) { // o = { ref, valor, code, texto }
+  if (PIX_NATIVO_INDISPONIVEL || env.PIX_NATIVO === '0' || !o.code) return false;
+  const k = chavePixDoCopiaCola(o.code); if (!k) return false;
+  const v = Math.round((+o.valor || 0) * 100); if (v <= 0) return false;
+  const empresa = env.EMPRESA || 'HR Mármores e Granitos', moeda = x => ({ value: x, offset: 100 });
+  try {
+    await postarMsg(env, to, { type: 'interactive', interactive: { type: 'order_details',
+      body: { text: o.texto + '\nToque em *Copiar código Pix* e cole no app do seu banco (Pix > Pix Copia e Cola). O pagamento é confirmado aqui na hora.' },
+      footer: { text: empresa + ' • Pix seguro' },
+      action: { name: 'review_and_pay', parameters: { reference_id: String(o.ref).slice(0, 35), type: 'digital-goods', payment_type: 'br',
+        payment_settings: [{ type: 'pix_dynamic_code', pix_dynamic_code: { code: o.code, merchant_name: String(empresa).slice(0, 25), key: k.key, key_type: k.key_type } }],
+        currency: 'BRL', total_amount: moeda(v), order: { status: 'pending', items: [{ retailer_id: String(o.ref).slice(0, 60), name: (o.item || 'Entrada · ' + empresa).slice(0, 60), amount: moeda(v), quantity: 1 }], subtotal: moeda(v) } } } } });
+    return true;
+  } catch (e) { console.log('[BOL] Pix nativo falhou:', e.message); return false; }
+}
+async function bolMandarPdf(env, to, bytes, arquivo, legenda) {
+  const up = await subirPdfMeta(env, bytes, arquivo).catch(() => null); if (!up) return false;
+  await postarMsg(env, to, { type: 'document', document: { id: up.id, filename: up.nome || arquivo, caption: legenda } }).catch(() => {}); return true;
+}
 async function bolMandarCarne(env, b, pdf, prefixo) {
   const pn = nomeDeTratamento(b.nome);
+  const hr = await bolPdfHR(env, b).catch(e => { console.log('[BOL] PDF da HR:', e.message); return null; }); if (hr) pdf = hr; // v502: carnê com a marca da HR
   if (!pdf && b.parcelas.length === 1) pdf = await bolPdfDoBoleto(env, b.parcelas[0]);
-  const linhas = b.parcelas.map(x => `• ${x.n}ª: R$ ${reais(x.valor)} vence ${dataBR(x.venc)}`).join('\n');
-  await enviar(env, b.num, `${prefixo || ''}${pn ? pn + ', r' : 'R'}ecebi a sua entrada, obrigada! ✅ Aqui ${b.parcelas.length > 1 ? 'estão os seus boletos' : 'está o seu boleto'} 📄\n\n${linhas}\n\nPode pagar pelo *Pix* (QR Code ou copia e cola) ou pelo código de barras, no app do banco ou na lotérica. Tudo fica nesta página, sempre atualizado:\n${bolLink(env, b)}\n\nDepois do vencimento o boleto continua valendo, com multa de 2% e juros de 1% ao mês, como está no contrato. Eu te aviso um dia antes e no dia de cada vencimento. 😊`);
-  if (pdf) { const up = await subirPdfMeta(env, pdf, `Boletos ${b.nome}.pdf`).catch(() => null); if (up) await postarMsg(env, b.num, { type: 'document', document: { id: up.id, filename: up.nome || 'Boletos.pdf', caption: (b.parcelas.length > 1 ? 'Carnê' : 'Boleto') + ' · HR Mármores e Granitos' } }).catch(() => {}); }
-  else for (const x of b.parcelas) if (x.url) await enviar(env, b.num, `Boleto ${x.n} (vence ${dataBR(x.venc)}): ${x.url}`).catch(() => {});
+  const linhas = b.parcelas.map(x => `• ${x.n}º boleto: *R$ ${reais(x.valor)}*, vence ${dataBR(x.venc)}`).join('\n'), um = b.parcelas.length === 1;
+  await enviar(env, b.num, `${prefixo || ''}${pn ? pn + ', r' : 'R'}ecebi a sua entrada, obrigada! ✅\n\nSegue ${um ? 'o seu boleto' : 'o seu carnê'} em PDF:\n${linhas}\n\nEm cada boleto tem o *QR Code do Pix* e o código de barras: pode pagar no app do banco ou na lotérica. Eu te lembro um dia antes e no dia de cada vencimento.`);
+  if (!(pdf && await bolMandarPdf(env, b.num, pdf, `${um ? 'Boleto' : 'Carne'} HR Marmores e Granitos.pdf`, `${um ? 'Boleto' : 'Carnê'} · HR Mármores e Granitos`))) await enviar(env, b.num, `Seus boletos com o Pix: ${bolLink(env, b)}`).catch(() => {});
   if (b.teste) return true;
   await anotarNoHistorico(env, b.num, `[O cliente paga em ${b.parcelas.length} boleto(s) pelo Asaas: ${b.parcelas.map(x => `${x.n}ª R$ ${reais(x.valor)} em ${dataBR(x.venc)}`).join('; ')}. Multa 2% e juros 1% a.m. após o vencimento. Se pedir a 2ª via, diga que eu mando.]`).catch(() => {});
   await pontoAvisarDono(env, `Boletos de *${b.nome}* gerados no Asaas e enviados a ele:\n${linhas}`).catch(() => {});
@@ -11347,9 +11577,30 @@ async function bolTesteCriar(env, from, nome, cpf) { // passo 1: cobrança da EN
   await env.HR_KV.put('bolteste:ent:' + pg.id, JSON.stringify({ from, nome, cpf, customer: cli.id }), { expirationTtl: 7 * 86400 });
   await env.HR_KV.put('bolteste:entid', pg.id, { expirationTtl: 7 * 86400 });
   const qr = await asaasApi(env, '/payments/' + pg.id + '/pixQrCode').catch(() => null), pn = nomeDeTratamento(nome);
-  await enviar(env, from, `[TESTE · passo 1: cobrança da entrada]\n\n${pn ? pn + ', p' : 'P'}ara confirmar o seu pedido, a entrada é de *R$ 5,00* no Pix.\nAssim que o pagamento cair, eu já te mando os boletos do restante.${pg.invoiceUrl ? `\n\nQR Code e dados do pagamento:\n${pg.invoiceUrl}` : ''}${qr && qr.payload ? '\n\nPix copia e cola na próxima mensagem 👇' : ''}`);
-  if (qr && qr.payload) await enviar(env, from, qr.payload);
+  await bolEntradaMandar(env, from, { ref: 'ent-' + pg.id, nome, valor: 5, venc: pg.dueDate || venc, code: qr && qr.payload || '', qrB64: qr && qr.encodedImage || '', projeto: 'Teste do sistema de boletos', prefixo: '[TESTE · passo 1: o que o cliente recebe]\n\n' });
   await enviar(env, from, 'Teste criado. Pague os R$ 5,00 da entrada pelo Pix: na hora em que cair, chega aqui o passo 2, com os 2 boletos de R$ 5,00 em PDF e a página do Pix, como o cliente recebe. Nada disso entra nas Finanças.\nPara desfazer: apagar teste boleto');
+}
+// v502: cobrança da entrada para o cliente — texto curto + cartão de Pix do WhatsApp + PDF da HR com o QR Code
+async function bolEntradaMandar(env, to, e) {
+  const pn = nomeDeTratamento(e.nome), texto = `${e.prefixo || ''}${pn ? pn + ', p' : 'P'}ara confirmar o seu pedido, a entrada é de *R$ ${reais(e.valor)}*. Assim que o Pix cair, eu já te mando o carnê com os boletos do restante.`;
+  const nativo = env.PIX_NATIVO === '1' ? await pixCartaoNativo(env, to, { ref: e.ref, valor: e.valor, code: e.code, texto }) : false; // o cartão nativo só com a conta liberada pela Meta
+  if (!nativo) { // v503: como o Pix do Mercado Pago: imagem do QR + botão "Copiar Pix" (o código só vai se o cliente tocar)
+    const bid = 'bolpix|' + String(e.ref).slice(0, 40); let foi = false;
+    if (e.code) await env.HR_KV.put('bolpix:' + String(e.ref).slice(0, 40), e.code, { expirationTtl: 30 * 86400 }).catch(() => {});
+    const corpo = texto + '\n\nPague pelo QR Code' + (e.code ? ' ou toque em *Copiar Pix* aqui embaixo.' : '.') + ' O pagamento é confirmado aqui na hora.';
+    const botoes = e.code ? { buttons: [{ type: 'reply', reply: { id: bid, title: 'Copiar Pix' } }] } : null;
+    const ql = e.qrB64 ? await qrLimpo(e.qrB64) : null;
+    if (ql) try { const mid = await subirMidiaMeta(env, ql.png, 'image/png', 'pix.png');
+      if (botoes) await postarMsg(env, to, { type: 'interactive', interactive: { type: 'button', header: { type: 'image', image: { id: mid } }, body: { text: corpo }, action: botoes } });
+      else await postarMsg(env, to, { type: 'image', image: { id: mid, caption: corpo.replace(/\*/g, '') } });
+      foi = true; } catch (err) { console.log('[BOL] QR da entrada:', err.message); }
+    if (!foi && botoes) try { await postarMsg(env, to, { type: 'interactive', interactive: { type: 'button', body: { text: corpo }, action: botoes } }); foi = true; } catch (err) { console.log('[BOL] botão da entrada:', err.message); }
+    if (!foi) { await enviar(env, to, texto + '\nCopie o código Pix da próxima mensagem e cole no app do seu banco (Pix > Pix Copia e Cola).'); if (e.code) await enviarTextoPuro(env, to, e.code); }
+  }
+  try { const qr = e.qrB64 ? ((await qrLimpo(e.qrB64)) || {}).img || null : null;
+    const pdf = await pdfCarneHR(env, { nome: e.nome, projeto: e.projeto || '', cnpj: env.EMPRESA_CNPJ || '64.639.182/0001-28', benef: 'HR MARMORES E GRANITOS - PA', end: 'Av. Rodolfo de Queiroz Filho, 653, Centro, Pilão Arcado – BA', parcelas: [{ entrada: 1, venc: e.venc, valor: e.valor, qr, pix: e.code }] });
+    await bolMandarPdf(env, to, pdf, 'Entrada HR Marmores e Granitos.pdf', 'Entrada · HR Mármores e Granitos');
+  } catch (err) { console.log('[BOL] PDF da entrada:', err.message); }
 }
 async function bolTesteEntradaPaga(env, pid) { // passo 2: entrada paga → carnê de 2 boletos de R$ 5,00 com PDF
   let t = null; try { t = JSON.parse((await env.HR_KV.get('bolteste:ent:' + pid)) || 'null'); } catch (_) {} if (!t) return false;
@@ -11372,6 +11623,13 @@ async function bolTesteEntradaPaga(env, pid) { // passo 2: entrada paga → carn
   return true;
 }
 async function bolComandoDono(env, from, bruto, msg) {
+  if (/^(?:ativar|ativa|liberar|libera|ligar|liga) (?:o )?tablet(?: d[oa] (?:ponto|oficina))?$|^tablet (?:do |de )?ponto$|^ponto no tablet$/.test(msg)) { // v507
+    const r = await pontoKioskCodigo(env);
+    await enviarTextoPuro(env, from, `Tablet da oficina para o ponto:\n1) No tablet, abra: ${r.link}\n2) Digite o código: *${r.codigo}* (vale 24 h)\n\nDepois disso, qualquer funcionário toca no próprio nome e bate o ponto com o rosto, como no celular. As batidas ficam marcadas como "pelo tablet". Para desligar: desativar tablet`); return true; }
+  if (/^(?:desativar|desativa|desligar|desliga|bloquear) (?:o )?tablet(?: d[oa] (?:ponto|oficina))?$/.test(msg)) { const n = await pontoKioskDesativar(env); await enviar(env, from, n ? 'Tablet do ponto desativado. Para ativar de novo: ativar tablet' : 'Nenhum tablet estava ativado para o ponto.'); return true; }
+  if (/^(?:me )?(?:manda|mande|passa|passe|envia|envie|qual|cade|quero)?\s*(?:o |a )?(?:link|endereco) da (?:tv|tela|televisao)\b|^link (?:da )?tv$|^tela do cliente$/.test(msg)) { // v506: link da TV (Tela do cliente)
+    const u = (await urlPublica(env)) + '/tela?k=' + await telaToken(env);
+    await enviarTextoPuro(env, from, `Link da TV (Tela do cliente):\n${u}\n\nAbra no navegador da TV ou do PC ligado nela, em tela cheia (F11). Não mande esse link para clientes.`); return true; }
   if (/^(fazer |faz |vamos fazer (um )?|quero )?(um )?(teste|testar)( d[eo]s?)? boletos?$|^boletos? (de )?teste$/.test(msg)) {
     if (!asaasAtivo(env)) { await enviar(env, from, 'Asaas desligado: falta a chave ASAAS_API_KEY no Cloudflare.'); return true; }
     await env.HR_KV.put('bolteste:aguarda', '1', { expirationTtl: 1800 });
@@ -11381,12 +11639,14 @@ async function bolComandoDono(env, from, bruto, msg) {
   if (await env.HR_KV.get('bolteste:aguarda').catch(() => null)) {
     const linhas = String(bruto).split(/\n+/).map(x => x.trim()).filter(Boolean), li = linhas.map(x => /\d{3}\D?\d{3}\D?\d{3}\D?\d{2}/.test(x)).lastIndexOf(true);
     const alvo = li < 0 ? '' : (/[a-zà-ú]{3,}/i.test(linhas[li].replace(/\b(cpf|nome)\b/gi, '')) ? linhas[li] : (linhas[li - 1] || '') + ' ' + linhas[li]);
-    const cpf = (alvo.replace(/[.\-\s\/]/g, '').match(/\d{11}/) || [])[0], nome = alvo.replace(/[\d.\-\/,:]+/g, ' ').replace(/\b(cpf|nome|teste|testar|boletos?)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    const cpf = (alvo.replace(/[.\-\s\/]/g, '').match(/\d{11}/) || [])[0]; let nome = alvo.replace(/[\d.\-\/,:]+/g, ' ').replace(/\b(cpf|nome|teste|testar|boletos?)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    const so = String(bruto).trim();
+    if (!cpf && /^[\p{L} .'-]{5,80}$/u.test(so) && so.split(/\s+/).length >= 2) { await env.HR_KV.put('bolteste:nome', so, { expirationTtl: 1800 }); await enviar(env, from, `Anotado: ${so}. Agora me mande o CPF.`); return true; }
+    if (cpf && nome.split(' ').length < 2) { const nn = await env.HR_KV.get('bolteste:nome').catch(() => null); if (nn) nome = nn; }
     if (cpf && nome.split(' ').length >= 2) {
       if (!cpfValido(cpf)) { await enviar(env, from, 'Esse CPF não confere (dígito verificador). Confira e mande de novo.'); return true; }
-      await env.HR_KV.delete('bolteste:aguarda');
-      await enviar(env, from, 'Gerando o boleto de teste no Asaas...');
-      try { await bolTesteCriar(env, from, nome.slice(0, 80), cpf); } catch (e) { await enviar(env, from, 'O Asaas recusou o teste: ' + String(e.message).slice(0, 200)); }
+      await env.HR_KV.put('bolteste:conf', JSON.stringify({ nome: nome.slice(0, 80), cpf }), { expirationTtl: 1800 }); // v504: confere antes de gerar
+      await enviarComBotoes(env, from, `[TESTE · o cliente confere os dados]\n\nConfira os seus dados, por favor. Eles vão no contrato e nos boletos:\n\n*Nome:* ${nome.slice(0, 80)}\n*CPF:* ${cpfFmt(cpf)}\n\nEstá tudo certo?`, [{ id: 'bolteste|ok', titulo: 'Está certo' }, { id: 'bolteste|no', titulo: 'Corrigir' }]);
       return true;
     }
   }
@@ -18153,15 +18413,16 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
       prazo = calcularPrazo(env, { uteis: Math.round(Number(a.prazo_dias_uteis)) });
     }
     if (!prazo) return { erro: true, texto: 'Falta o prazo de entrega. Pergunte ao Sr. Hangel em quantos dias úteis o orçamento deve ser entregue. Não assuma nem use um valor padrão.' };
-    let horaEnt = ''; // v168: hora combinada da entrega
+    let horaEnt = ''; env._horaPassou = ''; // v168: hora combinada da entrega
     { const hm = String(a.hora_entrega || '').trim().replace(/h$/i, '').replace(/^(\d{1,2})h(\d{2})$/i, '$1:$2'); const mh = hm.match(/^(\d{1,2})(?::(\d{2}))?$/);
       if (mh && +mh[1] < 24) {
         horaEnt = String(+mh[1]).padStart(2, '0') + ':' + (mh[2] || '00');
         const dia = prazo.entrega_prevista, ex = expedienteHoras(env, dia), agoraM = agoraBahia().min, hM = +horaEnt.slice(0, 2) * 60 + +horaEnt.slice(3);
-        if (dia === hoje && hM < agoraM + 20 && !a.manter_feriado) return { erro: true, texto: `${horaEnt} de hoje já passou (ou é em menos de 20 minutos). Pergunte em UMA frase qual horário.` };
+        if (dia === hoje && hM < agoraM + 20 && !a.manter_feriado) { horaEnt = ''; env._horaPassou = String(+mh[1]).padStart(2, '0') + ':' + (mh[2] || '00'); } // v509: "hoje às 14h" dito às 14:40 = entrega HOJE (pronta). Antes a ferramenta recusava, a IA se perdia (inventava visita técnica) e perguntava o prazo de novo
+        if (horaEnt) {
         if (!a.manter_feriado && (horaEnt < ex.e || horaEnt > ex.s)) return { erro: true, texto: `Em ${DIAS_SEMANA[diaSemanaISO(dia)]} ${dataBR(dia)} o expediente é das ${ex.e} às ${ex.s}${ex.meio ? ' (meio período combinado)' : ''}, e ${horaEnt} fica fora. Pergunte em UMA frase se mantém esse horário (manter_feriado true) ou outro dentro do expediente.` };
         prazo.hora_entrega = horaEnt;
-      } }
+        } } }
     if (prazo.prazo_dias > 365) return { erro: true, texto: 'Prazo acima de 365 dias. Confirme com o Sr. Hangel.' };
 
     const d = { cliente, ambiente: amb, pedra, pecas, acabamento: a.acabamento, ...(itensOrc ? { itens: itensOrc } : {}), ...prazo, pagamento: a.pagamento === 'parcelado' ? 'parcelado' : a.pagamento === 'vista' ? 'vista' : undefined };
@@ -18169,7 +18430,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
     if (!pedidoDoDono(from, d)) return { erro: true, texto: 'Não foi possível validar o pedido com esses dados. Confira as medidas.' };
     await registrarPedidoOrc(env, from, d);
     return {
-      texto: `Pedido registrado. A confirmação com cliente, pedra, medidas, prazo (entrega ${prazo.entrega_prevista === hoje ? 'HOJE' : dataBR(prazo.entrega_prevista)}${horaEnt ? ' às ' + horaEnt : ''}) e botão de cancelar já foi enviada ao Sr. Hangel. Responda apenas OK.`,
+      texto: `Pedido registrado. A confirmação com cliente, pedra, medidas, prazo (entrega ${prazo.entrega_prevista === hoje ? 'HOJE' : dataBR(prazo.entrega_prevista)}${horaEnt ? ' às ' + horaEnt : ''}${env._horaPassou ? ' — ' + env._horaPassou + ' já passou, ficou como pronta entrega hoje' : ''}) e botão de cancelar já foi enviada ao Sr. Hangel. Responda apenas OK.`,
       nota: `orçamento ${JSON.stringify({ cliente, ambiente: amb, pedra, pecas: pecas.map(p => [p.qtd, p.comp_cm, p.larg_cm]), acabamento: a.acabamento, prazo_uteis: prazo.prazo_uteis, pagamento: d.pagamento || 'padrão' })}`,
     };
   }
@@ -24639,6 +24900,16 @@ async function tratarMensagemBase(env, m, ctx) {
   }
   if (!dono && !atenderClientes(env)) return; // modo só-dono: ignora os demais, sem responder
   ctx.cliente = !dono;
+  { const bp = m.type === 'interactive' ? String(m.interactive?.button_reply?.id || '') : ''; // v503: "Copiar Pix" da entrada/boleto
+    if (/^bolteste\|/.test(bp) && dono) { let t = null; try { t = JSON.parse((await env.HR_KV.get('bolteste:conf')) || 'null'); } catch (_) {}
+      if (!t) { await enviar(env, from, 'Esse teste expirou. Mande: teste boleto'); return; }
+      if (bp.endsWith('|no')) { await env.HR_KV.delete('bolteste:conf'); await env.HR_KV.delete('bolteste:nome').catch(() => {}); await env.HR_KV.put('bolteste:aguarda', '1', { expirationTtl: 1800 }); await enviar(env, from, 'Sem problema! Me mande de novo o nome completo e o CPF certos.'); return; }
+      await env.HR_KV.delete('bolteste:conf'); await env.HR_KV.delete('bolteste:aguarda').catch(() => {}); await env.HR_KV.delete('bolteste:nome').catch(() => {});
+      await enviar(env, from, 'Dados confirmados. ✅ Gerando a cobrança da entrada no Asaas...');
+      try { await bolTesteCriar(env, from, t.nome, t.cpf); } catch (e) { await enviar(env, from, 'O Asaas recusou o teste: ' + String(e.message).slice(0, 200)); }
+      return; }
+    if (/^bolpix\|/.test(bp)) { const cod = await env.HR_KV.get('bolpix:' + bp.slice(7)).catch(() => null);
+      if (cod) { await enviarTextoPuro(env, from, cod); await enviar(env, from, 'Toque em *Copiar código Pix* na mensagem acima e cole no app do seu banco (Pix > Pix Copia e Cola).'); } else await enviar(env, from, 'Esse código Pix expirou. Me avise que eu mando um novo.'); return; } }
   // v24: estas três marcas só gravam quando mudaram (antes eram 3 gravações em TODA mensagem de cliente)
   if (!dono) await kvMarcarHora(env, 'ult:' + from, 3 * 24 * 60 * 60, ULT_REGRAVAR_MS).catch(() => {});
   if (!dono && (m.type === 'audio' || m.type === 'text')) await kvGravarSeMudou(env, 'clivoz:' + ultimos8(from), m.type === 'audio' ? '1' : '0', 3 * 24 * 60 * 60).catch(() => {});
@@ -30490,6 +30761,7 @@ async function rotaBotInterna(req, env, url) {
     return jsonR({ ok: true, total: contatos.length, contatos });
   }
   if (p.startsWith('/bot/ponto/')) return rotaBotPonto(req, env, url); // v34: HR Ponto (app do dono)
+  if (p === '/bot/onb/app' && req.method === 'POST') { const r = await onbIniciarApp(env, await req.json().catch(() => ({}))).catch(e => ({ error: String(e.message || e).slice(0, 120) })); return jsonR(r, r.error ? 400 : 200); } // v508: app → Helena assume
   if (p.startsWith('/bot/bolcli')) { const r = await rotaBolCliApp(req, env, url); if (r) return r; } // v496: área Boletos de clientes no app
   if (p.startsWith('/bot/garantias')) { const r = await rotaGarantias(req, env, url); if (r) return r; } // v144
   if (p.startsWith('/bot/bonus')) { const r = await rotaBonus(req, env, url); if (r) return r; } // v164
@@ -31487,6 +31759,7 @@ async function rotaBotInterna(req, env, url) {
       if (cmd.tentativasApp === 1) await notificarDono(env, Date.now(), `Sr. Hangel, o aplicativo deste aparelho ainda está na versão antiga e não sabe fazer: ${cmd.resumo}. Feche o app e abra de novo (para atualizar): ele faz sozinho em seguida.`);
       return jsonR({ ok: true, reagendado: true });
     }
+    if (cmd.status === 'concluido' || cmd.status === 'falhou') return jsonR({ ok: true, repetido: true }); // v509: dois aparelhos com o app aberto executavam o mesmo comando e o dono recebia "ação concluída" duas vezes
     cmd.status = body.ok ? 'concluido' : 'falhou'; cmd.resultado = String(body.mensagem || '').slice(0, 300);
     await salvarCmd(env, cmd);
     await notificarDono(env, Date.now(), body.ok
@@ -35415,6 +35688,12 @@ async function tratarPosInstalacao(env, from, bruto, msg) {
 // IP novo (roteador reiniciou): a batida fica "aguardando" e o dono confirma no WhatsApp com um toque.
 // KV: ponto:cfg · ponto:cod:<código> · ponto:dev:<token> · ponto:fd:<funcId> · ponto:d:<data>:<funcId> · ponto:f:<id> · ponto:ext:<data>:<funcId>
 // ══════════════════════════════════════════════════════════════════════
+async function pontoKioskCodigo(env) { // v507: código para ativar o tablet da oficina (vale 24 h)
+  let cod = ''; for (let i = 0; i < 5; i++) { cod = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); if (!(await env.HR_KV.get('ponto:cod:' + cod))) break; }
+  await env.HR_KV.put('ponto:cod:' + cod, JSON.stringify({ kiosk: 1, nome: 'Tablet da oficina' }), { expirationTtl: 86400 });
+  return { ok: true, codigo: cod, validoHoras: 24, link: (await urlDoWorker(env).catch(() => '')) + '/ponto' };
+}
+async function pontoKioskDesativar(env) { const l = await env.HR_KV.list({ prefix: 'ponto:kiosk:' }).catch(() => ({ keys: [] })); for (const k of l.keys) await env.HR_KV.delete(k.name); return l.keys.length; }
 const PONTO_TIPOS = { entrada: 'Entrada', saida_almoco: 'Saída para o almoço', volta_almoco: 'Volta do almoço', saida: 'Saída', extra: 'Batida extra' };
 const PONTO_ORDEM = ['entrada', 'saida_almoco', 'volta_almoco', 'saida'];
 const PONTO_TTL = 400 * 86400, PONTO_FOTO_TTL = 120 * 86400;
@@ -36958,6 +37237,7 @@ async function rotaPonto(req, env, ctx, url) {
       const reg = JSON.parse((await env.HR_KV.get('ponto:cod:' + cod)) || 'null');
       if (!reg) return J({ erro: 'Código inválido ou vencido. Peça um novo ao responsável.' }, 400);
       await env.HR_KV.delete('ponto:cod:' + cod);
+      if (reg.kiosk) { const tk = pontoHex(24); await env.HR_KV.put('ponto:kiosk:' + tk, JSON.stringify({ criado: Date.now(), ua: String(req.headers.get('user-agent') || '').slice(0, 160) })); await pontoAvisarDono(env, '📲 *HR Ponto*: o *tablet da oficina* foi ativado. Qualquer funcionário pode bater o ponto nele, com o rosto conferido.'); return J({ ok: true, token: tk, kiosk: true, nome: 'Tablet da oficina' }); } // v507
       const velho = await env.HR_KV.get('ponto:fd:' + reg.funcId);
       if (velho) await env.HR_KV.delete('ponto:dev:' + velho); // um celular por funcionário: o anterior para de funcionar
       const token = pontoHex(24);
@@ -36971,7 +37251,14 @@ async function rotaPonto(req, env, ctx, url) {
     let b = {};
     if (p !== '/ponto/meu') b = await req.json().catch(() => ({}));
     const token = String(tk || b.token || '').replace(/[^a-f0-9]/g, '');
-    const dev = token ? JSON.parse((await env.HR_KV.get('ponto:dev:' + token)) || 'null') : null;
+    let dev = token ? JSON.parse((await env.HR_KV.get('ponto:dev:' + token)) || 'null') : null;
+    if (!dev && token && await env.HR_KV.get('ponto:kiosk:' + token)) { // v507: TABLET DA OFICINA — qualquer funcionário bate escolhendo o nome
+      const cK = await pontoCfg(env), fid = String((p === '/ponto/meu' ? url.searchParams.get('f') : b.funcId) || '');
+      if (!fid) { if (p === '/ponto/meu') return J({ ok: true, kiosk: true, funcs: cK.funcs.map(x => ({ id: x.id, nome: x.nome })) }); return J({ erro: 'Toque no seu nome primeiro.' }, 400); }
+      if (!['/ponto/meu', '/ponto/bater', '/ponto/rosto', '/ponto/pedido', '/ponto/metas', '/ponto/tarefas', '/ponto/tarefa', '/ponto/relatorio'].includes(p)) return J({ erro: 'No tablet da oficina isso não está disponível. Use o seu celular.' }, 403);
+      const fk = cK.funcs.find(x => String(x.id) === fid); if (!fk) return J({ erro: 'Funcionário não encontrado no ponto.' }, 404);
+      dev = { funcId: fk.id, nome: fk.nome, kiosk: true };
+    }
     if (!dev) return J({ erro: 'Este celular não está ativado (ou foi trocado). Peça um código novo ao responsável.', desativado: true }, 401);
     const cfg = await pontoCfg(env);
     const f = cfg.funcs.find(x => String(x.id) === String(dev.funcId));
@@ -37127,6 +37414,7 @@ async function rotaPonto(req, env, ctx, url) {
       const bat = { id, tipo, ts, hora: pontoHora(ts), status, motivo, ip: ipK, lat: temGps ? +lat.toFixed(6) : null, lng: temGps ? +lng.toFixed(6) : null, acc, dist, externo, rosto: rostoDist, vivo, ua: String(req.headers.get('user-agent') || '').slice(0, 120) };
       if (off) { bat.offline = true; bat.enviadaEm = Date.now(); }
       if (idCli) bat.cli = idCli;
+      if (dev.kiosk) bat.via = 'tablet'; // v507
       lista.push(bat); lista.sort((a, c) => a.ts - c.ts);
       await env.HR_KV.put(`ponto:d:${diaB}:${dev.funcId}`, JSON.stringify(lista), { expirationTtl: PONTO_TTL });
       if (status === 'pendente') {
@@ -37574,6 +37862,7 @@ async function rotaBotPonto(req, env, url) {
   }
   if (p === '/bot/ponto/codigo' && req.method === 'POST') {
     const b = await req.json().catch(() => ({}));
+    if (b.kiosk) return jsonR(await pontoKioskCodigo(env)); // v507: tablet da oficina
     const f = cfg.funcs.find(x => String(x.id) === String(b.funcId));
     if (!f) return jsonR({ error: 'Funcionário não está na lista do ponto. Abra a tela de novo para sincronizar.' }, 400);
     let cod = ''; for (let i = 0; i < 5; i++) { cod = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); if (!(await env.HR_KV.get('ponto:cod:' + cod))) break; }
@@ -37582,6 +37871,7 @@ async function rotaBotPonto(req, env, url) {
   }
   if (p === '/bot/ponto/desativar' && req.method === 'POST') {
     const b = await req.json().catch(() => ({}));
+    if (b.kiosk) return jsonR({ ok: true, removidos: await pontoKioskDesativar(env) }); // v507
     const t = await env.HR_KV.get('ponto:fd:' + b.funcId);
     if (t) { await env.HR_KV.delete('ponto:dev:' + t); await env.HR_KV.delete('ponto:fd:' + b.funcId); }
     return jsonR({ ok: true, tinha: !!t });
@@ -37886,6 +38176,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
 .shbox h3{margin:0 0 10px;font-size:1.15rem}.shbox label{display:block;font-size:.8rem;color:var(--t2);margin:12px 0 5px}
 .shbox input,.shbox select,.shbox textarea{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);background:var(--s2);color:var(--t1);font-size:1rem;font-family:inherit}
 .fotobt{display:block!important;text-align:center;padding:13px;border-radius:12px;border:1px dashed var(--ouro);color:var(--claro)!important;font-weight:700;font-size:.92rem!important;cursor:pointer}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.kgrid button{padding:22px 10px;border-radius:16px;border:1.5px solid var(--ouro,#c4a46a);background:var(--s1,#1e1e20);color:var(--tx,#f2efe8);font:inherit;font-size:1.15rem;font-weight:800;cursor:pointer}.kgrid button:active{transform:scale(.97)}.kgrid small{display:block;font-size:.72rem;font-weight:500;color:var(--t2,#aaa);margin-top:4px}
 #shPrev{display:block;max-width:100%;max-height:200px;margin:10px auto 0;border-radius:10px}#shPrev[hidden]{display:none}
 .cam[hidden]{display:none}
 </style></head><body>
@@ -37900,6 +38191,14 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
   <div class="inst"><b>Primeiro instale, depois ative pelo ícone instalado</b> (no iPhone, o app instalado não enxerga a ativação feita no Safari).<br><br><b>Para instalar:</b><br>Android (Chrome): menu ⋮ → <i>Instalar app</i> ou <i>Adicionar à tela inicial</i>.<br>iPhone (Safari): botão Compartilhar → <i>Adicionar à Tela de Início</i>.</div>
 </div>
 
+<div id="telaKiosk" hidden>
+  <h2 style="margin:22px 0 4px;font-size:1.5rem;text-align:center;">Quem vai bater o ponto?</h2>
+  <p style="color:var(--t2);font-size:.92rem;margin:0 0 16px;text-align:center;">Toque no seu nome</p>
+  <div class="kgrid" id="kGrid"></div>
+  <p class="aviso" id="kErro"></p>
+  <p style="color:var(--t3,#888);font-size:.78rem;text-align:center;margin-top:18px;">Tablet da oficina · o rosto é conferido em cada batida</p>
+</div>
+
 <div id="telaRosto" hidden>
   <h2 style="margin:16px 0 6px;font-size:1.3rem;text-align:center;">Cadastrar seu rosto</h2>
   <p style="color:var(--t2);font-size:.9rem;line-height:1.45;margin:0 0 12px;text-align:center;">Só uma vez, leva uns 5 segundos. Fique num lugar claro, sem boné e sem óculos escuros, e olhe para a câmera.</p>
@@ -37911,6 +38210,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
 </div>
 
 <div id="telaPonto" hidden>
+  <button type="button" class="outro" id="btKVoltar" hidden style="margin:6px 0 0;">← Não é você? Voltar para os nomes</button>
   <div class="relogio" id="rel">--:--</div>
   <div class="data" id="dat"></div>
   <div class="ola">Olá, <b id="nome"></b></div>
@@ -37963,10 +38263,11 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
 (function(){
   var $=function(i){return document.getElementById(i)};
   var TOKEN='';try{TOKEN=localStorage.getItem('hrponto_token')||''}catch(e){}
+  var KIOSK=false,FUNC='',KTOQUE=Date.now();try{KIOSK=localStorage.getItem('hrponto_kiosk')==='1'}catch(e){} // v507: tablet da oficina
   var TIPOS={entrada:'Entrada',saida_almoco:'Saída almoço',volta_almoco:'Volta almoço',saida:'Saída',extra:'Extra'},CURTO={entrada:'Entrada',saida_almoco:'Almoço',volta_almoco:'Volta',saida:'Saída'},escolhido=false;
   var tipoSel='', proximo='entrada', difHora=0, stream=null, ocupado=false;
   if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/ponto/sw.js',{scope:'/ponto'})}catch(e){}}
-  function api(rota,corpo){return fetch(rota,{method:corpo?'POST':'GET',headers:{'Content-Type':'application/json'},body:corpo?JSON.stringify(corpo):undefined,cache:'no-store'}).then(function(r){return r.json().then(function(j){j._status=r.status;return j})})}
+  function api(rota,corpo){if(KIOSK&&FUNC){if(corpo)corpo=Object.assign({funcId:FUNC},corpo);else if(rota.indexOf('/ponto/meu')===0)rota+='&f='+encodeURIComponent(FUNC)}return fetch(rota,{method:corpo?'POST':'GET',headers:{'Content-Type':'application/json'},body:corpo?JSON.stringify(corpo):undefined,cache:'no-store'}).then(function(r){return r.json().then(function(j){j._status=r.status;return j})})}
   function bip(ok){try{var c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=ok?880:220;g.gain.value=.2;o.start();setTimeout(function(){o.frequency.value=ok?1320:180},140);setTimeout(function(){o.stop();c.close()},320)}catch(e){}try{navigator.vibrate&&navigator.vibrate(ok?[60,40,60]:[300])}catch(e){}}
   function relogio(){var d=new Date(Date.now()+difHora),f=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Bahia',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});$('rel').textContent=f.format(d).slice(0,5);$('dat').textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Bahia',weekday:'long',day:'2-digit',month:'long'}).format(d)}
   function sincHora(){var t0=Date.now();api('/ponto/hora').then(function(j){if(j.ts)difHora=j.ts-(t0+Date.now())/2}).catch(function(){})}
@@ -38032,7 +38333,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
     $('peds').innerHTML=(l||[]).slice(0,5).map(function(x){var d=x.data.slice(8)+'/'+x.data.slice(5,7);return '<div class="ped"><b>'+(x.tipo==='falta'?'Falta de '+d:x.rotulo+' de '+d+' às '+x.hora)+'</b> · '+(P[x.status]||x.status)+'<br><small>'+x.motivo+(x.resposta?' — resposta: '+x.resposta:'')+'</small></div>'}).join('');
   }
   function render(j,offline){
-    FACIAL=!!j.facial;TEMROSTO=!!j.temRosto;if(FACIAL&&!TEMROSTO){if(!offline&&!rodandoR&&$('telaRosto').hidden)telaRosto();return}if(FACIAL)carregarIA().catch(function(){});$('telaRosto').hidden=true;$('telaAtivar').hidden=true;$('telaPonto').hidden=false;$('nome').textContent=j.nome;if(!window._lembOk&&!offline){window._lembOk=1;inscrever(false)}
+    FACIAL=!!j.facial;TEMROSTO=!!j.temRosto;if(FACIAL&&!TEMROSTO){if(!offline&&!rodandoR&&$('telaRosto').hidden)telaRosto();return}if(FACIAL)carregarIA().catch(function(){});$('telaRosto').hidden=true;$('telaAtivar').hidden=true;$('telaPonto').hidden=false;$('nome').textContent=j.nome;$('btKVoltar').hidden=!KIOSK;if(KIOSK){$('lembCard').style.display='none';$('saiCard').style.display='none'}if(!KIOSK&&!window._lembOk&&!offline){window._lembOk=1;inscrever(false)}
     $('offBar').hidden=!offline;
     var hoje=hojeISO(),d0=(j.dias||[])[0]||{},hj=d0.data===hoje?(d0.batidas||[]):[];
     HJ=hj.filter(function(b){return b.status!=='recusada'}).map(function(b){return Object.assign({data:hoje},b)});
@@ -38121,7 +38422,18 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
       else{bip(false);b.disabled=false;b.textContent=t0;alert((r&&r.erro)||'Não deu certo. Tente de novo.')}
     }).catch(function(){b.disabled=false;b.textContent=t0;alert('Sem internet. Tente de novo.')});
   });
+  function telaKiosk(){FUNC='';fecharCamera&&fecharCamera();['telaPonto','telaRosto','telaAtivar'].forEach(function(i){$(i).hidden=true});$('telaKiosk').hidden=false;$('kErro').textContent='';
+    api('/ponto/meu?t='+encodeURIComponent(TOKEN)).then(function(j){
+      if(j.desativado){try{localStorage.removeItem('hrponto_token');localStorage.removeItem('hrponto_kiosk')}catch(e){}TOKEN='';KIOSK=false;$('telaKiosk').hidden=true;telaAtivar();return}
+      var fs=(j.funcs||[]);$('kGrid').innerHTML=fs.length?fs.map(function(f){var n=String(f.nome||'').split(' ');return '<button type="button" data-f="'+String(f.id).replace(/"/g,'')+'">'+n[0]+(n[1]?'<small>'+n.slice(1).join(' ')+'</small>':'')+'</button>'}).join(''):'<p style="text-align:center;color:var(--t2)">Nenhum funcionário no ponto. Cadastre no app: RH → Ponto pelo celular.</p>';
+    }).catch(function(){$('kErro').textContent='Sem internet. Conecte no Wi-Fi da oficina.'});
+  }
+  $('kGrid').onclick=function(e){var b=e.target.closest('[data-f]');if(!b)return;FUNC=b.getAttribute('data-f');KTOQUE=Date.now();$('telaKiosk').hidden=true;carregar()};
+  $('btKVoltar').onclick=function(){telaKiosk()};
+  document.addEventListener('touchstart',function(){KTOQUE=Date.now()},{passive:true});document.addEventListener('click',function(){KTOQUE=Date.now()});
+  setInterval(function(){if(KIOSK&&FUNC&&!ocupado&&Date.now()-KTOQUE>90000)telaKiosk()},15000);
   function carregar(){
+    if(KIOSK&&!FUNC){telaKiosk();return}
     carregarMeta();carregarTarefas();
     api('/ponto/meu?t='+encodeURIComponent(TOKEN)).then(function(j){
       ONLINE=true;
@@ -38312,14 +38624,14 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
   }
   setTimeout(conferirVersao,20000);setInterval(conferirVersao,10*60000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)conferirVersao()});
-  window.fecharOk=function(){$('okTela').className='ok-tela'};
+  window.fecharOk=function(){$('okTela').className='ok-tela';if(KIOSK&&FUNC&&!ocupado)setTimeout(telaKiosk,300)};
   function mostra(cls,ic,t1,t2,t3){$('okIc').textContent=ic;$('okT1').textContent=t1;$('okT2').textContent=t2;$('okT3').textContent=t3||'';$('okTela').className='ok-tela on '+cls}
   function fecharCamera(){try{if(stream)stream.getTracks().forEach(function(t){t.stop()})}catch(e){}stream=null;$('cam').hidden=true;$('camMsg').style.display=''}
   $('btBater').onclick=function(){
     if(ocupado)return;ocupado=true;var bt=this;bt.disabled=true;bt.textContent='ABRINDO A CÂMERA…';$('cam').hidden=false;
     var rosto=null,corpo=null;
     abrirCamera().then(function(){if(!FACIAL)return null;bt.textContent='PREPARANDO…';return conferirRosto(bt)}).then(function(r){rosto=r;bt.textContent='REGISTRANDO…';return local()}).then(function(g){
-      corpo={tipo:tipoSel||proximo,lat:g.lat,lng:g.lng,acc:g.acc,foto:foto(),rosto:rosto};
+      corpo={tipo:tipoSel||proximo,lat:g.lat,lng:g.lng,acc:g.acc,foto:foto(),rosto:rosto};if(KIOSK)corpo.funcId=FUNC;
       var tsCli=Date.now()+difHora;corpo.tsCli=tsCli;corpo.idCli=tsCli.toString(36)+Math.random().toString(36).slice(2,7);
       return api('/ponto/bater',Object.assign({token:TOKEN},corpo));
     }).then(function(j){
@@ -38335,12 +38647,12 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
       }
       bip(false);mostra('err','✕','Não registrou','',(e&&e.message&&/câmera|navegador/i.test(e.message))?e.message:'Libere a câmera e tente de novo.');
     })
-    .then(function(){ocupado=false;bt.disabled=false;escolhido=false;$('tipos').hidden=true;$('btOutro').textContent='Bater outro tipo';fecharCamera();carregar()});
+    .then(function(){ocupado=false;bt.disabled=false;escolhido=false;$('tipos').hidden=true;$('btOutro').textContent='Bater outro tipo';fecharCamera();if(KIOSK){setTimeout(function(){if($('okTela').className.indexOf('on')>=0)fecharOk();else telaKiosk()},6000)}else carregar()});
   };
   $('btAtivar').onclick=function(){
     var c=$('cod').value.replace(/[^0-9]/g,'');$('erroAtivar').textContent='';
     if(c.length!==6){$('erroAtivar').textContent='Digite os 6 números.';return}
-    api('/ponto/ativar',{codigo:c}).then(function(j){if(!j.ok){$('erroAtivar').textContent=j.erro||'Não deu certo.';return}TOKEN=j.token;try{localStorage.setItem('hrponto_token',TOKEN)}catch(e){}carregar()}).catch(function(){$('erroAtivar').textContent='Sem internet.'});
+    api('/ponto/ativar',{codigo:c}).then(function(j){if(!j.ok){$('erroAtivar').textContent=j.erro||'Não deu certo.';return}TOKEN=j.token;try{localStorage.setItem('hrponto_token',TOKEN)}catch(e){}if(j.kiosk){KIOSK=true;try{localStorage.setItem('hrponto_kiosk','1')}catch(e){}}carregar()}).catch(function(){$('erroAtivar').textContent='Sem internet.'});
   };
   sincHora();relogio();setInterval(relogio,1000);setInterval(function(){if(HJ.length)trabHoje()},30000);setInterval(sincHora,600000);
   if(TOKEN)carregar();else telaAtivar();
