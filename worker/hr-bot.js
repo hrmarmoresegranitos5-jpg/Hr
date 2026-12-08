@@ -10807,7 +10807,8 @@ async function onbAvancar(env, o) {
   if (o.formaPag === 'boleto' && !o.bolAprov) { // v442: boleto → CEP, documento e comprovante; o dono aprova antes do contrato
     if (!asaasAtivo(env)) { o.formaPag = 'vista'; await onbSalvar(env, o); }
     else { if (o.etapa === 'bol_docs' || o.etapa === 'bol_aprov') return;
-      const p = bolPlano(o.orc.valor); o.etapa = 'bol_docs'; o.docs = o.docs || []; await onbSalvar(env, o);
+      if (!o.orc.bol) { const h = await orcDoHistPorId(env, o.orc.qId, o.orc.orcNum).catch(() => null); if (h && h.bol) o.orc.bol = h.bol; } // v496
+      const p = bolPlanoOrc(o.orc); o.etapa = 'bol_docs'; o.docs = o.docs || []; await onbSalvar(env, o);
       const pn = nomeDeTratamento(o.dados.nome || o.nome);
       await enviar(env, o.num, `Combinado${pn ? ', ' + pn : ''}! Fica assim: ${bolPlanoTxt(p)}, com o primeiro boleto 30 dias depois da entrada.\n\nPara o pagamento em boletos eu preciso também:\n• *CEP* do endereço\n• *Foto do documento* (RG ou CNH)\n• *Foto de um comprovante de residência* (conta de luz ou água)\n\nPode mandar por aqui. Seus dados ficam só com a HR para o contrato e a cobrança.`);
       return; } }
@@ -10917,7 +10918,7 @@ async function contratoPdf(env, o) {
     { t: `Fornecimento${retirada ? '' : ' e instalação'} de ${[orc.projeto, orc.material].filter(Boolean).join(' em ') || 'peças em pedra natural'}, conforme as medidas, os acabamentos e as especificações do orçamento ${orc.orcNum || ''}, que faz parte deste contrato.`, g: 3 },
     ...pecas.map(p => ({ t: '• ' + p, i: 10, s: 9, g: 1 })), { t: '', g: 6 },
     { t: '2. VALOR E FORMA DE PAGAMENTO', s: 10, b: 1, c: G, g: 2 },
-    { t: `Valor total: R$ ${reais(orc.valor || 0)}. Forma: ${o.formaPag === 'boleto' ? (pl => `entrada de R$ ${reais(pl.entrada)} (50%) por Pix na assinatura e o restante, R$ ${reais(pl.resto)}, em ${pl.n} boleto${pl.n > 1 ? 's' : ''} mensa${pl.n > 1 ? 'is' : 'l'} de R$ ${reais(pl.parcela)}, o primeiro com vencimento 30 dias após a entrada, emitidos em nome do CONTRATANTE`)(bolPlano(orc.valor || 0)) : o.formaPag === 'prazo' ? 'parcelado no cartão de crédito, nas condições do orçamento' : 'à vista (Pix ou dinheiro), nas condições do orçamento'}. A produção começa após a confirmação do pagamento ou do sinal combinado.`, g: 8 },
+    { t: `Valor total: R$ ${reais(orc.valor || 0)}. Forma: ${o.formaPag === 'boleto' ? (pl => `entrada de R$ ${reais(pl.entrada)} (50%) por Pix na assinatura e o restante, R$ ${reais(pl.resto)}, em ${pl.n} boleto${pl.n > 1 ? 's' : ''} mensa${pl.n > 1 ? 'is' : 'l'} de R$ ${reais(pl.parcela)}, o primeiro com vencimento 30 dias após a entrada, emitidos em nome do CONTRATANTE`)(bolPlanoOrc({ ...(o.orc || {}), valor: orc.valor || 0 })) : o.formaPag === 'prazo' ? 'parcelado no cartão de crédito, nas condições do orçamento' : 'à vista (Pix ou dinheiro), nas condições do orçamento'}. A produção começa após a confirmação do pagamento ou do sinal combinado.`, g: 8 },
     { t: '3. ATRASO NO PAGAMENTO', s: 10, b: 1, c: G, g: 2 },
     { t: 'O valor não pago na data combinada será acrescido, a partir do dia seguinte ao vencimento, de: (a) multa de 2% (dois por cento) sobre o valor em atraso, limite previsto no art. 52, § 1º, do Código de Defesa do Consumidor; (b) juros de mora de 1% (um por cento) ao mês, calculados proporcionalmente aos dias de atraso (pro rata die), sem capitalização; e (c) correção monetária pelo IPCA, conforme o art. 389 do Código Civil.', g: 3 },
     { t: 'Exemplo: R$ 1.000,00 pagos com 15 dias de atraso = R$ 20,00 de multa + R$ 5,00 de juros + a correção do período.', s: 9, i: 10, c: [0.4, 0.4, 0.4], g: 3 },
@@ -10974,7 +10975,7 @@ async function onbContratoAceito(env, o, from) {
   // segue o fechamento: pagamento, entrega/retirada, ficha ao Fabrício, Gibson…
   const c = { fonte: 'app', qId: o.orc.qId || '', orcNum: o.orc.orcNum || '', nome: o.dados.nome || o.nome, valor: o.orc.valor || 0, tel: o.num, projeto: o.orc.projeto || '', material: o.orc.material || '' };
   const forma = o.formaPag === 'boleto' ? 'pix' : o.fechForma || (o.pix || o.formaPag === 'vista' ? 'pix' : 'ent');
-  const boleto = o.formaPag === 'boleto' && asaasAtivo(env) ? { ...bolPlano(o.orc.valor || 0), nome: o.dados.nome || o.nome, cpf: o.dados.cpf, end: o.dados.end || '', cidade: o.dados.cidade || '', cep: o.dados.cep || '', contrato: ct.n || '' } : null; // v442
+  const boleto = o.formaPag === 'boleto' && asaasAtivo(env) ? { ...bolPlanoOrc(o.orc), nome: o.dados.nome || o.nome, cpf: o.dados.cpf, end: o.dados.end || '', cidade: o.dados.cidade || '', cep: o.dados.cep || '', contrato: ct.n || '' } : null; // v442
   await fechExecutar(env, numeroDono(env), { sel: c, num: o.num, forma, continuacao: true, boleto });
   return true;
 }
@@ -11004,8 +11005,23 @@ function bolPlano(total) {
   while (n > 1 && resto / n < 300) n--;
   return { total: t, entrada, resto, n, parcela: Math.round(resto / n * 100) / 100 };
 }
+// v496: usa o que o senhor escolheu no app (50% + Boleto: base, entrada e nº de boletos); sem isso, a regra padrão
+function bolPlanoOrc(orc) {
+  const b = orc && orc.bol;
+  if (b && +b.tot > 0 && +b.n >= 1) { const t = Math.round(+b.tot * 100) / 100, entrada = Math.round((+b.ent > 0 && +b.ent < t ? +b.ent : t / 2) * 100) / 100, resto = Math.round((t - entrada) * 100) / 100, n = Math.max(1, Math.min(5, Math.round(+b.n))); return { total: t, entrada, resto, n, parcela: Math.round(resto / n * 100) / 100, doApp: 1 }; }
+  return bolPlano(orc ? orc.valor : 0);
+}
 const bolPlanoTxt = p => `entrada de R$ ${reais(p.entrada)} no Pix e ${p.n} boleto${p.n > 1 ? 's' : ''} mensa${p.n > 1 ? 'is' : 'l'} de R$ ${reais(p.parcela)}`;
 const BOL = 'bol:r:', bolLer = async (env, ref) => { try { return JSON.parse((await env.HR_KV.get(BOL + ref)) || 'null'); } catch (_) { return null; } };
+const bolLink = (env, b) => 'https://' + (env.DOMINIO_SITE || DOMINIO_SITE) + '/b/' + b.tk;
+async function bolTk(env, b) { if (b.tk) return b.tk; b.tk = crypto.randomUUID().replace(/-/g, '').slice(0, 16); await env.HR_KV.put('bol:tk:' + b.tk, b.ref, { expirationTtl: 3 * 365 * 86400 }); await bolSalvar(env, b); return b.tk; }
+// v496: valor de hoje de uma parcela vencida — multa de 2% + juros de 1% ao mês (proporcional aos dias), como no contrato e no Asaas
+function bolAtualizado(x, hoje) {
+  const d = Math.max(0, diasCorridos(x.venc, hoje || dataBahia())), v = +x.valor || 0;
+  if (!d) return { valor: v, multa: 0, juros: 0, dias: 0, total: v };
+  const multa = Math.round(v * 0.02 * 100) / 100, juros = Math.round(v * 0.01 * d / 30 * 100) / 100;
+  return { valor: v, multa, juros, dias: d, total: Math.round((v + multa + juros) * 100) / 100 };
+}
 const bolSalvar = (env, b) => env.HR_KV.put(BOL + b.ref, JSON.stringify({ ...b, at: Date.now() }), { expirationTtl: 3 * 365 * 86400 });
 const cepDe = t => { const m = String(t || '').match(/\b(\d{5})-?(\d{3})\b/); return m ? m[1] + m[2] : ''; };
 function endPartes(end, cidade) { // "Rua X, 123, Centro" → rua, número, bairro (o que der)
@@ -11037,7 +11053,7 @@ async function bolCriarCarne(env, ped) {
   const b = { ref, pid: String(ped.id), num: ped.numero, nome: bo.nome || ped.nome, cpf: bo.cpf, end: bo.end, cidade: bo.cidade, cep: bo.cep, total: bo.total, entrada: bo.entrada, resto: bo.resto,
     customer, inst: p.installment || '', criado: Date.now(), contrato: bo.contrato || '', projeto: ped.projetoApp || '', orcNum: ped.orcNum || '',
     parcelas: lista.map((x, i) => ({ id: x.id, n: i + 1, venc: x.dueDate, valor: x.value, url: x.bankSlipUrl || x.invoiceUrl || '', st: 'aberta' })) };
-  await bolSalvar(env, b);
+  await bolSalvar(env, b); await bolTk(env, b);
   for (const x of b.parcelas) await env.HR_KV.put('bol:pay:' + x.id, ref, { expirationTtl: 3 * 365 * 86400 });
   ped.boleto.ref = ref; ped.boleto.carneEm = Date.now(); await salvarPedido(env, ped);
   await env.HR_KV.delete('bolpend:' + ped.id).catch(() => {});
@@ -11050,7 +11066,7 @@ async function bolEnviarCarne(env, ped) {
   if (!r) return false;
   const { b, pdf } = r, pn = nomeDeTratamento(b.nome);
   const linhas = b.parcelas.map(x => `• ${x.n}ª: R$ ${reais(x.valor)} vence ${dataBR(x.venc)}`).join('\n');
-  await enviar(env, b.num, `${pn ? pn + ', a' : 'A'}qui estão os seus boletos 📄\n\n${linhas}\n\nPode pagar no app do banco, lotérica ou correspondente. Depois do vencimento o boleto continua valendo, com multa de 2% e juros de 1% ao mês, como está no contrato. Eu te lembro alguns dias antes de cada um. 😊`);
+  await enviar(env, b.num, `${pn ? pn + ', a' : 'A'}qui estão os seus boletos 📄\n\n${linhas}\n\nPode pagar pelo *Pix* (QR Code ou copia e cola) ou pelo código de barras, no app do banco ou na lotérica. Tudo fica nesta página, sempre atualizado:\n${bolLink(env, b)}\n\nDepois do vencimento o boleto continua valendo, com multa de 2% e juros de 1% ao mês, como está no contrato. Eu te aviso um dia antes e no dia de cada vencimento. 😊`);
   if (pdf) { const up = await subirPdfMeta(env, pdf, `Boletos ${b.nome}.pdf`).catch(() => null); if (up) await postarMsg(env, b.num, { type: 'document', document: { id: up.id, filename: up.nome || 'Boletos.pdf', caption: 'Carnê · HR Mármores e Granitos' } }).catch(() => {}); }
   else for (const x of b.parcelas) if (x.url) await enviar(env, b.num, `Boleto ${x.n} (vence ${dataBR(x.venc)}): ${x.url}`).catch(() => {});
   await anotarNoHistorico(env, b.num, `[O cliente paga em ${b.parcelas.length} boleto(s) pelo Asaas: ${b.parcelas.map(x => `${x.n}ª R$ ${reais(x.valor)} em ${dataBR(x.venc)}`).join('; ')}. Multa 2% e juros 1% a.m. após o vencimento. Se pedir a 2ª via, diga que eu mando.]`).catch(() => {});
@@ -11094,30 +11110,195 @@ async function bolRegua(env) {
     for (const k of pend.keys) { const ped = await lerPedido(env, k.name.slice(8)).catch(() => null); if (ped && ped.boleto && !ped.boleto.carneEm && (ped.pago || (ped.sinal && ped.sinal.pagoEm))) await bolEnviarCarne(env, ped).catch(() => {}); } }
   const l = await env.HR_KV.list({ prefix: BOL, limit: 1000 }).catch(() => ({ keys: [] }));
   for (const k of l.keys) {
-    const b = await bolLer(env, k.name.slice(BOL.length)); if (!b) continue;
-    for (const x of b.parcelas) {
-      if (x.st === 'paga' || x.st === 'cancelada' || x.st === 'estornada') continue;
-      const d = diasCorridos(x.venc, hoje); // positivo = dias de atraso
-      const marca = async (passo) => { x.avisos = x.avisos || {}; if (x.avisos[passo]) return false; x.avisos[passo] = Date.now(); await bolSalvar(env, b); return true; };
-      const pn = nomeDeTratamento(b.nome), boletoLink = x.url ? `\n${x.url}` : '';
-      if (d === -3 && await marca('d-3')) await bolMsgCliente(env, b, `${pn ? pn + ', p' : 'P'}assando para lembrar: o boleto ${x.n} de R$ ${reais(x.valor)} vence em ${dataBR(x.venc)}.${boletoLink}`);
-      else if (d === 0 && await marca('d0')) await bolMsgCliente(env, b, `${pn ? pn + ', o' : 'O'} boleto ${x.n} de R$ ${reais(x.valor)} vence hoje.${boletoLink}`);
-      else if (d >= 1 && d < 7 && await marca('d1')) await bolMsgCliente(env, b, `${pn ? pn + ', n' : 'N'}ão identifiquei o pagamento do boleto ${x.n} (R$ ${reais(x.valor)}, venceu ${dataBR(x.venc)}). Ele continua valendo com multa de 2% e juros de 1% ao mês. Se já pagou, me mande o comprovante por aqui.${boletoLink}`);
-      else if (d >= 7 && d < 15 && await marca('d7')) { await bolMsgCliente(env, b, `${pn ? pn + ', t' : 'T'}udo bem? O boleto ${x.n} (R$ ${reais(x.valor)}) está em atraso desde ${dataBR(x.venc)}. Se estiver com alguma dificuldade, me fale que a gente combina uma forma de acertar.`); }
-      else if (d >= 15 && d < 30 && await marca('d15')) await pontoAvisarDono(env, `*${b.nome}* está com o boleto ${x.n} (R$ ${reais(x.valor)}) atrasado há ${d} dias. Já mandei lembretes. Vale o senhor ligar: wa.me/${b.num}\nCom 30 dias eu pergunto se negativa no Serasa.`).catch(() => {});
-      else if (d >= 30 && !b.negativado && await marca('d30')) await enviarComBotoes(env, numeroDono(env), `*${b.nome}* · boleto ${x.n} de R$ ${reais(x.valor)} com ${d} dias de atraso (venceu ${dataBR(x.venc)}).\nCPF final ${String(b.cpf).slice(-2)} · contrato ${b.contrato || 'aceito pelo WhatsApp'}.\n\nNegativo no Serasa? O Serasa manda carta ao endereço dele com 10 dias para pagar antes de incluir o nome. Custa R$ 9,90.`, [{ id: 'bolneg|' + b.ref + '|' + x.id, titulo: 'Negativar' }, { id: 'bolneg|' + b.ref + '|nao', titulo: 'Ainda não' }]).catch(() => {});
-    }
+    const b = await bolLer(env, k.name.slice(BOL.length)).catch(() => null); if (!b) continue;
+    await bolCobrarDia(env, b, hoje).catch(e => console.log('[ASAAS] régua ' + b.ref + ':', e.message));
+  }
+}
+// v496: cobrança do dia de um carnê — 1 dia antes, no dia e todos os dias depois de vencer, com o valor atualizado e o link do Pix
+function bolTextoDia(b, hoje, link) {
+  const ab = b.parcelas.filter(x => !['paga', 'cancelada', 'estornada'].includes(x.st));
+  const pn = nomeDeTratamento(b.nome), oi = (a, A) => pn ? pn + ', ' + a : A;
+  const atras = ab.filter(x => diasCorridos(x.venc, hoje) >= 1), hojeV = ab.filter(x => diasCorridos(x.venc, hoje) === 0), amanha = ab.filter(x => diasCorridos(x.venc, hoje) === -1);
+  const pagar = `\nPague pelo Pix em 1 minuto (QR Code ou copia e cola) ou pelo código de barras:\n${link}`;
+  if (atras.length) {
+    const at = atras.map(x => ({ x, a: bolAtualizado(x, hoje) })), d = Math.max(...at.map(y => y.a.dias)), tot = at.reduce((t, y) => t + y.a.total, 0);
+    const lista = at.map(y => `• Boleto ${y.x.n}: R$ ${reais(y.x.valor)}, venceu ${dataBR(y.x.venc)} (${y.a.dias} dia${y.a.dias > 1 ? 's' : ''}) → hoje R$ ${reais(y.a.total)}`).join('\n');
+    const vars = [
+      `${oi('a', 'A')}inda não identifiquei o pagamento:\n${lista}${at.length > 1 ? `\nTotal hoje: R$ ${reais(tot)}` : ''}\nO valor sobe um pouco a cada dia (multa de 2% e juros de 1% ao mês, como no contrato).${pagar}\nSe já pagou, me mande o comprovante por aqui.`,
+      `Oi${pn ? ', ' + pn : ''}, tudo bem? Passando para lembrar do boleto em atraso:\n${lista}${at.length > 1 ? `\nTotal hoje: R$ ${reais(tot)}` : ''}${pagar}\nSe estiver com alguma dificuldade, me fale que a gente combina.`,
+      `Olá${pn ? ', ' + pn : ''}! O pagamento abaixo continua em aberto:\n${lista}${at.length > 1 ? `\nTotal hoje: R$ ${reais(tot)}` : ''}\nQuitando hoje, para de correr juros.${pagar}`];
+    return { tipo: 'atraso', dias: d, texto: d === 1 ? `${oi('o', 'O')} boleto venceu ontem e não identifiquei o pagamento:\n${lista}\nHoje ainda dá para pagar com pouco acréscimo (multa de 2% e juros de 1% ao mês, como no contrato).${pagar}\nSe já pagou, me mande o comprovante por aqui.` : vars[d % 3] };
+  }
+  if (hojeV.length) return { tipo: 'hoje', texto: `${oi('h', 'H')}oje vence ${hojeV.map(x => `o boleto ${x.n} de R$ ${reais(x.valor)}`).join(' e ')}.${pagar}\nPagando hoje não tem juros. 😊` };
+  if (amanha.length) return { tipo: 'amanha', texto: `${oi('p', 'P')}assando para lembrar: amanhã (${dataBR(amanha[0].venc)}) vence ${amanha.map(x => `o boleto ${x.n} de R$ ${reais(x.valor)}`).join(' e ')}.${pagar}` };
+  return null;
+}
+async function bolCobrarDia(env, b, hoje) {
+  const ab = b.parcelas.filter(x => !['paga', 'cancelada', 'estornada'].includes(x.st)); if (!ab.length) return;
+  if (!b.tk) await bolTk(env, b);
+  b.cob = b.cob || {};
+  if (!b.pausa && b.cob.ult !== hoje) {
+    const m = bolTextoDia(b, hoje, bolLink(env, b));
+    if (m) { b.cob.ult = hoje; b.cob.n = (b.cob.n || 0) + 1; b.cob.log = [...(b.cob.log || []).slice(-60), { d: hoje, t: m.tipo }]; await bolSalvar(env, b); await bolMsgCliente(env, b, m.texto); }
+  }
+  for (const x of ab) { // avisos ao senhor (não vão ao cliente)
+    const d = diasCorridos(x.venc, hoje);
+    const marca = async (passo) => { x.avisos = x.avisos || {}; if (x.avisos[passo]) return false; x.avisos[passo] = Date.now(); await bolSalvar(env, b); return true; };
+    if (d >= 15 && d < 30 && await marca('d15')) await pontoAvisarDono(env, `*${b.nome}* está com o boleto ${x.n} (R$ ${reais(x.valor)}) atrasado há ${d} dias. A Helena cobra todo dia${b.pausa ? ' (cobrança pausada no app)' : ''}. Vale o senhor ligar: wa.me/${b.num}\nCom 30 dias eu pergunto se negativa no Serasa.`).catch(() => {});
+    else if (d >= 30 && !b.negativado && await marca('d30')) await enviarComBotoes(env, numeroDono(env), `*${b.nome}* · boleto ${x.n} de R$ ${reais(x.valor)} com ${d} dias de atraso (venceu ${dataBR(x.venc)}).\nCPF final ${String(b.cpf).slice(-2)} · contrato ${b.contrato || 'aceito pelo WhatsApp'}.\n\nNegativo no Serasa? O Serasa manda carta ao endereço dele com 10 dias para pagar antes de incluir o nome. Custa R$ 9,90.`, [{ id: 'bolneg|' + b.ref + '|' + x.id, titulo: 'Negativar' }, { id: 'bolneg|' + b.ref + '|nao', titulo: 'Ainda não' }]).catch(() => {});
   }
 }
 async function bolMsgCliente(env, b, texto) {
   if (await janela24h(env, b.num).catch(() => false)) return enviar(env, b.num, texto).catch(() => {});
-  if (await econ(env).catch(() => false)) return;
-  const curto = `${nomeDeTratamento(b.nome) ? nomeDeTratamento(b.nome) + ', a' : 'A'}qui é da HR Mármores e Granitos. Tenho um aviso sobre o seu boleto. Posso te mandar por aqui?`.slice(0, 200);
+  const curto = ('HR Mármores e Granitos: ' + String(texto)).replace(/[*_]/g, '').replace(/\s*\n+\s*/g, ' ').replace(/ {2,}/g, ' ').slice(0, 900); // v496: o modelo leva o aviso completo, com o link do Pix
   try {
     await postarMsg(env, b.num, { type: 'template', template: { name: env.TEMPLATE_RESPOSTA || String(env.TEMPLATE_RESPOSTA_PADRAO || 'resposta_cliente'), language: { code: env.TEMPLATE_RESPOSTA_IDIOMA || env.TEMPLATE_IDIOMA || 'pt_BR' }, components: [{ type: 'body', parameters: [{ type: 'text', text: curto }] }] } });
     await semearConversaProativa(env, b.num, curto).catch(() => {});
-    await anotarNoHistorico(env, b.num, `[Quando o cliente responder, mande este aviso do boleto: ${texto}]`).catch(() => {});
+    await anotarNoHistorico(env, b.num, `[Enviei este aviso do boleto: ${texto}]`).catch(() => {});
   } catch (e) { console.log('[ASAAS] aviso:', e.message); }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// v496: BOLETOS DE CLIENTES — página do cliente (/b/<token>) com Pix QR Code, copia e cola, código de barras e
+//   valor atualizado (multa 2% + juros 1% a.m.); API da área "Boletos" do app (/bot/bolcli)
+// ═════════════════════════════════════════════════════════════════════════════
+const BOL_PAGO_ASAAS = /^(RECEIVED|CONFIRMED|RECEIVED_IN_CASH)$/;
+async function bolSincParcela(env, b, x) { // confere no Asaas; se já pagou e o aviso não chegou, dá baixa
+  const pg = await asaasApi(env, '/payments/' + x.id).catch(() => null); if (!pg) return x;
+  if (pg.bankSlipUrl && !x.url) { x.url = pg.bankSlipUrl; await bolSalvar(env, b); }
+  if (BOL_PAGO_ASAAS.test(pg.status || '') && x.st !== 'paga') { await bolEvento(env, { event: 'PAYMENT_RECEIVED', payment: pg }); const nb = await bolLer(env, b.ref); if (nb) { Object.assign(b, nb); return b.parcelas.find(p => p.id === x.id) || x; } }
+  else if (pg.status === 'OVERDUE' && x.st === 'aberta') { x.st = 'atrasada'; await bolSalvar(env, b); }
+  return x;
+}
+async function bolPixDe(env, b, x) {
+  const hoje = dataBahia(), ck = 'bol:pix:' + x.id + ':' + hoje;
+  try { const c = JSON.parse((await env.HR_KV.get(ck)) || 'null'); if (c) return c; } catch (_) {}
+  x = await bolSincParcela(env, b, x);
+  if (x.st === 'paga') return { paga: 1 };
+  const [qr, lf] = await Promise.all([asaasApi(env, '/payments/' + x.id + '/pixQrCode').catch(() => null), asaasApi(env, '/payments/' + x.id + '/identificationField').catch(() => null)]);
+  const r = { img: qr && qr.encodedImage || '', pix: qr && qr.payload || '', linha: lf && lf.identificationField || '', url: x.url || '' };
+  if (r.pix || r.linha) await env.HR_KV.put(ck, JSON.stringify(r), { expirationTtl: 6 * 3600 }).catch(() => {});
+  return r;
+}
+async function rotaBolPagina(req, env, url) {
+  const [, , tk, sub, pid] = url.pathname.replace(/\/$/, '').split('/');
+  const ref = await env.HR_KV.get('bol:tk:' + tk).catch(() => null), b = ref ? await bolLer(env, ref) : null;
+  const H = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+  if (!b) return new Response('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:system-ui;background:#2c2c2e;color:#eee;display:grid;place-items:center;min-height:90vh;text-align:center;padding:24px"><div><h2 style="color:#d9b75e">Link não encontrado</h2><p>Peça um novo link à HR Mármores e Granitos pelo WhatsApp.</p></div>', { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', ...H } });
+  if (sub === 'estado') return new Response(JSON.stringify({ pagas: b.parcelas.filter(x => x.st === 'paga').map(x => x.id) }), { headers: { 'Content-Type': 'application/json', ...H } });
+  if (sub === 'p') {
+    const x = b.parcelas.find(q => q.id === pid); if (!x) return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json', ...H } });
+    const r = x.st === 'paga' ? { paga: 1 } : await bolPixDe(env, b, x).catch(() => ({}));
+    return new Response(JSON.stringify({ ...r, atual: bolAtualizado(x) }), { headers: { 'Content-Type': 'application/json', ...H } });
+  }
+  const abertas = b.parcelas.filter(x => !['paga', 'cancelada', 'estornada'].includes(x.st));
+  const sel = abertas[0] || null, pix = sel ? await bolPixDe(env, b, sel).catch(() => ({})) : null;
+  const b2 = (await bolLer(env, b.ref)) || b; // pode ter dado baixa agora
+  return new Response(bolPaginaHtml(b2, sel && b2.parcelas.find(x => x.id === sel.id), pix, await igNumeroWhats(env).catch(() => '')), { headers: { 'Content-Type': 'text/html; charset=utf-8', ...H } });
+}
+function bolPaginaHtml(b, sel, pix, whats) {
+  const e = escHtmlPonto, hoje = dataBahia(), pn = nomeDeTratamento(b.nome) || '';
+  const vivas = b.parcelas.filter(x => !['cancelada', 'estornada'].includes(x.st)), pagas = vivas.filter(x => x.st === 'paga');
+  const abertas = vivas.filter(x => x.st !== 'paga'), aberto = abertas.reduce((t, x) => t + bolAtualizado(x, hoje).total, 0);
+  const pct = vivas.length ? Math.round(pagas.length / vivas.length * 100) : 0;
+  const situ = x => { if (x.st === 'paga') return ['Pago', 'ok']; const d = diasCorridos(x.venc, hoje); return d > 0 ? [`Vencido há ${d} dia${d > 1 ? 's' : ''}`, 'at'] : d === 0 ? ['Vence hoje', 'hj'] : d === -1 ? ['Vence amanhã', 'hj'] : ['Em dia', 'ab']; };
+  const a = sel ? bolAtualizado(sel, hoje) : null;
+  const ic = { copia: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>', pix: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2.6 7.6 7h1.6c.7 0 1.4.3 1.9.8L12 8.7l.9-.9c.5-.5 1.2-.8 1.9-.8h1.6L12 2.6Zm-7 6.1L2.6 11.1a1.3 1.3 0 0 0 0 1.8L5 15.3h2.6c.4 0 .8-.2 1.1-.5l1.9-1.9a1.3 1.3 0 0 1 1.8 0l1.9 1.9c.3.3.7.5 1.1.5H19l2.4-2.4a1.3 1.3 0 0 0 0-1.8L19 8.7h-3.6c-.4 0-.8.2-1.1.5l-1.9 1.9a1.3 1.3 0 0 1-1.8 0L8.7 9.2c-.3-.3-.7-.5-1.1-.5H5Zm2.6 8.3H6.4L12 21.4l4.4-4.4h-1.6c-.7 0-1.4-.3-1.9-.8l-.9-.9-.9.9c-.5.5-1.2.8-1.9.8Z"/></svg>' };
+  const linhaFmt = t => String(t || '').replace(/(\d{5})(\d{5})(\d{5})(\d{6})(\d{5})(\d{6})(\d)(\d{14})/, '$1.$2 $3.$4 $5.$6 $7 $8');
+  const pagarBox = !sel ? `<section class="card fim"><div class="selo">✓</div><h2>Tudo pago!</h2><p>Obrigado${pn ? ', ' + e(pn) : ''}. Todos os boletos estão quitados.</p></section>` : `
+<section class="card pagar" id="pagar" data-id="${e(sel.id)}">
+  <div class="tp"><span class="et">Boleto ${sel.n} de ${vivas.length}</span><span class="chip ${situ(sel)[1]}" id="pSit">${situ(sel)[0]}</span></div>
+  <div class="vl"><small>Valor ${a.dias ? 'atualizado hoje' : 'a pagar'}</small><b id="pVal">R$ ${reais(a.total)}</b><span id="pVenc">Vencimento ${dataBR(sel.venc)}</span></div>
+  <div id="pEnc" class="enc"${a.dias ? '' : ' hidden'}>Boleto R$ ${reais(a.valor)} + multa 2% R$ ${reais(a.multa)} + juros (${a.dias} dia${a.dias > 1 ? 's' : ''}) R$ ${reais(a.juros)}</div>
+  ${pix && pix.paga ? '<p class="ok">Este boleto acabou de ser pago. Atualize a página.</p>' : `
+  <div class="qrw" id="qrw"${pix && pix.img ? '' : ' hidden'}><img id="qr" alt="QR Code Pix" src="${pix && pix.img ? 'data:image/png;base64,' + pix.img : ''}"><p>Abra o app do seu banco, escolha <b>Pix → Ler QR Code</b> e aponte para cá.</p></div>
+  <button class="bt ouro" id="bPix" data-c="${e(pix && pix.pix || '')}"${pix && pix.pix ? '' : ' hidden'}>${ic.pix} Copiar código Pix</button>
+  <div class="ou" id="ou"${pix && pix.linha ? '' : ' hidden'}><span>ou pague pelo código de barras</span></div>
+  <div class="linha" id="lin"${pix && pix.linha ? '' : ' hidden'}>${e(linhaFmt(pix && pix.linha))}</div>
+  <button class="bt" id="bLin" data-c="${e(pix && pix.linha || '')}"${pix && pix.linha ? '' : ' hidden'}>${ic.copia} Copiar código de barras</button>
+  <a class="bt fino" id="bPdf" href="${e(pix && pix.url || sel.url || '#')}" target="_blank" rel="noopener"${(pix && pix.url) || sel.url ? '' : ' hidden'}>Baixar o boleto em PDF</a>
+  <p class="carr" id="carr"${pix && (pix.pix || pix.linha) ? ' hidden' : ''}>${pix && !pix.pix && !pix.linha ? 'Não consegui carregar o Pix agora. Atualize a página em instantes.' : 'Carregando...'}</p>`}
+</section>`;
+  const lista = vivas.map(x => { const [t, c] = situ(x), at = bolAtualizado(x, hoje); return `<button class="par${sel && x.id === sel.id ? ' sel' : ''}" data-id="${e(x.id)}"${x.st === 'paga' ? ' disabled' : ''}><span class="n">${x.n}</span><span class="pd"><b>R$ ${reais(x.st === 'paga' ? (x.pago || x.valor) : at.total)}</b><small>${x.st === 'paga' ? 'Pago' + (x.pagaEm ? ' em ' + dataBR(new Date(x.pagaEm - 3 * 3600000).toISOString().slice(0, 10)) : '') : 'Vence ' + dataBR(x.venc)}</small></span><span class="chip ${c}">${t}</span></button>`; }).join('');
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2c2c2e"><title>Seus boletos · HR Mármores e Granitos</title><meta name="robots" content="noindex">
+<style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;background:#3a3a3c;background:linear-gradient(180deg,#48484b 0,#38383a 260px,#2f2f31 100%);color:#f2efe8;min-height:100vh;padding-bottom:40px}
+.w{max-width:480px;margin:0 auto;padding:18px 16px}.top{display:flex;align-items:center;gap:12px;padding:6px 2px 16px}.top img{width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #c9a84c;background:#1c1c1e}.top b{display:block;font-size:17px;letter-spacing:.2px}.top small{color:#d9b75e;font-size:11px;letter-spacing:2px;text-transform:uppercase}
+h1{font-size:22px;font-weight:700;margin:4px 2px 2px}.sub{color:#c9c5bc;font-size:14px;margin:0 2px 14px}
+.res{display:flex;gap:10px;margin-bottom:14px}.res div{flex:1;background:rgba(0,0,0,.16);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:12px}.res small{display:block;color:#bdb8ad;font-size:11px;text-transform:uppercase;letter-spacing:1px}.res b{font-size:18px}
+.bar{height:7px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden;margin:-4px 2px 16px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#b8923a,#e6cc7e);border-radius:5px}
+.card{background:#2a2a2c;border:1px solid rgba(201,168,76,.38);border-radius:20px;padding:18px;box-shadow:0 14px 34px rgba(0,0,0,.28);margin-bottom:16px}
+.tp{display:flex;justify-content:space-between;align-items:center}.et{font-size:12px;color:#d9b75e;letter-spacing:1.5px;text-transform:uppercase;font-weight:700}
+.chip{font-size:11.5px;font-weight:700;border-radius:20px;padding:4px 10px;white-space:nowrap}.chip.ok{background:rgba(95,210,142,.16);color:#7fe0a6}.chip.at{background:rgba(255,110,90,.16);color:#ff9b8a}.chip.hj{background:rgba(230,204,126,.18);color:#f0d68b}.chip.ab{background:rgba(255,255,255,.08);color:#d6d2c9}
+.vl{margin:14px 0 6px}.vl small{display:block;color:#bdb8ad;font-size:12.5px}.vl b{display:block;font-size:34px;letter-spacing:-.5px;margin:2px 0}.vl span{color:#c9c5bc;font-size:13.5px}
+.enc{font-size:12.5px;color:#ffb3a6;background:rgba(255,110,90,.08);border-radius:10px;padding:8px 10px;margin:6px 0 4px;line-height:1.45}
+.qrw{background:#fff;border-radius:16px;padding:14px;margin:14px 0 12px;text-align:center}.qrw img{width:210px;height:210px;display:block;margin:0 auto}.qrw p{color:#333;font-size:12.5px;margin-top:6px;line-height:1.4}
+.bt{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:15px;border-radius:14px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#f2efe8;font-size:15.5px;font-weight:700;font-family:inherit;cursor:pointer;text-decoration:none;margin-top:10px}
+.bt.ouro{background:linear-gradient(135deg,#e6cc7e,#c9a84c);color:#1c170b;border:none;box-shadow:0 8px 20px rgba(201,168,76,.3)}.bt.fino{background:none;border:none;color:#d9b75e;font-size:14px;padding:10px}.bt.feito{background:#5fd28e!important;color:#08200f!important}
+.ou{text-align:center;margin:16px 0 4px;color:#a9a59c;font-size:12.5px}.linha{font-family:ui-monospace,Menlo,monospace;font-size:13px;line-height:1.5;background:rgba(0,0,0,.25);border-radius:10px;padding:10px;word-break:break-all;color:#e9e5dc}
+.carr{text-align:center;color:#bdb8ad;font-size:13px;margin-top:12px}.ok{color:#7fe0a6;margin-top:12px}
+h3{font-size:13px;color:#d9b75e;letter-spacing:1.5px;text-transform:uppercase;margin:22px 2px 10px}
+.par{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:rgba(0,0,0,.16);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:12px;margin-bottom:8px;color:inherit;font-family:inherit;cursor:pointer}.par.sel{border-color:#c9a84c;background:rgba(201,168,76,.09)}.par:disabled{opacity:.72;cursor:default}
+.par .n{width:32px;height:32px;border-radius:50%;border:1.5px solid #c9a84c;display:grid;place-items:center;color:#e6cc7e;font-weight:700;flex:none}.par .pd{flex:1}.par b{display:block;font-size:15.5px}.par small{color:#bdb8ad;font-size:12.5px}
+.info{font-size:12.5px;color:#bdb8ad;line-height:1.6;margin:18px 4px 0}.zap{display:block;text-align:center;margin-top:16px;color:#7fe0a6;font-weight:700;text-decoration:none}
+.fim{text-align:center}.selo{width:70px;height:70px;border-radius:50%;margin:4px auto 10px;display:grid;place-items:center;font-size:34px;color:#7fe0a6;border:3px solid #5fd28e}.fim h2{margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1c1c1e;color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;border:1px solid #c9a84c;opacity:0;transition:.25s}.toast.on{opacity:1}</style></head><body><div class="w">
+<div class="top"><img src="/portfolio/img/logo/1" alt=""><div><b>HR Mármores e Granitos</b><small>Pagamento seguro</small></div></div>
+<h1>${pn ? 'Olá, ' + e(pn) + '!' : 'Seus boletos'}</h1><p class="sub">${b.projeto ? e(b.projeto) + ' · ' : ''}${pagas.length} de ${vivas.length} pago${vivas.length > 1 ? 's' : ''}</p>
+<div class="res"><div><small>Em aberto hoje</small><b>R$ ${reais(aberto)}</b></div><div><small>Já pago</small><b>R$ ${reais(pagas.reduce((t, x) => t + (+x.pago || x.valor), 0))}</b></div></div>
+<div class="bar"><i style="width:${pct}%"></i></div>
+${pagarBox}
+<h3>Todos os boletos</h3>${lista}
+<p class="info">O Pix cai na hora e a baixa é automática. O boleto pelo código de barras compensa em até 2 dias úteis. Depois do vencimento entram multa de 2% e juros de 1% ao mês, como está no contrato.</p>
+${whats ? `<a class="zap" href="https://wa.me/${e(whats)}?text=${encodeURIComponent('Olá! Tenho uma dúvida sobre meus boletos.')}">Falar com a HR no WhatsApp</a>` : ''}
+</div><div class="toast" id="t"></div>
+<script>(function(){var T=document.getElementById('t');function toast(m){T.textContent=m;T.classList.add('on');setTimeout(function(){T.classList.remove('on');},2200);}
+function cp(btn){var c=btn.getAttribute('data-c');if(!c)return;var ok=function(){var o=btn.innerHTML;btn.classList.add('feito');btn.textContent='Copiado! Cole no app do banco';setTimeout(function(){btn.classList.remove('feito');btn.innerHTML=o;},2600);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(c).then(ok,function(){fb(c);ok();});}else{fb(c);ok();}}
+function fb(c){var t=document.createElement('textarea');t.value=c;document.body.appendChild(t);t.select();try{document.execCommand('copy');}catch(e){}t.remove();}
+['bPix','bLin'].forEach(function(i){var b=document.getElementById(i);if(b)b.addEventListener('click',function(){cp(b);});});
+function fmt(n){return n.toFixed(2).replace('.',',').replace(/\\B(?=(\\d{3})+(?!\\d))/g,'.');}
+function sh(id,on){var el=document.getElementById(id);if(el)el.hidden=!on;}
+document.querySelectorAll('.par').forEach(function(p){p.addEventListener('click',function(){if(p.disabled)return;var id=p.getAttribute('data-id');document.querySelectorAll('.par').forEach(function(q){q.classList.toggle('sel',q===p);});
+var box=document.getElementById('pagar');if(!box)return;box.scrollIntoView({behavior:'smooth',block:'start'});sh('carr',1);document.getElementById('carr').textContent='Carregando...';['qrw','bPix','ou','lin','bLin','bPdf'].forEach(function(i){sh(i,0);});
+document.querySelector('.et').textContent='Boleto '+p.querySelector('.n').textContent+' de ${vivas.length}';var ch=document.getElementById('pSit'),pc=p.querySelector('.chip');ch.className=pc.className;ch.textContent=pc.textContent;
+fetch(location.pathname.replace(/\\/$/,'')+'/p/'+id).then(function(r){return r.json();}).then(function(j){if(j.paga){location.reload();return;}var a=j.atual||{};document.getElementById('pVal').textContent='R$ '+fmt(a.total||0);
+var en=document.getElementById('pEnc');if(a.dias){en.hidden=false;en.textContent='Boleto R$ '+fmt(a.valor)+' + multa 2% R$ '+fmt(a.multa)+' + juros ('+a.dias+' dia'+(a.dias>1?'s':'')+') R$ '+fmt(a.juros);}else en.hidden=true;
+if(j.img){document.getElementById('qr').src='data:image/png;base64,'+j.img;sh('qrw',1);}if(j.pix){document.getElementById('bPix').setAttribute('data-c',j.pix);sh('bPix',1);}
+if(j.linha){var l=j.linha;document.getElementById('lin').textContent=l;document.getElementById('bLin').setAttribute('data-c',l);sh('ou',1);sh('lin',1);sh('bLin',1);}if(j.url){document.getElementById('bPdf').href=j.url;sh('bPdf',1);}
+if(j.pix||j.linha)sh('carr',0);else document.getElementById('carr').textContent='Não consegui carregar agora. Tente de novo em instantes.';}).catch(function(){document.getElementById('carr').textContent='Sem conexão. Tente de novo.';});});});
+var ini=${JSON.stringify(pagas.map(x => x.id))}.length;setInterval(function(){if(document.hidden)return;fetch(location.pathname.replace(/\\/$/,'')+'/estado').then(function(r){return r.json();}).then(function(j){if(j.pagas&&j.pagas.length>ini){toast('Pagamento recebido! ✅');setTimeout(function(){location.reload();},1500);}}).catch(function(){});},15000);
+})();</script></body></html>`;
+}
+// API do app: lista, pausar/retomar cobrança, mandar o link ao cliente, conferir no Asaas, gerar carnê pendente
+async function rotaBolCliApp(req, env, url) {
+  const p = url.pathname, hoje = dataBahia();
+  const resumo = b => { const vivas = b.parcelas.filter(x => !['cancelada', 'estornada'].includes(x.st));
+    return { ref: b.ref, nome: b.nome, num: b.num, projeto: b.projeto || '', orcNum: b.orcNum || '', cidade: b.cidade || '', total: b.total, entrada: b.entrada, resto: b.resto, criado: b.criado, link: b.tk ? bolLink(env, b) : '', pausa: !!b.pausa, negativado: !!b.negativado, cpf4: String(b.cpf || '').slice(-2),
+      cob: { n: (b.cob && b.cob.n) || 0, ult: (b.cob && b.cob.ult) || '', log: ((b.cob && b.cob.log) || []).slice(-10) },
+      parcelas: vivas.map(x => ({ id: x.id, n: x.n, venc: x.venc, valor: x.valor, st: x.st === 'paga' ? 'paga' : diasCorridos(x.venc, hoje) > 0 ? 'atrasada' : 'aberta', pagaEm: x.pagaEm || 0, pago: x.pago || 0, url: x.url || '', atual: bolAtualizado(x, hoje) })) }; };
+  if (p === '/bot/bolcli' && req.method === 'GET') {
+    const l = await env.HR_KV.list({ prefix: BOL, limit: 1000 }).catch(() => ({ keys: [] })), lista = [];
+    for (const k of l.keys) { const b = await bolLer(env, k.name.slice(BOL.length)).catch(() => null); if (b) { if (!b.tk) await bolTk(env, b).catch(() => {}); lista.push(resumo(b)); } }
+    const pend = []; const pl = await env.HR_KV.list({ prefix: 'bolpend:', limit: 100 }).catch(() => ({ keys: [] }));
+    for (const k of pl.keys) { const ped = await lerPedido(env, k.name.slice(8)).catch(() => null); if (ped && ped.boleto && !ped.boleto.carneEm) pend.push({ pid: String(ped.id), nome: ped.boleto.nome || ped.nome, n: ped.boleto.n, resto: ped.boleto.resto, entradaPaga: !!(ped.pago || (ped.sinal && ped.sinal.pagoEm)) }); }
+    lista.sort((a, b) => (b.criado || 0) - (a.criado || 0));
+    return jsonR({ ok: true, ativo: asaasAtivo(env), hoje, carnes: lista, pendentes: pend });
+  }
+  if (p === '/bot/bolcli' && req.method === 'POST') {
+    const q = await req.json().catch(() => ({}));
+    if (q.acao === 'gerar') { const ped = await lerPedido(env, String(q.pid || '')).catch(() => null); if (!ped || !ped.boleto) return jsonR({ error: 'Pedido não encontrado.' }, 404); const ok = await bolEnviarCarne(env, ped); return jsonR({ ok, texto: ok ? 'Boletos gerados e enviados ao cliente.' : 'Não consegui gerar; veja o aviso no WhatsApp.' }); }
+    const b = await bolLer(env, String(q.ref || '')); if (!b) return jsonR({ error: 'Carnê não encontrado.' }, 404);
+    if (q.acao === 'pausar' || q.acao === 'retomar') { b.pausa = q.acao === 'pausar' ? Date.now() : 0; await bolSalvar(env, b); return jsonR({ ok: true, carne: resumo(b) }); }
+    if (q.acao === 'conferir') { for (const x of b.parcelas) if (!['paga', 'cancelada', 'estornada'].includes(x.st)) await bolSincParcela(env, b, x).catch(() => {}); const nb = await bolLer(env, b.ref); return jsonR({ ok: true, carne: resumo(nb || b) }); }
+    if (q.acao === 'enviar') { // o senhor tocou em "Mandar ao cliente"
+      if (!b.tk) await bolTk(env, b);
+      const m = bolTextoDia(b, hoje, bolLink(env, b)), pn = nomeDeTratamento(b.nome);
+      const txt = m ? m.texto : `${pn ? pn + ', a' : 'A'}qui está a página dos seus boletos, com o Pix (QR Code e copia e cola) e o código de barras de cada um:\n${bolLink(env, b)}`;
+      await bolMsgCliente(env, b, txt); b.cob = b.cob || {}; b.cob.log = [...(b.cob.log || []).slice(-60), { d: hoje, t: 'manual' }]; await bolSalvar(env, b);
+      return jsonR({ ok: true, texto: 'Mandei ao cliente pelo WhatsApp.' });
+    }
+    return jsonR({ error: 'Ação desconhecida.' }, 400);
+  }
+  return null;
 }
 async function bolNegativar(env, from, ref, pid) {
   const b = await bolLer(env, ref); if (!b) { await enviar(env, from, 'Não achei esses boletos.'); return true; }
@@ -11168,6 +11349,10 @@ async function bolComandoDono(env, from, bruto, msg) {
     await enviar(env, from, lin.length ? `*Boletos de clientes*\nEm aberto: R$ ${reais(aberto)} · atrasado: R$ ${reais(atras)}\n\n${lin.join('\n')}` : 'Nenhum boleto de cliente em aberto.');
     return true;
   }
+  const mpz = msg.match(/^(pausar|parar|retomar|voltar a) cobran[cç]a (?:d[aeo] )?(.{2,40})$/); // v496
+  if (mpz) { const l = await env.HR_KV.list({ prefix: BOL, limit: 1000 }).catch(() => ({ keys: [] })), alvo = normaliza(mpz[2]).split(' ')[0];
+    for (const k of l.keys) { const b = await bolLer(env, k.name.slice(BOL.length)); if (b && normaliza(b.nome || '').includes(alvo)) { b.pausa = /^(pausar|parar)/.test(mpz[1]) ? Date.now() : 0; await bolSalvar(env, b); await enviar(env, from, b.pausa ? `Cobrança de ${b.nome} pausada. Retome com: retomar cobrança ${nomeDeTratamento(b.nome) || b.nome}` : `Cobrança de ${b.nome} retomada. Amanhã ela volta a receber os lembretes.`); return true; } }
+    await enviar(env, from, `Não achei boletos de ${mpz[2]}.`); return true; }
   const mc = msg.match(/^(?:gerar |gera |mandar |manda )?(?:o )?carne (?:d[aeo] )?(.{2,40})$/);
   if (mc && asaasAtivo(env)) {
     const pend = await env.HR_KV.list({ prefix: 'bolpend:', limit: 100 }).catch(() => ({ keys: [] }));
@@ -11179,7 +11364,7 @@ async function bolComandoDono(env, from, bruto, msg) {
 }
 // ficha de crédito → dono aprova
 async function bolFichaDono(env, o) {
-  const p = bolPlano(o.orc.valor), d = o.dados;
+  const p = bolPlanoOrc(o.orc), d = o.dados;
   const lin = [`*Ficha para boletos · ${d.nome || o.nome}*`, `CPF ${cpfFmt(d.cpf)} · CEP ${String(d.cep || '').replace(/(\d{5})(\d{3})/, '$1-$2')}`, `${d.end}${d.cidade ? ', ' + d.cidade : ''}`,
     `Orçamento ${o.orc.orcNum || ''} R$ ${reais(o.orc.valor)} → ${bolPlanoTxt(p)}`, `Documento e comprovante: ${(o.docs || []).length} foto(s), abaixo.`];
   let consulta = `Antes de aprovar, consulte o CPF no Serasa pelo Asaas (R$ 16,99): ${asaasPainel(env)} → Serasa → Consultar.`;
@@ -23316,7 +23501,7 @@ function limparHistorico(b) {
   for (const q of b.orcamentos.slice(0, 50000)) {
     if (!q || !t(q.cliente, 60)) continue;
     const dt = /^\d{4}-\d{2}-\d{2}$/.test(String(q.data || '')) ? String(q.data) : '';
-    const o = { id: t(q.id, 30), orcNum: t(q.orcNum, 30), prazo: n(q.prazo), prazoDias: n(q.prazoDias), custo: n(q.custo), stDt: /^\d{4}-\d{2}-\d{2}$/.test(String(q.stDt || '')) ? String(q.stDt) : '', cliente: t(q.cliente, 60), projeto: t(q.projeto, 70), material: t(q.material, 50), m2: n(q.m2), valor: n(q.valor), entrada: n(q.entrada), status: t(q.status, 15), data: dt, arquivado: q.arquivado ? 1 : 0, cliCod: t(q.cliCod, 12), tel: t(q.tel, 20) , secao: t(q.secao, 12), pdf: q.pdf ? 1 : 0, cidade: t(q.cidade, 40), end: t(q.end, 90), obs: t(q.obs, 200), forma: t(q.forma, 20), desconto: n(q.desconto), amb: t(q.amb, 900), job: q.job && typeof q.job === 'object' ? { etapa: t(q.job.etapa, 20), ini: t(q.job.ini, 10), fim: t(q.job.fim, 10), valor: n(q.job.valor), pago: n(q.job.pago), feito: q.job.feito ? 1 : 0, instala: q.job.instala ? 1 : 0, desc: t(q.job.desc, 90) } : undefined, contrato: q.contrato ? t(q.contrato, 20) : undefined }; // v340: o app inteiro
+    const o = { id: t(q.id, 30), orcNum: t(q.orcNum, 30), prazo: n(q.prazo), prazoDias: n(q.prazoDias), custo: n(q.custo), stDt: /^\d{4}-\d{2}-\d{2}$/.test(String(q.stDt || '')) ? String(q.stDt) : '', cliente: t(q.cliente, 60), projeto: t(q.projeto, 70), material: t(q.material, 50), m2: n(q.m2), valor: n(q.valor), entrada: n(q.entrada), status: t(q.status, 15), data: dt, arquivado: q.arquivado ? 1 : 0, cliCod: t(q.cliCod, 12), tel: t(q.tel, 20) , secao: t(q.secao, 12), pdf: q.pdf ? 1 : 0, cidade: t(q.cidade, 40), end: t(q.end, 90), obs: t(q.obs, 200), forma: t(q.forma, 20), ...(q.bol && typeof q.bol === 'object' && n(q.bol.tot) > 0 ? { bol: { n: Math.min(5, Math.max(1, Math.round(n(q.bol.n)))), ent: n(q.bol.ent), tot: n(q.bol.tot) } } : {}), desconto: n(q.desconto), amb: t(q.amb, 900), job: q.job && typeof q.job === 'object' ? { etapa: t(q.job.etapa, 20), ini: t(q.job.ini, 10), fim: t(q.job.fim, 10), valor: n(q.job.valor), pago: n(q.job.pago), feito: q.job.feito ? 1 : 0, instala: q.job.instala ? 1 : 0, desc: t(q.job.desc, 90) } : undefined, contrato: q.contrato ? t(q.contrato, 20) : undefined }; // v340: o app inteiro
     const k = o.id ? 'id:' + o.id : [normaliza(o.cliente), o.data, o.valor, normaliza(o.projeto)].join('|');
     if (vistosO.has(k)) continue;
     vistosO.add(k); orcamentos.push(o);
@@ -30027,6 +30212,7 @@ async function rotaBotInterna(req, env, url) {
     return jsonR({ ok: true, total: contatos.length, contatos });
   }
   if (p.startsWith('/bot/ponto/')) return rotaBotPonto(req, env, url); // v34: HR Ponto (app do dono)
+  if (p.startsWith('/bot/bolcli')) { const r = await rotaBolCliApp(req, env, url); if (r) return r; } // v496: área Boletos de clientes no app
   if (p.startsWith('/bot/garantias')) { const r = await rotaGarantias(req, env, url); if (r) return r; } // v144
   if (p.startsWith('/bot/bonus')) { const r = await rotaBonus(req, env, url); if (r) return r; } // v164
   if (p === '/bot/retencao') { if (req.method === 'POST') { const b = await req.json().catch(() => ({})); const c = await retencaoCfg(env); if (+b.larg > 0 && +b.larg < 30) c.larg = Math.round(+b.larg * 10) / 10; await env.HR_KV.put('cfg:retencao', JSON.stringify(c)); return jsonR({ ok: true, ...c }); } return jsonR({ ok: true, ...(await retencaoCfg(env)) }); } // v192
@@ -40784,6 +40970,7 @@ export default {
     if (req.method === 'GET' && /^\/i\/[A-Za-z0-9]{3,12}\/?$/.test(url.pathname)) return rotaIndicacaoPagina(req, env, url); // v378: página de indicação
     if (/^\/pg\/[a-z0-9]{4,12}\/?$/i.test(url.pathname)) return rotaPg(req, env, url); // v386: página de pagamento (Pix ou boleto)
     if (/^\/o\/[a-z0-9]{2,30}(\/(v|pdf|fechar|estado|dia|foto|img\/\d))?\/?$/i.test(url.pathname)) return rotaOrcLink(req, env, ctx, url); // v377: página do orçamento
+    if (/^\/b\/[a-f0-9]{16}(\/(p\/[\w-]{3,40}|estado))?\/?$/.test(url.pathname)) return rotaBolPagina(req, env, url); // v496: página dos boletos do cliente (Pix e código de barras)
     if (url.pathname.startsWith('/bot/')) return rotaBot(req, env, url);
     if (url.pathname === '/mp/webhook') return rotaMercadoPago(req, env, ctx, url);
     if (url.pathname === '/asaas/webhook' && req.method === 'POST') return rotaAsaas(req, env, ctx); // v442

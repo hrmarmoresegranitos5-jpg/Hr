@@ -38,6 +38,7 @@
     ] },
     { k: 'dinheiro', ic: '💵', nm: 'Dinheiro', pgs: [4], itens: [
       ['💵', 'Finanças', 'Entradas, gastos, boletos, caixa e resumo do mês', pagina(4)],
+      ['🧾', 'Boletos de clientes', 'Carnês, Pix, atrasos e a cobrança diária da Helena', chama('abrirBoletosClientes'), existe('abrirBoletosClientes')],
       ['📥', 'A receber', 'Quem ainda deve e quanto falta', chama('abrirAReceber'), existe('abrirAReceber')],
       ['📝', 'Notas', 'Anotações rápidas', pagina(13)]
     ] },

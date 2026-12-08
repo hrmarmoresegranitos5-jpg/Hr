@@ -77,7 +77,7 @@
       if (!q || !q.cli) return;
       var j = jobPorQ[String(q.id)], c = ctrPorQ[String(q.id)];
       orcamentos.push({
-        secao: txt(secaoDe(q), 12), pdf: q.pdfGerado ? 1 : 0, cidade: txt(q.cidade, 40), end: txt(q.end, 90), obs: txt(q.obs, 200), forma: txt(q.formaPag, 20), desconto: num(q.desconto), amb: ambTxt(q),
+        secao: txt(secaoDe(q), 12), pdf: q.pdfGerado ? 1 : 0, cidade: txt(q.cidade, 40), end: txt(q.end, 90), obs: txt(q.obs, 200), forma: txt(q.formaPag, 20), bol: (q.formaPag === 'boleto' && typeof _boletoCalc === 'function') ? (function (b) { return { n: b.n, ent: b.entrada, tot: b.total }; })(_boletoCalc(q)) : undefined, desconto: num(q.desconto), amb: ambTxt(q),
         job: j ? { etapa: txt(j.stage, 20), ini: dia(j.start), fim: dia(j.end), valor: num(j.value), pago: num(j.pago), feito: j.done ? 1 : 0, instala: j.instala ? 1 : 0, desc: txt(j.desc, 90) } : undefined,
         contrato: c ? txt(c.status || 'gerado', 20) : undefined,
         id: txt(q.id, 30), orcNum: txt(q.orcNum, 30), projNum: txt(q.projNum, 30), cliente: txt(q.cli, 60), projeto: txt(q.tipo, 70), material: txt(q.mat, 50),
