@@ -11585,6 +11585,9 @@ async function bolTesteEntradaPaga(env, pid) { // passo 2: entrada paga → carn
   return true;
 }
 async function bolComandoDono(env, from, bruto, msg) {
+  if (/^(?:me )?(?:manda|mande|passa|passe|envia|envie|qual|cade|quero)?\s*(?:o |a )?(?:link|endereco) da (?:tv|tela|televisao)\b|^link (?:da )?tv$|^tela do cliente$/.test(msg)) { // v506: link da TV (Tela do cliente)
+    const u = (await urlPublica(env)) + '/tela?k=' + await telaToken(env);
+    await enviarTextoPuro(env, from, `Link da TV (Tela do cliente):\n${u}\n\nAbra no navegador da TV ou do PC ligado nela, em tela cheia (F11). Não mande esse link para clientes.`); return true; }
   if (/^(fazer |faz |vamos fazer (um )?|quero )?(um )?(teste|testar)( d[eo]s?)? boletos?$|^boletos? (de )?teste$/.test(msg)) {
     if (!asaasAtivo(env)) { await enviar(env, from, 'Asaas desligado: falta a chave ASAAS_API_KEY no Cloudflare.'); return true; }
     await env.HR_KV.put('bolteste:aguarda', '1', { expirationTtl: 1800 });
