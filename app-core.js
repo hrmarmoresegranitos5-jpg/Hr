@@ -624,6 +624,56 @@ function _orcMarcarEntregue(q, direto) {
 
 // Aceite de soleira/peitoril SEM entrada: marca aceito, agenda (hoje, fora da fila) e abre a ficha de corte.
 // O pagamento é lançado depois, ao marcar "Concluído" (o modal já sugere o valor cheio).
+// ── v508: "Cliente aceitou · a Helena dá continuidade" — manda o cliente para a Helena com o que foi combinado no orçamento
+//   (forma de pagamento, entrada, nº de boletos, base à vista). Ela fala com ele, pega nome completo, CPF e endereço,
+//   confirma, manda o contrato, cobra a entrada e segue com os boletos/produção. O número pode vir colado do WhatsApp.
+function _helenaTel(v) {
+  var d = String(v || '').replace(/\D/g, '');
+  if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
+  if (d.length === 10 || d.length === 11) return d;
+  return '';
+}
+function _helenaCombinado(q) {
+  var fp = q.formaPag || 'vista';
+  if (fp === 'boleto') { var b = _boletoCalc(q); return { forma: 'boleto', valor: b.total, bol: { n: b.n, ent: b.entrada, tot: b.total }, txt: (b.especial ? 'Entrada + boleto no valor à vista' : 'Entrada + boleto') + ' · entrada R$ ' + fm(b.entrada) + ' · ' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' (último R$ ' + fm(b.ultima) + ')' : '') + ' · total R$ ' + fm(b.total) }; }
+  if (fp === 'misto' && typeof _mistoCalc === 'function') { var m = _mistoCalc(q); return { forma: 'prazo', valor: m.total, txt: '50% + juros · entrada R$ ' + fm(m.entrada) + ' · total R$ ' + fm(m.total) }; }
+  if (fp === 'tres' && typeof _tresCalc === 'function') { var t = _tresCalc(q); return { forma: 'prazo', valor: t.total, txt: '3x HR · entrada R$ ' + fm(t.entrada) + ' · total R$ ' + fm(t.total) }; }
+  if (fp === 'parcelado' || fp === 'prazo') { var vp = q.parc > 0 ? q.parc : q.vista; return { forma: 'prazo', valor: vp, txt: 'Parcelado no cartão · R$ ' + fm(vp) }; }
+  return { forma: 'vista', valor: q.vista || 0, txt: 'À vista · R$ ' + fm(q.vista || 0) };
+}
+function _helenaAssumir(q, telBruto, cb) {
+  var tel = _helenaTel(telBruto || q.tel);
+  if (!tel) { toast('Cole o WhatsApp do cliente (com DDD)'); return false; }
+  var cfg = (typeof _getBotCfg === 'function') ? _getBotCfg() : {}, base = String(cfg.url || '').replace(/\/+$/, '');
+  if (!base) { toast('Helena não configurada neste aparelho'); return false; }
+  q.tel = q.tel && _helenaTel(q.tel) === tel ? q.tel : '(' + tel.slice(0, 2) + ') ' + tel.slice(2, tel.length - 4) + '-' + tel.slice(-4);
+  var c = _helenaCombinado(q);
+  var corpo = { num: '55' + tel, nome: q.cli || '', qId: String(q.id || ''), orcNum: q.orcNum || '', valor: Math.round((c.valor || 0) * 100) / 100, projeto: q.tipo || '', material: q.mat || q.pedra || '', prazo: +q.prazo || 0, formaPag: c.forma, bol: c.bol || null, combinado: c.txt };
+  q._helenaEm = Date.now(); DB.sv();
+  toast('Mandando para a Helena…');
+  fetch(base + '/bot/onb/app', { method: 'POST', headers: _botHeaders(), body: JSON.stringify(corpo) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (j && j.ok) { toast(j.ja ? 'A Helena já está cuidando de ' + (q.cli || 'cliente') : '✅ A Helena assumiu ' + (q.cli || 'o cliente') + ': ela já mandou mensagem'); if (cb) cb(true); } else { q._helenaEm = 0; DB.sv(); toast('Não foi: ' + ((j && j.error) || 'erro')); if (cb) cb(false); } })
+    .catch(function () { q._helenaEm = 0; DB.sv(); toast('Sem internet: tente de novo'); if (cb) cb(false); });
+  return true;
+}
+function _helenaBlocoHtml(q, idTel, acao) {
+  var c = _helenaCombinado(q), ja = q._helenaEm && Date.now() - q._helenaEm < 30 * 86400000;
+  return '<div style="background:rgba(201,168,76,.07);border:1px solid var(--gold3,#C9A84C);border-radius:12px;padding:12px 14px;margin:10px 0 14px;">'
+    + '<div style="font-size:.62rem;letter-spacing:1px;text-transform:uppercase;color:var(--gold);font-weight:800;margin-bottom:6px;">Combinado no orçamento</div>'
+    + '<div style="font-size:.78rem;color:var(--tx);line-height:1.5;margin-bottom:10px;">' + escH(c.txt) + '</div>'
+    + '<div style="font-size:.62rem;color:var(--t3);margin-bottom:5px;">WhatsApp do cliente (pode colar do jeito que vem):</div>'
+    + '<input id="' + idTel + '" type="tel" inputmode="tel" value="' + escH(q.tel || '') + '" placeholder="+55 74 99999-9999" style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.9rem;margin-bottom:9px;">'
+    + '<button type="button" onclick="' + acao + '" style="width:100%;padding:13px;border-radius:11px;border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;font-family:Outfit,sans-serif;font-weight:800;font-size:.86rem;cursor:pointer;">' + (ja ? '🤖 Mandar de novo para a Helena' : '🤖 Cliente aceitou · Helena dá continuidade') + '</button>'
+    + '<div style="font-size:.6rem;color:var(--t3);margin-top:7px;line-height:1.45;">Ela fala com o cliente, pega nome completo, CPF e endereço, confirma com ele, manda o contrato' + (c.forma === 'boleto' ? ', cobra a entrada no Pix e manda o carnê' : ' e cobra a entrada') + '. O orçamento fica como Aceito.</div>'
+    + '</div>';
+}
+window._helenaDoOrc = function () {
+  if (!pendQ) return;
+  var el = document.getElementById('helTelOrc'); var q = pendQ;
+  if (!_helenaTel(el ? el.value : q.tel)) { toast('Cole o WhatsApp do cliente (com DDD)'); if (el) el.focus(); return; }
+  _helenaAssumir(q, el ? el.value : q.tel, function (ok) { if (ok && q.status !== 'aceito') _aceitarSolPeitSemEntrada(q); });
+};
 function _aceitarSolPeitSemEntrada(q) {
   q._aceitoConfirmado = true;
   if (!(q._valorRecebido > 0.005)) { q._aceitoValor = 0; q._aceitoForma = ''; q._aceitoData = td(); }
@@ -696,6 +746,7 @@ function _abrirModalStatusOrc(q, tipo) {
   }
   h += '</div></div>';
 
+  if (isAceito) h += _helenaBlocoHtml(q, '_stHelTel', 'window._stModalHelena()');
   // ── valor recebido ──
   h += '<label style="display:block;font-size:.65rem;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:6px;">Valor recebido agora</label>';
   if (isAceito && totalOrc > 0.005) {
@@ -832,6 +883,7 @@ function _abrirModalStatusOrc(q, tipo) {
 
   window._stModalNaoPagou = function(){ _modal.remove(); _orcMarcarEntregue(q, true); };
   window._stModalSemEntrada = function(){ _modal.remove(); _aceitarSolPeitSemEntrada(q); };
+  window._stModalHelena = function(){ var el = document.getElementById('_stHelTel'); if (!_helenaTel(el ? el.value : q.tel)) { toast('Cole o WhatsApp do cliente (com DDD)'); if (el) el.focus(); return; } _helenaAssumir(q, el.value, function(ok){ if (ok) { _modal.remove(); if (q.status !== 'aceito') _aceitarSolPeitSemEntrada(q); } }); };
 
   window._stModalConfirmar = function() {
     var valor = window._stModalGetValor();
@@ -7294,7 +7346,14 @@ function _buildBrindeText(q) {
   return '\n🎁 BRINDE HR — CORTESIA\n' + q.brindes.map(function(b) { return '✓ ' + b.nome; }).join('\n') + '\n';
 }
 // Reconstrói o quoteBox já com o brinde atual, sem esperar o próximo ajuste de vista
+function _helOrcRender() {
+  var bx = document.getElementById('helOrcBox'); if (!bx || !pendQ) return;
+  var el = document.getElementById('helTelOrc'), v = el ? el.value : null;
+  bx.innerHTML = _helenaBlocoHtml(pendQ, 'helTelOrc', 'window._helenaDoOrc()');
+  if (v != null) { var n = document.getElementById('helTelOrc'); if (n) n.value = v; }
+}
 function _refreshQuoteBoxText() {
+  try { _helOrcRender(); } catch (e) {}
   if (!pendQ || !pendQ._txtPre) return;
   var qb = document.getElementById('quoteBox');
   if (!qb) return;
@@ -8189,7 +8248,8 @@ function calcular(){
         +'<div id="bolNs" style="display:flex;gap:6px;"></div>'
         +'<div id="bolResult" style="margin-top:10px;font-size:.74rem;color:var(--tx);line-height:1.7;"></div>'
       +'</div>'
-      +'<div id="formaPagDiscLabel" style="font-size:.62rem;color:var(--t3);">💰 Ajustando o valor À VISTA</div>';
+      +'<div id="formaPagDiscLabel" style="font-size:.62rem;color:var(--t3);">💰 Ajustando o valor À VISTA</div>'
+      +'<div id="helOrcBox"></div>';
     adjSec.appendChild(_fDiv);
   } else {
     document.querySelectorAll('[data-formapag]').forEach(function(b){

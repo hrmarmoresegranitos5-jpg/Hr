@@ -10695,6 +10695,34 @@ async function onbIniciar(env, from, a) {
   await enviar(env, from, `Já falei com *${a.nome}* ✅ (${fechRotulo(o.cands[0])}).\nVou pegar nome completo, CPF e endereço, refazer o PDF com esses dados, mandar o contrato e seguir com ${o.pix ? 'a chave Pix' : 'o pagamento'}, entrega e produção.`);
   return onbPerguntarForma(env, from, o);
 }
+// v508: o Sr. Hangel marcou no app "Cliente aceitou · Helena dá continuidade" — vem com o número (colado do WhatsApp)
+//   e o que ficou combinado no orçamento (forma, entrada, nº de boletos, base à vista). A Helena assume dali.
+async function onbIniciarApp(env, b) {
+  let d = String(b.num || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d;
+  const num = normalizarBR(d); if (!/^55\d{10,11}$/.test(num)) return { error: 'Número inválido. Cole o WhatsApp com DDD.' };
+  const nome = String(b.nome || '').trim().slice(0, 60); if (!nome) return { error: 'Orçamento sem nome do cliente.' };
+  const ant = await onbLer(env, num);
+  if (ant && ant.orc && ant.orc.qId && ant.orc.qId === String(b.qId || '') && Date.now() - (ant.em || 0) < 3 * 86400000 && !['fim', 'cancelado'].includes(ant.etapa)) return { ok: true, ja: true, etapa: ant.etapa };
+  const fp = ['vista', 'prazo', 'boleto'].includes(b.formaPag) ? (b.formaPag === 'boleto' && !asaasAtivo(env) ? 'vista' : b.formaPag) : '?';
+  const bol = b.bol && +b.bol.tot > 0 && +b.bol.n >= 1 ? { n: Math.round(+b.bol.n), ent: Math.round(+b.bol.ent * 100) / 100, tot: Math.round(+b.bol.tot * 100) / 100 } : null;
+  const orc = { qId: String(b.qId || ''), orcNum: orcNumNorm(b.orcNum || ''), valor: Math.round((+b.valor || 0) * 100) / 100, projeto: String(b.projeto || '').slice(0, 60), material: String(b.material || '').slice(0, 60), prazo: +b.prazo || 0, ...(bol && fp === 'boleto' ? { bol } : {}) };
+  if (!orc.valor) { const h = await orcDoHistPorId(env, orc.qId, orc.orcNum).catch(() => null); if (h) { orc.valor = +h.valor || 0; orc.projeto = orc.projeto || h.projeto || ''; orc.material = orc.material || h.material || ''; } }
+  await env.HR_KV.delete(ONB_CARD).catch(() => {});
+  const c = { fonte: 'app', qId: orc.qId, orcNum: orc.orcNum, nome, valor: orc.valor, tel: num, projeto: orc.projeto, material: orc.material, prazo: orc.prazo };
+  const combinado = String(b.combinado || '').slice(0, 160);
+  if (fp !== 'boleto' && !fechTemInstalacao(c) && orc.valor > 0 && orc.valor < await onbLimite(env)) { // compra pequena: fechamento simples, como no WhatsApp
+    await fechSalvar(env, { etapa: 'escolha', nome, cands: [c], sel: c, num, forma: fp === 'vista' ? 'pix' : '', em: Date.now() });
+    await fechExecutar(env, numeroDono(env), { sel: c, num, forma: fp === 'vista' ? 'pix' : '', etapa: 'escolha', nome, cands: [c], em: Date.now() }).catch(e => console.log('[onbApp] fech', e.message));
+    return { ok: true, simples: true };
+  }
+  const o = { num, nome, pix: fp === 'vista', formaPag: fp, etapa: 'intro', dados: {}, em: Date.now(), cands: [], orc, viaApp: 1, combinado };
+  await onbSalvar(env, o);
+  await gravarCliente(env, num, { nome }).catch(() => {});
+  await onbContatoCliente(env, o);
+  const p = fp === 'boleto' ? bolPlanoOrc(orc) : null;
+  await pontoAvisarDono(env, `${nome} aceitou (marcado no app) · ${fechRotulo(c)}\nCombinado: ${combinado || ONB_FP_TXT[fp]}\nJá mandei mensagem a ele. Vou pegar nome completo, CPF e endereço, confirmar com ele, mandar o contrato${p ? `, cobrar a entrada de R$ ${reais(p.entrada)} no Pix e, depois que cair, mandar o carnê com ${p.n} boleto${p.n > 1 ? 's' : ''}` : fp === '?' ? ' e perguntar como ele prefere pagar' : ' e seguir com o pagamento'}. Te aviso em cada etapa.`).catch(() => {});
+  return { ok: true };
+}
 async function onbPerguntarForma(env, from, o) {
   if (o.formaPag) return true;
   await env.HR_KV.put(ONB_D, JSON.stringify({ num: o.num, etapa: 'forma', em: Date.now() }), { expirationTtl: 6 * 3600 });
@@ -30545,6 +30573,7 @@ async function rotaBotInterna(req, env, url) {
     return jsonR({ ok: true, total: contatos.length, contatos });
   }
   if (p.startsWith('/bot/ponto/')) return rotaBotPonto(req, env, url); // v34: HR Ponto (app do dono)
+  if (p === '/bot/onb/app' && req.method === 'POST') { const r = await onbIniciarApp(env, await req.json().catch(() => ({}))).catch(e => ({ error: String(e.message || e).slice(0, 120) })); return jsonR(r, r.error ? 400 : 200); } // v508: app → Helena assume
   if (p.startsWith('/bot/bolcli')) { const r = await rotaBolCliApp(req, env, url); if (r) return r; } // v496: área Boletos de clientes no app
   if (p.startsWith('/bot/garantias')) { const r = await rotaGarantias(req, env, url); if (r) return r; } // v144
   if (p.startsWith('/bot/bonus')) { const r = await rotaBonus(req, env, url); if (r) return r; } // v164
