@@ -630,9 +630,15 @@ function _orcMarcarEntregue(q, direto) {
 function _helenaTel(v) {
   var d = String(v || '').replace(/\D/g, '');
   if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2);
-  if (d.length === 10 || d.length === 11) return d;
-  return '';
+  if (d.length === 11 && d.charAt(0) === '0') d = ''; // 0xx de operadora
+  if (!(d.length === 10 || d.length === 11)) return '';
+  if (+d.slice(0, 2) < 11) return ''; // DDD inválido
+  if (d.length === 11 && d.charAt(2) !== '9') return ''; // celular com 11 dígitos começa com 9
+  if (d.length === 10 && '6789'.indexOf(d.charAt(2)) < 0) return ''; // fixo (2 a 5) não tem WhatsApp
+  return d;
 }
+function _helenaTelFmt(d) { return d.length === 10 ? '(' + d.slice(0, 2) + ') 9 ' + d.slice(2, 6) + '-' + d.slice(6) : '(' + d.slice(0, 2) + ') ' + d.charAt(2) + ' ' + d.slice(3, 7) + '-' + d.slice(7); }
+function _helenaTelErro(v) { var d = String(v || '').replace(/\D/g, ''); if (!d) return 'Cole o WhatsApp do cliente (com DDD).'; if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2); if (d.length < 10) return 'Número incompleto: falta o DDD ou algum dígito.'; if (d.length > 11) return 'Número com dígitos a mais. Confira.'; if (d.length === 10 && '6789'.indexOf(d.charAt(2)) < 0) return 'Esse número parece ser fixo: WhatsApp precisa ser celular.'; return 'Número inválido. Confira o DDD e o número.'; }
 // entrada já recebida (em mãos) vale como a entrada combinada: o resto é que vai nos boletos
 function _bolComEntradaPaga(q) { var pg = +q._valorRecebido || 0; if (!(pg > 0.005)) return q; var c = Object.assign({}, q); c.bolEnt = Math.round(pg * 100) / 100; c._entForaPix = 1; return c; }
 function _helenaCombinado(q) {
@@ -652,19 +658,28 @@ function _helenaMsgOrc(q) {
   return '';
 }
 window._helenaMandarDoOrc = function () {
-  if (!pendQ) return; var q = pendQ, el = document.getElementById('helTelOrc'), tel = _helenaTel(el ? el.value : q.tel);
-  if (!tel) { toast('Cole o WhatsApp do cliente (com DDD)'); if (el) el.focus(); return; }
-  if (typeof window._helenaMandarOrc !== 'function') { toast('Atualize o app'); return; }
-  q.tel = q.tel && _helenaTel(q.tel) === tel ? q.tel : '(' + tel.slice(0, 2) + ') ' + tel.slice(2, tel.length - 4) + '-' + tel.slice(-4); DB.sv();
+  if (!pendQ) return; var q = pendQ, el = document.getElementById('helTelOrc'), bruto = el ? el.value : q.tel, tel = _helenaTel(bruto);
+  if (!tel) { toast(_helenaTelErro(bruto)); if (el) el.focus(); return; }
+  if (typeof window._helenaMandarOrc !== 'function') { toast('Atualize o app (feche e abra de novo)'); return; }
+  if (window.__helEnviando) { toast('Já estou mandando, espere terminar.'); return; }
+  var vl = q._vistaCalc != null ? q._vistaCalc : (q.vista || q.parc || 0);
+  var aviso = 'Mandar o orçamento' + (q.orcNum ? ' ' + q.orcNum : '') + ' de ' + (q.cli || 'cliente') + ' (R$ ' + fm(vl) + ') pelo WhatsApp da HR para ' + _helenaTelFmt(tel) + '?';
+  if (q._helenaOrcEm && Date.now() - q._helenaOrcEm < 7 * 86400000) aviso = 'A Helena já mandou este orçamento em ' + new Date(q._helenaOrcEm).toLocaleDateString('pt-BR') + (q._helenaOrcTel && q._helenaOrcTel !== tel ? ' para outro número' : '') + '.\n\n' + aviso.replace('Mandar', 'Mandar de novo');
+  if (!confirm(aviso)) return;
+  q.tel = _helenaTelFmt(tel); DB.sv();
   toast('Gerando o PDF e mandando pela Helena…');
-  window._helenaMandarOrc(q, tel, _helenaMsgOrc(q), function (ok) { try { _helOrcRender(); } catch (e) {} });
+  window._helenaMandarOrc(q, tel, _helenaMsgOrc(q), function () { try { _helOrcRender(); } catch (e) {} });
+  try { _helOrcRender(); } catch (e) {}
 };
 function _helenaAssumir(q, telBruto, cb) {
   var tel = _helenaTel(telBruto || q.tel);
-  if (!tel) { toast('Cole o WhatsApp do cliente (com DDD)'); return false; }
+  if (!tel) { toast(_helenaTelErro(telBruto || q.tel)); return false; }
+  if (window.__helAssumindo && Date.now() - window.__helAssumindo < 30000) { toast('Já estou mandando, espere terminar.'); return false; }
+  if (!confirm('A Helena vai falar com ' + (q.cli || 'o cliente') + ' no ' + _helenaTelFmt(tel) + ' e seguir com o combinado:\n' + _helenaCombinado(q).txt + '\n\nConfirma?')) return false;
+  window.__helAssumindo = Date.now(); var _cb0 = cb; cb = function (ok) { window.__helAssumindo = 0; if (_cb0) _cb0(ok); };
   var cfg = (typeof _getBotCfg === 'function') ? _getBotCfg() : {}, base = String(cfg.url || '').replace(/\/+$/, '');
   if (!base) { toast('Helena não configurada neste aparelho'); return false; }
-  q.tel = q.tel && _helenaTel(q.tel) === tel ? q.tel : '(' + tel.slice(0, 2) + ') ' + tel.slice(2, tel.length - 4) + '-' + tel.slice(-4);
+  q.tel = _helenaTelFmt(tel);
   var c = _helenaCombinado(q);
   var corpo = { num: '55' + tel, nome: q.cli || '', qId: String(q.id || ''), orcNum: q.orcNum || '', valor: Math.round((c.valor || 0) * 100) / 100, projeto: q.tipo || '', material: q.mat || q.pedra || '', prazo: +q.prazo || 0, formaPag: c.forma, bol: c.bol || null, combinado: c.txt, entradaPaga: Math.round((+q._valorRecebido || 0) * 100) / 100 };
   q._helenaEm = Date.now(); DB.sv();
@@ -700,7 +715,7 @@ function _helenaBlocoHtml(q, idTel, acao, opcoes) {
     + (opcoes ? _helenaOpcoesHtml(q, typeof opcoes === 'string' ? opcoes : null) : '')
     + '<div style="font-size:.62rem;color:var(--t3);margin-bottom:5px;">WhatsApp do cliente (pode colar do jeito que vem):</div>'
     + '<input id="' + idTel + '" type="tel" inputmode="tel" value="' + escH(q.tel || '') + '" placeholder="+55 74 99999-9999" style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.9rem;margin-bottom:9px;">'
-    + (_novo ? '<button type="button" onclick="window._helenaMandarDoOrc()" style="width:100%;padding:14px;border-radius:11px;border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;font-family:Outfit,sans-serif;font-weight:800;font-size:.9rem;cursor:pointer;">' + (_envJa ? '📨 Helena manda o orçamento de novo' : '📨 Helena manda o orçamento ao cliente') + '</button>'
+    + (_novo ? '<button type="button" onclick="window._helenaMandarDoOrc()" style="width:100%;padding:14px;border-radius:11px;border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;font-family:Outfit,sans-serif;font-weight:800;font-size:.9rem;cursor:pointer;">' + (window.__helEnviando && window.__helEnviando.id === q.id ? '⏳ Gerando o PDF e mandando…' : _envJa ? '📨 Helena manda o orçamento de novo' : '📨 Helena manda o orçamento ao cliente') + '</button>'
       + '<div style="font-size:.6rem;color:var(--t3);margin:7px 0 12px;line-height:1.45;">' + (_envJa ? '<b style="color:#5dbf7a;">Enviado pela Helena.</b> ' : '') + 'Ela manda o PDF e o link da página do orçamento pelo WhatsApp da HR, tira as dúvidas, retoma se o cliente sumir e, quando ele aceitar, segue com os dados, o contrato e o pagamento. O senhor é avisado quando ele abrir o link.</div>'
       + '<div style="font-size:.6rem;color:var(--t3);margin-bottom:6px;">O cliente já aceitou com o senhor?</div>' : '')
     + '<button type="button" onclick="' + acao + '" style="width:100%;padding:13px;border-radius:11px;' + (_novo ? 'border:1px solid var(--gold3,#C9A84C);background:transparent;color:var(--gold);' : 'border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;') + 'font-family:Outfit,sans-serif;font-weight:800;font-size:.86rem;cursor:pointer;">' + (ja ? '🤖 Mandar de novo para a Helena' : (+q._valorRecebido > 0.005 ? '🤖 Entrada recebida · Helena faz os boletos' : '🤖 Cliente aceitou · Helena dá continuidade')) + '</button>'
@@ -710,7 +725,7 @@ function _helenaBlocoHtml(q, idTel, acao, opcoes) {
 window._helenaDoOrc = function () {
   if (!pendQ) return;
   var el = document.getElementById('helTelOrc'); var q = pendQ;
-  if (!_helenaTel(el ? el.value : q.tel)) { toast('Cole o WhatsApp do cliente (com DDD)'); if (el) el.focus(); return; }
+  if (!_helenaTel(el ? el.value : q.tel)) { toast(_helenaTelErro(el ? el.value : q.tel)); if (el) el.focus(); return; }
   _helenaAssumir(q, el ? el.value : q.tel, function (ok) { if (ok && q.status !== 'aceito') _aceitarSolPeitSemEntrada(q); });
 };
 function _aceitarSolPeitSemEntrada(q) {
@@ -933,7 +948,7 @@ function _abrirModalStatusOrc(q, tipo) {
     _modal.remove(); _abrirModalStatusOrc(q, 'aceito');
     var nm = document.querySelector('[data-st-modal]'); if (nm) { var t2 = document.getElementById('_stHelTel'); if (t2 && tv) t2.value = tv; if (nm.firstElementChild) nm.firstElementChild.scrollTop = st; }
   };
-  window._stModalHelena = function(){ var el = document.getElementById('_stHelTel'); if (!_helenaTel(el ? el.value : q.tel)) { toast('Cole o WhatsApp do cliente (com DDD)'); if (el) el.focus(); return; } _helenaAssumir(q, el.value, function(ok){ if (ok) { _modal.remove(); if (q.status !== 'aceito') _aceitarSolPeitSemEntrada(q); } }); };
+  window._stModalHelena = function(){ var el = document.getElementById('_stHelTel'); if (!_helenaTel(el ? el.value : q.tel)) { toast(_helenaTelErro(el ? el.value : q.tel)); if (el) el.focus(); return; } _helenaAssumir(q, el.value, function(ok){ if (ok) { _modal.remove(); if (q.status !== 'aceito') _aceitarSolPeitSemEntrada(q); } }); };
 
   window._stModalConfirmar = function() {
     var valor = window._stModalGetValor();
@@ -1202,7 +1217,7 @@ function _orcPainelPagamento(id, e){
     _orcPainelPagamento(q);
     var nm = document.getElementById('_orcPagSheet'); if (nm) { var t2 = document.getElementById('_pgHelTel'); if (t2 && tv) t2.value = tv; if (nm.firstElementChild) nm.firstElementChild.scrollTop = sc; }
   };
-  window._pgHelena = function(){ var t = document.getElementById('_pgHelTel'); if (!_helenaTel(t ? t.value : q.tel)) { toast('Cole o WhatsApp do cliente (com DDD)'); if (t) t.focus(); return; } _helenaAssumir(q, t.value, function(ok){ if (ok) { var sh = document.getElementById('_orcPagSheet'); if (sh) sh.remove(); if (q.status === 'pendente' || !q.status) _aceitarSolPeitSemEntrada(q); } }); };
+  window._pgHelena = function(){ var t = document.getElementById('_pgHelTel'); if (!_helenaTel(t ? t.value : q.tel)) { toast(_helenaTelErro(t ? t.value : q.tel)); if (t) t.focus(); return; } _helenaAssumir(q, t.value, function(ok){ if (ok) { var sh = document.getElementById('_orcPagSheet'); if (sh) sh.remove(); if (q.status === 'pendente' || !q.status) _aceitarSolPeitSemEntrada(q); } }); };
 
   var lerValor = function(){
     var raw = String((document.getElementById('_pgValor')||{}).value||'').trim().replace(/[^\d,.-]/g,'');

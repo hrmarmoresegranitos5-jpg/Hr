@@ -100,23 +100,50 @@
       }).catch(function (e) { b.disabled = false; b.innerHTML = '🤖 Enviar pelo bot'; aviso('⚠️ ' + e.message); });
     };
   }
-  // v514: "Helena manda o orçamento" direto da tela do orçamento — gera o PDF, manda ao cliente pelo WhatsApp da HR com o
-  //   link da página do orçamento e registra para o acompanhamento (ela responde as dúvidas, retoma se ele sumir e fecha).
+  // v514/v515: "Helena manda o orçamento" direto da tela do orçamento — gera o PDF, manda ao cliente pelo WhatsApp da HR com o
+  //   link da página do orçamento e registra para o acompanhamento. Blindado: um envio por vez, bibliotecas do PDF carregadas
+  //   com aviso de falha, prazo para gerar, tamanho conferido, nova tentativa automática sem mandar em dobro (reqId no worker).
+  function carregar(src) { return new Promise(function (ok, erro) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { erro(new Error('Sem internet para preparar o PDF. Confira a conexão e tente de novo.')); }; document.head.appendChild(s); }); }
+  function libsPdf() {
+    if (typeof html2canvas !== 'undefined' && window.jspdf) return Promise.resolve();
+    return (typeof html2canvas !== 'undefined' ? Promise.resolve() : carregar('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'))
+      .then(function () { return window.jspdf ? null : carregar('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); });
+  }
+  function pdfPelaTela(q) { // gera o PDF pelo mesmo gerador do botão PDF e devolve o arquivo
+    return new Promise(function (ok, erro) {
+      var fim = false, falha = function (m) { if (fim) return; fim = true; clearTimeout(tmo); window.removeEventListener('unhandledrejection', rej); window._botPdfHook = null; erro(new Error(m)); };
+      var rej = function (ev) { falha('Não consegui montar o PDF (' + String((ev && ev.reason && ev.reason.message) || 'erro') .slice(0, 60) + '). Tente de novo.'); };
+      var tmo = setTimeout(function () { falha('O PDF demorou demais para ficar pronto. Tente de novo.'); }, 60000);
+      window.addEventListener('unhandledrejection', rej);
+      window._botPdfHook = function (blob, nomeArq, qq) { if (fim) return; fim = true; clearTimeout(tmo); window.removeEventListener('unhandledrejection', rej); ok({ blob: blob, nome: nomeArq, q: qq || q }); };
+      try { if (typeof pendQ !== 'undefined' && pendQ !== q) pendQ = q; gerarPDF(); } catch (e) { falha('Não consegui montar o PDF: ' + e.message); }
+    });
+  }
+  function postar(corpo, tentativa) {
+    var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); }, 45000);
+    return fetch(base() + '/bot/orcamento/enviar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify(corpo), signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(t); return r.json().catch(function () { return { ok: false, erro: 'A Helena deu um erro (HTTP ' + r.status + '). Tente de novo em instantes.' }; }); }, function (e) { clearTimeout(t); throw e; })
+      .catch(function (e) { if ((tentativa || 0) < 2) return new Promise(function (ok) { setTimeout(ok, 2500); }).then(function () { return postar(corpo, (tentativa || 0) + 1); }); throw new Error(e && e.name === 'AbortError' ? 'A internet está lenta: a Helena não respondeu a tempo. Veja no WhatsApp da Helena se chegou o aviso antes de mandar de novo.' : 'Sem conexão com a Helena. Confira a internet e tente de novo.'); });
+  }
   window._helenaMandarOrc = function (q, tel, msg, done) {
+    var acabar = function (ok, j) { window.__helEnviando = null; try { done && done(ok, j); } catch (e) {} };
+    if (window.__helEnviando) { aviso('Já estou mandando um orçamento, espere terminar.'); return; }
     if (!base()) { aviso('Helena não configurada neste aparelho'); return done && done(false); }
-    if (typeof gerarPDF !== 'function') { aviso('Gerador de PDF indisponível'); return done && done(false); }
-    var fim = false, tmo = setTimeout(function () { if (!fim) { fim = true; window._botPdfHook = null; aviso('O PDF demorou demais. Tente de novo.'); done && done(false); } }, 90000);
-    window._botPdfHook = function (blob, nomeArq, qq) {
-      if (fim) return; fim = true; clearTimeout(tmo); qq = qq || q;
-      var valor = qq._vistaCalc != null ? qq._vistaCalc : (qq.vista || qq.parc || 0);
-      b64(blob).then(function (pdf) {
-        return fetch(base() + '/bot/orcamento/enviar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: nomeArq, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }) }).then(function (r) { return r.json(); });
-      }).then(function (j) {
-        if (j && j.ok) { qq._helenaOrcEm = Date.now(); try { DB.sv(); } catch (e) {} aviso('🤖 Helena mandou o orçamento a ' + (qq.cli || 'o cliente') + (j.link ? ' com o link da página' : '') + '. Ela acompanha daqui.'); done && done(true, j); }
-        else { aviso('⚠️ ' + ((j && (j.erro || j.error)) || 'Não deu para enviar.')); done && done(false); }
-      }).catch(function (e) { aviso('⚠️ ' + e.message); done && done(false); });
-    };
-    try { gerarPDF(); } catch (e) { fim = true; clearTimeout(tmo); window._botPdfHook = null; aviso('⚠️ ' + e.message); done && done(false); }
+    if (typeof gerarPDF !== 'function') { aviso('Gerador de PDF indisponível: atualize o app.'); return done && done(false); }
+    if (!q || !String(q.cli || '').trim()) { aviso('O orçamento está sem o nome do cliente.'); return done && done(false); }
+    if (!(+q.vista > 0 || +q.parc > 0)) { aviso('O orçamento está sem valor. Calcule antes de mandar.'); return done && done(false); }
+    window.__helEnviando = { id: q.id, em: Date.now() };
+    var reqId = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    libsPdf().then(function () { return pdfPelaTela(q); }).then(function (r) {
+      if (!r.blob || !(r.blob.size > 500)) throw new Error('O PDF saiu vazio. Tente de novo.');
+      if (r.blob.size > 7.5 * 1024 * 1024) throw new Error('O PDF ficou grande demais para o WhatsApp (' + (r.blob.size / 1048576).toFixed(1) + ' MB). Tire algumas fotos do orçamento e tente de novo.');
+      var qq = r.q, valor = qq._vistaCalc != null ? qq._vistaCalc : (qq.vista || qq.parc || 0);
+      return b64(r.blob).then(function (pdf) { return postar({ reqId: reqId, tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: r.nome, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }); })
+        .then(function (j) {
+          if (j && j.ok) { qq._helenaOrcEm = Date.now(); qq._helenaOrcTel = tel; try { DB.sv(); } catch (e) {} aviso('🤖 Helena mandou o orçamento a ' + (qq.cli || 'o cliente') + (j.link ? ' com o link da página' : '') + '. Ela acompanha daqui.'); acabar(true, j); }
+          else throw new Error((j && (j.erro || j.error)) || 'A Helena não conseguiu mandar.');
+        });
+    }).catch(function (e) { aviso('⚠️ ' + String(e && e.message || e).slice(0, 220)); acabar(false); });
   };
   new MutationObserver(function () { var s = document.getElementById('pdfBtnShare') || document.getElementById('pdfBtnDown'); if (s && !document.getElementById('pdfBtnBot')) botao(s); }).observe(document.body, { childList: true, subtree: true });
 })();

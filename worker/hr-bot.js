@@ -31353,16 +31353,18 @@ async function rotaBotInterna(req, env, url) {
     const body = await req.json().catch(() => null); if (!body) return jsonR({ ok: false, erro: 'JSON inválido' });
     let d = String(body.tel || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d;
     if (!/^55\d{10,11}$/.test(d)) return jsonR({ ok: false, erro: 'WhatsApp do cliente inválido (use DDD + número).' });
+    const rq = /^[a-z0-9]{6,24}$/.test(String(body.reqId || '')) ? 'orcreq:' + body.reqId : ''; // v515: nova tentativa do app não manda em dobro
+    if (rq) { const ja = await kvJson(env, rq, null); if (ja) return jsonR(ja.pend ? { ok: true, texto: 'A Helena já está mandando este orçamento.', link: '' } : ja); await env.HR_KV.put(rq, JSON.stringify({ pend: 1 }), { expirationTtl: 600 }); }
     if (typeof body.pdf !== 'string' || body.pdf.length > PDF_MAX_BYTES * 1.4) return jsonR({ ok: false, erro: 'PDF ausente ou grande demais.' });
     let bytes; try { bytes = base64ParaBytes(body.pdf); } catch (_) { return jsonR({ ok: false, erro: 'PDF inválido.' }); }
     const num = normalizarBR(d), nome = String(body.nome || '').slice(0, 60), pedido = String(body.pedido || '').slice(0, 80), valor = +body.valor || 0;
-    const up = await subirPdfMeta(env, bytes, String(body.arquivo || 'Orcamento.pdf').slice(0, 80));
+    let up; try { up = await subirPdfMeta(env, bytes, String(body.arquivo || 'Orcamento.pdf').slice(0, 80)); } catch (e) { if (rq) await env.HR_KV.delete(rq).catch(() => {}); return jsonR({ ok: false, erro: 'O WhatsApp não aceitou o PDF agora (' + String(e.message || e).slice(0, 80) + '). Tente de novo.' }); }
     await orcPdfGuardar(env, { qId: body.qId, orcNum: body.orcNum, cliente: nome, cliCod: body.cliCod, tel: d, valor, pedido, arquivo: up.nome, mediaId: up.id, link: body.link }, bytes).catch(e => console.log('[ORCPDF]', e.message)); // v118
     const olUrl = await olCriar(env, { orcNum: orcNumNorm(body.orcNum) || orcNumDoArquivo(up.nome), qId: body.qId, cliente: nome }).catch(e => { console.log('[OL]', e.message); return ''; }); // v377: página do orçamento
     const pn = nome.split(' ')[0];
     const msg = String(body.mensagem || '').trim() || `Olá${pn ? ', ' + pn : ''}! Segue o seu orçamento${pedido ? ' de ' + pedido : ''} da HR Mármores e Granitos. Pode ser em até 10x sem juros no cartão, ou à vista com desconto. Qual forma fica melhor para você?`;
     const msgL = olUrl ? msg + `\n\nVeja o seu orçamento completo, com fotos e tudo o que está incluso:\n${olUrl}` : msg;
-    const r = await enviarOrcamentoCliente(env, num, { mediaId: up.id, arquivoNome: up.nome, nome, valor, interesse: pedido, id: 'app' + Date.now(), qId: body.qId ? String(body.qId) : null, orcNum: orcNumNorm(body.orcNum) || orcNumDoArquivo(up.nome) }, nome, msgL);
+    let r; try { r = await enviarOrcamentoCliente(env, num, { mediaId: up.id, arquivoNome: up.nome, nome, valor, interesse: pedido, id: 'app' + Date.now(), qId: body.qId ? String(body.qId) : null, orcNum: orcNumNorm(body.orcNum) || orcNumDoArquivo(up.nome) }, nome, msgL); } catch (e) { if (rq) await env.HR_KV.delete(rq).catch(() => {}); return jsonR({ ok: false, erro: 'A Helena não conseguiu mandar ao cliente (' + String(e.message || e).slice(0, 80) + '). Tente de novo.' }); }
     await orcEnvRegistrar(env, num, { id: 'app' + Date.now(), valor, nome }, nome, { qId: body.qId, orcNum: body.orcNum || orcNumDoArquivo(up.nome), mediaId: up.id, arquivo: up.nome, projeto: pedido, valor }).catch(() => {}); // v118
     if (nome) await ctAtualizar(env, num, { nome }).catch(() => {});
     for (const v of variantesNumero(num)) { // a assistente sabe do orçamento quando ele responder
@@ -31372,6 +31374,7 @@ async function rotaBotInterna(req, env, url) {
       await env.HR_KV.put('ca:' + v, JSON.stringify(c), { expirationTtl: 14 * 86400 });
     }
     await enviar(env, numeroDono(env), `Orçamento enviado pelo app para ${nome || rtpFmt(num)}${valor ? ' (R$ ' + reais(valor) + ')' : ''}. ${r}${olUrl ? `\nPágina do orçamento (este link não avisa quando o senhor abre): ${olUrl}?d=1\nQuando ${nome.split(' ')[0] || 'o cliente'} abrir, eu aviso.` : ''}`).catch(() => {});
+    if (rq) await env.HR_KV.put(rq, JSON.stringify({ ok: true, texto: r, link: olUrl }), { expirationTtl: 600 }).catch(() => {});
     return jsonR({ ok: true, texto: r, link: olUrl });
   }
   if (p === '/bot/cliente' && req.method === 'GET') { // v105: o que o bot sabe de um cliente (ficha do app)
