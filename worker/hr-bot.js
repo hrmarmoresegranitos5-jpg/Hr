@@ -1,3 +1,4 @@
+// v509 (08/12/2026): "já está anotado" com trabalho a mais → o Sr. Hangel decide com um toque (+1/+2/não); repetição da mesma mensagem não incomoda
 // v508 (08/12/2026): PONTOS POR DIA DE TRABALHO (ferramenta pontos_extra; KV pts:extra entra na meta) e CORREÇÃO ÚNICA: aprova o que estava parado, túmulo de Francis Ramos (02/12) = 5 pts para Gibson, Jefferson e Hugo, auditoria de 30 dias de cada um lançando o que faltou
 // v507 (08/12/2026): PERFIL DE FUNÇÕES QUE APRENDE — regra nova (Fabrício corta tudo; Lucas acabamento e ajuda no corte; Jefferson acabamento + entrega/instalação com o Gibson; Gibson 45°/rebaixo/cuba + instalação; Hugo só 45°/rebaixo/cuba); aprende com o que é aprovado (60 dias); a Helena usa o perfil para entender a etapa e pontuar; aviso ao dono quando foge da função; tela no app (/bot/equipe/funcoes)
 // v506b (08/12/2026): áudio da equipe lido duas vezes não volta mais vazio (transcrição guardada); "faltam 21.599999999999998 pontos" virou "faltam 21,6"
@@ -3130,6 +3131,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^acbd\|/.test(id)) return prodAcabBotao(env, from, id); // v481
   if (/^apv\|/.test(id)) return aprovBotao(env, from, id); // v339
   if (/^audf\|/.test(id)) return auditFaltBotao(env, from, id); // v365
+  if (/^pxa\|/.test(id)) return ptsExtraBotao(env, from, id); // v509
   if (id === 'apv_tudo') return aprovComandoDono(env, from, 'aprovar tudo'); // v346
   if (/^plx\|/.test(id)) return prodLixoBotao(env, from, id); // v349
   if (/^cor_(env|no)\|/.test(id)) return corridaBotao(env, from, id); // v355
@@ -9411,7 +9413,7 @@ function pedCasaTxt(p, texto) { // quantas pistas de peça/pedra do texto o pedi
 // pedidos abertos que batem com a peça e a pedra que ele falou (sem conflito e com pelo menos uma pista)
 function pedPorItemPedra(lista, texto) { const ok = lista.filter(p => !pedConflitoTxt(p, texto)).map(p => ({ p, n: pedCasaTxt(p, texto) })).filter(x => x.n > 0), mx = Math.max(0, ...ok.map(x => x.n)); return ok.filter(x => x.n === mx).map(x => x.p); }
 // "Peitoril finalizadosn", "?", "cortado" não são nome de cliente
-const NAO_NOME = /^(soleir|peitor|lavat|banheir|cozinh|bancad|escad|degra|gourmet|rodap|nicho|tampo|front|pecas?$|pedra|granit|marmor|finaliz|termin|pront|cortad|corte|cortei|acaba|polid|polimen|instal|entreg|feit[oa]s?$|beleza|certo$|isso$|esse$|essa$|aqui$|hoje$|ontem$|servic|foto|mesa$|ilha$|pia$|sim$|nao$|blz$|foi$|esta$)/;
+const NAO_NOME = /^(soleir|peitor|lavat|banheir|cozinh|bancad|escad|degra|gourmet|rodap|nicho|tampo|front|pecas?$|pedra|granit|marmor|finaliz|termin|pront|cortad|corte|cortei|acaba|polid|polimen|instal|entreg|feit[oa]s?$|beleza|certo$|isso$|esse$|essa$|aqui$|hoje$|ontem$|servic|foto|mesa$|ilha$|pia$|sim$|nao$|blz$|foi$|esta$|inicia|inicie|comec|hangel|giliard|senhor$|confer|deu$|mesmo$|duas?$|dois$|tres$|outr[ao]s?$|todos?$|todas?$|tudo$|balca|pratel|pratil|divisor|cubas?$|placa|tumul|jazig|cruz$|frotao|frotoe)/; // v509: "Iniciando", "Deu mesmo", "Duas Fabio", "senhor Hangel" viravam cliente
 function nomesNaLeg(t) { return normaliza(String(t || '')).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && nomeClienteValido(w) && !/^(servic|finaliz|termin|pront|cortad|instal|estal|entreg|acabad|pecas?|peca|nicho|churras|balcao|bancada|lavator|soleir|peitor|cozinha|banheir|escada|frontao|sainha|errad|ponto|meus?|hoje|ontem|agora|fotos?|ainda|tudo|todos?|esse|essa|isso|aqui|obra|cliente|casa|dona|seu|senhor|corte|cortei|monta|ilha|mesa|pias?|cuba|area|gourmet|lavabo|pedra|granito|marmore|quartz)/.test(w)); } // v364: nomes de cliente citados na legenda
 function nomeClienteValido(q) { const ws = normaliza(String(q || '')).split(/[^a-z0-9]+/).filter(w => w.length >= 3); return ws.some(w => !NAO_NOME.test(w) && !PEDRA_PAL.has(PEDRA_EQ(w)) && !NOME_COMUM.has(w)); }
 function acharPorNome(lista, texto) {
@@ -9574,7 +9576,7 @@ async function producaoFuncionario(env, f, from, texto, idB, nome) {
     }
     if (!ach.length && !nomeMelhores(await pedidosProducao(env, p => !p.entregueEm).catch(() => []), tkT).length) { const ppS = pedPorItemPedra(await pedidosProducao(env, p => !p.entregueEm && p.status !== 'recusado' && !(/\bcort/.test(msg) && p.corteEm) && !(p.fabProntoEm && !pedComplexo(p) && !(String(p.acabResp) === String(f.id) && !p.acabEm))).catch(() => []), texto); if (ppS.length === 1 && pedCasaTxt(ppS[0], texto) >= 2) ach = ppS; } // v335: peça E pedra batem com um só serviço ("um balcão do verde ubatuba cortado") → é ele
     if (!ach.length) { const tkF = tokensPedra(texto).filter(w => nomeClienteValido(w)), jaF = (await pedidosProducao(env, p => Date.now() - (p.entregueEm || p.fabProntoEm || p.prontoEm || Date.now()) < 7 * 86400000 && nomeNota(p.nome, tkF) > 0).catch(() => [])).map(p => ({ p, l: (p.prodLog || []).filter(x => (x.por || []).map(String).includes(String(f.id)) && x.e !== 'inicio').pop() || (String(p.corteFeitoPor) === String(f.id) && p.corteEm ? { e: 'corte', ts: p.corteEm } : String(p.fabFeitoPor) === String(f.id) && p.fabProntoEm ? { e: 'fabricacao', ts: p.fabProntoEm } : null) })).filter(x => x.l)[0]; // v325: falou de um cliente que ele já fez → já contou
-      if (jaF) { await enviar(env, from, `${nome}, o ${ETAPA_NOME2[jaF.l.e] || jaF.l.e} de *${jaF.p.nome}* já está anotado para você (${dataBR(diaDe(jaF.l.ts)).slice(0, 5)}), valendo ${vPt(ptsEtapa(jaF.p, jaF.l.e, jaF.l.ts))} ponto(s). Se foi outra parte, me diga o que faltava (ex.: _cortei mais 2 peitoris do Jacó_).`); return true; }
+      if (jaF) { await enviar(env, from, `${nome}, o ${ETAPA_NOME2[jaF.l.e] || jaF.l.e} de *${jaF.p.nome}* já está anotado para você (${dataBR(diaDe(jaF.l.ts)).slice(0, 5)}), valendo ${vPt(ptsEtapa(jaF.p, jaF.l.e, jaF.l.ts))} ponto(s). Se foi trabalho a mais (peça que não estava no projeto), passei para o Sr. Hangel decidir os pontos.`); await ptsExtraPerguntar(env, f, texto, jaF.p, jaF.l).catch(e => console.log('[PXA]', e.message)); return true; }
       const ppAll = pedPorItemPedra(await pedidosProducao(env, p => !p.entregueEm && p.status !== 'recusado'), texto), pFeito = p => (!pedComplexo(p) && (p.fabProntoEm || p.prontoEm) && !(p.acabResp && String(p.acabResp) === String(f.id) && !p.acabEm)) || (/\bcort/.test(msg) && p.corteEm), pp = ppAll.filter(p => !pFeito(p)); // v335: "cortado" não oferece o que já foi cortado // v326: o que já está pronto não vira botão
       if (!pp.length && ppAll.length === 1) { let fp = null; try { fp = JSON.parse((await env.HR_KV.get('prod:fotopend:' + ultimos8(from))) || 'null'); } catch (_) {} if (fp && fp.mid) { await fotosNoPedido(env, ppAll[0].id, fp.mids || [fp.mid], String(f.id)).catch(() => {}); await env.HR_KV.delete('prod:fotopend:' + ultimos8(from)); }
         await enviar(env, from, `${nome}, *${ppAll[0].nome}* (${resumoPecas(ppAll[0])}) já estava pronto e anotado.${fp && fp.mid ? ' Guardei a foto no pedido.' : ''} Se é de outro cliente, me diga o nome.`); return true; } // v323: pela peça e pela pedra que ele falou → pergunta, nunca marca sozinho
@@ -9591,7 +9593,7 @@ async function producaoFuncionario(env, f, from, texto, idB, nome) {
       const lOk = l.filter(p => !pedConflitoTxt(p, texto)), jaNomeado = tokensPedra(texto).filter(w => nomeClienteValido(w)).some(w => w.length >= 3) && (await pedidosProducao(env, p => Date.now() - (p.entregueEm || p.fabProntoEm || p.prontoEm || Date.now()) < 7 * 86400000 && nomeClienteValido(p.nome) && nomeNota(p.nome, tokensPedra(texto).filter(w => nomeClienteValido(w))) > 0).catch(() => [])).length > 0; // v325: não oferece serviço de outra peça/pedra; se ele citou um cliente já feito, diz que já contou
       if (lOk.length && !jaNomeado && !env._qualcliJa) { await env.HR_KV.put('prod:qualcli:' + ultimos8(from), JSON.stringify({ texto, em: Date.now() }), { expirationTtl: 1200 }); await enviarComBotoes(env, from, `${nome}, de qual cliente é?`, lOk.slice(0, 3).map(p => ({ id: 'fpr|' + p.id, titulo: String(p.nome || 'cliente').slice(0, 20) }))); } else { // v308: já tinha feito (mensagem repetida) → diz que já contou, em vez de "não achei ficha"
         const tkR = tokensPedra(texto).filter(w => nomeClienteValido(w)), feitos = (tkR.length ? await pedidosProducao(env, p => Date.now() - (p.entregueEm || p.fabProntoEm || p.prontoEm || Date.now()) < 7 * 86400000 && nomeNota(p.nome, tkR) > 0).catch(() => []) : []).filter(p => nomeClienteValido(p.nome)).map(p => ({ p, l: (p.prodLog || []).filter(x => (x.por || []).map(String).includes(String(f.id)) && x.e !== 'inicio').pop() || (String(p.corteFeitoPor) === String(f.id) && p.corteEm ? { e: 'corte', ts: p.corteEm } : String(p.fabFeitoPor) === String(f.id) && p.fabProntoEm ? { e: 'fabricacao', ts: p.fabProntoEm } : null) })).filter(x => x.l)[0];
-        if (feitos) await enviar(env, from, `${nome}, o ${ETAPA_NOME2[feitos.l.e] || feitos.l.e} de *${feitos.p.nome}* já está anotado para você (${dataBR(diaDe(feitos.l.ts)).slice(0, 5)}), valendo ${vPt(ptsEtapa(feitos.p, feitos.l.e, feitos.l.ts))} ponto(s). Não precisa mandar de novo.`);
+        if (feitos) { await enviar(env, from, `${nome}, o ${ETAPA_NOME2[feitos.l.e] || feitos.l.e} de *${feitos.p.nome}* já está anotado para você (${dataBR(diaDe(feitos.l.ts)).slice(0, 5)}), valendo ${vPt(ptsEtapa(feitos.p, feitos.l.e, feitos.l.ts))} ponto(s). Se foi trabalho a mais, passei para o Sr. Hangel decidir os pontos.`); await ptsExtraPerguntar(env, f, texto, feitos.p, feitos.l).catch(e => console.log('[PXA]', e.message)); }
         else if (env._fotoLeg) env._fotoNaoAchou = 1; else await enviar(env, from, `${nome}, não achei esse serviço na produção. Me diga de qual cliente é e o que você fez (ex.: _cortei os peitoris do Jacó_) que eu confiro com o Sr. Hangel.`); } return true; } // v326: com foto, quem pergunta é a lista da foto
     if (/\s(e|tambem)\s/.test(msg)) { const todosN = l.filter(p => nomeNota(p.nome, tkT) > 0); if (todosN.length > 1 && todosN.length <= 4) ach = todosN; } // v327: "terminei o Jacó e o Cássio" (um nome exato e outro parecido) → os dois
     if (ach.length > 1 && ach.length <= 4 && ach.every(p => nomeNota(p.nome, tkT) > 0) && /\b(e|os dois|as duas|todos|todas|tambem)\b/.test(msg)) { // v215: "terminei o do Wesley e o do Caveira"
@@ -11768,6 +11770,24 @@ async function pontosExtraTool(env, a) {
   for (const f of fs) { if (passado) { const tel = await respTel(env, f.id).catch(() => ''); if (tel) await eqTexto(env, tel, `⭐ *+${vPt(pts)} ponto(s)*, ${apelidoFunc(cfg, f) || f.nome.split(' ')[0]}! ${motivo}${a.cliente ? ' · ' + a.cliente : ''} (${dataBR(diaDe(ts)).slice(0, 5)}). Já conta no seu mês.`).catch(() => {}); continue; }
     (env._ptsRotulo = env._ptsRotulo || {})[String(f.id)] = { tipo: motivo, nome: a.cliente || motivo, dia: diaDe(ts) }; await metaChecar(env, String(f.id)).catch(() => {}); }
   return { texto: `Lancei ${vPt(pts)} ponto(s) para cada um (${fs.map(f => apelidoFunc(cfg, f) || f.nome.split(' ')[0]).join(', ')}) — ${motivo}, dia ${dataBR(diaDe(ts))}. Eles foram avisados. Confirme em UMA frase.` };
+}
+// v509: "JÁ ESTÁ ANOTADO" COM TRABALHO A MAIS — a etapa do serviço já contou inteira, mas ele diz que fez mais (peça fora do projeto, cuba, prateleira):
+//   o dono decide com um toque (+1 / +2 / +4 / não). Mensagem repetida da mesma coisa (até 3 h depois, sem nada novo) não incomoda o dono.
+async function ptsExtraPerguntar(env, f, texto, p, l) {
+  const n = normaliza(texto), novo = /(\d+|duas?|dois|tres|mais|outr[ao]s?|resto|restante|segund[ao]|cubas?|pratileiras?|prateleiras?|pes?|nichos?|frontoe?s|frontao|saias?|sainhas?|divisorias?|rodapes?)\b/.test(n);
+  if (!novo && Date.now() - (l.ts || 0) < 3 * 3600000) return; // só repetiu
+  const k = 'pxa:' + f.id + ':' + p.id + ':' + diaDe(Date.now()); if (await env.HR_KV.get(k)) return; await env.HR_KV.put(k, '1', { expirationTtl: 2 * 86400 });
+  const cfg = await pontoCfg(env), nm = apelidoFunc(cfg, f) || f.nome.split(' ')[0], base = `pxa|${f.id}|${p.id}`;
+  await enviarComBotoes(env, numeroDono(env), `➕ *${nm}* disse: _"${String(texto).slice(0, 160)}"_\nO ${ETAPA_NOME2[l.e] || l.e} de *${p.nome}* já tinha contado inteiro para ele (${vPt(ptsEtapa(p, l.e, l.ts))} pts). Se foi trabalho a mais (fora do projeto), quanto vale?\n_(1 ponto ≈ ${vPt(reguaH(Date.now()))} h)_`,
+    [{ id: base + '|1', titulo: '+1 ponto' }, { id: base + '|2', titulo: '+2 pontos' }, { id: base + '|0', titulo: 'Não, já contou' }]);
+}
+async function ptsExtraBotao(env, from, id) {
+  const [, fid, pid, v] = id.split('|'), pts = +v || 0, k = 'pxad:' + fid + ':' + pid + ':' + diaDe(Date.now());
+  if (await env.HR_KV.get(k)) { await enviar(env, from, 'Esse já foi decidido.'); return true; } await env.HR_KV.put(k, '1', { expirationTtl: 3 * 86400 });
+  const cfg = await pontoCfg(env), f = (cfg.funcs || []).find(x => String(x.id) === String(fid)), p = await lerPedido(env, pid).catch(() => null), nm = f ? (apelidoFunc(cfg, f) || f.nome.split(' ')[0]) : 'funcionário';
+  if (!pts) { await enviar(env, from, `Certo, não dei pontos a mais para ${nm}.`); return true; }
+  const r = await pontosExtraTool(env, { funcionarios: [f ? f.nome : fid], pontos: pts, motivo: 'trabalho a mais', cliente: p ? p.nome : '' });
+  await enviar(env, from, r.erro ? r.texto : `✅ +${vPt(pts)} ponto(s) para ${nm} (trabalho a mais${p ? ' · ' + p.nome : ''}). Ele foi avisado.`); return true;
 }
 // v508: correção única dos pontos que não contaram (roda sozinha, em partes, de dia, depois da publicação)
 async function pontosCorrecaoV504(env) {
@@ -14073,9 +14093,9 @@ async function eqResumoDiaRotina(env) {
 async function eqMural(env, ped, mediaId, quemId) {
   if (String(env.EQUIPE_MURAL ?? '1') === '0' || emTesteEquipe(env) || !mediaId) return;
   const cfg = await pontoCfg(env), nomes = [];
-  const ids = new Set([ped.fabFeitoPor, ped.corteFeitoPor, ped.entFeitoPor, ...(Array.isArray(ped.prodLog) ? ped.prodLog.flatMap(x => x.por || []) : [])].filter(Boolean).map(String));
+  const ids = new Set([ped.fabFeitoPor, ped.corteFeitoPor, ped.entFeitoPor, ...(Array.isArray(ped.prodLog) ? ped.prodLog.filter(x => x.e !== 'anulado' && x.e !== 'inicio' && !x.anulado && x.ap !== -1).flatMap(x => x.por || []) : [])].filter(Boolean).map(String)); // v509: quem foi recusado/anulado não aparece como "feito por"
   for (const id of ids) nomes.push(await respNome(env, id));
-  if (await env.HR_KV.get('mural:' + ped.id)) return; await env.HR_KV.put('mural:' + ped.id, '1', { expirationTtl: 15 * 86400 }); // v364: o mural sai uma vez por serviço
+  if (await env.HR_KV.get('mural:' + ped.id)) return; if (!(await travaEnvio(env, 'mural:' + ped.id))) return; await env.HR_KV.put('mural:' + ped.id, '1', { expirationTtl: 15 * 86400 }); // v364: o mural sai uma vez por serviço · v509: trava atômica (duas fotos ao mesmo tempo mandavam o mural 2× a cada um)
   const cap = `🏆 *Serviço entregue:* ${ped.nome.split(' ')[0]} · ${resumoPecas(ped)}\nFeito por: ${nomes.filter(Boolean).join(', ') || 'equipe HR'}. Parabéns, time! 👏`;
   for (const f of cfg.funcs) { if (!f.tel || String(f.id) === String(quemId)) continue; const tel = normalizarBR(f.tel.startsWith('55') ? f.tel : '55' + f.tel); if (await janela24h(env, tel)) await postarMsg(env, tel, { type: 'image', image: { id: mediaId, caption: cap } }).catch(() => {}); }
 }
@@ -26573,6 +26593,8 @@ Responda SÓ JSON: {"cliente":"nome do cliente (só o nome, sem o que está entr
   try { const r = lerJsonIA(await chamarIA(env, sis + `\nQuantidades e peças ("duas peças", "dois peitoris", "3 soleiras") NUNCA fazem parte do nome do cliente. "acabamento finalizado" = etapa acabamento.`, [], String(texto).slice(0, 600), { maxTokens: 150, model: env.AI_MODEL_RH || 'claude-haiku-5-5', cat: 'equipe' })); if (!r || typeof r !== 'object') return null;
     r.cliente = limparNomeQtd(String(r.cliente || '').replace(/\s*\(.*$/, '')); if (/^(inician?do|comecando|começando|terminei|terminado|finalizado|concluido|concluído|servico|serviço|pecas|peças|corte|acabamento|hangel|giliarde)\b/i.test(r.cliente)) r.cliente = ''; // v480: "Iniciando o corte" virava cliente "Iniciando"
     if (/\b(inician?do|come[cç]ando|vou (come[cç]ar|iniciar|cortar)|come[cç]ei|iniciei)\b/i.test(texto) && !/\b(termin|finaliz|conclu|pront)/i.test(texto)) { r.feito = false; r.etapa = 'inicio'; }
+    if (r.cliente && !nomeClienteValido(r.cliente)) r.cliente = ''; // v509: "Peitoril finalizadosn", "Deu mesmo" não são cliente
+    if (r.cliente && normaliza(r.cliente.split(' ')[0]) === normaliza(String(f.nome).split(' ')[0]) && !/\bcliente\b/.test(normaliza(texto))) r.cliente = ''; // v509: o Fabrício respondendo "Fabrício" (o próprio nome) não é o cliente
     const et = etapaDaLegenda(texto); if (et && et !== 'finalizado' && et !== 'inicio') r.etapa = et; // v412: "Duas peças acabamento finalizado, Fábio" virava cliente "Duas Fabio" e etapa instalação
     return r; } catch (_) { return null; }
 }
@@ -26594,6 +26616,9 @@ async function prodServicoForaDaLista(env, f, from, texto, nome) {
   return prodPedirDono(env, f, from, x, texto, nome);
 }
 async function prodPedirDono(env, f, from, x, texto, nome) {
+  { const n = normaliza(texto || ''); // v509: "Iniciando o corte do balcão" virava "corte do balcão de Iniciando" esperando o dono
+    if (/\b(inician?do|come[cç]ando|vou (come[cç]ar|iniciar|cortar)|come[cç]ei|iniciei)\b/.test(n) && !/\b(termin|finaliz|conclu|pront|cortad|cortei)/.test(n)) { await enviar(env, from, `Anotado que você começou, ${nome}. Quando terminar, me diga o cliente e o que fez (ex.: _cortei o balcão do Marcelo_).`); return true; }
+    if (!x.cliente || !nomeClienteValido(x.cliente)) { await env.HR_KV.put('prod:qualcli:' + ultimos8(from), JSON.stringify({ texto, em: Date.now() }), { expirationTtl: 1200 }).catch(() => {}); await enviar(env, from, `${nome}, de qual cliente é? Me diga o nome do cliente (ex.: _é do Marcelo Ramos_).`); return true; } }
   const chave = 'etpdup:' + f.id + ':' + normaliza(String(x.cliente)).replace(/\s+/g, '') + ':' + (x.etapa || '');
   let etp = ETAPA_NOME2[x.etapa] ? x.etapa : 'corte', art = /ção$/.test(ETAPA_NOME2[etp]) ? 'a' : 'o', o = `${ETAPA_NOME2[etp]}${x.item ? (/^(soleira|bancada|cozinha|pia|escada|mesa|prateleira|cuba|area|área)/i.test(x.item) ? ' da ' : ' do ') + x.item : ''}${x.pedra ? ' (' + x.pedra + ')' : ''} de *${x.cliente}*`;
   if (await env.HR_KV.get(chave)) { await enviar(env, from, `${nome}, ${art} ${o.replace(/\*/g, '')} já está com o Sr. Hangel para confirmar. Assim que ele confirmar, os pontos entram e eu te aviso.`); return true; }
