@@ -45,6 +45,7 @@
     { k: 'equipe', ic: '👷', nm: 'Equipe', pgs: [30], itens: [
       ['👷', 'RH', 'Funcionários, ponto, horas, folha e vales', pagina(30)],
       ['📊', 'Desempenho da equipe', 'Pontos, metas e quem está se pagando', chama('abrirDesempenho'), existe('abrirDesempenho')],
+      ['🧠', 'Funções da equipe', 'Quem faz o quê — a Helena usa para entender e pontuar', chama('abrirFuncoesEquipe'), existe('abrirFuncoesEquipe')],
       ['🏆', 'Bonificação', 'Prêmios por pontos', chama('abrirBonificacao'), existe('abrirBonificacao')],
       ['📸', 'Fotos da equipe', 'Fotos de serviço que eles mandaram', chama('abrirFotosEquipe'), existe('abrirFotosEquipe')]
     ] },

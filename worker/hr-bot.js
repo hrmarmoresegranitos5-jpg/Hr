@@ -1,3 +1,4 @@
+// v503 (08/12/2026): PERFIL DE FUNÇÕES QUE APRENDE — regra nova (Fabrício corta tudo; Lucas acabamento e ajuda no corte; Jefferson acabamento + entrega/instalação com o Gibson; Gibson 45°/rebaixo/cuba + instalação; Hugo só 45°/rebaixo/cuba); aprende com o que é aprovado (60 dias); a Helena usa o perfil para entender a etapa e pontuar; aviso ao dono quando foge da função; tela no app (/bot/equipe/funcoes)
 // v502b (08/12/2026): áudio da equipe lido duas vezes não volta mais vazio (transcrição guardada); "faltam 21.599999999999998 pontos" virou "faltam 21,6"
 // v502 (08/12/2026): PONTOS DA EQUIPE — a aprovação não recusa mais sozinha o registro pendente de outra pessoa/etapa (ex.: fabricação do Hugo recusada quando entrava o acabamento do Lucas); recusas erradas dos últimos 45 dias voltam para "esperando aprovação" com aviso ao dono; serviço com etapa da equipe fica guardado 75 dias (antes sumia em 14/30 dias e levava os pontos do mês)
 // v493 (06/12/2026): HELENA NA TELA (com a FOTO da Helena animada: respira, mexe a cabeça, pisca e abre a boca no ritmo da voz; de Natal em dezembro; desenho animado de reserva) — página /helena (link pelo comando "link da helena") para usar num celular velho, tablet ou PC: "Helena, ..." por voz (reconhecimento do próprio aparelho, grátis) ou microfone/escrita; mesma inteligência do WhatsApp, resposta em texto e na voz dela.
@@ -11737,12 +11738,56 @@ async function rotaGarantias(req, env, url) {
 //   fichas; serviço com 45°/cuba/bancada passa pelo Hugo depois do corte; instalação com cuba/45° vai ao Gibson.
 // ═════════════════════════════════════════════════════════════════════════════
 // v482 (regra do Sr. Hangel, 05/12/2026): Fabrício corta tudo; sainhas/45°/cuba = Gibson ou Hugo; frontões e acabamento = Lucas ou Jefferson
-const FUNC_PADRAO = { fabricio: ['corte'], lucas: ['acabamento'], hugo: ['fabricacao', '45', 'cuba', 'rebaixo'], gibson: ['instalacao', 'entrega', 'fabricacao', '45', 'cuba', 'rebaixo'], jefferson: ['instalacao', 'entrega', 'acabamento'] };
-async function funcoesRegra482(env) { // aplica a regra uma vez por cima do que estava salvo
-  if (await env.HR_KV.get('fix:func482')) return; const cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return;
-  let m = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; } catch (_) {}
-  for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); if (FUNC_PADRAO[pn]) m[f.id] = FUNC_PADRAO[pn].slice(); }
-  await env.HR_KV.put('equipe:funcoes', JSON.stringify(m)); await env.HR_KV.put('fix:func482', '1');
+// v503 (regra do Sr. Hangel, 08/12/2026): Fabrício corta todas as pedras e leva para a bancada; Lucas faz acabamento e às vezes ajuda o Fabrício no corte;
+//   Jefferson faz acabamento e vai nas entregas/instalações com o Gibson; Gibson faz 45°, rebaixo e cuba e instala/entrega; Hugo fica só no 45°, rebaixo e cuba
+const FUNC_PADRAO = { fabricio: ['corte'], lucas: ['acabamento'], hugo: ['fabricacao', '45', 'cuba', 'rebaixo'], gibson: ['fabricacao', '45', 'cuba', 'rebaixo', 'instalacao', 'entrega'], jefferson: ['acabamento', 'instalacao', 'entrega'] };
+const FUNC_AJUDA_PADRAO = { lucas: ['corte'] }; // v503: "às vezes ajuda" — conta como função dele, mas o bot não distribui esse serviço para ele
+async function funcoesRegra482(env) { // aplica a regra uma vez por cima do que estava salvo (v503: regra nova, com a ajuda)
+  if (await env.HR_KV.get('fix:func503')) return; const cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return;
+  let m = {}, a = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; a = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+  for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); if (FUNC_PADRAO[pn]) m[f.id] = FUNC_PADRAO[pn].slice(); if (FUNC_PADRAO[pn]) a[f.id] = (FUNC_AJUDA_PADRAO[pn] || []).slice(); }
+  await env.HR_KV.put('equipe:funcoes', JSON.stringify(m)); await env.HR_KV.put('equipe:ajuda', JSON.stringify(a)); await env.HR_KV.put('fix:func503', '1');
+}
+// ═══ v503: PERFIL DE FUNÇÕES QUE APRENDE ═══
+// Cada um tem funções principais, funções em que só ajuda e o que o bot APRENDEU olhando o que ele fez nos serviços aprovados (60 dias).
+// A Helena usa o perfil para entender a mensagem ("acabamento finalizado" do Jefferson é acabamento, nunca instalação; "já cortado" do Fabrício é corte)
+// e avisa o Sr. Hangel quando alguém registra algo fora da função. O que o Sr. Hangel aprova vira aprendizado.
+const FAM_TXT = { corte: 'corte', acabamento: 'acabamento', fabricacao: '45°/rebaixo/cuba (fabricação)', ent: 'entrega/instalação' };
+const famDe = e => ['instalacao', 'entrega', 'retirada', 'finalizado'].includes(e) ? 'ent' : e === 'polimento' ? 'acabamento' : ['corte', 'acabamento', 'fabricacao'].includes(e) ? e : '';
+const famFunc = k => k === 'corte' ? 'corte' : k === 'acabamento' ? 'acabamento' : ['fabricacao', '45', 'cuba', 'rebaixo'].includes(k) ? 'fabricacao' : ['instalacao', 'entrega'].includes(k) ? 'ent' : '';
+async function perfilEquipe(env) {
+  if (env._perfilEq && Date.now() - env._perfilEq.t < 60000) return env._perfilEq.v;
+  const { map, cfg, ajuda } = await funcoesEquipe(env), apr = {}, lim = Date.now() - 60 * 86400000;
+  for (const p of await pedidosProducao(env, p => (p.prodLog || []).some(x => (x.ts || 0) > lim)).catch(() => [])) {
+    if (p.cancelado || /^(cancelado|recusado)$/.test(String(p.status || ''))) continue;
+    for (const x of p.prodLog || []) { const fm = famDe(x.e); if (!fm || x.anulado || x.ap === 0 || x.ap === -1 || (x.ts || 0) < lim || !Array.isArray(x.por)) continue; for (const id of x.por) { const o = (apr[String(id)] = apr[String(id)] || {}); o[fm] = (o[fm] || 0) + 1; } }
+  }
+  const out = {};
+  for (const f of cfg.funcs || []) {
+    const pr = [...new Set((map[f.id] || []).map(famFunc).filter(Boolean))], aj = [...new Set((ajuda[f.id] || []).map(famFunc).filter(Boolean))], a = apr[String(f.id)] || {};
+    const tot = Object.values(a).reduce((t, v) => t + v, 0), apre = Object.keys(a).filter(k => a[k] >= 3 && !pr.includes(k) && !aj.includes(k)); // aprendeu: fez 3+ vezes aprovado
+    out[f.id] = { id: f.id, nome: apelidoFunc(cfg, f) || String(f.nome).split(' ')[0], funcoes: map[f.id] || [], ajuda: ajuda[f.id] || [], principal: pr, ajudaFam: aj, aprendido: apre, feito: a, tot, pode: new Set([...pr, ...aj, ...apre]) };
+  }
+  env._perfilEq = { t: Date.now(), v: out }; return out;
+}
+function perfilLinha(pf) { const pct = k => pf.tot ? Math.round((pf.feito[k] || 0) / pf.tot * 100) : 0;
+  return `${pf.nome}: ${pf.principal.map(k => FAM_TXT[k]).join(', ') || '—'}${pf.ajudaFam.length ? ' · às vezes ajuda no ' + pf.ajudaFam.map(k => FAM_TXT[k]).join(', ') : ''}${pf.aprendido.length ? ' · também tem feito ' + pf.aprendido.map(k => FAM_TXT[k]).join(', ') : ''}${pf.tot ? ` (últimos 60 dias: ${Object.keys(pf.feito).sort((x, y) => pf.feito[y] - pf.feito[x]).map(k => FAM_TXT[k].split(' ')[0] + ' ' + pct(k) + '%').join(', ')})` : ''}`; }
+// ajusta a etapa que o funcionário registrou pela função dele (só registros novos, do próprio funcionário)
+async function perfilAjustarEtapa(env, p, old, x, fid) {
+  const pf = (await perfilEquipe(env))[fid]; if (!pf || !pf.principal.length) return;
+  const txt = String((env._ctx && (env._ctx.bruto || (env._ctx.tx && env._ctx.tx[0] && env._ctx.tx[0].x))) || ''), n = normaliza(txt);
+  let exp = etapaDaLegenda(txt); if (!['corte', 'acabamento', 'polimento', 'instalacao'].includes(exp)) exp = /(frontoe?s?|frontao|frontal)/.test(n) && /(finaliz|pront|termin)/.test(n) ? 'acabamento' : /(45|rebaixo|cubas?)/.test(n) && !/cortad|cortei/.test(n) ? 'fabricacao' : /entreg(a|ue|uei|amos)/.test(n) ? 'entrega' : '';
+  const atual = famDe(x.e); if (!atual) return;
+  const etDe = fm => fm === 'ent' ? (pedComplexo(p) ? 'instalacao' : 'entrega') : fm;
+  let novo = '';
+  if (exp && famDe(exp) !== atual && pf.pode.has(famDe(exp))) novo = famDe(exp) === 'ent' ? etDe('ent') : exp; // ele disse a etapa e ela é da função dele
+  else if (!exp && !pf.pode.has(atual) && pf.principal.length === 1) novo = etDe(pf.principal[0]); // não disse e caiu fora da função: vai para a função única dele (Fabrício → corte)
+  if (novo && famDe(novo) !== atual) {
+    x.ePerfil = x.e; x.e = novo;
+    if (atual === 'ent' && p.entregueEm && !(old && old.entregueEm) && String(p.entFeitoPor || '') === String(fid)) { p.entregueEm = null; p.entFeitoPor = null; p.entregueDesfeitoPerfil = Date.now(); } // não foi entrega: desfaz a baixa
+    return;
+  }
+  if (!pf.pode.has(famDe(x.e))) x.foraFuncao = 1;
 }
 // acabamento (frontões, bordas polidas, soleira/peitoril com acabamento): quem tem "acabamento" e não faz 45°/fabricação/corte, o com menos serviço
 async function acabadorAuto(env, ped) {
@@ -11756,9 +11801,10 @@ const FUNC_TXT = { corte: 'corte de chapas', fabricacao: 'fabricação', '45': '
 async function funcoesEquipe(env) {
   await funcoesRegra482(env).catch(() => {});
   let m = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; } catch (_) {}
-  const cfg = await pontoCfg(env), out = {};
-  for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); out[f.id] = m[f.id] || FUNC_PADRAO[pn] || []; }
-  return { map: out, cfg };
+  let aj = {}; try { aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+  const cfg = await pontoCfg(env), out = {}, ajuda = {};
+  for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); out[f.id] = m[f.id] || FUNC_PADRAO[pn] || []; ajuda[f.id] = aj[f.id] || FUNC_AJUDA_PADRAO[pn] || []; }
+  return { map: out, cfg, ajuda };
 }
 const FAB_F = ['corte', 'fabricacao', '45', 'cuba', 'rebaixo', 'acabamento'], ENT_F = ['instalacao', 'entrega'];
 async function respTel(env, id) { if (!id) return ''; const cfg = await pontoCfg(env); const f = cfg.funcs.find(x => String(x.id) === String(id)); return f && f.tel ? normalizarBR(f.tel.startsWith('55') ? f.tel : '55' + f.tel) : ''; }
@@ -12039,8 +12085,8 @@ async function equipeExtrasComando(env, from, msg, bruto) {
   if (/^(diagnostico( financeiro)?|onde (estamos|to|tou|estou) errando\??|raio.?x( financeiro)?|analise financeira|para onde (vai|foi) (o|meu) dinheiro\??)$/.test(msg)) { await enviar(env, from, '🩺 Analisando os números do app…'); { const dg = await diagnosticoFinanceiro(env); for (const t of [].concat(dg)) await enviar(env, from, t); } return true; } // v397
   if (/^(lucro|lucro do mes|lucro por (pedra|servico)|margem|quanto (eu )?lucrei( no mes| esse mes)?\??)$/.test(msg)) { await enviar(env, from, await lucroTexto(env)); return true; }
   if (/^(funcoes|funcoes da equipe|quem faz o que|equipe funcoes)$/.test(msg)) {
-    const { map, cfg } = await funcoesEquipe(env);
-    await enviar(env, from, ['👷 *Funções da equipe*', '', ...cfg.funcs.map(f => `*${apelidoFunc(cfg, f) || f.nome.split(' ')[0]}*: ${(map[f.id] || []).map(x => FUNC_TXT[x] || x).join(', ') || '—'}`), '', '_Para mudar: "o Jefferson agora também faz 45°", "Lucas também instala"._'].join('\n'));
+    const pfs = await perfilEquipe(env);
+    await enviar(env, from, ['👷 *Funções da equipe* (o que a Helena usa para entender e pontuar)', '', ...Object.values(pfs).map(pf => '• ' + perfilLinha(pf).replace(/^([^:]+):/, '*$1*:')), '', '_Para mudar: "o Jefferson agora também faz 45°", "o Lucas ajuda no corte", "tira o Lucas da entrega". Também no app: Equipe → Funções da equipe._'].join('\n'));
     return true;
   }
   return false;
@@ -12051,11 +12097,16 @@ async function equipeFuncoesTool(env, a) {
   if (!f) return { erro: true, texto: `Não achei "${a.funcionario}" na equipe.` };
   const val = (Array.isArray(a.funcoes) ? a.funcoes : []).map(x => normaliza(String(x)).replace(/°|graus/g, '').trim()).map(x => x === '45' ? '45' : Object.keys(FUNC_TXT).find(k => normaliza(FUNC_TXT[k]).includes(x) || k === x)).filter(Boolean);
   if (!val.length) return { erro: true, texto: 'Funções válidas: corte, fabricacao, 45, cuba, acabamento, instalacao, entrega.' };
+  if (a.modo === 'ajuda' || a.modo === 'tirar_ajuda') { // v503: "o Lucas ajuda no corte"
+    let aj = {}; try { aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+    const { ajuda } = await funcoesEquipe(env); let c = ajuda[f.id] || []; c = a.modo === 'ajuda' ? [...new Set([...c, ...val])] : c.filter(x => !val.includes(x));
+    aj[f.id] = c; await env.HR_KV.put('equipe:ajuda', JSON.stringify(aj));
+    return { texto: `${f.nome.split(' ')[0]} às vezes ajuda em: ${c.map(x => FUNC_TXT[x]).join(', ') || 'nada'}. A Helena já entende e pontua assim (sem distribuir esse serviço para ele). Confirme em UMA frase.` }; }
   let cur = map[f.id] || [];
   cur = a.modo === 'remover' ? cur.filter(x => !val.includes(x)) : a.modo === 'definir' ? val : [...new Set([...cur, ...val])];
   let m = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; } catch (_) {}
   m[f.id] = cur; await env.HR_KV.put('equipe:funcoes', JSON.stringify(m));
-  return { texto: `${f.nome.split(' ')[0]} agora: ${cur.map(x => FUNC_TXT[x]).join(', ') || 'sem função'}. O bot já distribui o serviço assim. Confirme em UMA frase.` };
+  return { texto: `${f.nome.split(' ')[0]} agora: ${cur.map(x => FUNC_TXT[x]).join(', ') || 'sem função'}. O bot já distribui o serviço e a Helena já entende e pontua assim. Confirme em UMA frase.` };
 }
 // ── revisão anual: 30 dias antes de vencer a garantia, oferece ao cliente revisão e impermeabilização ──
 async function qualidadeSemanal(env) { const t = await qualidadeTexto(env, 7).catch(() => ''); if (t) await pontoAvisarDono(env, t.replace('últimos 7 dias', 'semana')).catch(() => {}); } // v157
@@ -17237,8 +17288,8 @@ const FERRAMENTAS = [
   },
   {
     name: 'equipe_funcoes',
-    description: 'Muda o que cada funcionário faz (o bot usa isso para distribuir corte, fabricação/45°/cuba, instalação e entrega). Ex.: "o Jefferson agora também faz 45°", "Lucas também instala", "tira o Lucas da entrega".',
-    input_schema: { type: 'object', properties: { funcionario: { type: 'string' }, funcoes: { type: 'array', items: { type: 'string', description: 'corte, fabricacao, 45, cuba, rebaixo, acabamento, instalacao, entrega' } }, modo: { type: 'string', enum: ['adicionar', 'remover', 'definir'] } }, required: ['funcionario', 'funcoes'] },
+    description: 'Muda o que cada funcionário faz (o bot usa isso para distribuir corte, fabricação/45°/cuba, instalação e entrega, e a Helena para entender as mensagens e pontuar). Ex.: "o Jefferson agora também faz 45°", "Lucas também instala", "tira o Lucas da entrega". Quando ele só AJUDA às vezes ("o Lucas ajuda o Fabrício no corte"), use modo "ajuda".',
+    input_schema: { type: 'object', properties: { funcionario: { type: 'string' }, funcoes: { type: 'array', items: { type: 'string', description: 'corte, fabricacao, 45, cuba, rebaixo, acabamento, instalacao, entrega' } }, modo: { type: 'string', enum: ['adicionar', 'remover', 'definir', 'ajuda', 'tirar_ajuda'] } }, required: ['funcionario', 'funcoes'] },
   },
   {
     name: 'equipe_consultar',
@@ -19943,8 +19994,10 @@ async function aprovMarcar(env, p) {
   // campos antigos que o fluxo do funcionário marca sem prodLog → viram etapa pendente (senão contariam ponto direto)
   const leg = [['corte', 'corteEm', 'corteFeitoPor', ['corte']], ['fabricacao', 'fabProntoEm', 'fabFeitoPor', ['fabricacao', 'acabamento']], [pedComplexo(p) ? 'instalacao' : 'entrega', 'entregueEm', 'entFeitoPor', ['entrega', 'instalacao', 'retirada']]];
   for (const [e, cTs, cPor, grp] of leg) if (p[cTs] && p[cPor] && !(old && old[cTs]) && !grp.some(g => tipos.has(g)) && !(e === 'fabricacao' && String(p.fabFeitoPor) === String(p.corteFeitoPor))) p.prodLog.push({ e, por: [...new Set([String(p[cPor]), ...(e !== 'corte' && e !== 'fabricacao' ? (p.entAjud || []).map(String) : [])])], ts: p[cTs], deCampo: 1 });
+  let fidEu = ''; try { const cfgE = await pontoCfg(env), fe = pontoFuncPorFone(cfgE, env._ctx.de); fidEu = fe ? String(fe.id) : ''; } catch (_) {}
   for (const x of p.prodLog) {
     if (x.ap !== undefined || x.dono || ja.has(aprovChave(x)) || !APROV_ET[x.e] || !Array.isArray(x.por) || !x.por.length) continue;
+    if (fidEu && x.por.map(String).includes(fidEu)) await perfilAjustarEtapa(env, p, old, x, fidEu).catch(e => console.log('[PERFIL]', e.message)); // v503
     x.ap = 0; x.apId = estId(6); x.apTxt = String((env._ctx && (env._ctx.bruto || (env._ctx.tx && env._ctx.tx[0] && env._ctx.tx[0].x))) || '').slice(0, 200); novos.push(x);
   }
   if (novos.length) { (env._ctx.apNovos = env._ctx.apNovos || []).push(...novos.map(x => ({ pid: p.id, apId: x.apId }))); }
@@ -20002,7 +20055,10 @@ async function aprovPosMensagem(env, from) {
   for (const { pid, apId } of c.apNovos) { if (vistos.has(apId)) continue; vistos.add(apId);
     const p = await lerPedido(env, pid).catch(() => null), x = p && (p.prodLog || []).find(y => y.apId === apId); if (!x || x.ap !== 0) continue;
     const t = await aprovItemTxt(env, p, x, cfg), pts = await aprovPtsEst(env, p, x);
-    await enviarComBotoes(env, numeroDono(env), `📋 *Para aprovar:* ${t.txt}${pts != null ? ` · ${vPt(pts)} ponto(s)` : ''}${x.apTxt ? `\n_"${String(x.apTxt).slice(0, 160)}"_` : ''}${p.entregaSegurada ? '\n(Entrega ainda não foi enviada a ninguém.)' : ''}`,
+    let nota = ''; try { const pfs = await perfilEquipe(env), pf = pfs[String((x.por || [])[0])]; // v503
+      if (x.ePerfil) nota = `\n🧠 Ajustei pela função: ele mandou como *${APROV_ET[x.ePerfil] || x.ePerfil}*, registrei como *${APROV_ET[x.e]}*.${p.entregueDesfeitoPerfil && Date.now() - p.entregueDesfeitoPerfil < 600000 ? ' A baixa de entrega foi desfeita.' : ''}`;
+      else if (x.foraFuncao && pf) nota = `\n⚠️ Fora da função de ${pf.nome} (normalmente faz ${pf.principal.map(k => FAM_TXT[k]).join(', ')}). Se aprovar, eu aprendo que ele também faz isso.`; } catch (_) {}
+    await enviarComBotoes(env, numeroDono(env), `📋 *Para aprovar:* ${t.txt}${pts != null ? ` · ${vPt(pts)} ponto(s)` : ''}${x.apTxt ? `\n_"${String(x.apTxt).slice(0, 160)}"_` : ''}${nota}${p.entregaSegurada ? '\n(Entrega ainda não foi enviada a ninguém.)' : ''}`,
       [{ id: `apv|${pid}|${apId}|s`, titulo: '✅ Aprovar' }, { id: `apv|${pid}|${apId}|n`, titulo: '❌ Não foi isso' }]).catch(() => {});
   }
   if (!c.apAvisou) { c.apAvisou = 1; await enviar(env, from, '⏳ _Os pontos entram quando o Sr. Hangel aprovar._').catch(() => {}); }
@@ -26430,12 +26486,15 @@ const QTD_PAL = /^(um|uma|dois|duas|tres|três|quatro|cinco|seis|sete|oito|nove|
 function limparNomeQtd(n) { const w = String(n || '').trim().split(/\s+/); while (w.length > 1 && QTD_PAL.test(w[0])) w.shift(); return w.join(' ').slice(0, 40); } // v412
 async function servicoExtrair(env, f, texto) {
   const cfg = await pontoCfg(env).catch(() => ({ funcs: [] }));
+  let perfilTxt = '', nomesEq = ''; try { const pfs = await perfilEquipe(env); perfilTxt = Object.values(pfs).map(perfilLinha).join(' | '); nomesEq = (cfg.funcs || []).map(x => String(x.nome).split(' ')[0]).join(', '); } catch (_) {} // v503
   const cli = (await pedidosProducao(env, p => !p.entregueEm || Date.now() - p.entregueEm < 5 * 86400000).catch(() => [])).map(p => p.nome).filter(Boolean).slice(0, 40);
   let orc = []; try { const snap = await lerSnapshotCompleto(env); orc = ((snap && snap.dados && snap.dados.orcamentos) || []).slice(-60).filter(o => o && o.cliente).map(o => o.cliente + (o.projeto || o.material ? ' (' + [o.projeto, o.material].filter(Boolean).join(' · ') + ')' : '')); } catch (_) {} // v480: com ambiente e pedra
   const sis = `Um funcionário de marmoraria (${f.nome}) mandou uma mensagem (às vezes transcrita de áudio, com erros). Descubra de qual serviço ele fala.
 Clientes na produção: ${cli.join(', ') || '(nenhum)'}. Clientes de orçamentos recentes: ${[...new Set(orc)].join(', ') || '(nenhum)'}.
 Nomes de pedra (não são clientes): Preto São Gabriel, Branco Dallas, Branco Itaúnas, Verde Ubatuba, Cinza Andorinha, Marrom Absoluto, Preto Absoluto, Branco pinta verde.
 Corrija nomes mal transcritos para o cliente mais parecido da lista (ex.: "Osmarilto"→"Osmailton"). Etapa: corte, acabamento, fabricacao, polimento, instalacao ou inicio.
+FUNÇÕES DA EQUIPE (use para decidir a etapa quando ele não disser): ${perfilTxt}
+Quem está falando é ${f.nome}. Se ele não disser a etapa, é a função principal dele. Nomes da equipe (${nomesEq}) e "Hangel" NUNCA são cliente.
 Se ele não diz o nome do cliente, use o item e a pedra para achar o orçamento certo na lista (ex.: "balcão do preto são gabriel" → o cliente cujo orçamento é balcão em Preto São Gabriel); se houver mais de um possível, deixe cliente vazio.
 O dono da empresa é o Sr. Hangel (Giliarde Hangel): "Hangel" NUNCA é o cliente.
 Palavras como "iniciando", "começando", "terminei", "finalizado", "concluído", "serviço", "peças" NUNCA são nome de cliente. "Iniciando/começando/vou começar" = feito false, etapa inicio.
@@ -30584,6 +30643,15 @@ async function rotaBotInterna(req, env, url) {
   }
   if (p === '/bot/ficha/hashes' && req.method === 'GET') { await fichaLog(env, 'hashes', '', url.searchParams.get('n') || ''); return jsonR({ ok: true, hashes: JSON.parse((await env.HR_KV.get('fichaimg:idx')) || '{}') }); }
   if (p === '/bot/ficha/log' && req.method === 'POST') { const b = await req.json().catch(() => ({})); await fichaLog(env, 'app', String(b.qid || ''), String(b.msg || '').slice(0, 300)); return jsonR({ ok: true }); }
+  if (p === '/bot/equipe/funcoes' && req.method === 'GET') { const pfs = await perfilEquipe(env); return jsonR({ ok: true, opcoes: FUNC_TXT, equipe: Object.values(pfs).map(pf => ({ id: pf.id, nome: pf.nome, funcoes: pf.funcoes, ajuda: pf.ajuda, aprendido: pf.aprendido.map(k => FAM_TXT[k]), feito: Object.fromEntries(Object.entries(pf.feito).map(([k, v]) => [FAM_TXT[k], v])), tot: pf.tot, resumo: perfilLinha(pf) })) }); } // v503
+  if (p === '/bot/equipe/funcoes' && req.method === 'POST') { // v503: tela Funções da equipe
+    const b = await req.json().catch(() => ({})), ok = k => Object.prototype.hasOwnProperty.call(FUNC_TXT, k), id = String(b.id || '');
+    const cfg = await pontoCfg(env); if (!(cfg.funcs || []).some(f => String(f.id) === id)) return jsonR({ ok: false, erro: 'Funcionário não encontrado.' }, 400);
+    let m = {}, aj = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+    await funcoesRegra482(env).catch(() => {}); try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+    m[id] = (Array.isArray(b.funcoes) ? b.funcoes : []).map(String).filter(ok); aj[id] = (Array.isArray(b.ajuda) ? b.ajuda : []).map(String).filter(ok).filter(k => !m[id].includes(k));
+    await env.HR_KV.put('equipe:funcoes', JSON.stringify(m)); await env.HR_KV.put('equipe:ajuda', JSON.stringify(aj)); env._perfilEq = null;
+    return jsonR({ ok: true }); }
   if (p === '/bot/producao/aprovar' && req.method === 'GET') return jsonR({ ok: true, ativo: await aprovAtivo(env), itens: await aprovListar(env, +url.searchParams.get('dias') || 0) }); // v339: tela "Aprovar produção"
   if (p === '/bot/producao/aprovar' && req.method === 'POST') { const b = await req.json().catch(() => ({}));
     if (b.ativo != null) { await env.HR_KV.put('cfg:aprov', b.ativo ? '1' : '0'); return jsonR({ ok: true, ativo: !!b.ativo }); }
