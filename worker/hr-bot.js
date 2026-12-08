@@ -1,3 +1,4 @@
+// v509 (08/12/2026): orçamento de soleira/peitoril com "hoje às 14h" dito depois das 14h vale entrega HOJE (antes recusava e a Helena se perdia, perguntando o prazo 3 vezes); "ação concluída no aplicativo" não chega mais em dobro
 // v493 (06/12/2026): HELENA NA TELA (com a FOTO da Helena animada: respira, mexe a cabeça, pisca e abre a boca no ritmo da voz; de Natal em dezembro; desenho animado de reserva) — página /helena (link pelo comando "link da helena") para usar num celular velho, tablet ou PC: "Helena, ..." por voz (reconhecimento do próprio aparelho, grátis) ou microfone/escrita; mesma inteligência do WhatsApp, resposta em texto e na voz dela.
 // v492 (06/12/2026): GASTAR MENOS COM A OPENAI — cache das instruções (mesma chave + 24 h de retenção, com recuo automático), pergunta simples do dono vai para o gpt-4.1-mini (volta ao principal se não resolver ou se precisar mudar algo), preço certo do gpt-4.1 e do cache no relatório, alerta de gasto alto no mesmo dia.
 // v491 (06/12/2026): PAINEL DE GASTOS DA IA — gasto por função e por serviço (link "painel de gastos"), resumo semanal de gastos toda segunda no WhatsApp ("gastos da semana"), legenda palavra por palavra no vídeo do dia (tempos da voz da Helena pelo Whisper da Cloudflare).
@@ -18267,15 +18268,16 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
       prazo = calcularPrazo(env, { uteis: Math.round(Number(a.prazo_dias_uteis)) });
     }
     if (!prazo) return { erro: true, texto: 'Falta o prazo de entrega. Pergunte ao Sr. Hangel em quantos dias úteis o orçamento deve ser entregue. Não assuma nem use um valor padrão.' };
-    let horaEnt = ''; // v168: hora combinada da entrega
+    let horaEnt = ''; env._horaPassou = ''; // v168: hora combinada da entrega
     { const hm = String(a.hora_entrega || '').trim().replace(/h$/i, '').replace(/^(\d{1,2})h(\d{2})$/i, '$1:$2'); const mh = hm.match(/^(\d{1,2})(?::(\d{2}))?$/);
       if (mh && +mh[1] < 24) {
         horaEnt = String(+mh[1]).padStart(2, '0') + ':' + (mh[2] || '00');
         const dia = prazo.entrega_prevista, ex = expedienteHoras(env, dia), agoraM = agoraBahia().min, hM = +horaEnt.slice(0, 2) * 60 + +horaEnt.slice(3);
-        if (dia === hoje && hM < agoraM + 20 && !a.manter_feriado) return { erro: true, texto: `${horaEnt} de hoje já passou (ou é em menos de 20 minutos). Pergunte em UMA frase qual horário.` };
+        if (dia === hoje && hM < agoraM + 20 && !a.manter_feriado) { horaEnt = ''; env._horaPassou = String(+mh[1]).padStart(2, '0') + ':' + (mh[2] || '00'); } // v509: "hoje às 14h" dito às 14:40 = entrega HOJE (pronta). Antes a ferramenta recusava, a IA se perdia (inventava visita técnica) e perguntava o prazo de novo
+        if (horaEnt) {
         if (!a.manter_feriado && (horaEnt < ex.e || horaEnt > ex.s)) return { erro: true, texto: `Em ${DIAS_SEMANA[diaSemanaISO(dia)]} ${dataBR(dia)} o expediente é das ${ex.e} às ${ex.s}${ex.meio ? ' (meio período combinado)' : ''}, e ${horaEnt} fica fora. Pergunte em UMA frase se mantém esse horário (manter_feriado true) ou outro dentro do expediente.` };
         prazo.hora_entrega = horaEnt;
-      } }
+        } } }
     if (prazo.prazo_dias > 365) return { erro: true, texto: 'Prazo acima de 365 dias. Confirme com o Sr. Hangel.' };
 
     const d = { cliente, ambiente: amb, pedra, pecas, acabamento: a.acabamento, ...(itensOrc ? { itens: itensOrc } : {}), ...prazo, pagamento: a.pagamento === 'parcelado' ? 'parcelado' : a.pagamento === 'vista' ? 'vista' : undefined };
@@ -18283,7 +18285,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
     if (!pedidoDoDono(from, d)) return { erro: true, texto: 'Não foi possível validar o pedido com esses dados. Confira as medidas.' };
     await registrarPedidoOrc(env, from, d);
     return {
-      texto: `Pedido registrado. A confirmação com cliente, pedra, medidas, prazo (entrega ${prazo.entrega_prevista === hoje ? 'HOJE' : dataBR(prazo.entrega_prevista)}${horaEnt ? ' às ' + horaEnt : ''}) e botão de cancelar já foi enviada ao Sr. Hangel. Responda apenas OK.`,
+      texto: `Pedido registrado. A confirmação com cliente, pedra, medidas, prazo (entrega ${prazo.entrega_prevista === hoje ? 'HOJE' : dataBR(prazo.entrega_prevista)}${horaEnt ? ' às ' + horaEnt : ''}${env._horaPassou ? ' — ' + env._horaPassou + ' já passou, ficou como pronta entrega hoje' : ''}) e botão de cancelar já foi enviada ao Sr. Hangel. Responda apenas OK.`,
       nota: `orçamento ${JSON.stringify({ cliente, ambiente: amb, pedra, pecas: pecas.map(p => [p.qtd, p.comp_cm, p.larg_cm]), acabamento: a.acabamento, prazo_uteis: prazo.prazo_uteis, pagamento: d.pagamento || 'padrão' })}`,
     };
   }
@@ -31562,6 +31564,7 @@ async function rotaBotInterna(req, env, url) {
       if (cmd.tentativasApp === 1) await notificarDono(env, Date.now(), `Sr. Hangel, o aplicativo deste aparelho ainda está na versão antiga e não sabe fazer: ${cmd.resumo}. Feche o app e abra de novo (para atualizar): ele faz sozinho em seguida.`);
       return jsonR({ ok: true, reagendado: true });
     }
+    if (cmd.status === 'concluido' || cmd.status === 'falhou') return jsonR({ ok: true, repetido: true }); // v509: dois aparelhos com o app aberto executavam o mesmo comando e o dono recebia "ação concluída" duas vezes
     cmd.status = body.ok ? 'concluido' : 'falhou'; cmd.resultado = String(body.mensagem || '').slice(0, 300);
     await salvarCmd(env, cmd);
     await notificarDono(env, Date.now(), body.ok
