@@ -100,5 +100,23 @@
       }).catch(function (e) { b.disabled = false; b.innerHTML = '🤖 Enviar pelo bot'; aviso('⚠️ ' + e.message); });
     };
   }
+  // v514: "Helena manda o orçamento" direto da tela do orçamento — gera o PDF, manda ao cliente pelo WhatsApp da HR com o
+  //   link da página do orçamento e registra para o acompanhamento (ela responde as dúvidas, retoma se ele sumir e fecha).
+  window._helenaMandarOrc = function (q, tel, msg, done) {
+    if (!base()) { aviso('Helena não configurada neste aparelho'); return done && done(false); }
+    if (typeof gerarPDF !== 'function') { aviso('Gerador de PDF indisponível'); return done && done(false); }
+    var fim = false, tmo = setTimeout(function () { if (!fim) { fim = true; window._botPdfHook = null; aviso('O PDF demorou demais. Tente de novo.'); done && done(false); } }, 90000);
+    window._botPdfHook = function (blob, nomeArq, qq) {
+      if (fim) return; fim = true; clearTimeout(tmo); qq = qq || q;
+      var valor = qq._vistaCalc != null ? qq._vistaCalc : (qq.vista || qq.parc || 0);
+      b64(blob).then(function (pdf) {
+        return fetch(base() + '/bot/orcamento/enviar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: nomeArq, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }) }).then(function (r) { return r.json(); });
+      }).then(function (j) {
+        if (j && j.ok) { qq._helenaOrcEm = Date.now(); try { DB.sv(); } catch (e) {} aviso('🤖 Helena mandou o orçamento a ' + (qq.cli || 'o cliente') + (j.link ? ' com o link da página' : '') + '. Ela acompanha daqui.'); done && done(true, j); }
+        else { aviso('⚠️ ' + ((j && (j.erro || j.error)) || 'Não deu para enviar.')); done && done(false); }
+      }).catch(function (e) { aviso('⚠️ ' + e.message); done && done(false); });
+    };
+    try { gerarPDF(); } catch (e) { fim = true; clearTimeout(tmo); window._botPdfHook = null; aviso('⚠️ ' + e.message); done && done(false); }
+  };
   new MutationObserver(function () { var s = document.getElementById('pdfBtnShare') || document.getElementById('pdfBtnDown'); if (s && !document.getElementById('pdfBtnBot')) botao(s); }).observe(document.body, { childList: true, subtree: true });
 })();

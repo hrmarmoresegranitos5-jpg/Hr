@@ -643,6 +643,22 @@ function _helenaCombinado(q) {
   if (fp === 'parcelado' || fp === 'prazo') { var vp = q.parc > 0 ? q.parc : q.vista; return { forma: 'prazo', valor: vp, txt: 'Parcelado no cartão · R$ ' + fm(vp) }; }
   return { forma: 'vista', valor: q.vista || 0, txt: 'À vista · R$ ' + fm(q.vista || 0) };
 }
+function _helenaMsgOrc(q) {
+  var pn = String(q.cli || '').trim().split(' ')[0], fp = q.formaPag || 'vista', ped = [String(q.tipo || '').toLowerCase(), q.mat ? 'em ' + q.mat : ''].filter(Boolean).join(' ');
+  var ini = 'Olá' + (pn ? ', ' + pn : '') + '! Segue o seu orçamento' + (ped ? ' de ' + ped : '') + ' da HR Mármores e Granitos.';
+  if (fp === 'boleto') { var b = _boletoCalc(q); return ini + ' Fica assim: entrada de R$ ' + fm(b.entrada) + ' e ' + (b.n > 1 ? b.n + ' boletos mensais de R$ ' + fm(b.parcela) : '1 boleto de R$ ' + fm(b.resto)) + ', sem juros, com o QR Code do Pix em cada boleto. Se tiver qualquer dúvida, é só me chamar aqui.'; }
+  if (fp === 'tres' && typeof _tresCalc === 'function') { var t = _tresCalc(q); return ini + ' Fica em 3 partes de R$ ' + fm(t.entrada) + ': na assinatura, no meio do prazo e na entrega, sem juros. Qualquer dúvida, é só me chamar aqui.'; }
+  if (fp === 'misto' && typeof _mistoCalc === 'function') { var m = _mistoCalc(q); return ini + ' Fica com entrada de R$ ' + fm(m.entrada) + ' e o restante parcelado. Qualquer dúvida, é só me chamar aqui.'; }
+  return '';
+}
+window._helenaMandarDoOrc = function () {
+  if (!pendQ) return; var q = pendQ, el = document.getElementById('helTelOrc'), tel = _helenaTel(el ? el.value : q.tel);
+  if (!tel) { toast('Cole o WhatsApp do cliente (com DDD)'); if (el) el.focus(); return; }
+  if (typeof window._helenaMandarOrc !== 'function') { toast('Atualize o app'); return; }
+  q.tel = q.tel && _helenaTel(q.tel) === tel ? q.tel : '(' + tel.slice(0, 2) + ') ' + tel.slice(2, tel.length - 4) + '-' + tel.slice(-4); DB.sv();
+  toast('Gerando o PDF e mandando pela Helena…');
+  window._helenaMandarOrc(q, tel, _helenaMsgOrc(q), function (ok) { try { _helOrcRender(); } catch (e) {} });
+};
 function _helenaAssumir(q, telBruto, cb) {
   var tel = _helenaTel(telBruto || q.tel);
   if (!tel) { toast('Cole o WhatsApp do cliente (com DDD)'); return false; }
@@ -677,13 +693,17 @@ function _helenaOpcoesHtml(q, fnSet) {
 }
 function _helenaBlocoHtml(q, idTel, acao, opcoes) {
   var c = _helenaCombinado(q), ja = q._helenaEm && Date.now() - q._helenaEm < 30 * 86400000;
+  var _novo = idTel === 'helTelOrc' && (q.status === 'pendente' || !q.status) && !ja, _envJa = q._helenaOrcEm && Date.now() - q._helenaOrcEm < 30 * 86400000;
   return '<div style="background:rgba(201,168,76,.07);border:1px solid var(--gold3,#C9A84C);border-radius:12px;padding:12px 14px;margin:10px 0 14px;">'
     + '<div style="font-size:.62rem;letter-spacing:1px;text-transform:uppercase;color:var(--gold);font-weight:800;margin-bottom:6px;">Combinado no orçamento</div>'
     + '<div style="font-size:.78rem;color:var(--tx);line-height:1.5;margin-bottom:10px;">' + escH(c.txt) + '</div>'
     + (opcoes ? _helenaOpcoesHtml(q, typeof opcoes === 'string' ? opcoes : null) : '')
     + '<div style="font-size:.62rem;color:var(--t3);margin-bottom:5px;">WhatsApp do cliente (pode colar do jeito que vem):</div>'
     + '<input id="' + idTel + '" type="tel" inputmode="tel" value="' + escH(q.tel || '') + '" placeholder="+55 74 99999-9999" style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.9rem;margin-bottom:9px;">'
-    + '<button type="button" onclick="' + acao + '" style="width:100%;padding:13px;border-radius:11px;border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;font-family:Outfit,sans-serif;font-weight:800;font-size:.86rem;cursor:pointer;">' + (ja ? '🤖 Mandar de novo para a Helena' : (+q._valorRecebido > 0.005 ? '🤖 Entrada recebida · Helena faz os boletos' : '🤖 Cliente aceitou · Helena dá continuidade')) + '</button>'
+    + (_novo ? '<button type="button" onclick="window._helenaMandarDoOrc()" style="width:100%;padding:14px;border-radius:11px;border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;font-family:Outfit,sans-serif;font-weight:800;font-size:.9rem;cursor:pointer;">' + (_envJa ? '📨 Helena manda o orçamento de novo' : '📨 Helena manda o orçamento ao cliente') + '</button>'
+      + '<div style="font-size:.6rem;color:var(--t3);margin:7px 0 12px;line-height:1.45;">' + (_envJa ? '<b style="color:#5dbf7a;">Enviado pela Helena.</b> ' : '') + 'Ela manda o PDF e o link da página do orçamento pelo WhatsApp da HR, tira as dúvidas, retoma se o cliente sumir e, quando ele aceitar, segue com os dados, o contrato e o pagamento. O senhor é avisado quando ele abrir o link.</div>'
+      + '<div style="font-size:.6rem;color:var(--t3);margin-bottom:6px;">O cliente já aceitou com o senhor?</div>' : '')
+    + '<button type="button" onclick="' + acao + '" style="width:100%;padding:13px;border-radius:11px;' + (_novo ? 'border:1px solid var(--gold3,#C9A84C);background:transparent;color:var(--gold);' : 'border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;') + 'font-family:Outfit,sans-serif;font-weight:800;font-size:.86rem;cursor:pointer;">' + (ja ? '🤖 Mandar de novo para a Helena' : (+q._valorRecebido > 0.005 ? '🤖 Entrada recebida · Helena faz os boletos' : '🤖 Cliente aceitou · Helena dá continuidade')) + '</button>'
     + '<div style="font-size:.6rem;color:var(--t3);margin-top:7px;line-height:1.45;">Ela fala com o cliente, pega nome completo, CPF e endereço, confirma com ele, manda o contrato' + (+q._valorRecebido > 0.005 ? ' e, como a entrada (R$ ' + fm(q._valorRecebido) + ') já foi recebida, manda direto ' + (c.forma === 'boleto' ? 'o carnê' : 'o restante') : (c.forma === 'boleto' ? ', cobra a entrada no Pix e manda o carnê' : ' e cobra a entrada')) + '. O orçamento fica como Aceito.</div>'
     + '</div>';
 }
