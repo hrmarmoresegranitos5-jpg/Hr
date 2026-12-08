@@ -519,6 +519,7 @@ async function enviar(env, para, texto) {
   const partes = String(env.PARTIR_MSG ?? '1') !== '0' ? partirMensagem(texto) : [texto];
   for (const pt of partes) idMsg = await enviarTextoPuro(env, para, pt, true);
   registrarFala(env, semEmoji(texto), para);
+  try { if (env._ctx && env._ctx.cliente && !env._ctx.vcard && ultimos8(para) === ultimos8(env._ctx.de)) { env._ctx.vcard = 1; await cartaoHRUmaVez(env, para); } } catch (_) {} // v501
   return idMsg;
 }
 // Texto de verdade, sem virar áudio (chave Pix, links, avisos ao dono)
@@ -15999,13 +16000,24 @@ async function urlPublica(env) { // links para clientes: domínio próprio quand
   let d = env.DOMINIO_SITE || ''; if (!d) { try { d = (await env.HR_KV.get('cfg:dominio')) || ''; } catch (_) {} } if (!d && String(env.SITE_NO_AR ?? '1') !== '0') d = DOMINIO_SITE; // v365: o domínio já está no ar (o senhor reclamou do link workers.dev)
   return d ? 'https://' + d : urlDoWorker(env);
 }
+// v501: CNPJ, WhatsApp e telefone já no HTML do site (antes só apareciam depois do JavaScript; a verificação da Meta não via)
+async function homeComDados(env, h) {
+  try {
+    const whats = String(env.WHATSAPP_PUBLICO || '').replace(/\D/g, '') || await pontoBotNumero(env).catch(() => ''), cnpj = String(env.EMPRESA_CNPJ || '');
+    const d = whats.replace(/^55/, ''), tel = d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : '';
+    if (whats) h = h.replace(/id="(zap[1-4])" href="#"/g, `id="$1" href="https://wa.me/${whats}?text=${encodeURIComponent('Olá! Vim pelo site e quero um orçamento.')}"`);
+    h = h.replace('<div class="w" id="rod">HR Mármores e Granitos</div>', `<div class="w" id="rod">HR Mármores e Granitos${cnpj ? ' · CNPJ ' + cnpj : ''}${tel ? ' · WhatsApp ' + tel : ''}</div>`);
+    h = h.replace('"priceRange":"$$"}', '"priceRange":"$$"' + (whats ? `,"telephone":"+${whats}"` : '') + (cnpj ? `,"taxID":"${cnpj}"` : '') + '}');
+  } catch (e) { console.log('[SITE] dados no HTML:', e.message); }
+  return h;
+}
 async function siteDominio(req, env, ctx, url) {
   const dom = env.DOMINIO_SITE || DOMINIO_SITE, host = url.hostname.toLowerCase();
   if (host !== dom && host !== 'www.' + dom) return null;
   if (host.startsWith('www.')) return Response.redirect('https://' + dom + url.pathname + url.search, 301);
   ctx.waitUntil(env.HR_KV.get('cfg:dominio').then(v => v === dom ? null : env.HR_KV.put('cfg:dominio', dom)).catch(() => {}));
   const p = url.pathname;
-  if ((p === '/' || p === '/index.html') && !url.searchParams.get('c')) return new Response(HOME_HTML.split('__OGI__').join('https://' + dom + '/portfolio/img/logo/1'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v433
+  if ((p === '/' || p === '/index.html') && !url.searchParams.get('c')) return new Response(await homeComDados(env, HOME_HTML.split('__OGI__').join('https://' + dom + '/portfolio/img/logo/1')), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v433
   if (p === '/projeto') return new Response(PORTFOLIO_HTML.replace('content="/portfolio/img/logo/1"', 'content="https://' + dom + '/portfolio/img/logo/1"'), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   if (p === '/' || p === '/index.html') return new Response(PORTFOLIO_HTML.replace('content="/portfolio/img/logo/1"', 'content="https://' + dom + '/portfolio/img/logo/1"'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v360d: o domínio abre direto o site novo (monte o seu projeto)
   if (!(/^\/(img\/[\w.-]+|bot\.json|robots\.txt|favicon\.ico)$/.test(p))) return null; // o resto (álbum, catálogo, ponto...) é o próprio bot
@@ -34256,6 +34268,17 @@ async function enviarApresentacao(env, from) {
 }
 
 // Só na PRIMEIRA vez que a pessoa fala com o bot. Cliente que já tem ficha, conversa ou pedido não recebe (só é marcado).
+// v501: cartão de contato "HR Mármores e Granitos" — o cliente salva com um toque (1 vez por cliente, só dentro das 24 h)
+async function cartaoHRUmaVez(env, para) {
+  if (String(env.CARTAO_CONTATO ?? '1') === '0' || ehDono(env, para)) return;
+  const k = 'vcard:' + ultimos8(para); if (await env.HR_KV.get(k)) return;
+  { const pc = await pontoCfg(env).catch(() => null); if (pc && pontoFuncPorFone(pc, para)) return; } // equipe não recebe
+  const num = String(env.WHATSAPP_PUBLICO || '').replace(/\D/g, '') || await pontoBotNumero(env).catch(() => ''); if (!num) return;
+  await env.HR_KV.put(k, '1', { expirationTtl: 5 * 365 * 86400 });
+  const empresa = env.EMPRESA || 'HR Mármores e Granitos', dom = env.DOMINIO_SITE || DOMINIO_SITE;
+  await postarMsg(env, para, { type: 'contacts', contacts: [{ name: { formatted_name: empresa, first_name: empresa }, org: { company: empresa }, phones: [{ phone: '+' + num, type: 'WORK', wa_id: num }], urls: [{ url: 'https://' + dom, type: 'WORK' }],
+    addresses: [{ street: 'Av. Rodolfo de Queiroz Filho, 653 - Centro', city: 'Pilão Arcado', state: 'BA', country: 'Brasil', country_code: 'BR', type: 'WORK' }] }] }).catch(e => console.log('[BOT] cartão HR:', e.message));
+}
 async function apresentarSePrimeira(env, from, m, ctx) {
   if (String(env.APRESENTACAO ?? '1') === '0') return;
   if (!TIPOS_APRESENTACAO.includes(m.type)) return;
@@ -39524,7 +39547,8 @@ fetch('/portfolio/catalogo').then(function(r){return r.json()}).then(function(j)
   ZAP=j.whatsapp||'';['zap1','zap2','zap3','zap4'].forEach(function(i){$(i).href=zap('Olá! Vim pelo site e quero um orçamento.')});
   var e=j.emp||{};if(e.end)$('end').textContent=e.end+(e.cidade?', '+e.cidade:'');if(e.horario)$('hor').textContent=e.horario;
   $('mapa').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('HR Mármores e Granitos '+(e.cidade||'Pilão Arcado BA'));
-  $('rod').textContent=(j.empresa||'HR Mármores e Granitos')+(j.cnpj?' · CNPJ '+j.cnpj:'')+' · '+new Date().getFullYear();
+  var zd=String(ZAP).replace(/^55/,''),zt=zd.length===11?'('+zd.slice(0,2)+') '+zd.slice(2,7)+'-'+zd.slice(7):zd.length===10?'('+zd.slice(0,2)+') '+zd.slice(2,6)+'-'+zd.slice(6):'';
+  $('rod').textContent=(j.empresa||'HR Mármores e Granitos')+(j.cnpj?' · CNPJ '+j.cnpj:'')+(zt?' · WhatsApp '+zt:'')+' · '+new Date().getFullYear();
   var ps=(j.pedras||[]).filter(function(p){return p.foto});
   $('trilho').innerHTML=ps.slice(0,24).map(function(p,i){return '<button class="amostra" aria-pressed="false" aria-label="'+esc(p.nm)+'" data-i="'+i+'" style="background-image:url(\\'/portfolio/img/pedra/'+encodeURIComponent(p.id)+'\\')"></button>'}).join('');
   Array.prototype.forEach.call(document.querySelectorAll('.amostra'),function(b){b.onclick=function(){escolher(ps[+b.getAttribute('data-i')],b)}});
