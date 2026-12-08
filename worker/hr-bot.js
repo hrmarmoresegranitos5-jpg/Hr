@@ -345,6 +345,15 @@ function normalizarBR(n) {
 // ── Sem emojis ───────────────────────────────────────────────────────
 // Rede de segurança: nada que o bot envia leva emoji, venha o texto de onde vier
 // (falas salvas no painel, resposta da IA, mensagens fixas do código).
+// v532: nenhum envio leva "meio emoji" (surrogate sozinho, de texto cortado no meio de um emoji): a IA (Anthropic/OpenAI)
+//   recusava o pedido inteiro com "400 Invalid body: failed to parse JSON" e a Helena ficava muda ("Só um instante…" sem resposta).
+const RE_SURR_JSON = /\\ud[89ab][0-9a-f]{2}(?!\\ud[c-f][0-9a-f]{2})|(?<!\\ud[89ab][0-9a-f]{2})\\ud[c-f][0-9a-f]{2}/gi;
+const RE_SURR = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+function jsonLimpo(b) { if (typeof b !== 'string' || b.length < 2) return b; const c = b.charAt(0); if (c !== '{' && c !== '[') return b; return b.replace(RE_SURR_JSON, '').replace(RE_SURR, ''); }
+if (typeof globalThis.fetch === 'function' && !globalThis.__fetchLimpo) {
+  const _f = globalThis.fetch; globalThis.__fetchLimpo = true;
+  globalThis.fetch = function (u, o) { try { if (o && typeof o.body === 'string') o = { ...o, body: jsonLimpo(o.body) }; } catch (_) {} return _f.call(this, u, o); };
+}
 const RE_EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}️‍⃣]/gu;
 function semEmoji(t) {
   return String(t ?? '')
@@ -10035,7 +10044,7 @@ async function fechMsgCliente(env, num, pid, depoisModelo) {
   }
   const ola = depoisModelo === 'cont' ? '' : depoisModelo ? `Obrigada por responder${pn ? ', ' + pn : ''}! ` : `Olá${pn ? ', ' + pn : ''}! Aqui é da *${emp}*. 😊\n`;
   const valor = ped.boleto ? ped.boleto.entrada : Number(ped.valor) || 0; // v442: com boletos, o Pix é só a entrada
-  if (ped.fechDono === 'pix' && ped.boleto) { await enviar(env, num, `${ola}Seu pedido${desc} está confirmado! ✅\n\n*Entrada (50%):* R$ ${reais(valor)} no Pix\n*Restante:* ${ped.boleto.n} boleto${ped.boleto.n > 1 ? 's' : ''} de R$ ${reais(ped.boleto.parcela)}, que te mando assim que a entrada for confirmada.`); await enviarPixCliente(env, num, ped); }
+  if (ped.fechDono === 'pix' && ped.boleto) { await enviar(env, num, `${ola}Seu pedido${desc} está confirmado! ✅\n\n*Entrada${ped.boleto.total && Math.abs(valor - ped.boleto.total / 2) <= 0.02 * ped.boleto.total ? ' (50%)' : ''}:* R$ ${reais(valor)} no Pix\n*Restante:* ${ped.boleto.n} boleto${ped.boleto.n > 1 ? 's' : ''} de R$ ${reais(ped.boleto.parcela)}, que te mando assim que a entrada for confirmada.`); await enviarPixCliente(env, num, ped); }
   else if (ped.fechDono === 'pix') {
     if (env.PIX_CHAVE) {
       await enviar(env, num, `${ola}Seu pedido${desc} está confirmado! ✅\n\n*Valor:* R$ ${reais(valor)}\n*Pagamento:* Pix\n\nVou te mandar a chave Pix logo abaixo, é só copiar. Depois de pagar, me envie o comprovante por aqui.`);
@@ -10047,6 +10056,10 @@ async function fechMsgCliente(env, num, pid, depoisModelo) {
   if (ped.entrega === 'retirada' && ped.horaRetirada) await fechRetiradaMarcar(env, num, ped, ped.horaRetirada.dia, ped.horaRetirada.hora, 'Vou dar continuidade ao seu pedido por aqui. ');
   else if (ped.entrega === 'retirada') { ped.etapa = 'hora_ret'; await salvarPedido(env, ped); await enviar(env, num, `Vou dar continuidade ao seu pedido por aqui. A retirada é na ${ENDERECO_MARMORARIA}. Qual dia e horário fica melhor para você vir buscar?`); }
   else if (ped.entrega === 'cidade') { ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvarPedido(env, ped); await enviar(env, num, 'Vou dar continuidade ao seu pedido por aqui. ' + MSG_PEDIR_LOCALIZACAO); }
+  else if (!ped.entrega && fechTemInstalacao({ projeto: ped.projetoApp || '', material: ped.cor || '' }) && !/soleira|peitoril/i.test(String(ped.projetoApp || ''))) { // v532: serviço com instalação não pergunta "entrega ou retirada": a equipe vai até a obra
+    ped.entrega = 'cidade'; ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvarPedido(env, ped);
+    await enviar(env, num, 'Vou dar continuidade ao seu pedido por aqui. Como o serviço tem instalação, a nossa equipe leva e instala na obra. Para chegarmos certinho, me mande a localização da obra: toque no clipe, escolha "Localização" e envie. Se não estiver na obra agora, pode mandar o ponto de referência por escrito.');
+  }
   else await enviarComBotoes(env, num, 'Vou dar continuidade ao seu pedido por aqui. Prefere que a gente entregue ou vai retirar na marmoraria?', botoesRecebimento(ped));
   await anotarNoHistorico(env, num, `[Peças do pedido: ${pecasTxt(ped).replace(/\*/g, '').replace(/\n/g, '; ') || 'ver orçamento'}.] [O Sr. Hangel FECHOU o pedido${desc} (R$ ${reais(valor)}) com o cliente. Pagamento: ${FECH_FORMA_TXT[ped.fechDono]}${ped.fechDono === 'pix' ? '; a chave Pix já foi enviada, espere o comprovante' : ''}. Agora o bot pergunta entrega ou retirada. Não peça nota, não refaça orçamento.]`).catch(() => {});
   return depoisModelo ? '' : `Mandei a ${ped.nome}: confirmação${ped.fechDono === 'pix' ? ' + chave Pix' : ''} e a pergunta entrega ou retirada.`;
@@ -25438,7 +25451,13 @@ async function filaReprocessar(env, maxTent = 1) {
     let m = null; try { m = JSON.parse(x.m); } catch (_) {} if (!m) continue;
     await esquecerMensagem(env, m); m._reproc = true; m._semRepeticao = false;
     console.log('[FILA] reprocessando mensagem sem resposta de', ultimos8(m.from));
-    try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); } catch (e) { console.log('[FILA] reprocesso:', e.message); }
+    const u8 = ultimos8(m.from); (env._resp = env._resp || {})[u8] = 0; let falhou = '';
+    try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); } catch (e) { falhou = String(e.message || e); console.log('[FILA] reprocesso:', e.message); }
+    if (!env._resp[u8] && ['text', 'audio'].includes(m.type)) { // v532: nem a 2ª tentativa respondeu → ninguém fica no silêncio
+      const txt = m.type === 'text' ? String(m.text?.body || '').replace(/\s+/g, ' ').slice(0, 160) : 'o seu áudio';
+      if (ehDono(env, m.from)) await enviarTextoPuro(env, m.from, `Sr. Hangel, não consegui responder a sua mensagem "${txt}"${falhou ? ' (' + falhou.slice(0, 80) + ')' : ''}. Pode mandar de novo? Se for comprida, mande em partes.`).catch(() => {});
+      else await notificarDono(env, Date.now(), `*${m._perfil || 'Um cliente'} ficou sem resposta:* "${txt}". Tentei duas vezes e não consegui${falhou ? ' (' + falhou.slice(0, 80) + ')' : ''}. Responda o senhor: wa.me/${normalizarBR(m.from)}`).catch(() => {});
+    }
     await filaOk(env, x.id); n++;
   }
   return n;
@@ -32617,7 +32636,11 @@ async function enviarImagemPNG(env, para, b64, legenda) {
 // Entrada comum ao comando direto e à ferramenta da IA
 async function iniciarQR(env, a) {
   if (!mpAtivo(env)) return { erro: true, texto: 'O Mercado Pago não está ligado no bot (falta MP_ACCESS_TOKEN no Cloudflare).' };
-  const nome = String((a && a.nome) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  let nome = String((a && a.nome) || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  { // v532: "Moisés, ainda tô fazendo o orçamento 700 reais" → nome é só "Moisés"
+    const pw = nome.split(/[\s,;.]+/).filter(Boolean), PARA = /^(ainda|to|tou|ro|estou|esta|tava|fazendo|fiz|vou|vai|que|orcamento|reais|real|valor|pra|para|com|porque|pois|agora|hoje|qr|pix|codigo|r\$?|\d.*)$/;
+    const k = pw.findIndex((w, i) => i > 0 && PARA.test(normaliza(w))); if (k > 0) nome = pw.slice(0, k).join(' ');
+  }
   if (nome.length < 2) return { erro: true, texto: 'Falta o nome do cliente. Pergunte ao Sr. Hangel de qual cliente é o QR code.' };
   { // nome genérico ("Cliente", "o cliente"...) não é nome: não procura orçamento no aplicativo
     const palavras = normaliza(nome).split(/\s+/).filter(Boolean);
