@@ -1,3 +1,4 @@
+// v527 (08/12/2026): ponto de 02/12 com os horários de verdade (batidas offline do celular, tentativas fora da oficina avisadas ao dono e o que cada um disse à Helena) no lugar dos aproximados
 // v526 (08/12/2026): ponto de 02/12 de Gibson, Jefferson e Hugo (túmulo fora da cidade, 5h às 20h): lança o que faltou, mantém o que já foi batido
 // v525 (08/12/2026): a IA que responde às mensagens livres da equipe conhece a função de cada um (perfil v521) para registrar a etapa certa
 // v524 (08/12/2026): garantia nunca pede CPF a número da equipe (aviso ao dono); peitoril/soleira orçado como "Outro" no app não pede mais CPF para garantia de 1 ano (o livro de entregas olha o pedido do cliente)
@@ -8176,6 +8177,7 @@ async function pedirAvaliacoes(env) {
   await aprovLembrete(env).catch(e => console.log('[APROV] lembrete:', e.message)); // v346
   await aprovRestaurarRecusas(env).catch(e => console.log('[APROV] restaurar:', e.message)); // v520
   await ponto0212Corrigir(env).catch(e => console.log('[PONTO0212]', e.message)); // v526
+  await ponto0212Exato(env).catch(e => console.log('[PONTO0212b]', e.message)); // v527
   if (await env.HR_KV.get('aprov:restaura:v520')) await pontosCorrecaoV504(env).catch(e => console.log('[V504]', e.message)); // v522: depois da devolução das recusas
   await prodLixoChecar(env).catch(e => console.log('[LIXO]', e.message)); // v349
   await siteDetRotina(env).catch(e => console.log('[DET] rotina:', e.message)); // v359
@@ -12078,6 +12080,45 @@ async function ponto0212Corrigir(env) {
     const r = await ferrPontoFuncionario(env, a); linhas.push(String(r.texto || '').split('\n')[1] || f.nome);
   }
   await pontoAvisarDono(env, `🕔 *Ponto de quarta, 02/12* (túmulo de Francis Ramos, fora da cidade) — o senhor pediu:\n${linhas.join('\n')}\n\nMantive as batidas que já existiam; o que faltava lancei com entrada 05:10, almoço 12:00–13:00 e saída 20:10. Se o horário foi outro (ou não pararam para almoçar), me diga: _ponto do Gibson dia 02/12 entrada 5:20 saída 20:30_. Entra no relatório do 1º decêndio quando o app abrir.`).catch(() => {});
+}
+// v527: PONTO DE 02/12 COM OS HORÁRIOS DE VERDADE — junta (1) batidas feitas sem internet (pendentes, hora exata do celular),
+//   (2) tentativas fora da oficina avisadas ao dono ("tentou bater ponto fora da oficina às 05:14") e (3) o que cada um disse à Helena
+//   ("bati 5 e desbati às 8"); troca os horários aproximados da v526 pelos exatos e manda ao dono de onde veio cada um
+async function ponto0212Exato(env) {
+  const ag = agoraBahia(); if (ag.min < 7 * 60 || ag.min > 20 * 60) return; if (!(await env.HR_KV.get('uv:fix:ponto0212'))) return; // depois da v526
+  if (!(await umaVez(env, 'fix:ponto0212b', 60))) return;
+  const cfg = await pontoCfg(env), d = '2026-12-02', t0 = Date.parse('2026-12-02T00:00:00-03:00'), t1 = Date.parse('2026-12-04T23:59:00-03:00'), dono = normalizarBR(numeroDono(env) || '');
+  const mm = h => +String(h).slice(0, 2) * 60 + +String(h).slice(3, 5), hh = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'), linhas = [];
+  let avisos = []; try { await crmTabela(env); avisos = ((await env.HR_DB.prepare("SELECT texto, ts FROM crm_msg WHERE num = ? AND ts BETWEEN ? AND ? AND texto LIKE '%fora da oficina%'").bind(dono, t0, t0 + 86400000).all()).results || []); } catch (_) {}
+  for (const n of ['gibson', 'jefferson', 'hugo']) {
+    const f = (cfg.funcs || []).find(x => normaliza(String(x.nome).split(' ')[0]) === n); if (!f) continue;
+    const nm = f.nome.split(' ')[0], k = `ponto:d:${d}:${f.id}`; let l = await pontoDia(env, d, f.id); const fontes = [];
+    // (1) batidas reais pendentes (sem internet / fora) → valem: era obra externa autorizada pelo dono
+    for (const b of l) if (b.status === 'pendente') { b.status = 'ok'; b.motivo = (b.motivo ? b.motivo + ' · ' : '') + 'aprovada: túmulo de Francis Ramos fora da cidade (Sr. Hangel)'; fontes.push(`${PONTO_TIPOS[b.tipo]} ${b.hora} (batida do celular)`); }
+    await env.HR_KV.put(k, JSON.stringify(l), { expirationTtl: PONTO_TTL });
+    const reais = l.filter(b => b.status === 'ok' && !(b.autor === 'dono' && /Francis Ramos/.test(b.motivo || '')));
+    let ent = null, sai = null; const pega = (t, h, de) => { if (!h) return; if (t === 'entrada' && (!ent || mm(h) < mm(ent.h))) ent = { h, de }; if (t === 'saida' && (!sai || mm(h) > mm(sai.h))) sai = { h, de }; };
+    for (const b of reais) if (b.tipo === 'entrada' || b.tipo === 'saida') pega(b.tipo, b.hora, 'batida do celular');
+    // (2) tentativa fora da oficina avisada ao dono
+    for (const a of avisos) { const t = String(a.texto || ''); if (!normaliza(t).includes(normaliza(nm))) continue; const m = t.match(/fora da oficina às (\d{1,2}:\d{2})/); if (!m) continue; const h = m[1].padStart(5, '0'); pega(mm(h) < 12 * 60 ? 'entrada' : 'saida', h, 'tentativa de bater fora da oficina'); }
+    // (3) o que ele disse à Helena entre 02/12 e 04/12
+    if (f.tel) { try { const tel = normalizarBR(String(f.tel).startsWith('55') ? f.tel : '55' + f.tel);
+      const ms = ((await env.HR_DB.prepare('SELECT q, texto, ts FROM crm_msg WHERE num = ? AND ts BETWEEN ? AND ? ORDER BY ts').bind(tel, t0, t1).all()).results || []).filter(x => x.q === 'c' && /\d/.test(x.texto || ''));
+      if (ms.length) { const r = lerJsonIA(await chamarIA(env, `Do que o funcionário ${nm} escreveu (pode ser áudio transcrito), extraia os horários em que ele ENTROU e SAIU de trabalhar na QUARTA-FEIRA 02/12/2026 (dia da instalação do túmulo fora da cidade). Mensagens de 03/12 falando "ontem" são do dia 02/12. "5" de manhã = 05:00; "8" ou "20" de noite = 20:00. Só o que ele disse; se não disse, deixe vazio. Responda SÓ JSON: {"entrada":"HH:MM","saida":"HH:MM","almocou":true|false|null,"frase":"a frase dele"}`, [], ms.map(x => `[${new Date(x.ts - 3 * 3600000).toISOString().slice(5, 16).replace('T', ' ')}] ${String(x.texto).slice(0, 300)}`).join('\n'), { maxTokens: 150, model: env.AI_MODEL_RH || 'claude-haiku-5-5', cat: 'equipe' }));
+        const ok = h => /^\d{2}:\d{2}$/.test(String(h || '')) ? h : '';
+        if (r && ok(r.entrada) && mm(r.entrada) < 10 * 60 && !ent) ent = { h: r.entrada, de: `ele disse: "${String(r.frase || '').slice(0, 80)}"` };
+        if (r && ok(r.saida) && mm(r.saida) > 16 * 60 && !sai) sai = { h: r.saida, de: `ele disse: "${String(r.frase || '').slice(0, 80)}"` };
+        if (r && r.almocou === false) fontes.push('disse que não parou para almoçar'); } } catch (e) { console.log('[PONTO0212b] IA', nm, e.message); } }
+    // troca os aproximados da v526 pelos exatos
+    const a = { funcionarios: [f.nome], data: d, motivo: 'túmulo de Francis Ramos fora da cidade — horário real' };
+    const aprox = t => l.some(b => b.tipo === t && b.status !== 'recusada' && b.autor === 'dono' && /Francis Ramos/.test(b.motivo || ''));
+    if (ent && aprox('entrada')) a.entrada = ent.h; if (sai && aprox('saida')) a.saida = sai.h;
+    if (a.entrada || a.saida) await ferrPontoFuncionario(env, a);
+    const fin = (await pontoDia(env, d, f.id)).filter(b => b.status !== 'recusada'), q = t => (fin.find(b => b.tipo === t) || {}).hora || '—';
+    const feito = q('entrada') !== '—' && q('saida') !== '—' ? mm(q('saida')) - mm(q('entrada')) - (q('saida_almoco') !== '—' && q('volta_almoco') !== '—' ? mm(q('volta_almoco')) - mm(q('saida_almoco')) : 0) : 0;
+    linhas.push(`*${nm}*: entrada ${q('entrada')}${ent ? ' (' + ent.de + ')' : ' (aproximado)'}, almoço ${q('saida_almoco')}–${q('volta_almoco')}, saída ${q('saida')}${sai ? ' (' + sai.de + ')' : ' (aproximado)'}${feito ? ` · ${hh(feito)} de trabalho` : ''}${fontes.length ? '\n   ' + fontes.join('; ') : ''}`);
+  }
+  if (linhas.length) await pontoAvisarDono(env, `🕔 *Ponto de 02/12 com os horários de verdade* (túmulo de Francis Ramos):\n${linhas.join('\n')}\n\nOnde não achei registro deles, ficou o aproximado (05:10 / 20:10). Para acertar: _ponto do Jefferson dia 02/12 entrada 5:05 saída 20:20_.`).catch(() => {});
 }
 // v522: correção única dos pontos que não contaram (roda sozinha, em partes, de dia, depois da publicação)
 async function pontosCorrecaoV504(env) {
