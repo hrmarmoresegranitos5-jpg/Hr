@@ -1,3 +1,4 @@
+// v524 (08/12/2026): garantia nunca pede CPF a número da equipe (aviso ao dono); peitoril/soleira orçado como "Outro" no app não pede mais CPF para garantia de 1 ano (o livro de entregas olha o pedido do cliente)
 // v509 (08/12/2026): orçamento de soleira/peitoril com "hoje às 14h" dito depois das 14h vale entrega HOJE (antes recusava e a Helena se perdia, perguntando o prazo 3 vezes); "ação concluída no aplicativo" não chega mais em dobro
 // v523 (08/12/2026): "já está anotado" com trabalho a mais → o Sr. Hangel decide com um toque (+1/+2/não); repetição da mesma mensagem não incomoda
 // v522 (08/12/2026): PONTOS POR DIA DE TRABALHO (ferramenta pontos_extra; KV pts:extra entra na meta) e CORREÇÃO ÚNICA: aprova o que estava parado, túmulo de Francis Ramos (02/12) = 5 pts para Gibson, Jefferson e Hugo, auditoria de 30 dias de cada um lançando o que faltou
@@ -8151,7 +8152,7 @@ async function pedirAvaliacoes(env) {
   await onbRotina(env).catch(e => console.log('[ONB] rotina:', e.message)); // v143
   await bolRegua(env).catch(e => console.log('[ASAAS] régua:', e.message)); // v442
   await garRotina(env).catch(e => console.log('[GAR] rotina:', e.message)); // v144
-  if (await umaVez(env, 'fix:gar455', 30)) await garSoleiraCancelar(env).catch(e => console.log('[GAR] 455:', e.message));
+  if (await umaVez(env, 'fix:gar510', 30)) await garSoleiraCancelar(env).catch(e => console.log('[GAR] 510:', e.message)); // v524: roda de novo com a regra nova
   await semanalRotina(env).catch(e => console.log('[SEMANA]', e.message)); // v146
   await fechSemanaRotina(env).catch(e => console.log('[FSEM]', e.message)); // v271
   await metasRotina(env).catch(e => console.log('[META] rotina:', e.message)); // v147
@@ -11820,7 +11821,10 @@ async function garSoleiraCancelar(env) { // limpa as que já estavam pedindo CPF
   const rs = (await env.HR_DB.prepare("SELECT * FROM garantia WHERE status IN ('aguardando_dados','ativa') AND criado > ?").bind(Date.now() - 30 * 86400000).all()).results || [];
   const canc = [];
   for (const g of rs) {
-    if (!garSemGarantia(g)) continue;
+    let sem = garSemGarantia(g);
+    if (!sem && g.status === 'aguardando_dados' && g.num && !PI_COM_INSTALACAO.test(normaliza([g.servico, g.pecas].join(' ')))) { // v524: peitoril orçado como "Outro" (ex.: Hugo, 04/12) → olha o pedido do cliente
+      const u = ultimos8(g.num), ps = await pedidosProducao(env, p => ultimos8(p.numero || p.from || '') === u).catch(() => []); sem = ps.length > 0 && ps.every(p => garModalidade(p) === 'entrega'); }
+    if (!sem) continue;
     if (g.status === 'ativa' && g.cert_b64) continue; // certificado já enviado: não mexe
     await env.HR_DB.prepare("UPDATE garantia SET status = 'cancelada' WHERE id = ?").bind(g.id).run();
     if (g.num) { const k = 'gar:dados:' + ultimos8(normalizarBR(String(g.num).startsWith('55') ? g.num : '55' + g.num)); if ((await env.HR_KV.get(k)) === g.id) await env.HR_KV.delete(k); }
@@ -11830,6 +11834,8 @@ async function garSoleiraCancelar(env) { // limpa as que já estavam pedindo CPF
 }
 async function garAtivar(env, a, enviarCliente) {
   if (garSemGarantia(a)) return null;
+  if (enviarCliente && a.num) { try { const cfgF = await pontoCfg(env), u = ultimos8(String(a.num)), fF = (cfgF.funcs || []).find(x => x.tel && ultimos8(x.tel) === u); // v524: número de alguém da equipe (ex.: pedido do cliente Hugo com o número do Hugo da equipe) → nada de CPF/certificado para o funcionário
+    if (fF) { enviarCliente = false; if (await umaVez(env, 'garfunc:' + a.ref, 60)) await pontoAvisarDono(env, `🛡️ A garantia de *${a.cliente || 'cliente'}* (${a.servico || 'serviço'}) está com o número de *${fF.nome}* da equipe. Não mandei pedido de CPF nem certificado para ele. Se quiser emitir, me mande o número certo do cliente.`).catch(() => {}); } } catch (_) {} }
   try {
     const ini = isoOk(a.inicio) || dataBahia();
     const g = await garCriar(env, { ...a, inicio: ini });
@@ -11881,7 +11887,10 @@ async function garRotina(env) {
   for (const x of await livTodos(env).catch(() => [])) {
     const d = livDataOk(x.entregaEm); if (!d || diasCorridos(d, hoje) > 365 || diasCorridos(d, hoje) < 0) continue;
     if (await env.HR_KV.get('gar:liv:' + x.id)) continue;
-    const desc = normaliza(x.desc || ''), mod = PI_SO_ENTREGA.test(desc) && !PI_COM_INSTALACAO.test(desc) ? 'entrega' : 'instalacao';
+    const desc = normaliza(x.desc || ''); let mod = PI_SO_ENTREGA.test(desc) && !PI_COM_INSTALACAO.test(desc) ? 'entrega' : 'instalacao';
+    if (mod === 'instalacao' && x.tel && !PI_COM_INSTALACAO.test(desc)) { // v524: no app o peitoril pode estar como ambiente "Outro" ("Outro — Preto São Gabriel") → olha o pedido do mesmo cliente (peças de verdade)
+      const u = ultimos8(x.tel), ps = (await pedidosProducao(env, p => ultimos8(p.numero || p.from || '') === u).catch(() => [])).filter(p => !p.entregueEm || Math.abs(diasCorridos(diaDe(p.entregueEm), d)) <= 5);
+      if (ps.length && ps.every(p => garModalidade(p) === 'entrega')) mod = 'entrega'; }
     const recente = ini && diasCorridos(d, hoje) <= 3;
     await garAtivar(env, { ref: 'liv:' + x.id, num: x.tel || '', cliente: x.cliente, servico: String(x.desc || '').split(' — ')[0], material: String(x.desc || '').split(' — ')[1] || '', valor: Number(x.valor) || 0, modalidade: mod, origem: 'livro', inicio: d }, recente && !!x.tel);
     await env.HR_KV.put('gar:liv:' + x.id, '1', { expirationTtl: 400 * 86400 });
@@ -41543,7 +41552,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__fix356) { globalThis.__fix356 = 1; ctx.waitUntil(fix356Renata(env).catch(e => console.log('[FIX356]', e.message))); } // v356
     if (ctx && ctx.waitUntil && !globalThis.__det399) { globalThis.__det399 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det399') || !(await travaEnvio(env, 'det399'))) return; await env.HR_KV.put('fix:det399', '1', { expirationTtl: 30 * 86400 }); await env.HR_KV.delete('det:pede'); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET399]', e.message))); } // v399: dono pediu para a Helena pedir as fotos de cada acabamento agora
     if (ctx && ctx.waitUntil && !globalThis.__det359) { globalThis.__det359 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det359') || !(await travaEnvio(env, 'det359'))) return; await env.HR_KV.put('fix:det359', '1', { expirationTtl: 30 * 86400 }); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET359]', e.message))); } // v359: começa a pedir as fotos ao Sr. Hangel agora
-    if (ctx && ctx.waitUntil && !globalThis.__gar455) { globalThis.__gar455 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:gar455', 30)) await garSoleiraCancelar(env); })().catch(e => console.log('[GAR455]', e.message))); } // v455
+    if (ctx && ctx.waitUntil && !globalThis.__gar455) { globalThis.__gar455 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:gar510', 30)) await garSoleiraCancelar(env); })().catch(e => console.log('[GAR455]', e.message))); } // v455
     if (ctx && ctx.waitUntil && !globalThis.__fix374) { globalThis.__fix374 = 1; ctx.waitUntil(fix374Site(env).catch(e => console.log('[FIX374]', e.message))); } // v374
     if (ctx && ctx.waitUntil && globalThis.__fix365 !== 6) { globalThis.__fix365 = 6; ctx.waitUntil((async () => { // v365: as correções de hoje rodam já (não esperam a rotina)
       if (!(await env.HR_KV.get('fix:v365limpa')) && await travaEnvio(env, 'fix:v365limpa')) { await env.HR_KV.put('fix:v365limpa', '1', { expirationTtl: 60 * 86400 }); await fix365Limpa(env).catch(e => console.log('[FIX365]', e.message)); }
