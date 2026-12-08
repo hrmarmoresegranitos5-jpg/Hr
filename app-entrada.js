@@ -60,7 +60,7 @@
 
   // ── ABERTURA ──────────────────────────────────────────────────────
   var ov = document.getElementById('hrIntro'); if (!ov) return;
-  var rapida = false; try { rapida = sessionStorage.getItem('hr_intro') === '1'; } catch (e) {}
+  var rapida = false; try { rapida = sessionStorage.getItem('hr_intro') === '1'; sessionStorage.setItem('hr_intro', '1'); } catch (e) {} // v4: marca já no começo — se o app recarregar sozinho (versão nova) no meio da abertura, ela não começa de novo
   if (rapida) ov.classList.add('rapida');
   var t0 = Date.now(), MIN = rapida ? 350 : 3600, saiu = false;
   // v2: versão, data, números do sistema (contando) e as novidades passando
@@ -114,25 +114,26 @@
   // veios de mármore e pó dourado
   var cv = document.getElementById('hrIntroCanvas'), raf = 0;
   if (cv && !rapida && cv.getContext) {
-    var g = cv.getContext('2d'), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1);
+    var g = cv.getContext('2d', { alpha: true }), W = 0, H = 0, dpr = Math.min(1.25, window.devicePixelRatio || 1);
     var veios = [], po = [];
     var tamanho = function () { W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
     tamanho(); window.addEventListener('resize', tamanho);
-    for (var v = 0; v < 7; v++) veios.push({ y: Math.random(), a: 0.04 + Math.random() * 0.08, f: 1 + Math.random() * 2.5, fase: Math.random() * 6, w: 0.5 + Math.random() * 1.6, vel: 0.15 + Math.random() * 0.3 });
-    for (var p = 0; p < 46; p++) po.push({ x: Math.random(), y: Math.random(), r: 0.4 + Math.random() * 1.6, vy: 0.0006 + Math.random() * 0.0016, a: Math.random() });
+    for (var v = 0; v < 5; v++) veios.push({ y: Math.random(), a: 0.04 + Math.random() * 0.08, f: 1 + Math.random() * 2.5, fase: Math.random() * 6, w: 0.5 + Math.random() * 1.6, vel: 0.15 + Math.random() * 0.3 });
+    for (var p = 0; p < 28; p++) po.push({ x: Math.random(), y: Math.random(), r: 0.4 + Math.random() * 1.6, vy: 0.0006 + Math.random() * 0.0016, a: Math.random() });
+    var ultQ = 0;
     var desenhar = function (ts) {
+      if (ts - ultQ < 30) { if (!saiu) raf = requestAnimationFrame(desenhar); return; } ultQ = ts; // ~30 quadros por segundo: sobra fôlego para o app carregar
       var t = ts / 1000; g.clearRect(0, 0, W, H);
       veios.forEach(function (vv) {
         g.beginPath();
-        for (var x = 0; x <= W; x += 8) {
+        for (var x = 0; x <= W; x += 16) {
           var k = x / W, y = H * (vv.y + vv.a * Math.sin(k * Math.PI * vv.f + vv.fase + t * vv.vel) + 0.03 * Math.sin(k * 17 + t));
           if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
         }
         var gr = g.createLinearGradient(0, 0, W, 0);
         gr.addColorStop(0, 'rgba(201,168,76,0)'); gr.addColorStop(0.5, 'rgba(232,201,106,' + (0.16 + 0.1 * Math.sin(t + vv.fase)).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(201,168,76,0)');
-        g.strokeStyle = gr; g.lineWidth = vv.w; g.shadowColor = 'rgba(232,201,106,.5)'; g.shadowBlur = 8; g.stroke();
+        g.strokeStyle = gr; g.lineWidth = vv.w + 0.6; g.stroke();
       });
-      g.shadowBlur = 0;
       po.forEach(function (q) {
         q.y -= q.vy; if (q.y < -0.02) { q.y = 1.02; q.x = Math.random(); }
         var al = 0.25 + 0.55 * Math.abs(Math.sin(t * 1.4 + q.a * 9));

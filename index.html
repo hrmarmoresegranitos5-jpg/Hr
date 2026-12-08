@@ -136,10 +136,11 @@
 <style id="hrIntroCSS">
 /* ══ ABERTURA ANIMADA (app-entrada.js) ══ */
 #hrIntro{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;flex-direction:column;overflow:hidden;
-  background:radial-gradient(120% 80% at 50% 38%,#2a2112 0%,#14110c 42%,#070605 100%);font-family:Outfit,sans-serif;color:#fff;transition:opacity .7s ease,transform .9s cubic-bezier(.7,0,.2,1),filter .7s ease}
-#hrIntro.saindo{opacity:0;transform:scale(1.08);filter:blur(6px);pointer-events:none}
+  background:radial-gradient(120% 80% at 50% 38%,#2a2112 0%,#14110c 42%,#070605 100%);font-family:Outfit,sans-serif;color:#fff;transition:opacity .6s ease,transform .7s cubic-bezier(.7,0,.2,1);will-change:opacity,transform}
+#hrIntro.saindo{opacity:0;transform:scale(1.06);pointer-events:none}
 #hrIntro.rapida{transition:opacity .35s ease}#hrIntro.rapida.saindo{transform:none;filter:none}
-#hrIntroCanvas{position:absolute;inset:0;width:100%;height:100%}
+#hrIntroCanvas{position:absolute;inset:0;width:100%;height:100%;opacity:.85}
+#hrIntro .hi-foto,#hrIntro .hi-anel,#hrIntro .hi-orbita,#hrIntro .hi-onda,#hrIntro .hi-brilho{will-change:transform,opacity;backface-visibility:hidden}
 #hrIntro .hi-logo{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;animation:hiPop 1.1s cubic-bezier(.2,1.4,.3,1) both}
 #hrIntro .hi-anel{position:absolute;inset:-9px;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 55%,#e8c96a 75%,#fff6d6 80%,#c9a84c 86%,transparent 100%);
   -webkit-mask:radial-gradient(circle,transparent 63px,#000 64px);mask:radial-gradient(circle,transparent 63px,#000 64px);animation:hiGira 1.6s linear infinite}
@@ -173,10 +174,10 @@
 #hrIntroNov.troca{opacity:0;transform:translateY(-8px)}
 #hrIntro .hi-trilho{margin-top:22px}
 #hrIntro.rapida .hi-logo,#hrIntro.rapida .hi-foto,#hrIntro.rapida .hi-saud,#hrIntro.rapida .hi-sub,#hrIntro.rapida .hi-trilho,#hrIntro.rapida .hi-rodape,#hrIntro.rapida .hi-topo,#hrIntro.rapida .hi-stats,#hrIntro.rapida .hi-nov{animation-duration:.01s;animation-delay:0s}
-@keyframes hiGiro3d{0%{opacity:0;transform:rotateY(-110deg) scale(.6);filter:blur(8px) brightness(1.8)}60%{opacity:1;filter:blur(0) brightness(1.25)}100%{opacity:1;transform:rotateY(0) scale(1);filter:none}}
+@keyframes hiGiro3d{0%{opacity:0;transform:rotateY(-110deg) scale(.7)}55%{opacity:1}100%{opacity:1;transform:rotateY(0) scale(1)}}
 @keyframes hiFlutua{0%,100%{transform:translateY(0) rotateY(0)}25%{transform:translateY(-4px) rotateY(8deg)}75%{transform:translateY(3px) rotateY(-8deg)}}
 @keyframes hiOnda{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.75)}}
-@keyframes hiPop{0%{opacity:0;transform:scale(.55);filter:blur(10px)}100%{opacity:1;transform:scale(1);filter:blur(0)}}
+@keyframes hiPop{0%{opacity:0;transform:scale(.55)}100%{opacity:1;transform:scale(1)}}
 @keyframes hiGira{to{transform:rotate(360deg)}}
 @keyframes hiPulsa{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
 @keyframes hiReflexo{0%{background-position:150% 0}60%,100%{background-position:-60% 0}}
@@ -219,7 +220,7 @@
   <div class="hi-trilho"><div id="hrIntroBarra"></div></div>
   <div class="hi-rodape" id="hrIntroRod">Pilão Arcado · Bahia</div>
 </div>
-<script src="app-entrada.js?v=3"></script>
+<script src="app-entrada.js?v=4"></script>
 <script>
 // Minimal early bootstrap
 window._pendingPg=null;
