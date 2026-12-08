@@ -62,7 +62,7 @@
   var ov = document.getElementById('hrIntro'); if (!ov) return;
   var rapida = false; try { rapida = sessionStorage.getItem('hr_intro') === '1'; sessionStorage.setItem('hr_intro', '1'); } catch (e) {} // v4: marca já no começo — se o app recarregar sozinho (versão nova) no meio da abertura, ela não começa de novo
   if (rapida) ov.classList.add('rapida');
-  var t0 = Date.now(), MIN = rapida ? 350 : 3600, saiu = false;
+  var t0 = Date.now(), MIN = rapida ? 350 : 3000, saiu = false;
   // v2: versão, data, números do sistema (contando) e as novidades passando
   var VERSAO = 533, DESDE = 'Pilão Arcado · Bahia';
   var NOVIDADES = ['Helena manda o orçamento com o link da página', 'Boletos com Pix e carnê em PDF', 'Cobrança automática dos boletos todo dia', 'Tablet da oficina como relógio de ponto', 'Taxas do Pix e do boleto já no valor final', 'Helena avisa quando não consegue responder'];
@@ -82,15 +82,9 @@
       fetch('https://api.github.com/repos/hrmarmoresegranitos5-jpg/Hr/commits?per_page=1').then(function (r) { var l = r.headers.get('link') || '', m = /[?&]page=(\d+)>; rel="last"/.exec(l); if (m) localStorage.setItem('hr_intro_commits', m[1]); }).catch(function () {});
     }
   } catch (e) {}
-  function contar() {
-    [].forEach.call(document.querySelectorAll('#hrIntro .hi-st b'), function (b) {
-      var alvo = +b.getAttribute('data-n') || 0, ini = performance.now(), dur = rapida ? 1 : 1300;
-      (function passo(t) { var k = Math.min(1, (t - ini) / dur), e = 1 - Math.pow(1 - k, 3); b.textContent = Math.round(alvo * e).toLocaleString('pt-BR'); if (k < 1 && !saiu) requestAnimationFrame(passo); else b.textContent = alvo.toLocaleString('pt-BR'); })(ini);
-    });
-  }
-  setTimeout(contar, rapida ? 0 : 1550);
-  var novEl = document.getElementById('hrIntroNov'), novI = 0;
-  if (novEl) { novEl.textContent = NOVIDADES[0]; var novT = setInterval(function () { if (saiu) { clearInterval(novT); return; } novEl.classList.add('troca'); setTimeout(function () { novI = (novI + 1) % NOVIDADES.length; novEl.textContent = NOVIDADES[novI]; novEl.classList.remove('troca'); }, 350); }, 1300); }
+  [].forEach.call(document.querySelectorAll('#hrIntro .hi-st b'), function (b) { b.textContent = (+b.getAttribute('data-n') || 0).toLocaleString('pt-BR'); }); // v5: números já prontos (contar pelo JS travava com o app carregando)
+
+  // v5: as novidades passam só com CSS
 
   // saudação
   var h = new Date().getHours(), sd = document.getElementById('hrIntroSaud');
@@ -103,13 +97,8 @@
     for (var i = 0; i < txt.length; i++) { var sp = document.createElement('span'); sp.textContent = txt[i] === ' ' ? ' ' : txt[i]; sp.style.animationDelay = (0.55 + i * 0.045) + 's'; nm.appendChild(sp); }
   }
 
-  // barra de progresso: anda sozinha até ~88% e completa quando o app termina de carregar
-  var barra = document.getElementById('hrIntroBarra'), prog = 0, carregou = document.readyState === 'complete';
-  var tick = setInterval(function () {
-    var alvo = carregou ? 100 : 88;
-    prog += (alvo - prog) * (carregou ? 0.35 : 0.06);
-    if (barra) barra.style.transform = 'scaleX(' + (prog / 100).toFixed(3) + ')';
-  }, 60);
+  // v5: barra anda só com CSS; completa quando o app termina de carregar
+  var carregou = document.readyState === 'complete', tick = 0;
 
   // veios de mármore e pó dourado
   var cv = document.getElementById('hrIntroCanvas'), raf = 0;
@@ -150,7 +139,7 @@
     if (falta > 0) { setTimeout(sair, falta); return; }
     saiu = true; carregou = true;
     setTimeout(function () {
-      clearInterval(tick);
+      ov.classList.add('fim');
       ov.classList.add('saindo');
       if (!rapida) SOM.chegada();
       try { sessionStorage.setItem('hr_intro', '1'); } catch (e) {}

@@ -170,8 +170,21 @@
 #hrIntro .hi-st span{display:block;margin-top:4px;font-size:.5rem;letter-spacing:.04em;color:#9c8a5c;text-transform:uppercase;line-height:1.25}
 #hrIntro .hi-nov{margin-top:16px;display:flex;align-items:center;gap:8px;max-width:86vw;font-size:.74rem;color:#d9c89a;opacity:0;animation:hiSobe .6s ease 1.9s forwards;min-height:20px}
 #hrIntro .hi-nov-tag{flex:0 0 auto;font-size:.56rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#14110c;background:linear-gradient(90deg,#e8c96a,#fff0bd);padding:3px 8px;border-radius:20px}
-#hrIntroNov{transition:opacity .35s ease,transform .35s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#hrIntroNov.troca{opacity:0;transform:translateY(-8px)}
+#hrIntro .hi-nov-jan{display:block;height:20px;overflow:hidden}
+#hrIntroNov{display:block;animation:hiNovRola 5.2s steps(1,end) 2s infinite}
+#hrIntroNov span{display:block;height:20px;line-height:20px;white-space:nowrap}
+@keyframes hiNovRola{0%{transform:translateY(0)}25%{transform:translateY(-20px)}50%{transform:translateY(-40px)}75%{transform:translateY(-60px)}100%{transform:translateY(-80px)}}
+/* fundo leve: veios e pó dourado só com CSS (anda no processador de vídeo, não trava com o app carregando) */
+#hrIntro .hi-fundo{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#hrIntro .hi-fundo i{position:absolute;left:-30%;width:160%;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(232,201,106,.35),transparent);will-change:transform;animation:hiVeio 7s ease-in-out infinite alternate}
+#hrIntro .hi-fundo .v1{top:22%;transform:rotate(-8deg)}#hrIntro .hi-fundo .v2{top:58%;animation-duration:9s;transform:rotate(6deg);opacity:.7}#hrIntro .hi-fundo .v3{top:82%;animation-duration:8s;transform:rotate(-4deg);opacity:.5}
+#hrIntro .hi-fundo b{position:absolute;left:0;top:0;width:100%;height:200%;background-image:radial-gradient(1.6px 1.6px at 12% 18%,rgba(243,220,146,.8),transparent),radial-gradient(1.2px 1.2px at 78% 32%,rgba(243,220,146,.7),transparent),radial-gradient(1.8px 1.8px at 40% 66%,rgba(243,220,146,.6),transparent),radial-gradient(1px 1px at 88% 84%,rgba(243,220,146,.8),transparent),radial-gradient(1.4px 1.4px at 25% 92%,rgba(243,220,146,.6),transparent);background-size:100% 50%;will-change:transform;animation:hiPo 14s linear infinite}
+#hrIntro .hi-fundo .p2{animation-duration:19s;opacity:.6;transform:translateX(30%)}#hrIntro .hi-fundo .p3{animation-duration:24s;opacity:.4;left:-20%}
+@keyframes hiVeio{from{transform:translateX(-8%) rotate(-8deg)}to{transform:translateX(8%) rotate(4deg)}}
+@keyframes hiPo{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+#hrIntroBarra{animation:hiBrilhoBarra 1.2s linear infinite,hiCarrega 3.2s cubic-bezier(.3,.6,.3,1) .5s forwards}
+#hrIntro.fim #hrIntroBarra{transform:scaleX(1)!important;transition:transform .25s ease}
+@keyframes hiCarrega{from{transform:scaleX(0)}to{transform:scaleX(.92)}}
 #hrIntro .hi-trilho{margin-top:22px}
 #hrIntro.rapida .hi-logo,#hrIntro.rapida .hi-foto,#hrIntro.rapida .hi-saud,#hrIntro.rapida .hi-sub,#hrIntro.rapida .hi-trilho,#hrIntro.rapida .hi-rodape,#hrIntro.rapida .hi-topo,#hrIntro.rapida .hi-stats,#hrIntro.rapida .hi-nov{animation-duration:.01s;animation-delay:0s}
 @keyframes hiGiro3d{0%{opacity:0;transform:rotateY(-110deg) scale(.7)}55%{opacity:1}100%{opacity:1;transform:rotateY(0) scale(1)}}
@@ -205,7 +218,7 @@
 </head>
 <body>
 <div id="hrIntro" aria-hidden="true">
-  <canvas id="hrIntroCanvas"></canvas>
+  <div class="hi-fundo"><i class="v1"></i><i class="v2"></i><i class="v3"></i><b class="p1"></b><b class="p2"></b><b class="p3"></b></div>
   <div class="hi-topo"><span id="hrIntroData"></span><span class="hi-ver" id="hrIntroVer">v533</span></div>
   <div class="hi-logo"><div class="hi-brilho"></div><div class="hi-onda"></div><div class="hi-onda o2"></div><div class="hi-anel"></div><div class="hi-orbita"><i></i><i></i><i></i></div><div class="hi-foto"><img src="icon-512.png" alt=""></div></div>
   <div class="hi-saud" id="hrIntroSaud">Bem-vindo</div>
@@ -216,11 +229,11 @@
     <div class="hi-st"><b data-n="640" id="hrIntroNM">0</b><span>melhorias publicadas</span></div>
     <div class="hi-st"><b data-n="136" id="hrIntroNP">0</b><span>partes do sistema</span></div>
   </div>
-  <div class="hi-nov"><span class="hi-nov-tag">Novidade</span><span id="hrIntroNov">Helena manda o orçamento com o link</span></div>
+  <div class="hi-nov"><span class="hi-nov-tag">Novidade</span><span class="hi-nov-jan"><span class="hi-nov-lista" id="hrIntroNov"><span>Helena manda o orçamento com o link</span><span>Boletos com Pix e carnê em PDF</span><span>Cobrança dos boletos todo dia</span><span>Tablet da oficina no ponto</span><span>Helena manda o orçamento com o link</span></span></span></div>
   <div class="hi-trilho"><div id="hrIntroBarra"></div></div>
   <div class="hi-rodape" id="hrIntroRod">Pilão Arcado · Bahia</div>
 </div>
-<script src="app-entrada.js?v=4"></script>
+<script src="app-entrada.js?v=5"></script>
 <script>
 // Minimal early bootstrap
 window._pendingPg=null;
