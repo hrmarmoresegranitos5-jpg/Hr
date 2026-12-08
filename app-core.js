@@ -657,17 +657,18 @@ function _helenaAssumir(q, telBruto, cb) {
     .catch(function () { q._helenaEm = 0; DB.sv(); toast('Sem internet: tente de novo'); if (cb) cb(false); });
   return true;
 }
-function _helenaOpcoesHtml(q) {
+function _helenaOpcoesHtml(q, fnSet) {
+  fnSet = fnSet || 'window._stHelSet';
   var fp = q.formaPag || 'vista', bt = function (on, ok) { return 'flex:1;padding:9px 4px;border-radius:9px;border:1px solid ' + (on ? 'var(--gold2,#C9A84C)' : 'var(--bd2)') + ';background:' + (on ? 'rgba(201,168,76,.18)' : 'var(--s2)') + ';color:' + (ok === false ? 'var(--t3)' : 'var(--tx)') + ';opacity:' + (ok === false ? .35 : 1) + ';font-family:Outfit,sans-serif;font-weight:' + (on ? 800 : 600) + ';font-size:.72rem;cursor:pointer;'; };
   var lb = function (t) { return '<div style="font-size:.6rem;color:var(--t3);margin:8px 0 5px;">' + t + '</div>'; };
   var formas = [['vista', 'À vista'], ['parcelado', 'Cartão'], ['boleto', 'Entrada + boleto']];
   if (fp === 'misto') formas.push(['misto', '50% + juros']); if (fp === 'tres') formas.push(['tres', '3x HR']);
-  var h = lb('Forma de pagamento combinada:') + '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + formas.map(function (f) { return '<button type="button" onclick="window._stHelSet(\'forma\',\'' + f[0] + '\')" style="' + bt(fp === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>';
+  var h = lb('Forma de pagamento combinada:') + '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + formas.map(function (f) { return '<button type="button" onclick="' + fnSet + '(\'forma\',\'' + f[0] + '\')" style="' + bt(fp === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>';
   if (fp === 'boleto') {
     var b = _boletoCalc(q);
-    h += lb('Base do cálculo:') + '<div style="display:flex;gap:6px;">' + [['', 'Valor do projeto'], ['vista', 'Valor à vista']].map(function (o) { return '<button type="button" onclick="window._stHelSet(\'base\',\'' + o[0] + '\')" style="' + bt((q.bolBase || '') === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
-    h += lb('Entrada (R$) · em branco = 50%:') + '<div style="display:flex;gap:6px;"><input id="_stHelEnt" inputmode="decimal" placeholder="50% · R$ ' + fm(Math.round(b.total / 2 * 100) / 100) + '" value="' + (b.livre ? String(q.bolEnt).replace('.', ',') : '') + '" onchange="window._stHelSet(\'ent\',this.value)" style="flex:1;min-width:0;padding:9px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.82rem;"><button type="button" onclick="window._stHelSet(\'ent\',\'\')" style="' + bt(!b.livre).replace('flex:1;', '') + 'padding:9px 12px;">50%</button></div>';
-    h += lb('Quantos boletos:') + '<div style="display:flex;gap:6px;">' + [1, 2, 3, 4, 5].map(function (n) { var ok = n <= b.max; return '<button type="button" ' + (ok ? 'onclick="window._stHelSet(\'n\',' + n + ')"' : 'disabled') + ' style="' + bt(n === b.n, ok) + '">' + n + '×</button>'; }).join('') + '</div>';
+    h += lb('Base do cálculo:') + '<div style="display:flex;gap:6px;">' + [['', 'Valor do projeto'], ['vista', 'Valor à vista']].map(function (o) { return '<button type="button" onclick="' + fnSet + '(\'base\',\'' + o[0] + '\')" style="' + bt((q.bolBase || '') === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    h += lb('Entrada (R$) · em branco = 50%:') + '<div style="display:flex;gap:6px;"><input id="_stHelEnt" inputmode="decimal" placeholder="50% · R$ ' + fm(Math.round(b.total / 2 * 100) / 100) + '" value="' + (b.livre ? String(q.bolEnt).replace('.', ',') : '') + '" onchange="' + fnSet + '(\'ent\',this.value)" style="flex:1;min-width:0;padding:9px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.82rem;"><button type="button" onclick="' + fnSet + '(\'ent\',\'\')" style="' + bt(!b.livre).replace('flex:1;', '') + 'padding:9px 12px;">50%</button></div>';
+    h += lb('Quantos boletos:') + '<div style="display:flex;gap:6px;">' + [1, 2, 3, 4, 5].map(function (n) { var ok = n <= b.max; return '<button type="button" ' + (ok ? 'onclick="' + fnSet + '(\'n\',' + n + ')"' : 'disabled') + ' style="' + bt(n === b.n, ok) + '">' + n + '×</button>'; }).join('') + '</div>';
   }
   return '<div style="margin:-4px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--bd2);">' + h + '</div>';
 }
@@ -676,7 +677,7 @@ function _helenaBlocoHtml(q, idTel, acao, opcoes) {
   return '<div style="background:rgba(201,168,76,.07);border:1px solid var(--gold3,#C9A84C);border-radius:12px;padding:12px 14px;margin:10px 0 14px;">'
     + '<div style="font-size:.62rem;letter-spacing:1px;text-transform:uppercase;color:var(--gold);font-weight:800;margin-bottom:6px;">Combinado no orçamento</div>'
     + '<div style="font-size:.78rem;color:var(--tx);line-height:1.5;margin-bottom:10px;">' + escH(c.txt) + '</div>'
-    + (opcoes ? _helenaOpcoesHtml(q) : '')
+    + (opcoes ? _helenaOpcoesHtml(q, typeof opcoes === 'string' ? opcoes : null) : '')
     + '<div style="font-size:.62rem;color:var(--t3);margin-bottom:5px;">WhatsApp do cliente (pode colar do jeito que vem):</div>'
     + '<input id="' + idTel + '" type="tel" inputmode="tel" value="' + escH(q.tel || '') + '" placeholder="+55 74 99999-9999" style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.9rem;margin-bottom:9px;">'
     + '<button type="button" onclick="' + acao + '" style="width:100%;padding:13px;border-radius:11px;border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;font-family:Outfit,sans-serif;font-weight:800;font-size:.86rem;cursor:pointer;">' + (ja ? '🤖 Mandar de novo para a Helena' : '🤖 Cliente aceitou · Helena dá continuidade') + '</button>'
@@ -1124,6 +1125,7 @@ function _orcPainelPagamento(id, e){
     + '<div style="flex:1;"><div style="font-size:.6rem;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);">Falta</div><div style="font-size:.95rem;font-weight:800;color:'+(r.falta>0.005?'#e0a530':'#5dbf7a')+';margin-top:2px;">'+(r.falta>0.005?'R$ '+fm(r.falta):'Quitado ✓')+'</div></div></div>';
   h += '<div style="height:6px;border-radius:9px;background:var(--bd2);margin-top:12px;overflow:hidden;"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#3f9b5f,#5dbf7a);"></div></div>';
   h += '</div>';
+  if (r.pago < 0.005 && q.status !== 'concluido' && q.status !== 'entregue') h += _helenaBlocoHtml(q, '_pgHelTel', 'window._pgHelena()', 'window._pgHelSet');
   // histórico
   var pags = _orcPagamentos(q);
   if (pags.length) {
@@ -1168,6 +1170,15 @@ function _orcPainelPagamento(id, e){
   m.innerHTML = h;
   m.addEventListener('click', function(ev){ if (ev.target === m) m.remove(); });
   document.body.appendChild(m);
+  window._pgHelSet = function(kk, v){
+    if (kk === 'forma') q.formaPag = v; else if (kk === 'base') q.bolBase = v || ''; else if (kk === 'n') q.bolN = +v;
+    else if (kk === 'ent') { var x = parseFloat(String(v || '').replace(/[^\d,.]/g, '').replace(/\./g, '').replace(',', '.')); q.bolEnt = x > 0 ? Math.round(x * 100) / 100 : 0; }
+    if (q.formaPag === 'boleto') q.bolN = _boletoCalc(q).n; DB.sv();
+    var t = document.getElementById('_pgHelTel'), tv = t ? t.value : '', bx = m.firstElementChild, sc = bx ? bx.scrollTop : 0;
+    _orcPainelPagamento(q);
+    var nm = document.getElementById('_orcPagSheet'); if (nm) { var t2 = document.getElementById('_pgHelTel'); if (t2 && tv) t2.value = tv; if (nm.firstElementChild) nm.firstElementChild.scrollTop = sc; }
+  };
+  window._pgHelena = function(){ var t = document.getElementById('_pgHelTel'); if (!_helenaTel(t ? t.value : q.tel)) { toast('Cole o WhatsApp do cliente (com DDD)'); if (t) t.focus(); return; } _helenaAssumir(q, t.value, function(ok){ if (ok) { var sh = document.getElementById('_orcPagSheet'); if (sh) sh.remove(); if (q.status === 'pendente' || !q.status) _aceitarSolPeitSemEntrada(q); } }); };
 
   var lerValor = function(){
     var raw = String((document.getElementById('_pgValor')||{}).value||'').trim().replace(/[^\d,.-]/g,'');

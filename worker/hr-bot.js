@@ -16837,7 +16837,7 @@ async function processarPagamentoMP(env, idPag, opc = {}) {
   const ehSinal = !!(ped.sinal && ped.sinal.valor);
   const fmMP = FORMA_MP[pg.payment_type_id] || 'Pix', ehCart = /cart/i.test(fmMP); // v428: cartão/boleto pelo link
   await impReciboBot(env, ped.nome, pago, (FORMA_MP[pg.payment_type_id] || 'Pix') + (+pg.installments > 1 ? ' em ' + pg.installments + 'x' : '') + ' (Mercado Pago)', ped.projetoApp || (INTERESSES[ped.interesse] || ''), ehSinal ? [`Sinal|${ped.sinal.pct}%`, `Restante na entrega|R$ ${reais(ped.sinal.resto)}`] : []).catch(() => {}); // v301
-  if (ped.orcApp) await confEnfileirar(env, { tipo: 'orc_sinal', orcId: ped.orcApp, cliente: ped.nome || '', valor: pago, sinal: ehSinal }).catch(e => console.log('[BOT] orc_sinal:', e.message)); // v271: pagou → obra agendada no app
+  if (ped.orcApp || ped.qId) await confEnfileirar(env, { tipo: 'orc_sinal', orcId: ped.orcApp || ped.qId, cliente: ped.nome || '', valor: pago, sinal: ehSinal }).catch(e => console.log('[BOT] orc_sinal:', e.message)); // v271: pagou → obra agendada no app
   await avisarPagador(env, ped, pg, pago, opc).catch(e => console.log('[BOT] conferência do pagador:', e.message));
 
   // Entrada no financeiro (o app busca em /bot/financas) e no "Pix recebido" do fechamento do dia
