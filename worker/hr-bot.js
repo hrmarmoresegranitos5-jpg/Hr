@@ -1,3 +1,4 @@
+// v530 (08/12/2026): ponto — dia que já passou com só entrada + "saída para o almoço" depois das 14h vira entrada + SAÍDA (pegou direto, sem almoço); corrige os últimos 20 dias de todos uma vez
 // v529 (08/12/2026): HR Ponto — o quadro da quinzena/decêndio mostra o SALDO (trabalhei − esperado) em vez de só somar as horas a mais (Gibson via +10h12 com saldo de +2h04)
 // v528 (08/12/2026): app HR Ponto — pontos sem número quebrado (21,6 e não 21.599999999999998) e com vírgula; tarefa de serviço já entregue some de "Minhas tarefas"
 // v527 (08/12/2026): ponto de 02/12 com os horários de verdade (batidas offline do celular, tentativas fora da oficina avisadas ao dono e o que cada um disse à Helena) no lugar dos aproximados
@@ -8149,6 +8150,7 @@ async function lembretesDono(env) {
   if (mudou) await env.HR_KV.put('lemb:dono', JSON.stringify(l.filter(x => !x.feito || agora - x.ts < 3600000)));
 }
 async function pedirAvaliacoes(env) {
+  await pontoSaidaDiretaRotina(env).catch(e => console.log('[PONTO] saída direta:', e.message)); // v530
   // v528: correções únicas de 08/12 PRIMEIRO (no fim da fila podiam não rodar se a rotina estourasse o tempo); depois de feitas, só checam uma chave
   await aprovRestaurarRecusas(env).catch(e => console.log('[APROV] restaurar:', e.message)); // v520
   await ponto0212Corrigir(env).catch(e => console.log('[PONTO0212]', e.message)); // v526
@@ -35852,6 +35854,23 @@ async function pontoResumo(env, funcId, hoje) {
   let r = null; try { r = JSON.parse((await env.HR_KV.get('ponto:res:' + funcId)) || 'null'); } catch (_) {}
   const per = (r && r.di <= hoje && r.df >= hoje) ? r : Object.assign(pontoPeriodoPadrao(hoje), { dias: {} });
   return pontoResumoDe(env, funcId, per, hoje);
+}
+// v530: "pegou direto" — num dia que já passou, a última batida é uma "saída para o almoço" depois das 14h, sem volta e sem saída:
+//   ele foi embora sem almoçar e o app chamou a 2ª batida de almoço (Gibson 07/12: 06:51 e 15:11 → contava −8h). Vira SAÍDA.
+async function pontoSaidaDireta(env, d, funcId) {
+  const k = `ponto:d:${d}:${funcId}`, l = await pontoDia(env, d, funcId), v = l.filter(b => b.status !== 'recusada');
+  const al = v.filter(b => b.tipo === 'saida_almoco');
+  if (al.length !== 1 || v.some(b => b.tipo === 'volta_almoco' || b.tipo === 'saida') || !v.some(b => b.tipo === 'entrada')) return false;
+  const b = al[0]; if (pontoMin(b.hora) < 14 * 60) return false;
+  b.tipo = 'saida'; b.motivo = (b.motivo ? b.motivo + ' · ' : '') + 'era a saída (pegou direto, sem almoço)'; b.ajusteAuto = 530;
+  await env.HR_KV.put(k, JSON.stringify(l), { expirationTtl: PONTO_TTL }); return true;
+}
+async function pontoSaidaDiretaRotina(env) {
+  const hoje = dataBahia(), ontem = dataBahia(-1), cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return;
+  const dias = (await umaVez(env, 'fix:saidadireta530', 400)) ? Array.from({ length: 20 }, (_, i) => dataBahia(-(i + 1))) : (await umaVez(env, 'saidadireta:' + ontem, 3)) ? [ontem] : [];
+  if (!dias.length) return; const feitos = [];
+  for (const f of cfg.funcs) for (const d of dias) if (d < hoje && await pontoSaidaDireta(env, d, f.id).catch(() => false)) feitos.push(`${(apelidoFunc(cfg, f) || f.nome).split(' ')[0]} ${d.slice(8)}/${d.slice(5, 7)}`);
+  if (feitos.length) await pontoAvisarDono(env, `🕔 Ponto: a 2ª batida do dia era a *saída* (foi direto, sem almoço) e estava como almoço: ${feitos.join(', ')}. Corrigi — o dia deixou de contar como horas a menos.`).catch(() => {});
 }
 async function pontoResumoDe(env, funcId, per, hoje) {
   const dias = []; let d = per.di, tF = 0, tE = 0, tX = 0, tM = 0, temEsp = false; // v529: tM = horas a menos nos dias já fechados
