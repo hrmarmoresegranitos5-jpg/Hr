@@ -1,4 +1,9 @@
 // v509 (08/12/2026): orçamento de soleira/peitoril com "hoje às 14h" dito depois das 14h vale entrega HOJE (antes recusava e a Helena se perdia, perguntando o prazo 3 vezes); "ação concluída no aplicativo" não chega mais em dobro
+// v523 (08/12/2026): "já está anotado" com trabalho a mais → o Sr. Hangel decide com um toque (+1/+2/não); repetição da mesma mensagem não incomoda
+// v522 (08/12/2026): PONTOS POR DIA DE TRABALHO (ferramenta pontos_extra; KV pts:extra entra na meta) e CORREÇÃO ÚNICA: aprova o que estava parado, túmulo de Francis Ramos (02/12) = 5 pts para Gibson, Jefferson e Hugo, auditoria de 30 dias de cada um lançando o que faltou
+// v521 (08/12/2026): PERFIL DE FUNÇÕES QUE APRENDE — regra nova (Fabrício corta tudo; Lucas acabamento e ajuda no corte; Jefferson acabamento + entrega/instalação com o Gibson; Gibson 45°/rebaixo/cuba + instalação; Hugo só 45°/rebaixo/cuba); aprende com o que é aprovado (60 dias); a Helena usa o perfil para entender a etapa e pontuar; aviso ao dono quando foge da função; tela no app (/bot/equipe/funcoes)
+// v520b (08/12/2026): áudio da equipe lido duas vezes não volta mais vazio (transcrição guardada); "faltam 21.599999999999998 pontos" virou "faltam 21,6"
+// v520 (08/12/2026): PONTOS DA EQUIPE — a aprovação não recusa mais sozinha o registro pendente de outra pessoa/etapa (ex.: fabricação do Hugo recusada quando entrava o acabamento do Lucas); recusas erradas dos últimos 45 dias voltam para "esperando aprovação" com aviso ao dono; serviço com etapa da equipe fica guardado 75 dias (antes sumia em 14/30 dias e levava os pontos do mês)
 // v493 (06/12/2026): HELENA NA TELA (com a FOTO da Helena animada: respira, mexe a cabeça, pisca e abre a boca no ritmo da voz; de Natal em dezembro; desenho animado de reserva) — página /helena (link pelo comando "link da helena") para usar num celular velho, tablet ou PC: "Helena, ..." por voz (reconhecimento do próprio aparelho, grátis) ou microfone/escrita; mesma inteligência do WhatsApp, resposta em texto e na voz dela.
 // v492 (06/12/2026): GASTAR MENOS COM A OPENAI — cache das instruções (mesma chave + 24 h de retenção, com recuo automático), pergunta simples do dono vai para o gpt-4.1-mini (volta ao principal se não resolver ou se precisar mudar algo), preço certo do gpt-4.1 e do cache no relatório, alerta de gasto alto no mesmo dia.
 // v491 (06/12/2026): PAINEL DE GASTOS DA IA — gasto por função e por serviço (link "painel de gastos"), resumo semanal de gastos toda segunda no WhatsApp ("gastos da semana"), legenda palavra por palavra no vídeo do dia (tempos da voz da Helena pelo Whisper da Cloudflare).
@@ -3127,6 +3132,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^acbd\|/.test(id)) return prodAcabBotao(env, from, id); // v481
   if (/^apv\|/.test(id)) return aprovBotao(env, from, id); // v339
   if (/^audf\|/.test(id)) return auditFaltBotao(env, from, id); // v365
+  if (/^pxa\|/.test(id)) return ptsExtraBotao(env, from, id); // v523
   if (id === 'apv_tudo') return aprovComandoDono(env, from, 'aprovar tudo'); // v346
   if (/^plx\|/.test(id)) return prodLixoBotao(env, from, id); // v349
   if (/^cor_(env|no)\|/.test(id)) return corridaBotao(env, from, id); // v355
@@ -3450,7 +3456,7 @@ async function ouvirAudio(env, from, m, dono = true) {
   try {
     const id = m.audio?.id;
     if (!id) throw new Error('áudio sem identificador');
-    if (await env.HR_KV.get('aud:' + id).catch(() => null)) return null; await env.HR_KV.put('aud:' + id, '1', { expirationTtl: 86400 }).catch(() => {}); // v365: o WhatsApp reenviou o mesmo áudio (respondia "Mensagem entendida" duas vezes)
+    { const ja = await env.HR_KV.get('aud:' + id).catch(() => null); if (ja && ja !== '1') return ja; if (ja) return null; } await env.HR_KV.put('aud:' + id, '1', { expirationTtl: 86400 }).catch(() => {}); // v365: o WhatsApp reenviou o mesmo áudio (respondia "Mensagem entendida" duas vezes) · v520b: já transcrito → devolve o texto guardado (a 2ª leitura do mesmo áudio voltava vazia e o funcionário ouvia "só consigo ler texto e áudio")
     const { buf } = await baixarMidia(env, id);
     if (buf.byteLength > VOZ_MAX_BYTES) {
       await enviar(env, from, dono ? 'Sr. Hangel, esse áudio é grande demais. Poderia enviar um mais curto?' : 'Esse áudio é grande demais. Poderia enviar um mais curto?');
@@ -3489,6 +3495,7 @@ async function ouvirAudio(env, from, m, dono = true) {
     texto = await vozCorrigirNomes(env, texto, from, dono).catch(e => { console.log('[VOZ] nomes:', e.message); return texto; }); // v347: barulho da fábrica → nome de cliente mal ouvido ("caput boy" = Caco Bola)
     // mostra o que foi entendido (importante para conferir valores)
     if (dono) await enviar(env, from, `_Mensagem entendida: “${texto.slice(0, 600)}”_`);
+    await env.HR_KV.put('aud:' + id, texto.slice(0, 4000), { expirationTtl: 86400 }).catch(() => {}); // v520b
     return texto;
   } catch (e) {
     console.log('[BOT] áudio:', e.message);
@@ -8164,6 +8171,8 @@ async function pedirAvaliacoes(env) {
   await auditRotina(env).catch(e => console.log('[AUDIT] rotina:', e.message)); // v365
   await helenaAuditoriaRotina(env).catch(e => console.log('[FALHA] auditoria:', e.message)); // v329
   await aprovLembrete(env).catch(e => console.log('[APROV] lembrete:', e.message)); // v346
+  await aprovRestaurarRecusas(env).catch(e => console.log('[APROV] restaurar:', e.message)); // v520
+  if (await env.HR_KV.get('aprov:restaura:v520')) await pontosCorrecaoV504(env).catch(e => console.log('[V504]', e.message)); // v522: depois da devolução das recusas
   await prodLixoChecar(env).catch(e => console.log('[LIXO]', e.message)); // v349
   await siteDetRotina(env).catch(e => console.log('[DET] rotina:', e.message)); // v359
   await crmRotina(env).catch(e => console.log('[CRM] rotina:', e.message)); // v363
@@ -9405,7 +9414,7 @@ function pedCasaTxt(p, texto) { // quantas pistas de peça/pedra do texto o pedi
 // pedidos abertos que batem com a peça e a pedra que ele falou (sem conflito e com pelo menos uma pista)
 function pedPorItemPedra(lista, texto) { const ok = lista.filter(p => !pedConflitoTxt(p, texto)).map(p => ({ p, n: pedCasaTxt(p, texto) })).filter(x => x.n > 0), mx = Math.max(0, ...ok.map(x => x.n)); return ok.filter(x => x.n === mx).map(x => x.p); }
 // "Peitoril finalizadosn", "?", "cortado" não são nome de cliente
-const NAO_NOME = /^(soleir|peitor|lavat|banheir|cozinh|bancad|escad|degra|gourmet|rodap|nicho|tampo|front|pecas?$|pedra|granit|marmor|finaliz|termin|pront|cortad|corte|cortei|acaba|polid|polimen|instal|entreg|feit[oa]s?$|beleza|certo$|isso$|esse$|essa$|aqui$|hoje$|ontem$|servic|foto|mesa$|ilha$|pia$|sim$|nao$|blz$|foi$|esta$)/;
+const NAO_NOME = /^(soleir|peitor|lavat|banheir|cozinh|bancad|escad|degra|gourmet|rodap|nicho|tampo|front|pecas?$|pedra|granit|marmor|finaliz|termin|pront|cortad|corte|cortei|acaba|polid|polimen|instal|entreg|feit[oa]s?$|beleza|certo$|isso$|esse$|essa$|aqui$|hoje$|ontem$|servic|foto|mesa$|ilha$|pia$|sim$|nao$|blz$|foi$|esta$|inicia|inicie|comec|hangel|giliard|senhor$|confer|deu$|mesmo$|duas?$|dois$|tres$|outr[ao]s?$|todos?$|todas?$|tudo$|balca|pratel|pratil|divisor|cubas?$|placa|tumul|jazig|cruz$|frotao|frotoe)/; // v523: "Iniciando", "Deu mesmo", "Duas Fabio", "senhor Hangel" viravam cliente
 function nomesNaLeg(t) { return normaliza(String(t || '')).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && nomeClienteValido(w) && !/^(servic|finaliz|termin|pront|cortad|instal|estal|entreg|acabad|pecas?|peca|nicho|churras|balcao|bancada|lavator|soleir|peitor|cozinha|banheir|escada|frontao|sainha|errad|ponto|meus?|hoje|ontem|agora|fotos?|ainda|tudo|todos?|esse|essa|isso|aqui|obra|cliente|casa|dona|seu|senhor|corte|cortei|monta|ilha|mesa|pias?|cuba|area|gourmet|lavabo|pedra|granito|marmore|quartz)/.test(w)); } // v364: nomes de cliente citados na legenda
 function nomeClienteValido(q) { const ws = normaliza(String(q || '')).split(/[^a-z0-9]+/).filter(w => w.length >= 3); return ws.some(w => !NAO_NOME.test(w) && !PEDRA_PAL.has(PEDRA_EQ(w)) && !NOME_COMUM.has(w)); }
 function acharPorNome(lista, texto) {
@@ -9568,7 +9577,7 @@ async function producaoFuncionario(env, f, from, texto, idB, nome) {
     }
     if (!ach.length && !nomeMelhores(await pedidosProducao(env, p => !p.entregueEm).catch(() => []), tkT).length) { const ppS = pedPorItemPedra(await pedidosProducao(env, p => !p.entregueEm && p.status !== 'recusado' && !(/\bcort/.test(msg) && p.corteEm) && !(p.fabProntoEm && !pedComplexo(p) && !(String(p.acabResp) === String(f.id) && !p.acabEm))).catch(() => []), texto); if (ppS.length === 1 && pedCasaTxt(ppS[0], texto) >= 2) ach = ppS; } // v335: peça E pedra batem com um só serviço ("um balcão do verde ubatuba cortado") → é ele
     if (!ach.length) { const tkF = tokensPedra(texto).filter(w => nomeClienteValido(w)), jaF = (await pedidosProducao(env, p => Date.now() - (p.entregueEm || p.fabProntoEm || p.prontoEm || Date.now()) < 7 * 86400000 && nomeNota(p.nome, tkF) > 0).catch(() => [])).map(p => ({ p, l: (p.prodLog || []).filter(x => (x.por || []).map(String).includes(String(f.id)) && x.e !== 'inicio').pop() || (String(p.corteFeitoPor) === String(f.id) && p.corteEm ? { e: 'corte', ts: p.corteEm } : String(p.fabFeitoPor) === String(f.id) && p.fabProntoEm ? { e: 'fabricacao', ts: p.fabProntoEm } : null) })).filter(x => x.l)[0]; // v325: falou de um cliente que ele já fez → já contou
-      if (jaF) { await enviar(env, from, `${nome}, o ${ETAPA_NOME2[jaF.l.e] || jaF.l.e} de *${jaF.p.nome}* já está anotado para você (${dataBR(diaDe(jaF.l.ts)).slice(0, 5)}), valendo ${vPt(ptsEtapa(jaF.p, jaF.l.e, jaF.l.ts))} ponto(s). Se foi outra parte, me diga o que faltava (ex.: _cortei mais 2 peitoris do Jacó_).`); return true; }
+      if (jaF) { await enviar(env, from, `${nome}, o ${ETAPA_NOME2[jaF.l.e] || jaF.l.e} de *${jaF.p.nome}* já está anotado para você (${dataBR(diaDe(jaF.l.ts)).slice(0, 5)}), valendo ${vPt(ptsEtapa(jaF.p, jaF.l.e, jaF.l.ts))} ponto(s). Se foi trabalho a mais (peça que não estava no projeto), passei para o Sr. Hangel decidir os pontos.`); await ptsExtraPerguntar(env, f, texto, jaF.p, jaF.l).catch(e => console.log('[PXA]', e.message)); return true; }
       const ppAll = pedPorItemPedra(await pedidosProducao(env, p => !p.entregueEm && p.status !== 'recusado'), texto), pFeito = p => (!pedComplexo(p) && (p.fabProntoEm || p.prontoEm) && !(p.acabResp && String(p.acabResp) === String(f.id) && !p.acabEm)) || (/\bcort/.test(msg) && p.corteEm), pp = ppAll.filter(p => !pFeito(p)); // v335: "cortado" não oferece o que já foi cortado // v326: o que já está pronto não vira botão
       if (!pp.length && ppAll.length === 1) { let fp = null; try { fp = JSON.parse((await env.HR_KV.get('prod:fotopend:' + ultimos8(from))) || 'null'); } catch (_) {} if (fp && fp.mid) { await fotosNoPedido(env, ppAll[0].id, fp.mids || [fp.mid], String(f.id)).catch(() => {}); await env.HR_KV.delete('prod:fotopend:' + ultimos8(from)); }
         await enviar(env, from, `${nome}, *${ppAll[0].nome}* (${resumoPecas(ppAll[0])}) já estava pronto e anotado.${fp && fp.mid ? ' Guardei a foto no pedido.' : ''} Se é de outro cliente, me diga o nome.`); return true; } // v323: pela peça e pela pedra que ele falou → pergunta, nunca marca sozinho
@@ -9585,7 +9594,7 @@ async function producaoFuncionario(env, f, from, texto, idB, nome) {
       const lOk = l.filter(p => !pedConflitoTxt(p, texto)), jaNomeado = tokensPedra(texto).filter(w => nomeClienteValido(w)).some(w => w.length >= 3) && (await pedidosProducao(env, p => Date.now() - (p.entregueEm || p.fabProntoEm || p.prontoEm || Date.now()) < 7 * 86400000 && nomeClienteValido(p.nome) && nomeNota(p.nome, tokensPedra(texto).filter(w => nomeClienteValido(w))) > 0).catch(() => [])).length > 0; // v325: não oferece serviço de outra peça/pedra; se ele citou um cliente já feito, diz que já contou
       if (lOk.length && !jaNomeado && !env._qualcliJa) { await env.HR_KV.put('prod:qualcli:' + ultimos8(from), JSON.stringify({ texto, em: Date.now() }), { expirationTtl: 1200 }); await enviarComBotoes(env, from, `${nome}, de qual cliente é?`, lOk.slice(0, 3).map(p => ({ id: 'fpr|' + p.id, titulo: String(p.nome || 'cliente').slice(0, 20) }))); } else { // v308: já tinha feito (mensagem repetida) → diz que já contou, em vez de "não achei ficha"
         const tkR = tokensPedra(texto).filter(w => nomeClienteValido(w)), feitos = (tkR.length ? await pedidosProducao(env, p => Date.now() - (p.entregueEm || p.fabProntoEm || p.prontoEm || Date.now()) < 7 * 86400000 && nomeNota(p.nome, tkR) > 0).catch(() => []) : []).filter(p => nomeClienteValido(p.nome)).map(p => ({ p, l: (p.prodLog || []).filter(x => (x.por || []).map(String).includes(String(f.id)) && x.e !== 'inicio').pop() || (String(p.corteFeitoPor) === String(f.id) && p.corteEm ? { e: 'corte', ts: p.corteEm } : String(p.fabFeitoPor) === String(f.id) && p.fabProntoEm ? { e: 'fabricacao', ts: p.fabProntoEm } : null) })).filter(x => x.l)[0];
-        if (feitos) await enviar(env, from, `${nome}, o ${ETAPA_NOME2[feitos.l.e] || feitos.l.e} de *${feitos.p.nome}* já está anotado para você (${dataBR(diaDe(feitos.l.ts)).slice(0, 5)}), valendo ${vPt(ptsEtapa(feitos.p, feitos.l.e, feitos.l.ts))} ponto(s). Não precisa mandar de novo.`);
+        if (feitos) { await enviar(env, from, `${nome}, o ${ETAPA_NOME2[feitos.l.e] || feitos.l.e} de *${feitos.p.nome}* já está anotado para você (${dataBR(diaDe(feitos.l.ts)).slice(0, 5)}), valendo ${vPt(ptsEtapa(feitos.p, feitos.l.e, feitos.l.ts))} ponto(s). Se foi trabalho a mais, passei para o Sr. Hangel decidir os pontos.`); await ptsExtraPerguntar(env, f, texto, feitos.p, feitos.l).catch(e => console.log('[PXA]', e.message)); }
         else if (env._fotoLeg) env._fotoNaoAchou = 1; else await enviar(env, from, `${nome}, não achei esse serviço na produção. Me diga de qual cliente é e o que você fez (ex.: _cortei os peitoris do Jacó_) que eu confiro com o Sr. Hangel.`); } return true; } // v326: com foto, quem pergunta é a lista da foto
     if (/\s(e|tambem)\s/.test(msg)) { const todosN = l.filter(p => nomeNota(p.nome, tkT) > 0); if (todosN.length > 1 && todosN.length <= 4) ach = todosN; } // v327: "terminei o Jacó e o Cássio" (um nome exato e outro parecido) → os dois
     if (ach.length > 1 && ach.length <= 4 && ach.every(p => nomeNota(p.nome, tkT) > 0) && /\b(e|os dois|as duas|todos|todas|tambem)\b/.test(msg)) { // v215: "terminei o do Wesley e o do Caveira"
@@ -11993,12 +12002,135 @@ async function rotaGarantias(req, env, url) {
 //   fichas; serviço com 45°/cuba/bancada passa pelo Hugo depois do corte; instalação com cuba/45° vai ao Gibson.
 // ═════════════════════════════════════════════════════════════════════════════
 // v482 (regra do Sr. Hangel, 05/12/2026): Fabrício corta tudo; sainhas/45°/cuba = Gibson ou Hugo; frontões e acabamento = Lucas ou Jefferson
-const FUNC_PADRAO = { fabricio: ['corte'], lucas: ['acabamento'], hugo: ['fabricacao', '45', 'cuba', 'rebaixo'], gibson: ['instalacao', 'entrega', 'fabricacao', '45', 'cuba', 'rebaixo'], jefferson: ['instalacao', 'entrega', 'acabamento'] };
-async function funcoesRegra482(env) { // aplica a regra uma vez por cima do que estava salvo
-  if (await env.HR_KV.get('fix:func482')) return; const cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return;
-  let m = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; } catch (_) {}
-  for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); if (FUNC_PADRAO[pn]) m[f.id] = FUNC_PADRAO[pn].slice(); }
-  await env.HR_KV.put('equipe:funcoes', JSON.stringify(m)); await env.HR_KV.put('fix:func482', '1');
+// v521 (regra do Sr. Hangel, 08/12/2026): Fabrício corta todas as pedras e leva para a bancada; Lucas faz acabamento e às vezes ajuda o Fabrício no corte;
+//   Jefferson faz acabamento e vai nas entregas/instalações com o Gibson; Gibson faz 45°, rebaixo e cuba e instala/entrega; Hugo fica só no 45°, rebaixo e cuba
+const FUNC_PADRAO = { fabricio: ['corte'], lucas: ['acabamento'], hugo: ['fabricacao', '45', 'cuba', 'rebaixo'], gibson: ['fabricacao', '45', 'cuba', 'rebaixo', 'instalacao', 'entrega'], jefferson: ['acabamento', 'instalacao', 'entrega'] };
+const FUNC_AJUDA_PADRAO = { lucas: ['corte'] }; // v521: "às vezes ajuda" — conta como função dele, mas o bot não distribui esse serviço para ele
+async function funcoesRegra482(env) { // aplica a regra uma vez por cima do que estava salvo (v521: regra nova, com a ajuda)
+  if (await env.HR_KV.get('fix:func503')) return; const cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return;
+  let m = {}, a = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; a = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+  for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); if (FUNC_PADRAO[pn]) m[f.id] = FUNC_PADRAO[pn].slice(); if (FUNC_PADRAO[pn]) a[f.id] = (FUNC_AJUDA_PADRAO[pn] || []).slice(); }
+  await env.HR_KV.put('equipe:funcoes', JSON.stringify(m)); await env.HR_KV.put('equipe:ajuda', JSON.stringify(a)); await env.HR_KV.put('fix:func503', '1');
+}
+// ═══ v522: PONTOS POR DIA DE TRABALHO / PONTOS EXTRAS ═══
+// Serviço que não está no sistema (ou que levou o dia todo, como um túmulo fora da cidade): o Sr. Hangel dá os pontos direto.
+// Régua: 1 ponto ≈ reguaH horas (1,6 h em dez/2026) → dia inteiro (8 h) = 5 pontos.
+async function ptsExtraLer(env) { if (env._ptsExtra) return env._ptsExtra; let l = []; try { l = JSON.parse((await env.HR_KV.get('pts:extra')) || '[]') || []; } catch (_) {} return (env._ptsExtra = Array.isArray(l) ? l : []); }
+async function ptsExtraAdd(env, itens) { let l = []; try { l = JSON.parse((await env.HR_KV.get('pts:extra')) || '[]') || []; } catch (_) {} l.push(...itens); await env.HR_KV.put('pts:extra', JSON.stringify(l.slice(-800))); env._ptsExtra = null; }
+async function pontosExtraTool(env, a) {
+  const cfg = await pontoCfg(env), nomes = (Array.isArray(a.funcionarios) ? a.funcionarios : [a.funcionarios]).filter(Boolean), fs = [];
+  for (const nm of nomes) { const f = eqFuncPorNomeTexto(cfg, String(nm)); if (!f) return { erro: true, texto: `Não achei "${nm}" na equipe.` }; fs.push(f); }
+  if (!fs.length) return { erro: true, texto: 'Diga para quem são os pontos.' };
+  const ts = a.data && /^\d{4}-\d{2}-\d{2}$/.test(a.data) ? Date.parse(a.data + 'T12:00:00-03:00') : Date.now();
+  const pts = +a.pontos > 0 ? Math.round(+a.pontos * 10) / 10 : +a.horas > 0 ? Math.round(+a.horas / reguaH(ts) * 10) / 10 : 0;
+  if (!pts) return { erro: true, texto: 'Diga quantos pontos ou quantas horas de trabalho.' };
+  const motivo = String(a.motivo || 'dia de trabalho').slice(0, 80), id = estId(6);
+  await ptsExtraAdd(env, fs.map(f => ({ id, fid: String(f.id), pts, ts, motivo, cliente: String(a.cliente || '').slice(0, 50), em: Date.now() })));
+  const passado = diaDe(ts) < semIni(dataBahia());
+  for (const f of fs) { if (passado) { const tel = await respTel(env, f.id).catch(() => ''); if (tel) await eqTexto(env, tel, `⭐ *+${vPt(pts)} ponto(s)*, ${apelidoFunc(cfg, f) || f.nome.split(' ')[0]}! ${motivo}${a.cliente ? ' · ' + a.cliente : ''} (${dataBR(diaDe(ts)).slice(0, 5)}). Já conta no seu mês.`).catch(() => {}); continue; }
+    (env._ptsRotulo = env._ptsRotulo || {})[String(f.id)] = { tipo: motivo, nome: a.cliente || motivo, dia: diaDe(ts) }; await metaChecar(env, String(f.id)).catch(() => {}); }
+  return { texto: `Lancei ${vPt(pts)} ponto(s) para cada um (${fs.map(f => apelidoFunc(cfg, f) || f.nome.split(' ')[0]).join(', ')}) — ${motivo}, dia ${dataBR(diaDe(ts))}. Eles foram avisados. Confirme em UMA frase.` };
+}
+// v523: "JÁ ESTÁ ANOTADO" COM TRABALHO A MAIS — a etapa do serviço já contou inteira, mas ele diz que fez mais (peça fora do projeto, cuba, prateleira):
+//   o dono decide com um toque (+1 / +2 / +4 / não). Mensagem repetida da mesma coisa (até 3 h depois, sem nada novo) não incomoda o dono.
+async function ptsExtraPerguntar(env, f, texto, p, l) {
+  const n = normaliza(texto), novo = /(\d+|duas?|dois|tres|mais|outr[ao]s?|resto|restante|segund[ao]|cubas?|pratileiras?|prateleiras?|pes?|nichos?|frontoe?s|frontao|saias?|sainhas?|divisorias?|rodapes?)\b/.test(n);
+  if (!novo && Date.now() - (l.ts || 0) < 3 * 3600000) return; // só repetiu
+  const k = 'pxa:' + f.id + ':' + p.id + ':' + diaDe(Date.now()); if (await env.HR_KV.get(k)) return; await env.HR_KV.put(k, '1', { expirationTtl: 2 * 86400 });
+  const cfg = await pontoCfg(env), nm = apelidoFunc(cfg, f) || f.nome.split(' ')[0], base = `pxa|${f.id}|${p.id}`;
+  await enviarComBotoes(env, numeroDono(env), `➕ *${nm}* disse: _"${String(texto).slice(0, 160)}"_\nO ${ETAPA_NOME2[l.e] || l.e} de *${p.nome}* já tinha contado inteiro para ele (${vPt(ptsEtapa(p, l.e, l.ts))} pts). Se foi trabalho a mais (fora do projeto), quanto vale?\n_(1 ponto ≈ ${vPt(reguaH(Date.now()))} h)_`,
+    [{ id: base + '|1', titulo: '+1 ponto' }, { id: base + '|2', titulo: '+2 pontos' }, { id: base + '|0', titulo: 'Não, já contou' }]);
+}
+async function ptsExtraBotao(env, from, id) {
+  const [, fid, pid, v] = id.split('|'), pts = +v || 0, k = 'pxad:' + fid + ':' + pid + ':' + diaDe(Date.now());
+  if (await env.HR_KV.get(k)) { await enviar(env, from, 'Esse já foi decidido.'); return true; } await env.HR_KV.put(k, '1', { expirationTtl: 3 * 86400 });
+  const cfg = await pontoCfg(env), f = (cfg.funcs || []).find(x => String(x.id) === String(fid)), p = await lerPedido(env, pid).catch(() => null), nm = f ? (apelidoFunc(cfg, f) || f.nome.split(' ')[0]) : 'funcionário';
+  if (!pts) { await enviar(env, from, `Certo, não dei pontos a mais para ${nm}.`); return true; }
+  const r = await pontosExtraTool(env, { funcionarios: [f ? f.nome : fid], pontos: pts, motivo: 'trabalho a mais', cliente: p ? p.nome : '' });
+  await enviar(env, from, r.erro ? r.texto : `✅ +${vPt(pts)} ponto(s) para ${nm} (trabalho a mais${p ? ' · ' + p.nome : ''}). Ele foi avisado.`); return true;
+}
+// v522: correção única dos pontos que não contaram (roda sozinha, em partes, de dia, depois da publicação)
+async function pontosCorrecaoV504(env) {
+  const ag = agoraBahia(); if (ag.min < 7 * 60 || ag.min > 20 * 60) return;
+  if (await env.HR_KV.get('fix:v522:fim')) return;
+  const avisa = t => enviar(env, numeroDono(env), t).catch(() => {}), cfg = await pontoCfg(env);
+  // 1) tudo o que estava esperando aprovação (inclui as recusas erradas devolvidas pela v520)
+  if (!(await env.HR_KV.get('fix:v522:aprov'))) { if (!(await travaEnvio(env, 'fix:v522:aprov'))) return; await env.HR_KV.put('fix:v522:aprov', '1');
+    const l = (await aprovListar(env, 30)).filter(x => x.st === 0);
+    const r = l.length ? await aprovDecidir(env, l.map(x => ({ pid: x.pid, apId: x.apId, ok: true }))) : { aprovados: 0 };
+    await avisa(`🔧 *Correção dos pontos da equipe* (o senhor pediu)
+
+1/3 — Aprovei ${r.aprovados} registro(s) que estavam parados esperando aprovação. Os pontos entraram e cada um foi avisado.`); return; }
+  // 2) túmulo de Francis Ramos (02/12): dia inteiro fora da cidade = 5 pontos para Gibson, Jefferson e Hugo
+  if (!(await env.HR_KV.get('fix:v522:tum'))) { if (!(await travaEnvio(env, 'fix:v522:tum'))) return; await env.HR_KV.put('fix:v522:tum', '1');
+    const ts = Date.parse('2026-12-02T12:00:00-03:00'), L = [];
+    const ped = (await pedidosProducao(env, p => /franc/.test(normaliza(p.nome || '')) && /ramos/.test(normaliza(p.nome || ''))).catch(() => []))[0];
+    if (ped) { ped.prodLog = Array.isArray(ped.prodLog) ? ped.prodLog : []; const tinha = ped.prodLog.some(x => ['instalacao', 'entrega'].includes(x.e)) || ped.entFeitoPor;
+      if (tinha) { for (const e of ['instalacao', 'entrega']) ped.prodLog.push({ e: 'anulado', alvo: e, quem: '', ate: Date.now(), ts: Date.now(), motivo: 'trocado pelos pontos do dia de instalação do túmulo', dono: 1 }); env._aprovando = 1; await salvarPedido(env, ped); env._aprovando = 0; L.push(`Os pontos pequenos da instalação de "${ped.nome}" (0,5) saíram e foram trocados pelo dia inteiro.`); } }
+    else L.push('O serviço de Francis Ramos não está na produção: lancei os pontos direto, como dia de trabalho.');
+    const ids = ['gibson', 'jefferson', 'hugo'].map(n => (cfg.funcs || []).find(f => normaliza(String(f.nome).split(' ')[0]) === n)).filter(Boolean);
+    const pts = Math.round(8 / reguaH(ts) * 10) / 10;
+    if (ids.length) { await ptsExtraAdd(env, ids.map(f => ({ id: 'tumFR', fid: String(f.id), pts, ts, motivo: 'instalação do túmulo de Francis Ramos (dia inteiro fora da cidade)', cliente: 'Francis Ramos', em: Date.now() })));
+      for (const f of ids) { const tel = await respTel(env, f.id).catch(() => ''); if (tel) await eqTexto(env, tel, `⭐ *+${vPt(pts)} pontos*, ${apelidoFunc(cfg, f) || f.nome.split(' ')[0]}! Instalação do túmulo de *Francis Ramos* (quarta, 02/12 — o dia inteiro fora da cidade). Já conta no seu mês.`).catch(() => {}); } }
+    await avisa(`2/3 — Túmulo de *Francis Ramos* (quarta, 02/12): dia inteiro fora da cidade = 8 h = *${vPt(pts)} pontos para cada um*: ${ids.map(f => f.nome.split(' ')[0]).join(', ')}.
+${L.join('\n')}
+_Se quiser outro valor: "dá mais 2 pontos ao Gibson pelo túmulo do Francis"._`); return; }
+  // 3) auditoria de 30 dias: o que cada um disse que fez e não pontuou → lança (um funcionário por vez)
+  for (const f of (cfg.funcs || [])) { if (!f.tel || f.ativo === false) continue; const k = 'fix:v522:aud:' + f.id; if (await env.HR_KV.get(k)) continue; if (!(await travaEnvio(env, k))) return; await env.HR_KV.put(k, 'run', { expirationTtl: 900 }); // se cair no meio, refaz depois de 15 min (o lançamento não duplica: "já tinha")
+    const nm = apelidoFunc(cfg, f) || f.nome.split(' ')[0];
+    try { const r = await auditarFunc(env, f, 30);
+      if (!r.falt.length) { await env.HR_KV.put(k, '1'); await avisa(`3/3 — ${nm}: conferi a conversa de 30 dias, nada ficou sem ponto.`); return; }
+      const kk = estId(8); await env.HR_KV.put('audf:' + kk, JSON.stringify({ fid: r.fid, falt: r.falt, em: Date.now() }), { expirationTtl: 3 * 86400 });
+      await avisa(`3/3 — ${nm}: achei ${r.falt.length} tarefa(s) que ele disse e não pontuaram:
+${r.falt.map((x, i) => `${i + 1}. ${x.data || ''} · ${x.cliente} · ${ETAPA_NOME2[x.etapa]}${x.item ? ' (' + x.item + ')' : ''}`).join('\n')}
+Lançando agora:`);
+      await auditFaltBotao(env, numeroDono(env), 'audf|' + kk + '|s');
+      await env.HR_KV.put(k, '1');
+    } catch (e) { await env.HR_KV.put(k, '1'); console.log('[V504] audit', nm, e.message); await avisa(`3/3 — ${nm}: a conferência falhou (${String(e.message).slice(0, 80)}). Peça depois: auditar pontos do ${nm}.`); }
+    return; }
+  await env.HR_KV.put('fix:v522:fim', '1');
+  await avisa('✅ Correção dos pontos terminada. Se algum lançamento ficou errado: "anula o (etapa) do (cliente) do (funcionário)".');
+}
+// ═══ v521: PERFIL DE FUNÇÕES QUE APRENDE ═══
+// Cada um tem funções principais, funções em que só ajuda e o que o bot APRENDEU olhando o que ele fez nos serviços aprovados (60 dias).
+// A Helena usa o perfil para entender a mensagem ("acabamento finalizado" do Jefferson é acabamento, nunca instalação; "já cortado" do Fabrício é corte)
+// e avisa o Sr. Hangel quando alguém registra algo fora da função. O que o Sr. Hangel aprova vira aprendizado.
+const FAM_TXT = { corte: 'corte', acabamento: 'acabamento', fabricacao: '45°/rebaixo/cuba (fabricação)', ent: 'entrega/instalação' };
+const famDe = e => ['instalacao', 'entrega', 'retirada', 'finalizado'].includes(e) ? 'ent' : e === 'polimento' ? 'acabamento' : ['corte', 'acabamento', 'fabricacao'].includes(e) ? e : '';
+const famFunc = k => k === 'corte' ? 'corte' : k === 'acabamento' ? 'acabamento' : ['fabricacao', '45', 'cuba', 'rebaixo'].includes(k) ? 'fabricacao' : ['instalacao', 'entrega'].includes(k) ? 'ent' : '';
+async function perfilEquipe(env) {
+  if (env._perfilEq && Date.now() - env._perfilEq.t < 60000) return env._perfilEq.v;
+  const { map, cfg, ajuda } = await funcoesEquipe(env), apr = {}, lim = Date.now() - 60 * 86400000;
+  for (const p of await pedidosProducao(env, p => (p.prodLog || []).some(x => (x.ts || 0) > lim)).catch(() => [])) {
+    if (p.cancelado || /^(cancelado|recusado)$/.test(String(p.status || ''))) continue;
+    for (const x of p.prodLog || []) { const fm = famDe(x.e); if (!fm || x.anulado || x.ap === 0 || x.ap === -1 || (x.ts || 0) < lim || !Array.isArray(x.por)) continue; for (const id of x.por) { const o = (apr[String(id)] = apr[String(id)] || {}); o[fm] = (o[fm] || 0) + 1; } }
+  }
+  const out = {};
+  for (const f of cfg.funcs || []) {
+    const pr = [...new Set((map[f.id] || []).map(famFunc).filter(Boolean))], aj = [...new Set((ajuda[f.id] || []).map(famFunc).filter(Boolean))], a = apr[String(f.id)] || {};
+    const tot = Object.values(a).reduce((t, v) => t + v, 0), apre = Object.keys(a).filter(k => a[k] >= 3 && !pr.includes(k) && !aj.includes(k)); // aprendeu: fez 3+ vezes aprovado
+    out[f.id] = { id: f.id, nome: apelidoFunc(cfg, f) || String(f.nome).split(' ')[0], funcoes: map[f.id] || [], ajuda: ajuda[f.id] || [], principal: pr, ajudaFam: aj, aprendido: apre, feito: a, tot, pode: new Set([...pr, ...aj, ...apre]) };
+  }
+  env._perfilEq = { t: Date.now(), v: out }; return out;
+}
+function perfilLinha(pf) { const pct = k => pf.tot ? Math.round((pf.feito[k] || 0) / pf.tot * 100) : 0;
+  return `${pf.nome}: ${pf.principal.map(k => FAM_TXT[k]).join(', ') || '—'}${pf.ajudaFam.length ? ' · às vezes ajuda no ' + pf.ajudaFam.map(k => FAM_TXT[k]).join(', ') : ''}${pf.aprendido.length ? ' · também tem feito ' + pf.aprendido.map(k => FAM_TXT[k]).join(', ') : ''}${pf.tot ? ` (últimos 60 dias: ${Object.keys(pf.feito).sort((x, y) => pf.feito[y] - pf.feito[x]).map(k => FAM_TXT[k].split(' ')[0] + ' ' + pct(k) + '%').join(', ')})` : ''}`; }
+// ajusta a etapa que o funcionário registrou pela função dele (só registros novos, do próprio funcionário)
+async function perfilAjustarEtapa(env, p, old, x, fid) {
+  const pf = (await perfilEquipe(env))[fid]; if (!pf || !pf.principal.length) return;
+  const txt = String((env._ctx && (env._ctx.bruto || (env._ctx.tx && env._ctx.tx[0] && env._ctx.tx[0].x))) || ''), n = normaliza(txt);
+  let exp = etapaDaLegenda(txt); if (!['corte', 'acabamento', 'polimento', 'instalacao'].includes(exp)) exp = /(frontoe?s?|frontao|frontal)/.test(n) && /(finaliz|pront|termin)/.test(n) ? 'acabamento' : /(45|rebaixo|cubas?)/.test(n) && !/cortad|cortei/.test(n) ? 'fabricacao' : /entreg(a|ue|uei|amos)/.test(n) ? 'entrega' : '';
+  const atual = famDe(x.e); if (!atual) return;
+  const etDe = fm => fm === 'ent' ? (pedComplexo(p) ? 'instalacao' : 'entrega') : fm;
+  let novo = '';
+  if (exp && famDe(exp) !== atual && pf.pode.has(famDe(exp))) novo = famDe(exp) === 'ent' ? etDe('ent') : exp; // ele disse a etapa e ela é da função dele
+  else if (!exp && !pf.pode.has(atual) && pf.principal.length === 1) novo = etDe(pf.principal[0]); // não disse e caiu fora da função: vai para a função única dele (Fabrício → corte)
+  if (novo && famDe(novo) !== atual) {
+    x.ePerfil = x.e; x.e = novo;
+    if (atual === 'ent' && p.entregueEm && !(old && old.entregueEm) && String(p.entFeitoPor || '') === String(fid)) { p.entregueEm = null; p.entFeitoPor = null; p.entregueDesfeitoPerfil = Date.now(); } // não foi entrega: desfaz a baixa
+    return;
+  }
+  if (!pf.pode.has(famDe(x.e))) x.foraFuncao = 1;
 }
 // acabamento (frontões, bordas polidas, soleira/peitoril com acabamento): quem tem "acabamento" e não faz 45°/fabricação/corte, o com menos serviço
 async function acabadorAuto(env, ped) {
@@ -12012,9 +12144,10 @@ const FUNC_TXT = { corte: 'corte de chapas', fabricacao: 'fabricação', '45': '
 async function funcoesEquipe(env) {
   await funcoesRegra482(env).catch(() => {});
   let m = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; } catch (_) {}
-  const cfg = await pontoCfg(env), out = {};
-  for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); out[f.id] = m[f.id] || FUNC_PADRAO[pn] || []; }
-  return { map: out, cfg };
+  let aj = {}; try { aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+  const cfg = await pontoCfg(env), out = {}, ajuda = {};
+  for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); out[f.id] = m[f.id] || FUNC_PADRAO[pn] || []; ajuda[f.id] = aj[f.id] || FUNC_AJUDA_PADRAO[pn] || []; }
+  return { map: out, cfg, ajuda };
 }
 const FAB_F = ['corte', 'fabricacao', '45', 'cuba', 'rebaixo', 'acabamento'], ENT_F = ['instalacao', 'entrega'];
 async function respTel(env, id) { if (!id) return ''; const cfg = await pontoCfg(env); const f = cfg.funcs.find(x => String(x.id) === String(id)); return f && f.tel ? normalizarBR(f.tel.startsWith('55') ? f.tel : '55' + f.tel) : ''; }
@@ -12295,8 +12428,8 @@ async function equipeExtrasComando(env, from, msg, bruto) {
   if (/^(diagnostico( financeiro)?|onde (estamos|to|tou|estou) errando\??|raio.?x( financeiro)?|analise financeira|para onde (vai|foi) (o|meu) dinheiro\??)$/.test(msg)) { await enviar(env, from, '🩺 Analisando os números do app…'); { const dg = await diagnosticoFinanceiro(env); for (const t of [].concat(dg)) await enviar(env, from, t); } return true; } // v397
   if (/^(lucro|lucro do mes|lucro por (pedra|servico)|margem|quanto (eu )?lucrei( no mes| esse mes)?\??)$/.test(msg)) { await enviar(env, from, await lucroTexto(env)); return true; }
   if (/^(funcoes|funcoes da equipe|quem faz o que|equipe funcoes)$/.test(msg)) {
-    const { map, cfg } = await funcoesEquipe(env);
-    await enviar(env, from, ['👷 *Funções da equipe*', '', ...cfg.funcs.map(f => `*${apelidoFunc(cfg, f) || f.nome.split(' ')[0]}*: ${(map[f.id] || []).map(x => FUNC_TXT[x] || x).join(', ') || '—'}`), '', '_Para mudar: "o Jefferson agora também faz 45°", "Lucas também instala"._'].join('\n'));
+    const pfs = await perfilEquipe(env);
+    await enviar(env, from, ['👷 *Funções da equipe* (o que a Helena usa para entender e pontuar)', '', ...Object.values(pfs).map(pf => '• ' + perfilLinha(pf).replace(/^([^:]+):/, '*$1*:')), '', '_Para mudar: "o Jefferson agora também faz 45°", "o Lucas ajuda no corte", "tira o Lucas da entrega". Também no app: Equipe → Funções da equipe._'].join('\n'));
     return true;
   }
   return false;
@@ -12307,11 +12440,16 @@ async function equipeFuncoesTool(env, a) {
   if (!f) return { erro: true, texto: `Não achei "${a.funcionario}" na equipe.` };
   const val = (Array.isArray(a.funcoes) ? a.funcoes : []).map(x => normaliza(String(x)).replace(/°|graus/g, '').trim()).map(x => x === '45' ? '45' : Object.keys(FUNC_TXT).find(k => normaliza(FUNC_TXT[k]).includes(x) || k === x)).filter(Boolean);
   if (!val.length) return { erro: true, texto: 'Funções válidas: corte, fabricacao, 45, cuba, acabamento, instalacao, entrega.' };
+  if (a.modo === 'ajuda' || a.modo === 'tirar_ajuda') { // v521: "o Lucas ajuda no corte"
+    let aj = {}; try { aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+    const { ajuda } = await funcoesEquipe(env); let c = ajuda[f.id] || []; c = a.modo === 'ajuda' ? [...new Set([...c, ...val])] : c.filter(x => !val.includes(x));
+    aj[f.id] = c; await env.HR_KV.put('equipe:ajuda', JSON.stringify(aj));
+    return { texto: `${f.nome.split(' ')[0]} às vezes ajuda em: ${c.map(x => FUNC_TXT[x]).join(', ') || 'nada'}. A Helena já entende e pontua assim (sem distribuir esse serviço para ele). Confirme em UMA frase.` }; }
   let cur = map[f.id] || [];
   cur = a.modo === 'remover' ? cur.filter(x => !val.includes(x)) : a.modo === 'definir' ? val : [...new Set([...cur, ...val])];
   let m = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; } catch (_) {}
   m[f.id] = cur; await env.HR_KV.put('equipe:funcoes', JSON.stringify(m));
-  return { texto: `${f.nome.split(' ')[0]} agora: ${cur.map(x => FUNC_TXT[x]).join(', ') || 'sem função'}. O bot já distribui o serviço assim. Confirme em UMA frase.` };
+  return { texto: `${f.nome.split(' ')[0]} agora: ${cur.map(x => FUNC_TXT[x]).join(', ') || 'sem função'}. O bot já distribui o serviço e a Helena já entende e pontua assim. Confirme em UMA frase.` };
 }
 // ── revisão anual: 30 dias antes de vencer a garantia, oferece ao cliente revisão e impermeabilização ──
 async function qualidadeSemanal(env) { const t = await qualidadeTexto(env, 7).catch(() => ''); if (t) await pontoAvisarDono(env, t.replace('últimos 7 dias', 'semana')).catch(() => {}); } // v157
@@ -12534,6 +12672,7 @@ async function metasPontos(env, de, ate, lista) { globalThis.__envRegua = env; a
       else for (const id of x.por) add(String(id), cada, rotX, p, x.ts, ex);
     }
   }
+  for (const x of await ptsExtraLer(env)) { const d = diaDe(x.ts); if (d >= de && d <= ate && !x.anulado) add(String(x.fid), +x.pts || 0, '⭐ ' + (x.motivo || 'pontos extras'), { nome: x.cliente || x.motivo || 'extra', id: null }, x.ts, null); } // v522: dia de trabalho / pontos dados pelo Sr. Hangel
   try { if (env.HR_DB) { const rs = await env.HR_DB.prepare('SELECT func, cliente, ts FROM perda WHERE dia BETWEEN ? AND ?').bind(de, ate).all(); for (const x of rs.results || []) if (x.func) add(String(x.func), -1, '💥 quebra/perda', { nome: x.cliente || 'peça', id: null }, x.ts, null); } } catch (_) {} // v181
   return out;
 }
@@ -12646,7 +12785,7 @@ async function metasRotina(env) {
   const ag = agoraBahia(), hoje = dataBahia(), cfg = await pontoCfg(env);
   if (ag.dia === 5 && ag.min >= 14 * 60 && ag.min < 16 * 60 && !(await env.HR_KV.get('meta:sex:' + hoje)) && await travaEnvio(env, 'meta:sex:' + hoje)) { // sexta: "faltam X"
     await env.HR_KV.put('meta:sex:' + hoje, '1', { expirationTtl: 3 * 86400 });
-    for (const f of cfg.funcs) { const pn = await metaPainel(env, f.id); const tel = await respTel(env, f.id); if (!tel || pn.pct >= 100 || (!pn.pts && !pn.tarefas.length)) continue; await enviar(env, tel, `${avisoTeste(env)}⏳ ${apelidoFunc(cfg, f) || f.nome.split(' ')[0]}, faltam *${pn.falta} pontos* para a meta da semana (${pn.pts}/${pn.meta}). Dá pra fechar até amanhã! 💪`).catch(() => {}); }
+    for (const f of cfg.funcs) { const pn = await metaPainel(env, f.id); const tel = await respTel(env, f.id); if (!tel || pn.pct >= 100 || (!pn.pts && !pn.tarefas.length)) continue; await enviar(env, tel, `${avisoTeste(env)}⏳ ${apelidoFunc(cfg, f) || f.nome.split(' ')[0]}, faltam *${vPt(pn.falta)} pontos* para a meta da semana (${vPt(pn.pts)} de ${vPt(pn.meta)}). Dá pra fechar até amanhã! 💪`).catch(() => {}); }
   }
   if (ag.dia === 6 && ag.min >= 13 * 60 && !(await env.HR_KV.get('meta:fim:' + hoje)) && await travaEnvio(env, 'meta:fim:' + hoje)) { // sábado: fechamento
     await env.HR_KV.put('meta:fim:' + hoje, '1', { expirationTtl: 3 * 86400 });
@@ -14214,9 +14353,9 @@ async function eqResumoDiaRotina(env) {
 async function eqMural(env, ped, mediaId, quemId) {
   if (String(env.EQUIPE_MURAL ?? '1') === '0' || emTesteEquipe(env) || !mediaId) return;
   const cfg = await pontoCfg(env), nomes = [];
-  const ids = new Set([ped.fabFeitoPor, ped.corteFeitoPor, ped.entFeitoPor, ...(Array.isArray(ped.prodLog) ? ped.prodLog.flatMap(x => x.por || []) : [])].filter(Boolean).map(String));
+  const ids = new Set([ped.fabFeitoPor, ped.corteFeitoPor, ped.entFeitoPor, ...(Array.isArray(ped.prodLog) ? ped.prodLog.filter(x => x.e !== 'anulado' && x.e !== 'inicio' && !x.anulado && x.ap !== -1).flatMap(x => x.por || []) : [])].filter(Boolean).map(String)); // v523: quem foi recusado/anulado não aparece como "feito por"
   for (const id of ids) nomes.push(await respNome(env, id));
-  if (await env.HR_KV.get('mural:' + ped.id)) return; await env.HR_KV.put('mural:' + ped.id, '1', { expirationTtl: 15 * 86400 }); // v364: o mural sai uma vez por serviço
+  if (await env.HR_KV.get('mural:' + ped.id)) return; if (!(await travaEnvio(env, 'mural:' + ped.id))) return; await env.HR_KV.put('mural:' + ped.id, '1', { expirationTtl: 15 * 86400 }); // v364: o mural sai uma vez por serviço · v523: trava atômica (duas fotos ao mesmo tempo mandavam o mural 2× a cada um)
   const cap = `🏆 *Serviço entregue:* ${ped.nome.split(' ')[0]} · ${resumoPecas(ped)}\nFeito por: ${nomes.filter(Boolean).join(', ') || 'equipe HR'}. Parabéns, time! 👏`;
   for (const f of cfg.funcs) { if (!f.tel || String(f.id) === String(quemId)) continue; const tel = normalizarBR(f.tel.startsWith('55') ? f.tel : '55' + f.tel); if (await janela24h(env, tel)) await postarMsg(env, tel, { type: 'image', image: { id: mediaId, caption: cap } }).catch(() => {}); }
 }
@@ -17493,8 +17632,8 @@ const FERRAMENTAS = [
   },
   {
     name: 'equipe_funcoes',
-    description: 'Muda o que cada funcionário faz (o bot usa isso para distribuir corte, fabricação/45°/cuba, instalação e entrega). Ex.: "o Jefferson agora também faz 45°", "Lucas também instala", "tira o Lucas da entrega".',
-    input_schema: { type: 'object', properties: { funcionario: { type: 'string' }, funcoes: { type: 'array', items: { type: 'string', description: 'corte, fabricacao, 45, cuba, rebaixo, acabamento, instalacao, entrega' } }, modo: { type: 'string', enum: ['adicionar', 'remover', 'definir'] } }, required: ['funcionario', 'funcoes'] },
+    description: 'Muda o que cada funcionário faz (o bot usa isso para distribuir corte, fabricação/45°/cuba, instalação e entrega, e a Helena para entender as mensagens e pontuar). Ex.: "o Jefferson agora também faz 45°", "Lucas também instala", "tira o Lucas da entrega". Quando ele só AJUDA às vezes ("o Lucas ajuda o Fabrício no corte"), use modo "ajuda".',
+    input_schema: { type: 'object', properties: { funcionario: { type: 'string' }, funcoes: { type: 'array', items: { type: 'string', description: 'corte, fabricacao, 45, cuba, rebaixo, acabamento, instalacao, entrega' } }, modo: { type: 'string', enum: ['adicionar', 'remover', 'definir', 'ajuda', 'tirar_ajuda'] } }, required: ['funcionario', 'funcoes'] },
   },
   {
     name: 'equipe_consultar',
@@ -17598,6 +17737,11 @@ const FERRAMENTAS = [
     name: 'pedido_reabrir_entrega',
     description: 'REABRE uma entrega/instalação marcada por engano (ex.: "o Cássio não foi entregue, foi só uma etapa", "reabre a entrega do Jailton"). O pedido volta a NÃO entregue e os pontos da entrega saem. tambem_inicio=true se o início da instalação também foi marcado por engano.',
     input_schema: { type: 'object', properties: { cliente: { type: 'string' }, motivo: { type: 'string' }, tambem_inicio: { type: 'boolean' } }, required: ['cliente'] },
+  },
+  {
+    name: 'pontos_extra',
+    description: 'O Sr. Hangel DÁ pontos direto a um ou mais funcionários por um trabalho que não está no sistema ou que valeu mais (ex.: "dá 5 pontos ao Gibson, Jefferson e Hugo pela instalação do túmulo do Francis, foi o dia todo", "o Lucas passou 4 horas limpando a oficina, dá os pontos"). Pode dar pontos OU horas (o bot converte: 1 ponto ≈ 1,6 h). data = AAAA-MM-DD do dia do trabalho.',
+    input_schema: { type: 'object', properties: { funcionarios: { type: 'array', items: { type: 'string' } }, pontos: { type: 'number' }, horas: { type: 'number' }, motivo: { type: 'string' }, cliente: { type: 'string' }, data: { type: 'string' } }, required: ['funcionarios', 'motivo'] },
   },
   {
     name: 'pontos_anular',
@@ -18083,6 +18227,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
     return { texto: r + ' Repasse ao Sr. Hangel em UMA ou DUAS frases, sem inventar.' };
   }
   if (nome === 'pontos_anular') return await pontosAnularTool(env, a); // v181
+  if (nome === 'pontos_extra') return await pontosExtraTool(env, a); // v522
   if (nome === 'pedido_reabrir_entrega') return await pedidoReabrirTool(env, a); // v182
   if (nome === 'previsao_producao') return { texto: (await previsaoTextoProd(env, false)) + '\nResponda à pergunta do Sr. Hangel com estes números, em poucas linhas.' }; // v191
   if (nome === 'desempenho_equipe') { const t = a.aumento && !a.funcionario ? await aumentoTexto(env) : await desempenhoEquipeTexto(env, a.dias || (a.funcionario ? 30 : 30), a.funcionario || ''); return { texto: t + '\n\nRepasse ao Sr. Hangel este relatório como está (pode resumir se ele pediu algo específico). Não invente números.' }; } // v179
@@ -20185,9 +20330,13 @@ const APROV_ET = { corte: 'corte', polimento: 'polimento', acabamento: 'acabamen
 const aprovChave = x => `${x.e}|${x.ts}|${(x.por || []).map(String).sort().join(',')}`;
 async function aprovMarcar(env, p) {
   if (p && Array.isArray(p.prodLog) && !env._aprovando && !(await aprovDoFunc(env))) { // v346: o Sr. Hangel registrou a etapa (WhatsApp/app) → a pendente igual vira "resolvida pelo dono"
-    const grp = e => ['entrega', 'instalacao', 'retirada', 'finalizado'].includes(e) ? 'ent' : ['fabricacao', 'acabamento', 'polimento'].includes(e) ? 'fab' : e;
-    const novosDono = p.prodLog.filter(x => x.ap === undefined && APROV_ET[x.e]);
-    for (const y of p.prodLog) if (y.ap === 0 && novosDono.some(x => grp(x.e) === grp(y.e) && (x.ts || 0) >= (y.ts || 0))) { y.ap = -1; y.apEm = Date.now(); y.apPorDono = 1; }
+    // v520: só resolve quando o registro do dono é NOVO (não estava gravado), da MESMA etapa e da MESMA pessoa. Antes qualquer registro antigo
+    //   ou automático do mesmo grupo (ex.: acabamento do Lucas, conferência de pontos) recusava em silêncio a fabricação pendente do Hugo — e ele ficava sem ponto.
+    if (!p.prodLog.some(y => y.ap === 0)) return;
+    const grp = e => ['entrega', 'instalacao', 'retirada', 'finalizado'].includes(e) ? 'ent' : e, ids = x => (x.por || []).map(String);
+    const old = await lerPedido(env, p.id).catch(() => null), ja = new Set(((old && old.prodLog) || []).map(aprovChave));
+    const novosDono = p.prodLog.filter(x => x.ap === undefined && APROV_ET[x.e] && !x.rec && !ja.has(aprovChave(x)) && ids(x).length);
+    for (const y of p.prodLog) if (y.ap === 0 && novosDono.some(x => grp(x.e) === grp(y.e) && (x.ts || 0) >= (y.ts || 0) && ids(x).some(id => ids(y).includes(id)))) { y.ap = -1; y.apEm = Date.now(); y.apPorDono = 1; }
     return; }
   if (!p || !(await aprovDoFunc(env)) || !(await aprovAtivo(env))) return;
   const old = await lerPedido(env, p.id).catch(() => null), ja = new Set(((old && old.prodLog) || []).map(aprovChave));
@@ -20196,8 +20345,10 @@ async function aprovMarcar(env, p) {
   // campos antigos que o fluxo do funcionário marca sem prodLog → viram etapa pendente (senão contariam ponto direto)
   const leg = [['corte', 'corteEm', 'corteFeitoPor', ['corte']], ['fabricacao', 'fabProntoEm', 'fabFeitoPor', ['fabricacao', 'acabamento']], [pedComplexo(p) ? 'instalacao' : 'entrega', 'entregueEm', 'entFeitoPor', ['entrega', 'instalacao', 'retirada']]];
   for (const [e, cTs, cPor, grp] of leg) if (p[cTs] && p[cPor] && !(old && old[cTs]) && !grp.some(g => tipos.has(g)) && !(e === 'fabricacao' && String(p.fabFeitoPor) === String(p.corteFeitoPor))) p.prodLog.push({ e, por: [...new Set([String(p[cPor]), ...(e !== 'corte' && e !== 'fabricacao' ? (p.entAjud || []).map(String) : [])])], ts: p[cTs], deCampo: 1 });
+  let fidEu = ''; try { const cfgE = await pontoCfg(env), fe = pontoFuncPorFone(cfgE, env._ctx.de); fidEu = fe ? String(fe.id) : ''; } catch (_) {}
   for (const x of p.prodLog) {
     if (x.ap !== undefined || x.dono || ja.has(aprovChave(x)) || !APROV_ET[x.e] || !Array.isArray(x.por) || !x.por.length) continue;
+    if (fidEu && x.por.map(String).includes(fidEu)) await perfilAjustarEtapa(env, p, old, x, fidEu).catch(e => console.log('[PERFIL]', e.message)); // v521
     x.ap = 0; x.apId = estId(6); x.apTxt = String((env._ctx && (env._ctx.bruto || (env._ctx.tx && env._ctx.tx[0] && env._ctx.tx[0].x))) || '').slice(0, 200); novos.push(x);
   }
   if (novos.length) { (env._ctx.apNovos = env._ctx.apNovos || []).push(...novos.map(x => ({ pid: p.id, apId: x.apId }))); }
@@ -20255,7 +20406,10 @@ async function aprovPosMensagem(env, from) {
   for (const { pid, apId } of c.apNovos) { if (vistos.has(apId)) continue; vistos.add(apId);
     const p = await lerPedido(env, pid).catch(() => null), x = p && (p.prodLog || []).find(y => y.apId === apId); if (!x || x.ap !== 0) continue;
     const t = await aprovItemTxt(env, p, x, cfg), pts = await aprovPtsEst(env, p, x);
-    await enviarComBotoes(env, numeroDono(env), `📋 *Para aprovar:* ${t.txt}${pts != null ? ` · ${vPt(pts)} ponto(s)` : ''}${x.apTxt ? `\n_"${String(x.apTxt).slice(0, 160)}"_` : ''}${p.entregaSegurada ? '\n(Entrega ainda não foi enviada a ninguém.)' : ''}`,
+    let nota = ''; try { const pfs = await perfilEquipe(env), pf = pfs[String((x.por || [])[0])]; // v521
+      if (x.ePerfil) nota = `\n🧠 Ajustei pela função: ele mandou como *${APROV_ET[x.ePerfil] || x.ePerfil}*, registrei como *${APROV_ET[x.e]}*.${p.entregueDesfeitoPerfil && Date.now() - p.entregueDesfeitoPerfil < 600000 ? ' A baixa de entrega foi desfeita.' : ''}`;
+      else if (x.foraFuncao && pf) nota = `\n⚠️ Fora da função de ${pf.nome} (normalmente faz ${pf.principal.map(k => FAM_TXT[k]).join(', ')}). Se aprovar, eu aprendo que ele também faz isso.`; } catch (_) {}
+    await enviarComBotoes(env, numeroDono(env), `📋 *Para aprovar:* ${t.txt}${pts != null ? ` · ${vPt(pts)} ponto(s)` : ''}${x.apTxt ? `\n_"${String(x.apTxt).slice(0, 160)}"_` : ''}${nota}${p.entregaSegurada ? '\n(Entrega ainda não foi enviada a ninguém.)' : ''}`,
       [{ id: `apv|${pid}|${apId}|s`, titulo: '✅ Aprovar' }, { id: `apv|${pid}|${apId}|n`, titulo: '❌ Não foi isso' }]).catch(() => {});
   }
   if (!c.apAvisou) { c.apAvisou = 1; await enviar(env, from, '⏳ _Os pontos entram quando o Sr. Hangel aprovar._').catch(() => {}); }
@@ -20277,6 +20431,29 @@ async function prodLixoBotao(env, from, id) {
   if (c !== 's') { await enviar(env, from, `Certo, mantive *${p.nome}*.`); return true; }
   p.status = 'recusado'; p.cancelado = Date.now(); p.motivoCancel = 'nome inválido, aberto por engano (apagado pelo Sr. Hangel)'; await salvarPedido(env, p);
   await enviar(env, from, `🗑️ Apaguei *${p.nome}* da produção.`); return true;
+}
+// v520: devolve para "esperando aprovação" os pontos que a regra antiga recusou sozinha (sem o Sr. Hangel decidir) e avisa o dono uma vez
+async function aprovRestaurarRecusas(env) {
+  const ag = agoraBahia(); if (ag.min < 7 * 60 || ag.min > 20 * 60) return; // aviso ao dono só de dia
+  const k = 'aprov:restaura:v520'; if (await env.HR_KV.get(k)) return; if (!(await travaEnvio(env, k))) return;
+  const lim = Date.now() - 45 * 86400000, grp = e => ['entrega', 'instalacao', 'retirada', 'finalizado'].includes(e) ? 'ent' : e, ids = x => (x.por || []).map(String);
+  const l = await pedidosProducao(env, p => (p.prodLog || []).some(x => x.ap === -1 && x.apPorDono && (x.ts || 0) > lim)).catch(() => []);
+  let n = 0; const nomes = [];
+  env._aprovando = 1;
+  try {
+    for (const p of l) { let mud = false;
+      for (const y of p.prodLog) {
+        if (!(y.ap === -1 && y.apPorDono && (y.ts || 0) > lim)) continue;
+        const resolvido = p.prodLog.some(x => x !== y && x.e !== 'anulado' && x.ap !== 0 && x.ap !== -1 && grp(x.e) === grp(y.e) && (x.ts || 0) >= (y.ts || 0) && ids(x).some(id => ids(y).includes(id)));
+        if (resolvido) continue; // o dono registrou a mesma etapa para a mesma pessoa: os pontos já estão lá
+        y.ap = 0; delete y.apEm; delete y.apPorDono; y.apRest = 1; mud = true; n++;
+      }
+      if (mud) { await salvarPedido(env, p); nomes.push(p.nome); }
+    }
+  } finally { env._aprovando = 0; }
+  await env.HR_KV.put(k, String(n), { expirationTtl: 365 * 86400 });
+  if (n) await enviarComBotoes(env, numeroDono(env), `🔧 Sr. Hangel, achei *${n}* registro(s) da equipe que o sistema tinha recusado sozinho por engano (sem o senhor decidir), por isso ficaram sem ponto: ${[...new Set(nomes)].slice(0, 10).join(', ')}${nomes.length > 10 ? '…' : ''}.\n\nVoltaram para *esperando aprovação*. Confira e aprove para os pontos entrarem.`,
+    [{ id: 'apv_tudo', titulo: '✅ Aprovar tudo' }, { id: 'apv_ver', titulo: 'Ver no app' }]).catch(() => {});
 }
 async function aprovLembrete(env) { // v346: 17:30 — o que ficou sem aprovar hoje (a equipe recebe os pontos só depois)
   const ag = agoraBahia(), hoje = dataBahia(); if (ag.min < 17 * 60 + 30 || ag.min > 19 * 60 || !(await aprovAtivo(env))) return;
@@ -26670,12 +26847,15 @@ const QTD_PAL = /^(um|uma|dois|duas|tres|três|quatro|cinco|seis|sete|oito|nove|
 function limparNomeQtd(n) { const w = String(n || '').trim().split(/\s+/); while (w.length > 1 && QTD_PAL.test(w[0])) w.shift(); return w.join(' ').slice(0, 40); } // v412
 async function servicoExtrair(env, f, texto) {
   const cfg = await pontoCfg(env).catch(() => ({ funcs: [] }));
+  let perfilTxt = '', nomesEq = ''; try { const pfs = await perfilEquipe(env); perfilTxt = Object.values(pfs).map(perfilLinha).join(' | '); nomesEq = (cfg.funcs || []).map(x => String(x.nome).split(' ')[0]).join(', '); } catch (_) {} // v521
   const cli = (await pedidosProducao(env, p => !p.entregueEm || Date.now() - p.entregueEm < 5 * 86400000).catch(() => [])).map(p => p.nome).filter(Boolean).slice(0, 40);
   let orc = []; try { const snap = await lerSnapshotCompleto(env); orc = ((snap && snap.dados && snap.dados.orcamentos) || []).slice(-60).filter(o => o && o.cliente).map(o => o.cliente + (o.projeto || o.material ? ' (' + [o.projeto, o.material].filter(Boolean).join(' · ') + ')' : '')); } catch (_) {} // v480: com ambiente e pedra
   const sis = `Um funcionário de marmoraria (${f.nome}) mandou uma mensagem (às vezes transcrita de áudio, com erros). Descubra de qual serviço ele fala.
 Clientes na produção: ${cli.join(', ') || '(nenhum)'}. Clientes de orçamentos recentes: ${[...new Set(orc)].join(', ') || '(nenhum)'}.
 Nomes de pedra (não são clientes): Preto São Gabriel, Branco Dallas, Branco Itaúnas, Verde Ubatuba, Cinza Andorinha, Marrom Absoluto, Preto Absoluto, Branco pinta verde.
 Corrija nomes mal transcritos para o cliente mais parecido da lista (ex.: "Osmarilto"→"Osmailton"). Etapa: corte, acabamento, fabricacao, polimento, instalacao ou inicio.
+FUNÇÕES DA EQUIPE (use para decidir a etapa quando ele não disser): ${perfilTxt}
+Quem está falando é ${f.nome}. Se ele não disser a etapa, é a função principal dele. Nomes da equipe (${nomesEq}) e "Hangel" NUNCA são cliente.
 Se ele não diz o nome do cliente, use o item e a pedra para achar o orçamento certo na lista (ex.: "balcão do preto são gabriel" → o cliente cujo orçamento é balcão em Preto São Gabriel); se houver mais de um possível, deixe cliente vazio.
 O dono da empresa é o Sr. Hangel (Giliarde Hangel): "Hangel" NUNCA é o cliente.
 Palavras como "iniciando", "começando", "terminei", "finalizado", "concluído", "serviço", "peças" NUNCA são nome de cliente. "Iniciando/começando/vou começar" = feito false, etapa inicio.
@@ -26684,6 +26864,8 @@ Responda SÓ JSON: {"cliente":"nome do cliente (só o nome, sem o que está entr
   try { const r = lerJsonIA(await chamarIA(env, sis + `\nQuantidades e peças ("duas peças", "dois peitoris", "3 soleiras") NUNCA fazem parte do nome do cliente. "acabamento finalizado" = etapa acabamento.`, [], String(texto).slice(0, 600), { maxTokens: 150, model: env.AI_MODEL_RH || 'claude-haiku-5-5', cat: 'equipe' })); if (!r || typeof r !== 'object') return null;
     r.cliente = limparNomeQtd(String(r.cliente || '').replace(/\s*\(.*$/, '')); if (/^(inician?do|comecando|começando|terminei|terminado|finalizado|concluido|concluído|servico|serviço|pecas|peças|corte|acabamento|hangel|giliarde)\b/i.test(r.cliente)) r.cliente = ''; // v480: "Iniciando o corte" virava cliente "Iniciando"
     if (/\b(inician?do|come[cç]ando|vou (come[cç]ar|iniciar|cortar)|come[cç]ei|iniciei)\b/i.test(texto) && !/\b(termin|finaliz|conclu|pront)/i.test(texto)) { r.feito = false; r.etapa = 'inicio'; }
+    if (r.cliente && !nomeClienteValido(r.cliente)) r.cliente = ''; // v523: "Peitoril finalizadosn", "Deu mesmo" não são cliente
+    if (r.cliente && normaliza(r.cliente.split(' ')[0]) === normaliza(String(f.nome).split(' ')[0]) && !/\bcliente\b/.test(normaliza(texto))) r.cliente = ''; // v523: o Fabrício respondendo "Fabrício" (o próprio nome) não é o cliente
     const et = etapaDaLegenda(texto); if (et && et !== 'finalizado' && et !== 'inicio') r.etapa = et; // v412: "Duas peças acabamento finalizado, Fábio" virava cliente "Duas Fabio" e etapa instalação
     return r; } catch (_) { return null; }
 }
@@ -26705,6 +26887,9 @@ async function prodServicoForaDaLista(env, f, from, texto, nome) {
   return prodPedirDono(env, f, from, x, texto, nome);
 }
 async function prodPedirDono(env, f, from, x, texto, nome) {
+  { const n = normaliza(texto || ''); // v523: "Iniciando o corte do balcão" virava "corte do balcão de Iniciando" esperando o dono
+    if (/\b(inician?do|come[cç]ando|vou (come[cç]ar|iniciar|cortar)|come[cç]ei|iniciei)\b/.test(n) && !/\b(termin|finaliz|conclu|pront|cortad|cortei)/.test(n)) { await enviar(env, from, `Anotado que você começou, ${nome}. Quando terminar, me diga o cliente e o que fez (ex.: _cortei o balcão do Marcelo_).`); return true; }
+    if (!x.cliente || !nomeClienteValido(x.cliente)) { await env.HR_KV.put('prod:qualcli:' + ultimos8(from), JSON.stringify({ texto, em: Date.now() }), { expirationTtl: 1200 }).catch(() => {}); await enviar(env, from, `${nome}, de qual cliente é? Me diga o nome do cliente (ex.: _é do Marcelo Ramos_).`); return true; } }
   const chave = 'etpdup:' + f.id + ':' + normaliza(String(x.cliente)).replace(/\s+/g, '') + ':' + (x.etapa || '');
   let etp = ETAPA_NOME2[x.etapa] ? x.etapa : 'corte', art = /ção$/.test(ETAPA_NOME2[etp]) ? 'a' : 'o', o = `${ETAPA_NOME2[etp]}${x.item ? (/^(soleira|bancada|cozinha|pia|escada|mesa|prateleira|cuba|area|área)/i.test(x.item) ? ' da ' : ' do ') + x.item : ''}${x.pedra ? ' (' + x.pedra + ')' : ''} de *${x.cliente}*`;
   if (await env.HR_KV.get(chave)) { await enviar(env, from, `${nome}, ${art} ${o.replace(/\*/g, '')} já está com o Sr. Hangel para confirmar. Assim que ele confirmar, os pontos entram e eu te aviso.`); return true; }
@@ -30030,6 +30215,7 @@ async function atualizarAtivos(env, p) {
 // que esperam a fábrica. Agora: pago/em andamento 90 dias, concluído 30, o resto 14.
 const DIA_S = 24 * 60 * 60;
 function ttlPedido(p) {
+  if ((p.prodLog || []).some(x => Array.isArray(x.por) && x.por.length) || p.corteFeitoPor || p.fabFeitoPor || p.entFeitoPor) return 75 * DIA_S; // v520: serviço com etapa feita pela equipe guarda 75 dias — os pontos são somados destes serviços; com 14/30 dias o serviço sumia e os pontos do mês sumiam junto
   if (p.etapa === 'concluido') return 30 * DIA_S;
   if (p.pago || p.sinal || p.prontoEm || p.aguardaPix || ['pagamento', 'localizacao', 'referencia'].includes(p.etapa)) return 90 * DIA_S;
   return 14 * DIA_S;
@@ -30824,6 +31010,15 @@ async function rotaBotInterna(req, env, url) {
   }
   if (p === '/bot/ficha/hashes' && req.method === 'GET') { await fichaLog(env, 'hashes', '', url.searchParams.get('n') || ''); return jsonR({ ok: true, hashes: JSON.parse((await env.HR_KV.get('fichaimg:idx')) || '{}') }); }
   if (p === '/bot/ficha/log' && req.method === 'POST') { const b = await req.json().catch(() => ({})); await fichaLog(env, 'app', String(b.qid || ''), String(b.msg || '').slice(0, 300)); return jsonR({ ok: true }); }
+  if (p === '/bot/equipe/funcoes' && req.method === 'GET') { const pfs = await perfilEquipe(env); return jsonR({ ok: true, opcoes: FUNC_TXT, equipe: Object.values(pfs).map(pf => ({ id: pf.id, nome: pf.nome, funcoes: pf.funcoes, ajuda: pf.ajuda, aprendido: pf.aprendido.map(k => FAM_TXT[k]), feito: Object.fromEntries(Object.entries(pf.feito).map(([k, v]) => [FAM_TXT[k], v])), tot: pf.tot, resumo: perfilLinha(pf) })) }); } // v521
+  if (p === '/bot/equipe/funcoes' && req.method === 'POST') { // v521: tela Funções da equipe
+    const b = await req.json().catch(() => ({})), ok = k => Object.prototype.hasOwnProperty.call(FUNC_TXT, k), id = String(b.id || '');
+    const cfg = await pontoCfg(env); if (!(cfg.funcs || []).some(f => String(f.id) === id)) return jsonR({ ok: false, erro: 'Funcionário não encontrado.' }, 400);
+    let m = {}, aj = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+    await funcoesRegra482(env).catch(() => {}); try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
+    m[id] = (Array.isArray(b.funcoes) ? b.funcoes : []).map(String).filter(ok); aj[id] = (Array.isArray(b.ajuda) ? b.ajuda : []).map(String).filter(ok).filter(k => !m[id].includes(k));
+    await env.HR_KV.put('equipe:funcoes', JSON.stringify(m)); await env.HR_KV.put('equipe:ajuda', JSON.stringify(aj)); env._perfilEq = null;
+    return jsonR({ ok: true }); }
   if (p === '/bot/producao/aprovar' && req.method === 'GET') return jsonR({ ok: true, ativo: await aprovAtivo(env), itens: await aprovListar(env, +url.searchParams.get('dias') || 0) }); // v339: tela "Aprovar produção"
   if (p === '/bot/producao/aprovar' && req.method === 'POST') { const b = await req.json().catch(() => ({}));
     if (b.ativo != null) { await env.HR_KV.put('cfg:aprov', b.ativo ? '1' : '0'); return jsonR({ ok: true, ativo: !!b.ativo }); }
