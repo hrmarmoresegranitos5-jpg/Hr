@@ -1,7 +1,7 @@
-// v504 (08/12/2026): PONTOS POR DIA DE TRABALHO (ferramenta pontos_extra; KV pts:extra entra na meta) e CORREÇÃO ÚNICA: aprova o que estava parado, túmulo de Francis Ramos (02/12) = 5 pts para Gibson, Jefferson e Hugo, auditoria de 30 dias de cada um lançando o que faltou
-// v503 (08/12/2026): PERFIL DE FUNÇÕES QUE APRENDE — regra nova (Fabrício corta tudo; Lucas acabamento e ajuda no corte; Jefferson acabamento + entrega/instalação com o Gibson; Gibson 45°/rebaixo/cuba + instalação; Hugo só 45°/rebaixo/cuba); aprende com o que é aprovado (60 dias); a Helena usa o perfil para entender a etapa e pontuar; aviso ao dono quando foge da função; tela no app (/bot/equipe/funcoes)
-// v502b (08/12/2026): áudio da equipe lido duas vezes não volta mais vazio (transcrição guardada); "faltam 21.599999999999998 pontos" virou "faltam 21,6"
-// v502 (08/12/2026): PONTOS DA EQUIPE — a aprovação não recusa mais sozinha o registro pendente de outra pessoa/etapa (ex.: fabricação do Hugo recusada quando entrava o acabamento do Lucas); recusas erradas dos últimos 45 dias voltam para "esperando aprovação" com aviso ao dono; serviço com etapa da equipe fica guardado 75 dias (antes sumia em 14/30 dias e levava os pontos do mês)
+// v508 (08/12/2026): PONTOS POR DIA DE TRABALHO (ferramenta pontos_extra; KV pts:extra entra na meta) e CORREÇÃO ÚNICA: aprova o que estava parado, túmulo de Francis Ramos (02/12) = 5 pts para Gibson, Jefferson e Hugo, auditoria de 30 dias de cada um lançando o que faltou
+// v507 (08/12/2026): PERFIL DE FUNÇÕES QUE APRENDE — regra nova (Fabrício corta tudo; Lucas acabamento e ajuda no corte; Jefferson acabamento + entrega/instalação com o Gibson; Gibson 45°/rebaixo/cuba + instalação; Hugo só 45°/rebaixo/cuba); aprende com o que é aprovado (60 dias); a Helena usa o perfil para entender a etapa e pontuar; aviso ao dono quando foge da função; tela no app (/bot/equipe/funcoes)
+// v506b (08/12/2026): áudio da equipe lido duas vezes não volta mais vazio (transcrição guardada); "faltam 21.599999999999998 pontos" virou "faltam 21,6"
+// v506 (08/12/2026): PONTOS DA EQUIPE — a aprovação não recusa mais sozinha o registro pendente de outra pessoa/etapa (ex.: fabricação do Hugo recusada quando entrava o acabamento do Lucas); recusas erradas dos últimos 45 dias voltam para "esperando aprovação" com aviso ao dono; serviço com etapa da equipe fica guardado 75 dias (antes sumia em 14/30 dias e levava os pontos do mês)
 // v493 (06/12/2026): HELENA NA TELA (com a FOTO da Helena animada: respira, mexe a cabeça, pisca e abre a boca no ritmo da voz; de Natal em dezembro; desenho animado de reserva) — página /helena (link pelo comando "link da helena") para usar num celular velho, tablet ou PC: "Helena, ..." por voz (reconhecimento do próprio aparelho, grátis) ou microfone/escrita; mesma inteligência do WhatsApp, resposta em texto e na voz dela.
 // v492 (06/12/2026): GASTAR MENOS COM A OPENAI — cache das instruções (mesma chave + 24 h de retenção, com recuo automático), pergunta simples do dono vai para o gpt-4.1-mini (volta ao principal se não resolver ou se precisar mudar algo), preço certo do gpt-4.1 e do cache no relatório, alerta de gasto alto no mesmo dia.
 // v491 (06/12/2026): PAINEL DE GASTOS DA IA — gasto por função e por serviço (link "painel de gastos"), resumo semanal de gastos toda segunda no WhatsApp ("gastos da semana"), legenda palavra por palavra no vídeo do dia (tempos da voz da Helena pelo Whisper da Cloudflare).
@@ -3453,7 +3453,7 @@ async function ouvirAudio(env, from, m, dono = true) {
   try {
     const id = m.audio?.id;
     if (!id) throw new Error('áudio sem identificador');
-    { const ja = await env.HR_KV.get('aud:' + id).catch(() => null); if (ja && ja !== '1') return ja; if (ja) return null; } await env.HR_KV.put('aud:' + id, '1', { expirationTtl: 86400 }).catch(() => {}); // v365: o WhatsApp reenviou o mesmo áudio (respondia "Mensagem entendida" duas vezes) · v502b: já transcrito → devolve o texto guardado (a 2ª leitura do mesmo áudio voltava vazia e o funcionário ouvia "só consigo ler texto e áudio")
+    { const ja = await env.HR_KV.get('aud:' + id).catch(() => null); if (ja && ja !== '1') return ja; if (ja) return null; } await env.HR_KV.put('aud:' + id, '1', { expirationTtl: 86400 }).catch(() => {}); // v365: o WhatsApp reenviou o mesmo áudio (respondia "Mensagem entendida" duas vezes) · v506b: já transcrito → devolve o texto guardado (a 2ª leitura do mesmo áudio voltava vazia e o funcionário ouvia "só consigo ler texto e áudio")
     const { buf } = await baixarMidia(env, id);
     if (buf.byteLength > VOZ_MAX_BYTES) {
       await enviar(env, from, dono ? 'Sr. Hangel, esse áudio é grande demais. Poderia enviar um mais curto?' : 'Esse áudio é grande demais. Poderia enviar um mais curto?');
@@ -3492,7 +3492,7 @@ async function ouvirAudio(env, from, m, dono = true) {
     texto = await vozCorrigirNomes(env, texto, from, dono).catch(e => { console.log('[VOZ] nomes:', e.message); return texto; }); // v347: barulho da fábrica → nome de cliente mal ouvido ("caput boy" = Caco Bola)
     // mostra o que foi entendido (importante para conferir valores)
     if (dono) await enviar(env, from, `_Mensagem entendida: “${texto.slice(0, 600)}”_`);
-    await env.HR_KV.put('aud:' + id, texto.slice(0, 4000), { expirationTtl: 86400 }).catch(() => {}); // v502b
+    await env.HR_KV.put('aud:' + id, texto.slice(0, 4000), { expirationTtl: 86400 }).catch(() => {}); // v506b
     return texto;
   } catch (e) {
     console.log('[BOT] áudio:', e.message);
@@ -8168,8 +8168,8 @@ async function pedirAvaliacoes(env) {
   await auditRotina(env).catch(e => console.log('[AUDIT] rotina:', e.message)); // v365
   await helenaAuditoriaRotina(env).catch(e => console.log('[FALHA] auditoria:', e.message)); // v329
   await aprovLembrete(env).catch(e => console.log('[APROV] lembrete:', e.message)); // v346
-  await aprovRestaurarRecusas(env).catch(e => console.log('[APROV] restaurar:', e.message)); // v502
-  if (await env.HR_KV.get('aprov:restaura:v502')) await pontosCorrecaoV504(env).catch(e => console.log('[V504]', e.message)); // v504: depois da devolução das recusas
+  await aprovRestaurarRecusas(env).catch(e => console.log('[APROV] restaurar:', e.message)); // v506
+  if (await env.HR_KV.get('aprov:restaura:v506')) await pontosCorrecaoV504(env).catch(e => console.log('[V504]', e.message)); // v508: depois da devolução das recusas
   await prodLixoChecar(env).catch(e => console.log('[LIXO]', e.message)); // v349
   await siteDetRotina(env).catch(e => console.log('[DET] rotina:', e.message)); // v359
   await crmRotina(env).catch(e => console.log('[CRM] rotina:', e.message)); // v363
@@ -11740,17 +11740,17 @@ async function rotaGarantias(req, env, url) {
 //   fichas; serviço com 45°/cuba/bancada passa pelo Hugo depois do corte; instalação com cuba/45° vai ao Gibson.
 // ═════════════════════════════════════════════════════════════════════════════
 // v482 (regra do Sr. Hangel, 05/12/2026): Fabrício corta tudo; sainhas/45°/cuba = Gibson ou Hugo; frontões e acabamento = Lucas ou Jefferson
-// v503 (regra do Sr. Hangel, 08/12/2026): Fabrício corta todas as pedras e leva para a bancada; Lucas faz acabamento e às vezes ajuda o Fabrício no corte;
+// v507 (regra do Sr. Hangel, 08/12/2026): Fabrício corta todas as pedras e leva para a bancada; Lucas faz acabamento e às vezes ajuda o Fabrício no corte;
 //   Jefferson faz acabamento e vai nas entregas/instalações com o Gibson; Gibson faz 45°, rebaixo e cuba e instala/entrega; Hugo fica só no 45°, rebaixo e cuba
 const FUNC_PADRAO = { fabricio: ['corte'], lucas: ['acabamento'], hugo: ['fabricacao', '45', 'cuba', 'rebaixo'], gibson: ['fabricacao', '45', 'cuba', 'rebaixo', 'instalacao', 'entrega'], jefferson: ['acabamento', 'instalacao', 'entrega'] };
-const FUNC_AJUDA_PADRAO = { lucas: ['corte'] }; // v503: "às vezes ajuda" — conta como função dele, mas o bot não distribui esse serviço para ele
-async function funcoesRegra482(env) { // aplica a regra uma vez por cima do que estava salvo (v503: regra nova, com a ajuda)
+const FUNC_AJUDA_PADRAO = { lucas: ['corte'] }; // v507: "às vezes ajuda" — conta como função dele, mas o bot não distribui esse serviço para ele
+async function funcoesRegra482(env) { // aplica a regra uma vez por cima do que estava salvo (v507: regra nova, com a ajuda)
   if (await env.HR_KV.get('fix:func503')) return; const cfg = await pontoCfg(env).catch(() => null); if (!cfg || !cfg.funcs) return;
   let m = {}, a = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; a = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
   for (const f of cfg.funcs) { const pn = normaliza(String(f.nome).split(' ')[0]); if (FUNC_PADRAO[pn]) m[f.id] = FUNC_PADRAO[pn].slice(); if (FUNC_PADRAO[pn]) a[f.id] = (FUNC_AJUDA_PADRAO[pn] || []).slice(); }
   await env.HR_KV.put('equipe:funcoes', JSON.stringify(m)); await env.HR_KV.put('equipe:ajuda', JSON.stringify(a)); await env.HR_KV.put('fix:func503', '1');
 }
-// ═══ v504: PONTOS POR DIA DE TRABALHO / PONTOS EXTRAS ═══
+// ═══ v508: PONTOS POR DIA DE TRABALHO / PONTOS EXTRAS ═══
 // Serviço que não está no sistema (ou que levou o dia todo, como um túmulo fora da cidade): o Sr. Hangel dá os pontos direto.
 // Régua: 1 ponto ≈ reguaH horas (1,6 h em dez/2026) → dia inteiro (8 h) = 5 pontos.
 async function ptsExtraLer(env) { if (env._ptsExtra) return env._ptsExtra; let l = []; try { l = JSON.parse((await env.HR_KV.get('pts:extra')) || '[]') || []; } catch (_) {} return (env._ptsExtra = Array.isArray(l) ? l : []); }
@@ -11769,20 +11769,20 @@ async function pontosExtraTool(env, a) {
     (env._ptsRotulo = env._ptsRotulo || {})[String(f.id)] = { tipo: motivo, nome: a.cliente || motivo, dia: diaDe(ts) }; await metaChecar(env, String(f.id)).catch(() => {}); }
   return { texto: `Lancei ${vPt(pts)} ponto(s) para cada um (${fs.map(f => apelidoFunc(cfg, f) || f.nome.split(' ')[0]).join(', ')}) — ${motivo}, dia ${dataBR(diaDe(ts))}. Eles foram avisados. Confirme em UMA frase.` };
 }
-// v504: correção única dos pontos que não contaram (roda sozinha, em partes, de dia, depois da publicação)
+// v508: correção única dos pontos que não contaram (roda sozinha, em partes, de dia, depois da publicação)
 async function pontosCorrecaoV504(env) {
   const ag = agoraBahia(); if (ag.min < 7 * 60 || ag.min > 20 * 60) return;
-  if (await env.HR_KV.get('fix:v504:fim')) return;
+  if (await env.HR_KV.get('fix:v508:fim')) return;
   const avisa = t => enviar(env, numeroDono(env), t).catch(() => {}), cfg = await pontoCfg(env);
-  // 1) tudo o que estava esperando aprovação (inclui as recusas erradas devolvidas pela v502)
-  if (!(await env.HR_KV.get('fix:v504:aprov'))) { if (!(await travaEnvio(env, 'fix:v504:aprov'))) return; await env.HR_KV.put('fix:v504:aprov', '1');
+  // 1) tudo o que estava esperando aprovação (inclui as recusas erradas devolvidas pela v506)
+  if (!(await env.HR_KV.get('fix:v508:aprov'))) { if (!(await travaEnvio(env, 'fix:v508:aprov'))) return; await env.HR_KV.put('fix:v508:aprov', '1');
     const l = (await aprovListar(env, 30)).filter(x => x.st === 0);
     const r = l.length ? await aprovDecidir(env, l.map(x => ({ pid: x.pid, apId: x.apId, ok: true }))) : { aprovados: 0 };
     await avisa(`🔧 *Correção dos pontos da equipe* (o senhor pediu)
 
 1/3 — Aprovei ${r.aprovados} registro(s) que estavam parados esperando aprovação. Os pontos entraram e cada um foi avisado.`); return; }
   // 2) túmulo de Francis Ramos (02/12): dia inteiro fora da cidade = 5 pontos para Gibson, Jefferson e Hugo
-  if (!(await env.HR_KV.get('fix:v504:tum'))) { if (!(await travaEnvio(env, 'fix:v504:tum'))) return; await env.HR_KV.put('fix:v504:tum', '1');
+  if (!(await env.HR_KV.get('fix:v508:tum'))) { if (!(await travaEnvio(env, 'fix:v508:tum'))) return; await env.HR_KV.put('fix:v508:tum', '1');
     const ts = Date.parse('2026-12-02T12:00:00-03:00'), L = [];
     const ped = (await pedidosProducao(env, p => /franc/.test(normaliza(p.nome || '')) && /ramos/.test(normaliza(p.nome || ''))).catch(() => []))[0];
     if (ped) { ped.prodLog = Array.isArray(ped.prodLog) ? ped.prodLog : []; const tinha = ped.prodLog.some(x => ['instalacao', 'entrega'].includes(x.e)) || ped.entFeitoPor;
@@ -11796,7 +11796,7 @@ async function pontosCorrecaoV504(env) {
 ${L.join('\n')}
 _Se quiser outro valor: "dá mais 2 pontos ao Gibson pelo túmulo do Francis"._`); return; }
   // 3) auditoria de 30 dias: o que cada um disse que fez e não pontuou → lança (um funcionário por vez)
-  for (const f of (cfg.funcs || [])) { if (!f.tel || f.ativo === false) continue; const k = 'fix:v504:aud:' + f.id; if (await env.HR_KV.get(k)) continue; if (!(await travaEnvio(env, k))) return; await env.HR_KV.put(k, 'run', { expirationTtl: 900 }); // se cair no meio, refaz depois de 15 min (o lançamento não duplica: "já tinha")
+  for (const f of (cfg.funcs || [])) { if (!f.tel || f.ativo === false) continue; const k = 'fix:v508:aud:' + f.id; if (await env.HR_KV.get(k)) continue; if (!(await travaEnvio(env, k))) return; await env.HR_KV.put(k, 'run', { expirationTtl: 900 }); // se cair no meio, refaz depois de 15 min (o lançamento não duplica: "já tinha")
     const nm = apelidoFunc(cfg, f) || f.nome.split(' ')[0];
     try { const r = await auditarFunc(env, f, 30);
       if (!r.falt.length) { await env.HR_KV.put(k, '1'); await avisa(`3/3 — ${nm}: conferi a conversa de 30 dias, nada ficou sem ponto.`); return; }
@@ -11808,10 +11808,10 @@ Lançando agora:`);
       await env.HR_KV.put(k, '1');
     } catch (e) { await env.HR_KV.put(k, '1'); console.log('[V504] audit', nm, e.message); await avisa(`3/3 — ${nm}: a conferência falhou (${String(e.message).slice(0, 80)}). Peça depois: auditar pontos do ${nm}.`); }
     return; }
-  await env.HR_KV.put('fix:v504:fim', '1');
+  await env.HR_KV.put('fix:v508:fim', '1');
   await avisa('✅ Correção dos pontos terminada. Se algum lançamento ficou errado: "anula o (etapa) do (cliente) do (funcionário)".');
 }
-// ═══ v503: PERFIL DE FUNÇÕES QUE APRENDE ═══
+// ═══ v507: PERFIL DE FUNÇÕES QUE APRENDE ═══
 // Cada um tem funções principais, funções em que só ajuda e o que o bot APRENDEU olhando o que ele fez nos serviços aprovados (60 dias).
 // A Helena usa o perfil para entender a mensagem ("acabamento finalizado" do Jefferson é acabamento, nunca instalação; "já cortado" do Fabrício é corte)
 // e avisa o Sr. Hangel quando alguém registra algo fora da função. O que o Sr. Hangel aprova vira aprendizado.
@@ -12160,7 +12160,7 @@ async function equipeFuncoesTool(env, a) {
   if (!f) return { erro: true, texto: `Não achei "${a.funcionario}" na equipe.` };
   const val = (Array.isArray(a.funcoes) ? a.funcoes : []).map(x => normaliza(String(x)).replace(/°|graus/g, '').trim()).map(x => x === '45' ? '45' : Object.keys(FUNC_TXT).find(k => normaliza(FUNC_TXT[k]).includes(x) || k === x)).filter(Boolean);
   if (!val.length) return { erro: true, texto: 'Funções válidas: corte, fabricacao, 45, cuba, acabamento, instalacao, entrega.' };
-  if (a.modo === 'ajuda' || a.modo === 'tirar_ajuda') { // v503: "o Lucas ajuda no corte"
+  if (a.modo === 'ajuda' || a.modo === 'tirar_ajuda') { // v507: "o Lucas ajuda no corte"
     let aj = {}; try { aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
     const { ajuda } = await funcoesEquipe(env); let c = ajuda[f.id] || []; c = a.modo === 'ajuda' ? [...new Set([...c, ...val])] : c.filter(x => !val.includes(x));
     aj[f.id] = c; await env.HR_KV.put('equipe:ajuda', JSON.stringify(aj));
@@ -12392,7 +12392,7 @@ async function metasPontos(env, de, ate, lista) { globalThis.__envRegua = env; a
       else for (const id of x.por) add(String(id), cada, rotX, p, x.ts, ex);
     }
   }
-  for (const x of await ptsExtraLer(env)) { const d = diaDe(x.ts); if (d >= de && d <= ate && !x.anulado) add(String(x.fid), +x.pts || 0, '⭐ ' + (x.motivo || 'pontos extras'), { nome: x.cliente || x.motivo || 'extra', id: null }, x.ts, null); } // v504: dia de trabalho / pontos dados pelo Sr. Hangel
+  for (const x of await ptsExtraLer(env)) { const d = diaDe(x.ts); if (d >= de && d <= ate && !x.anulado) add(String(x.fid), +x.pts || 0, '⭐ ' + (x.motivo || 'pontos extras'), { nome: x.cliente || x.motivo || 'extra', id: null }, x.ts, null); } // v508: dia de trabalho / pontos dados pelo Sr. Hangel
   try { if (env.HR_DB) { const rs = await env.HR_DB.prepare('SELECT func, cliente, ts FROM perda WHERE dia BETWEEN ? AND ?').bind(de, ate).all(); for (const x of rs.results || []) if (x.func) add(String(x.func), -1, '💥 quebra/perda', { nome: x.cliente || 'peça', id: null }, x.ts, null); } } catch (_) {} // v181
   return out;
 }
@@ -17947,7 +17947,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
     return { texto: r + ' Repasse ao Sr. Hangel em UMA ou DUAS frases, sem inventar.' };
   }
   if (nome === 'pontos_anular') return await pontosAnularTool(env, a); // v181
-  if (nome === 'pontos_extra') return await pontosExtraTool(env, a); // v504
+  if (nome === 'pontos_extra') return await pontosExtraTool(env, a); // v508
   if (nome === 'pedido_reabrir_entrega') return await pedidoReabrirTool(env, a); // v182
   if (nome === 'previsao_producao') return { texto: (await previsaoTextoProd(env, false)) + '\nResponda à pergunta do Sr. Hangel com estes números, em poucas linhas.' }; // v191
   if (nome === 'desempenho_equipe') { const t = a.aumento && !a.funcionario ? await aumentoTexto(env) : await desempenhoEquipeTexto(env, a.dias || (a.funcionario ? 30 : 30), a.funcionario || ''); return { texto: t + '\n\nRepasse ao Sr. Hangel este relatório como está (pode resumir se ele pediu algo específico). Não invente números.' }; } // v179
@@ -20049,7 +20049,7 @@ const APROV_ET = { corte: 'corte', polimento: 'polimento', acabamento: 'acabamen
 const aprovChave = x => `${x.e}|${x.ts}|${(x.por || []).map(String).sort().join(',')}`;
 async function aprovMarcar(env, p) {
   if (p && Array.isArray(p.prodLog) && !env._aprovando && !(await aprovDoFunc(env))) { // v346: o Sr. Hangel registrou a etapa (WhatsApp/app) → a pendente igual vira "resolvida pelo dono"
-    // v502: só resolve quando o registro do dono é NOVO (não estava gravado), da MESMA etapa e da MESMA pessoa. Antes qualquer registro antigo
+    // v506: só resolve quando o registro do dono é NOVO (não estava gravado), da MESMA etapa e da MESMA pessoa. Antes qualquer registro antigo
     //   ou automático do mesmo grupo (ex.: acabamento do Lucas, conferência de pontos) recusava em silêncio a fabricação pendente do Hugo — e ele ficava sem ponto.
     if (!p.prodLog.some(y => y.ap === 0)) return;
     const grp = e => ['entrega', 'instalacao', 'retirada', 'finalizado'].includes(e) ? 'ent' : e, ids = x => (x.por || []).map(String);
@@ -20067,7 +20067,7 @@ async function aprovMarcar(env, p) {
   let fidEu = ''; try { const cfgE = await pontoCfg(env), fe = pontoFuncPorFone(cfgE, env._ctx.de); fidEu = fe ? String(fe.id) : ''; } catch (_) {}
   for (const x of p.prodLog) {
     if (x.ap !== undefined || x.dono || ja.has(aprovChave(x)) || !APROV_ET[x.e] || !Array.isArray(x.por) || !x.por.length) continue;
-    if (fidEu && x.por.map(String).includes(fidEu)) await perfilAjustarEtapa(env, p, old, x, fidEu).catch(e => console.log('[PERFIL]', e.message)); // v503
+    if (fidEu && x.por.map(String).includes(fidEu)) await perfilAjustarEtapa(env, p, old, x, fidEu).catch(e => console.log('[PERFIL]', e.message)); // v507
     x.ap = 0; x.apId = estId(6); x.apTxt = String((env._ctx && (env._ctx.bruto || (env._ctx.tx && env._ctx.tx[0] && env._ctx.tx[0].x))) || '').slice(0, 200); novos.push(x);
   }
   if (novos.length) { (env._ctx.apNovos = env._ctx.apNovos || []).push(...novos.map(x => ({ pid: p.id, apId: x.apId }))); }
@@ -20125,7 +20125,7 @@ async function aprovPosMensagem(env, from) {
   for (const { pid, apId } of c.apNovos) { if (vistos.has(apId)) continue; vistos.add(apId);
     const p = await lerPedido(env, pid).catch(() => null), x = p && (p.prodLog || []).find(y => y.apId === apId); if (!x || x.ap !== 0) continue;
     const t = await aprovItemTxt(env, p, x, cfg), pts = await aprovPtsEst(env, p, x);
-    let nota = ''; try { const pfs = await perfilEquipe(env), pf = pfs[String((x.por || [])[0])]; // v503
+    let nota = ''; try { const pfs = await perfilEquipe(env), pf = pfs[String((x.por || [])[0])]; // v507
       if (x.ePerfil) nota = `\n🧠 Ajustei pela função: ele mandou como *${APROV_ET[x.ePerfil] || x.ePerfil}*, registrei como *${APROV_ET[x.e]}*.${p.entregueDesfeitoPerfil && Date.now() - p.entregueDesfeitoPerfil < 600000 ? ' A baixa de entrega foi desfeita.' : ''}`;
       else if (x.foraFuncao && pf) nota = `\n⚠️ Fora da função de ${pf.nome} (normalmente faz ${pf.principal.map(k => FAM_TXT[k]).join(', ')}). Se aprovar, eu aprendo que ele também faz isso.`; } catch (_) {}
     await enviarComBotoes(env, numeroDono(env), `📋 *Para aprovar:* ${t.txt}${pts != null ? ` · ${vPt(pts)} ponto(s)` : ''}${x.apTxt ? `\n_"${String(x.apTxt).slice(0, 160)}"_` : ''}${nota}${p.entregaSegurada ? '\n(Entrega ainda não foi enviada a ninguém.)' : ''}`,
@@ -20151,10 +20151,10 @@ async function prodLixoBotao(env, from, id) {
   p.status = 'recusado'; p.cancelado = Date.now(); p.motivoCancel = 'nome inválido, aberto por engano (apagado pelo Sr. Hangel)'; await salvarPedido(env, p);
   await enviar(env, from, `🗑️ Apaguei *${p.nome}* da produção.`); return true;
 }
-// v502: devolve para "esperando aprovação" os pontos que a regra antiga recusou sozinha (sem o Sr. Hangel decidir) e avisa o dono uma vez
+// v506: devolve para "esperando aprovação" os pontos que a regra antiga recusou sozinha (sem o Sr. Hangel decidir) e avisa o dono uma vez
 async function aprovRestaurarRecusas(env) {
   const ag = agoraBahia(); if (ag.min < 7 * 60 || ag.min > 20 * 60) return; // aviso ao dono só de dia
-  const k = 'aprov:restaura:v502'; if (await env.HR_KV.get(k)) return; if (!(await travaEnvio(env, k))) return;
+  const k = 'aprov:restaura:v506'; if (await env.HR_KV.get(k)) return; if (!(await travaEnvio(env, k))) return;
   const lim = Date.now() - 45 * 86400000, grp = e => ['entrega', 'instalacao', 'retirada', 'finalizado'].includes(e) ? 'ent' : e, ids = x => (x.por || []).map(String);
   const l = await pedidosProducao(env, p => (p.prodLog || []).some(x => x.ap === -1 && x.apPorDono && (x.ts || 0) > lim)).catch(() => []);
   let n = 0; const nomes = [];
@@ -26556,7 +26556,7 @@ const QTD_PAL = /^(um|uma|dois|duas|tres|três|quatro|cinco|seis|sete|oito|nove|
 function limparNomeQtd(n) { const w = String(n || '').trim().split(/\s+/); while (w.length > 1 && QTD_PAL.test(w[0])) w.shift(); return w.join(' ').slice(0, 40); } // v412
 async function servicoExtrair(env, f, texto) {
   const cfg = await pontoCfg(env).catch(() => ({ funcs: [] }));
-  let perfilTxt = '', nomesEq = ''; try { const pfs = await perfilEquipe(env); perfilTxt = Object.values(pfs).map(perfilLinha).join(' | '); nomesEq = (cfg.funcs || []).map(x => String(x.nome).split(' ')[0]).join(', '); } catch (_) {} // v503
+  let perfilTxt = '', nomesEq = ''; try { const pfs = await perfilEquipe(env); perfilTxt = Object.values(pfs).map(perfilLinha).join(' | '); nomesEq = (cfg.funcs || []).map(x => String(x.nome).split(' ')[0]).join(', '); } catch (_) {} // v507
   const cli = (await pedidosProducao(env, p => !p.entregueEm || Date.now() - p.entregueEm < 5 * 86400000).catch(() => [])).map(p => p.nome).filter(Boolean).slice(0, 40);
   let orc = []; try { const snap = await lerSnapshotCompleto(env); orc = ((snap && snap.dados && snap.dados.orcamentos) || []).slice(-60).filter(o => o && o.cliente).map(o => o.cliente + (o.projeto || o.material ? ' (' + [o.projeto, o.material].filter(Boolean).join(' · ') + ')' : '')); } catch (_) {} // v480: com ambiente e pedra
   const sis = `Um funcionário de marmoraria (${f.nome}) mandou uma mensagem (às vezes transcrita de áudio, com erros). Descubra de qual serviço ele fala.
@@ -29919,7 +29919,7 @@ async function atualizarAtivos(env, p) {
 // que esperam a fábrica. Agora: pago/em andamento 90 dias, concluído 30, o resto 14.
 const DIA_S = 24 * 60 * 60;
 function ttlPedido(p) {
-  if ((p.prodLog || []).some(x => Array.isArray(x.por) && x.por.length) || p.corteFeitoPor || p.fabFeitoPor || p.entFeitoPor) return 75 * DIA_S; // v502: serviço com etapa feita pela equipe guarda 75 dias — os pontos são somados destes serviços; com 14/30 dias o serviço sumia e os pontos do mês sumiam junto
+  if ((p.prodLog || []).some(x => Array.isArray(x.por) && x.por.length) || p.corteFeitoPor || p.fabFeitoPor || p.entFeitoPor) return 75 * DIA_S; // v506: serviço com etapa feita pela equipe guarda 75 dias — os pontos são somados destes serviços; com 14/30 dias o serviço sumia e os pontos do mês sumiam junto
   if (p.etapa === 'concluido') return 30 * DIA_S;
   if (p.pago || p.sinal || p.prontoEm || p.aguardaPix || ['pagamento', 'localizacao', 'referencia'].includes(p.etapa)) return 90 * DIA_S;
   return 14 * DIA_S;
@@ -30713,8 +30713,8 @@ async function rotaBotInterna(req, env, url) {
   }
   if (p === '/bot/ficha/hashes' && req.method === 'GET') { await fichaLog(env, 'hashes', '', url.searchParams.get('n') || ''); return jsonR({ ok: true, hashes: JSON.parse((await env.HR_KV.get('fichaimg:idx')) || '{}') }); }
   if (p === '/bot/ficha/log' && req.method === 'POST') { const b = await req.json().catch(() => ({})); await fichaLog(env, 'app', String(b.qid || ''), String(b.msg || '').slice(0, 300)); return jsonR({ ok: true }); }
-  if (p === '/bot/equipe/funcoes' && req.method === 'GET') { const pfs = await perfilEquipe(env); return jsonR({ ok: true, opcoes: FUNC_TXT, equipe: Object.values(pfs).map(pf => ({ id: pf.id, nome: pf.nome, funcoes: pf.funcoes, ajuda: pf.ajuda, aprendido: pf.aprendido.map(k => FAM_TXT[k]), feito: Object.fromEntries(Object.entries(pf.feito).map(([k, v]) => [FAM_TXT[k], v])), tot: pf.tot, resumo: perfilLinha(pf) })) }); } // v503
-  if (p === '/bot/equipe/funcoes' && req.method === 'POST') { // v503: tela Funções da equipe
+  if (p === '/bot/equipe/funcoes' && req.method === 'GET') { const pfs = await perfilEquipe(env); return jsonR({ ok: true, opcoes: FUNC_TXT, equipe: Object.values(pfs).map(pf => ({ id: pf.id, nome: pf.nome, funcoes: pf.funcoes, ajuda: pf.ajuda, aprendido: pf.aprendido.map(k => FAM_TXT[k]), feito: Object.fromEntries(Object.entries(pf.feito).map(([k, v]) => [FAM_TXT[k], v])), tot: pf.tot, resumo: perfilLinha(pf) })) }); } // v507
+  if (p === '/bot/equipe/funcoes' && req.method === 'POST') { // v507: tela Funções da equipe
     const b = await req.json().catch(() => ({})), ok = k => Object.prototype.hasOwnProperty.call(FUNC_TXT, k), id = String(b.id || '');
     const cfg = await pontoCfg(env); if (!(cfg.funcs || []).some(f => String(f.id) === id)) return jsonR({ ok: false, erro: 'Funcionário não encontrado.' }, 400);
     let m = {}, aj = {}; try { m = JSON.parse((await env.HR_KV.get('equipe:funcoes')) || '{}') || {}; aj = JSON.parse((await env.HR_KV.get('equipe:ajuda')) || '{}') || {}; } catch (_) {}
