@@ -139,6 +139,7 @@
       if (r.blob.size > 7.5 * 1024 * 1024) throw new Error('O PDF ficou grande demais para o WhatsApp (' + (r.blob.size / 1048576).toFixed(1) + ' MB). Tire algumas fotos do orçamento e tente de novo.');
       var qq = r.q, valor = qq._vistaCalc != null ? qq._vistaCalc : (qq.vista || qq.parc || 0);
       return b64(r.blob).then(function (pdf) { return postar({ reqId: reqId, tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: r.nome, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }); })
+        .then(function (j) { if (j && j.equipe && typeof _helenaConfirmaEquipe === 'function' && _helenaConfirmaEquipe(j.equipe, qq.cli)) { try { _helenaTirarDoRH(tel); } catch (e) {} return b64(r.blob).then(function (pdf) { return postar({ reqId: reqId + 'e', naoEquipe: true, tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: r.nome, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }); }); } return j; })
         .then(function (j) {
           if (j && j.ok) { qq._helenaOrcEm = Date.now(); qq._helenaOrcTel = tel; try { DB.sv(); } catch (e) {} aviso('🤖 Helena mandou o orçamento a ' + (qq.cli || 'o cliente') + (j.link ? ' com o link da página' : '') + '. Ela acompanha daqui.'); acabar(true, j); }
           else throw new Error((j && (j.erro || j.error)) || 'A Helena não conseguiu mandar.');

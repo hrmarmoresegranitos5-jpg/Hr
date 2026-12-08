@@ -637,6 +637,15 @@ function _helenaTel(v) {
   if (d.length === 10 && '6789'.indexOf(d.charAt(2)) < 0) return ''; // fixo (2 a 5) não tem WhatsApp
   return d;
 }
+// v535: número que estava no cadastro de um funcionário mas é do cliente → tira do RH local também (senão o app cadastra de novo)
+function _helenaTirarDoRH(tel) {
+  try { var u = String(tel).replace(/\D/g, '').slice(-8), raw = JSON.parse(localStorage.getItem('hr_funcionarios') || '{}'), mexeu = false;
+    var lista = Array.isArray(raw) ? raw : Object.keys(raw).map(function (k) { return raw[k]; });
+    lista.forEach(function (f) { ['telefone', 'tel', 'whats'].forEach(function (c) { if (f && f[c] && String(f[c]).replace(/\D/g, '').slice(-8) === u) { f[c] = ''; mexeu = true; } }); });
+    if (mexeu) { localStorage.setItem('hr_funcionarios', JSON.stringify(raw)); try { DB.sv(); } catch (e) {} }
+  } catch (e) {}
+}
+function _helenaConfirmaEquipe(eq, cli) { return confirm('Esse número está cadastrado como ' + eq + '.\n\nEle é mesmo de ' + (cli || 'o cliente') + '? Se for, eu tiro esse número do cadastro do funcionário e a Helena fala com o cliente.\n\n(Depois cadastre o número certo do funcionário em Equipe.)'); }
 function _helenaTelFmt(d) { return d.length === 10 ? '(' + d.slice(0, 2) + ') 9 ' + d.slice(2, 6) + '-' + d.slice(6) : '(' + d.slice(0, 2) + ') ' + d.charAt(2) + ' ' + d.slice(3, 7) + '-' + d.slice(7); }
 function _helenaTelErro(v) { var d = String(v || '').replace(/\D/g, ''); if (!d) return 'Cole o WhatsApp do cliente (com DDD).'; if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2); if (d.length < 10) return 'Número incompleto: falta o DDD ou algum dígito.'; if (d.length > 11) return 'Número com dígitos a mais. Confira.'; if (d.length === 10 && '6789'.indexOf(d.charAt(2)) < 0) return 'Esse número parece ser fixo: WhatsApp precisa ser celular.'; return 'Número inválido. Confira o DDD e o número.'; }
 // entrada já recebida (em mãos) vale como a entrada combinada: o resto é que vai nos boletos
@@ -684,8 +693,9 @@ function _helenaAssumir(q, telBruto, cb) {
   var corpo = { num: '55' + tel, nome: q.cli || '', qId: String(q.id || ''), orcNum: q.orcNum || '', valor: Math.round((c.valor || 0) * 100) / 100, projeto: q.tipo || '', material: q.mat || q.pedra || '', prazo: +q.prazo || 0, formaPag: c.forma, bol: c.bol || null, combinado: c.txt, forcar: !!(q._helenaEm && Date.now() - q._helenaEm < 3 * 86400000), entradaPaga: Math.round((+q._valorRecebido || 0) * 100) / 100 };
   q._helenaEm = Date.now(); DB.sv();
   toast('Mandando para a Helena…');
-  fetch(base + '/bot/onb/app', { method: 'POST', headers: _botHeaders(), body: JSON.stringify(corpo) })
-    .then(function (r) { return r.json(); })
+  var _envia = function (cp) { return fetch(base + '/bot/onb/app', { method: 'POST', headers: _botHeaders(), body: JSON.stringify(cp) }).then(function (r) { return r.json(); }); };
+  _envia(corpo)
+    .then(function (j) { if (j && j.equipe && !corpo.naoEquipe && _helenaConfirmaEquipe(j.equipe, q.cli)) { corpo.naoEquipe = true; _helenaTirarDoRH(tel); return _envia(corpo); } return j; })
     .then(function (j) { if (j && j.ok) { var _t = j.texto || (j.ja ? 'A Helena já está cuidando de ' + (q.cli || 'cliente') : 'A Helena assumiu ' + (q.cli || 'o cliente')); try { alert('🤖 ' + _t); } catch (e) { toast(_t); } if (cb) cb(true); } else { q._helenaEm = 0; DB.sv(); try { alert('⚠️ Não foi: ' + ((j && (j.error || j.erro)) || 'erro')); } catch (e) { toast('Não foi'); } if (cb) cb(false); } })
     .catch(function () { q._helenaEm = 0; DB.sv(); toast('Sem internet: tente de novo'); if (cb) cb(false); });
   return true;
