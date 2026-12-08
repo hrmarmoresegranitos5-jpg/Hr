@@ -633,9 +633,11 @@ function _helenaTel(v) {
   if (d.length === 10 || d.length === 11) return d;
   return '';
 }
+// entrada já recebida (em mãos) vale como a entrada combinada: o resto é que vai nos boletos
+function _bolComEntradaPaga(q) { var pg = +q._valorRecebido || 0; if (!(pg > 0.005)) return q; var c = Object.assign({}, q); c.bolEnt = Math.round(pg * 100) / 100; return c; }
 function _helenaCombinado(q) {
   var fp = q.formaPag || 'vista';
-  if (fp === 'boleto') { var b = _boletoCalc(q); return { forma: 'boleto', valor: b.total, bol: { n: b.n, ent: b.entrada, tot: b.total }, txt: (b.especial ? 'Entrada + boleto no valor à vista' : 'Entrada + boleto') + ' · entrada R$ ' + fm(b.entrada) + ' · ' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' (último R$ ' + fm(b.ultima) + ')' : '') + ' · total R$ ' + fm(b.total) }; }
+  if (fp === 'boleto') { var b = _boletoCalc(_bolComEntradaPaga(q)); return { forma: 'boleto', valor: b.total, bol: { n: b.n, ent: b.entrada, tot: b.total }, txt: (b.especial ? 'Entrada + boleto no valor à vista' : 'Entrada + boleto') + ' · entrada R$ ' + fm(b.entrada) + ' · ' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' (último R$ ' + fm(b.ultima) + ')' : '') + ' · total R$ ' + fm(b.total) + ' (com R$ ' + fm(b.taxa) + ' de taxas)' }; }
   if (fp === 'misto' && typeof _mistoCalc === 'function') { var m = _mistoCalc(q); return { forma: 'prazo', valor: m.total, txt: '50% + juros · entrada R$ ' + fm(m.entrada) + ' · total R$ ' + fm(m.total) }; }
   if (fp === 'tres' && typeof _tresCalc === 'function') { var t = _tresCalc(q); return { forma: 'prazo', valor: t.total, txt: '3x HR · entrada R$ ' + fm(t.entrada) + ' · total R$ ' + fm(t.total) }; }
   if (fp === 'parcelado' || fp === 'prazo') { var vp = q.parc > 0 ? q.parc : q.vista; return { forma: 'prazo', valor: vp, txt: 'Parcelado no cartão · R$ ' + fm(vp) }; }
@@ -648,7 +650,7 @@ function _helenaAssumir(q, telBruto, cb) {
   if (!base) { toast('Helena não configurada neste aparelho'); return false; }
   q.tel = q.tel && _helenaTel(q.tel) === tel ? q.tel : '(' + tel.slice(0, 2) + ') ' + tel.slice(2, tel.length - 4) + '-' + tel.slice(-4);
   var c = _helenaCombinado(q);
-  var corpo = { num: '55' + tel, nome: q.cli || '', qId: String(q.id || ''), orcNum: q.orcNum || '', valor: Math.round((c.valor || 0) * 100) / 100, projeto: q.tipo || '', material: q.mat || q.pedra || '', prazo: +q.prazo || 0, formaPag: c.forma, bol: c.bol || null, combinado: c.txt };
+  var corpo = { num: '55' + tel, nome: q.cli || '', qId: String(q.id || ''), orcNum: q.orcNum || '', valor: Math.round((c.valor || 0) * 100) / 100, projeto: q.tipo || '', material: q.mat || q.pedra || '', prazo: +q.prazo || 0, formaPag: c.forma, bol: c.bol || null, combinado: c.txt, entradaPaga: Math.round((+q._valorRecebido || 0) * 100) / 100 };
   q._helenaEm = Date.now(); DB.sv();
   toast('Mandando para a Helena…');
   fetch(base + '/bot/onb/app', { method: 'POST', headers: _botHeaders(), body: JSON.stringify(corpo) })
@@ -665,9 +667,10 @@ function _helenaOpcoesHtml(q, fnSet) {
   if (fp === 'misto') formas.push(['misto', '50% + juros']); if (fp === 'tres') formas.push(['tres', '3x HR']);
   var h = lb('Forma de pagamento combinada:') + '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + formas.map(function (f) { return '<button type="button" onclick="' + fnSet + '(\'forma\',\'' + f[0] + '\')" style="' + bt(fp === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>';
   if (fp === 'boleto') {
-    var b = _boletoCalc(q);
+    var _pg = +q._valorRecebido > 0.005, b = _boletoCalc(_bolComEntradaPaga(q));
     h += lb('Base do cálculo:') + '<div style="display:flex;gap:6px;">' + [['', 'Valor do projeto'], ['vista', 'Valor à vista']].map(function (o) { return '<button type="button" onclick="' + fnSet + '(\'base\',\'' + o[0] + '\')" style="' + bt((q.bolBase || '') === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
-    h += lb('Entrada (R$) · em branco = 50%:') + '<div style="display:flex;gap:6px;"><input id="_stHelEnt" inputmode="decimal" placeholder="50% · R$ ' + fm(Math.round(b.total / 2 * 100) / 100) + '" value="' + (b.livre ? String(q.bolEnt).replace('.', ',') : '') + '" onchange="' + fnSet + '(\'ent\',this.value)" style="flex:1;min-width:0;padding:9px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.82rem;"><button type="button" onclick="' + fnSet + '(\'ent\',\'\')" style="' + bt(!b.livre).replace('flex:1;', '') + 'padding:9px 12px;">50%</button></div>';
+    if (_pg) h += lb('Entrada já recebida:') + '<div style="font-size:.86rem;font-weight:800;color:#5dbf7a;">R$ ' + fm(q._valorRecebido) + '</div>';
+    else h += lb('Entrada (R$) · em branco = 50%:') + '<div style="display:flex;gap:6px;"><input id="_stHelEnt" inputmode="decimal" placeholder="50% · R$ ' + fm(Math.round(b.total / 2 * 100) / 100) + '" value="' + (b.livre ? String(q.bolEnt).replace('.', ',') : '') + '" onchange="' + fnSet + '(\'ent\',this.value)" style="flex:1;min-width:0;padding:9px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.82rem;"><button type="button" onclick="' + fnSet + '(\'ent\',\'\')" style="' + bt(!b.livre).replace('flex:1;', '') + 'padding:9px 12px;">50%</button></div>';
     h += lb('Quantos boletos:') + '<div style="display:flex;gap:6px;">' + [1, 2, 3, 4, 5].map(function (n) { var ok = n <= b.max; return '<button type="button" ' + (ok ? 'onclick="' + fnSet + '(\'n\',' + n + ')"' : 'disabled') + ' style="' + bt(n === b.n, ok) + '">' + n + '×</button>'; }).join('') + '</div>';
   }
   return '<div style="margin:-4px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--bd2);">' + h + '</div>';
@@ -680,8 +683,8 @@ function _helenaBlocoHtml(q, idTel, acao, opcoes) {
     + (opcoes ? _helenaOpcoesHtml(q, typeof opcoes === 'string' ? opcoes : null) : '')
     + '<div style="font-size:.62rem;color:var(--t3);margin-bottom:5px;">WhatsApp do cliente (pode colar do jeito que vem):</div>'
     + '<input id="' + idTel + '" type="tel" inputmode="tel" value="' + escH(q.tel || '') + '" placeholder="+55 74 99999-9999" style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.9rem;margin-bottom:9px;">'
-    + '<button type="button" onclick="' + acao + '" style="width:100%;padding:13px;border-radius:11px;border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;font-family:Outfit,sans-serif;font-weight:800;font-size:.86rem;cursor:pointer;">' + (ja ? '🤖 Mandar de novo para a Helena' : '🤖 Cliente aceitou · Helena dá continuidade') + '</button>'
-    + '<div style="font-size:.6rem;color:var(--t3);margin-top:7px;line-height:1.45;">Ela fala com o cliente, pega nome completo, CPF e endereço, confirma com ele, manda o contrato' + (c.forma === 'boleto' ? ', cobra a entrada no Pix e manda o carnê' : ' e cobra a entrada') + '. O orçamento fica como Aceito.</div>'
+    + '<button type="button" onclick="' + acao + '" style="width:100%;padding:13px;border-radius:11px;border:none;background:linear-gradient(135deg,#e8cf8f,#c9a84c);color:#111;font-family:Outfit,sans-serif;font-weight:800;font-size:.86rem;cursor:pointer;">' + (ja ? '🤖 Mandar de novo para a Helena' : (+q._valorRecebido > 0.005 ? '🤖 Entrada recebida · Helena faz os boletos' : '🤖 Cliente aceitou · Helena dá continuidade')) + '</button>'
+    + '<div style="font-size:.6rem;color:var(--t3);margin-top:7px;line-height:1.45;">Ela fala com o cliente, pega nome completo, CPF e endereço, confirma com ele, manda o contrato' + (+q._valorRecebido > 0.005 ? ' e, como a entrada (R$ ' + fm(q._valorRecebido) + ') já foi recebida, manda direto ' + (c.forma === 'boleto' ? 'o carnê' : 'o restante') : (c.forma === 'boleto' ? ', cobra a entrada no Pix e manda o carnê' : ' e cobra a entrada')) + '. O orçamento fica como Aceito.</div>'
     + '</div>';
 }
 window._helenaDoOrc = function () {
@@ -1075,6 +1078,7 @@ function _orcConferirAntesDeFechar(q, continuar){
 // "Registrar pagamento" (lança em Finanças de verdade, com forma e data), data da entrega e comprovante quando o senhor quiser.
 function _orcTotalDe(q){
   if (q.formaPag === 'misto' && typeof _mistoCalc === 'function') { var mc = _mistoCalc(q) || {}; if (mc.total > 0) return mc.total; }
+  if (q.formaPag === 'boleto' && typeof _boletoCalc === 'function') { var bc = _boletoCalc(_bolComEntradaPaga(q)) || {}; if (bc.total > 0) return bc.total; } // v512: com as taxas do Pix e dos boletos
   return q._totalCombinado || q.vista || 0;
 }
 function _orcR2(n){ return Math.round(((+n||0) + 1e-9) * 100) / 100; }
@@ -1125,7 +1129,7 @@ function _orcPainelPagamento(id, e){
     + '<div style="flex:1;"><div style="font-size:.6rem;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);">Falta</div><div style="font-size:.95rem;font-weight:800;color:'+(r.falta>0.005?'#e0a530':'#5dbf7a')+';margin-top:2px;">'+(r.falta>0.005?'R$ '+fm(r.falta):'Quitado ✓')+'</div></div></div>';
   h += '<div style="height:6px;border-radius:9px;background:var(--bd2);margin-top:12px;overflow:hidden;"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#3f9b5f,#5dbf7a);"></div></div>';
   h += '</div>';
-  if (r.pago < 0.005 && q.status !== 'concluido' && q.status !== 'entregue') h += _helenaBlocoHtml(q, '_pgHelTel', 'window._pgHelena()', 'window._pgHelSet');
+  if ((r.pago < 0.005 || (q.formaPag === 'boleto' && r.falta > 0.005 && !q._helenaEm)) && q.status !== 'concluido' && q.status !== 'entregue') h += _helenaBlocoHtml(q, '_pgHelTel', 'window._pgHelena()', 'window._pgHelSet');
   // histórico
   var pags = _orcPagamentos(q);
   if (pags.length) {
@@ -6977,14 +6981,20 @@ function _mistoCalc(q) {
 // ── v475: 50% de entrada à vista + o restante em boletos (1 a 5, conforme o valor), sem juros, base = valor do projeto ──
 var BOL_MIN_PARC = 200; // menor boleto que vale a pena emitir
 function _boletoMaxN(resto) { return Math.max(1, Math.min(5, Math.floor((+resto || 0) / BOL_MIN_PARC))); }
+// v512: taxas embutidas no valor final — Pix da entrada no Mercado Pago (0,99%) e cada boleto no Asaas (R$ 1,99, que cobre
+//   também quem paga o boleto pelo QR do Pix depois que acaba a promoção). Valem para a base do projeto e a do valor à vista.
+var BOL_TX_PIX = 0.0099, BOL_TX_BOLETO = 1.99;
 function _boletoCalc(q) {
   var _esp = q.bolBase === 'vista' && q.vista > 0; // v494: condição especial — boleto no valor à vista
-  var total = Math.round(((_esp ? q.vista : (q.parc > 0 ? q.parc : q.vista)) || 0) * 100) / 100;
-  var _fx = +q.bolEnt > 0 && +q.bolEnt < total; // v495: entrada com valor combinado (ex.: R$ 800)
-  var ent = _fx ? Math.round(+q.bolEnt * 100) / 100 : Math.round(total / 2 * 100) / 100, resto = Math.round((total - ent) * 100) / 100;
-  var max = _boletoMaxN(resto), n = Math.max(1, Math.min(max, +q.bolN || max));
+  var base = Math.round(((_esp ? q.vista : (q.parc > 0 ? q.parc : q.vista)) || 0) * 100) / 100;
+  var _fx = +q.bolEnt > 0 && +q.bolEnt < base; // v495: entrada com valor combinado (ex.: R$ 800)
+  var ent0 = _fx ? Math.round(+q.bolEnt * 100) / 100 : Math.round(base / 2 * 100) / 100;
+  var max = _boletoMaxN(base - ent0), n = Math.max(1, Math.min(max, +q.bolN || max));
+  var taxa = Math.round((n * BOL_TX_BOLETO + ent0 * BOL_TX_PIX) * 100) / 100;
+  var total = Math.round((base + taxa) * 100) / 100;
+  var ent = _fx ? ent0 : Math.round(total / 2 * 100) / 100, resto = Math.round((total - ent) * 100) / 100;
   var parc = Math.floor(resto / n * 100) / 100, ult = Math.round((resto - parc * (n - 1)) * 100) / 100;
-  return { total: total, entrada: ent, resto: resto, n: n, max: max, parcela: parc, ultima: ult, especial: _esp, livre: _fx, pctTxt: _fx ? '' : '50%' };
+  return { total: total, base: base, taxa: taxa, entrada: ent, resto: resto, n: n, max: max, parcela: parc, ultima: ult, especial: _esp, livre: _fx, pctTxt: _fx ? '' : '50%' };
 }
 function _buildPriceTextBoleto(q) {
   var b = _boletoCalc(q);
@@ -7003,10 +7013,11 @@ function _boletoRender() {
   var bb = document.getElementById('bolBase'); if (bb) bb.innerHTML = [['', 'Valor do projeto'], ['vista', '⭐ Valor à vista (especial)']].map(function (o) { var on = (pendQ.bolBase || '') === o[0]; return '<button type="button" onclick="setBolBase(\'' + o[0] + '\')" style="flex:1;padding:8px 4px;border-radius:8px;border:1px solid ' + (on ? 'var(--gold2)' : 'var(--bd2)') + ';background:' + (on ? 'rgba(201,168,76,.15)' : 'var(--s3)') + ';color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.72rem;">' + o[1] + '</button>'; }).join('');
   if (bx) bx.innerHTML = [1, 2, 3, 4, 5].map(function (n) { var ok = n <= b.max, on = n === b.n; return '<button type="button" ' + (ok ? 'onclick="setBolN(' + n + ')"' : 'disabled') + ' style="flex:1;padding:9px 0;border-radius:8px;border:1px solid ' + (on ? 'var(--gold2)' : 'var(--bd2)') + ';background:' + (on ? 'rgba(201,168,76,.15)' : 'var(--s3)') + ';color:' + (ok ? 'var(--tx)' : 'var(--t3)') + ';opacity:' + (ok ? 1 : .35) + ';font-family:Outfit,sans-serif;font-weight:800;font-size:.8rem;">' + n + '×</button>'; }).join('');
   var be = document.getElementById('bolEnt'); if (be && document.activeElement !== be) be.value = pendQ.bolEnt > 0 ? String(pendQ.bolEnt).replace('.', ',') : '';
-  var bh = document.getElementById('bolEntHint'); if (bh) bh.textContent = b.livre ? 'Entrada combinada de R$ ' + fm(b.entrada) + '.' : (+pendQ.bolEnt > 0 ? 'Valor maior que o total: usando 50%.' : 'Em branco = 50% (R$ ' + fm(Math.round(b.total / 2 * 100) / 100) + ').');
+  var bh = document.getElementById('bolEntHint'); if (bh) bh.textContent = b.livre ? 'Entrada combinada de R$ ' + fm(b.entrada) + '.' : (+pendQ.bolEnt > 0 ? 'Valor maior que o total: usando 50%.' : 'Em branco = 50% (R$ ' + fm(Math.round(b.total / 2 * 100) / 100) + ', com as taxas).');
   el.innerHTML = '<div style="display:flex;justify-content:space-between;"><span style="color:var(--t3);">Entrada ' + (b.livre ? '' : '50% ') + '(Pix/dinheiro)</span><b>R$ ' + fm(b.entrada) + '</b></div>'
     + '<div style="display:flex;justify-content:space-between;"><span style="color:var(--t3);">Restante no boleto</span><span>R$ ' + fm(b.resto) + '</span></div>'
     + '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--bd2);margin-top:4px;padding-top:4px;"><span style="color:var(--t3);">Boletos (sem juros)</span><b style="color:var(--gold);">' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' · último R$ ' + fm(b.ultima) : '') + '</b></div>'
+    + '<div style="display:flex;justify-content:space-between;font-size:.66rem;margin-top:4px;"><span style="color:var(--t3);">Taxas do Pix e dos boletos (já no valor)</span><span style="color:var(--t3);">+ R$ ' + fm(b.taxa) + '</span></div>'
     + '<div style="font-size:.62rem;color:var(--t3);margin-top:4px;">Até ' + b.max + ' boleto' + (b.max > 1 ? 's' : '') + ' para este valor (mínimo R$ ' + BOL_MIN_PARC + ' cada). Total R$ ' + fm(b.total) + '.</div>';
 }
 function setBolBase(v) { if (!pendQ) return; pendQ.bolBase = v || ''; _boletoRender(); _refreshQuoteBoxText(); if (typeof DB !== 'undefined' && DB.sv) DB.sv(); }

@@ -9993,6 +9993,7 @@ async function fechExecutar(env, from, st) {
   if (st.boleto) { ped.boleto = st.boleto; ped.sinal = { pct: 50, valor: st.boleto.entrada, resto: 0 }; } // v442: entrada no Pix, o resto em boletos do Asaas
   await salvarPedido(env, ped);
   if (st.boleto) await env.HR_KV.put('bolpend:' + ped.id, '1', { expirationTtl: 120 * 86400 });
+  if (st.boleto && forma === 'din' && asaasAtivo(env)) { ped.pagoEm = Date.now(); await salvarPedido(env, ped); await bolEnviarCarne(env, ped).catch(e => console.log('[ASAAS] carnê (entrada em mãos):', e.message)); } // v512: entrada recebida em mãos → carnê direto
   await env.HR_KV.put('cliped:' + num, String(ped.id), { expirationTtl: 21 * 86400 });
   await gravarCliente(env, num, { pedidoId: ped.id }).catch(() => {});
   if (base) { base.fechadoPeloDono = Date.now(); await salvarPedido(env, base).catch(() => {}); }
@@ -10719,6 +10720,7 @@ async function onbIniciarApp(env, b) {
   if (ant && ant.orc && ant.orc.qId && ant.orc.qId === String(b.qId || '') && Date.now() - (ant.em || 0) < 3 * 86400000 && !['fim', 'cancelado'].includes(ant.etapa)) return { ok: true, ja: true, etapa: ant.etapa };
   const fp = ['vista', 'prazo', 'boleto'].includes(b.formaPag) ? (b.formaPag === 'boleto' && !asaasAtivo(env) ? 'vista' : b.formaPag) : '?';
   const bol = b.bol && +b.bol.tot > 0 && +b.bol.n >= 1 ? { n: Math.round(+b.bol.n), ent: Math.round(+b.bol.ent * 100) / 100, tot: Math.round(+b.bol.tot * 100) / 100 } : null;
+  const entPg = Math.max(0, Math.round((+b.entradaPaga || 0) * 100) / 100); if (bol && entPg > 0 && entPg < bol.tot) bol.ent = entPg; // v512: entrada já recebida em mãos → o resto vai nos boletos
   const orc = { qId: String(b.qId || ''), orcNum: orcNumNorm(b.orcNum || ''), valor: Math.round((+b.valor || 0) * 100) / 100, projeto: String(b.projeto || '').slice(0, 60), material: String(b.material || '').slice(0, 60), prazo: +b.prazo || 0, ...(bol && fp === 'boleto' ? { bol } : {}) };
   if (!orc.valor) { const h = await orcDoHistPorId(env, orc.qId, orc.orcNum).catch(() => null); if (h) { orc.valor = +h.valor || 0; orc.projeto = orc.projeto || h.projeto || ''; orc.material = orc.material || h.material || ''; } }
   await env.HR_KV.delete(ONB_CARD).catch(() => {});
@@ -10729,12 +10731,14 @@ async function onbIniciarApp(env, b) {
     await fechExecutar(env, numeroDono(env), { sel: c, num, forma: fp === 'vista' ? 'pix' : '', etapa: 'escolha', nome, cands: [c], em: Date.now() }).catch(e => console.log('[onbApp] fech', e.message));
     return { ok: true, simples: true };
   }
-  const o = { num, nome, pix: fp === 'vista', formaPag: fp, etapa: 'intro', dados: {}, em: Date.now(), cands: [], orc, viaApp: 1, combinado };
+  const entradaPaga = Math.max(0, Math.round((+b.entradaPaga || 0) * 100) / 100);
+  const o = { num, nome, pix: fp === 'vista' && !entradaPaga, formaPag: fp, etapa: 'intro', dados: {}, em: Date.now(), cands: [], orc, viaApp: 1, combinado, ...(entradaPaga ? { entradaPaga, fechForma: 'din' } : {}) };
   await onbSalvar(env, o);
   await gravarCliente(env, num, { nome }).catch(() => {});
   await onbContatoCliente(env, o);
   const p = fp === 'boleto' ? bolPlanoOrc(orc) : null;
-  await pontoAvisarDono(env, `${nome} aceitou (marcado no app) · ${fechRotulo(c)}\nCombinado: ${combinado || ONB_FP_TXT[fp]}\nJá mandei mensagem a ele. Vou pegar nome completo, CPF e endereço, confirmar com ele, mandar o contrato${p ? `, cobrar a entrada de R$ ${reais(p.entrada)} no Pix e, depois que cair, mandar o carnê com ${p.n} boleto${p.n > 1 ? 's' : ''}` : fp === '?' ? ' e perguntar como ele prefere pagar' : ' e seguir com o pagamento'}. Te aviso em cada etapa.`).catch(() => {});
+  const passos = p ? (entradaPaga ? `, e como a entrada de R$ ${reais(entradaPaga)} já foi recebida em mãos, mando direto o carnê com ${p.n} boleto${p.n > 1 ? 's' : ''}` : `, cobrar a entrada de R$ ${reais(p.entrada)} no Pix e, depois que cair, mandar o carnê com ${p.n} boleto${p.n > 1 ? 's' : ''}`) : fp === '?' ? ' e perguntar como ele prefere pagar' : entradaPaga ? ` (a entrada de R$ ${reais(entradaPaga)} já foi recebida)` : ' e seguir com o pagamento';
+  await pontoAvisarDono(env, `${nome} aceitou (marcado no app) · ${fechRotulo(c)}\nCombinado: ${combinado || ONB_FP_TXT[fp]}\nJá mandei mensagem a ele. Vou pegar nome completo, CPF e endereço, confirmar com ele, mandar o contrato${passos}. Te aviso em cada etapa.`).catch(() => {});
   return { ok: true };
 }
 async function onbPerguntarForma(env, from, o) {
@@ -10870,7 +10874,7 @@ async function onbAvancar(env, o) {
       if (!o.orc.bol) { const h = await orcDoHistPorId(env, o.orc.qId, o.orc.orcNum).catch(() => null); if (h && h.bol) o.orc.bol = h.bol; } // v496
       const p = bolPlanoOrc(o.orc); o.etapa = 'bol_docs'; o.docs = o.docs || []; await onbSalvar(env, o);
       const pn = nomeDeTratamento(o.dados.nome || o.nome);
-      await enviar(env, o.num, `Combinado${pn ? ', ' + pn : ''}! Fica assim: ${bolPlanoTxt(p)}, com o primeiro boleto 30 dias depois da entrada.\n\nPara o pagamento em boletos eu preciso também:\n• *CEP* do endereço\n• *Foto do documento* (RG ou CNH)\n• *Foto de um comprovante de residência* (conta de luz ou água)\n\nPode mandar por aqui. Seus dados ficam só com a HR para o contrato e a cobrança.`);
+      await enviar(env, o.num, `Combinado${pn ? ', ' + pn : ''}! Fica assim: ${o.entradaPaga ? `entrada de R$ ${reais(o.entradaPaga)} já recebida e ${p.n} boleto${p.n > 1 ? 's' : ''} mensa${p.n > 1 ? 'is' : 'l'} de R$ ${reais(p.parcela)}` : bolPlanoTxt(p)}, com o primeiro boleto 30 dias depois da entrada.\n\nPara o pagamento em boletos eu preciso também:\n• *CEP* do endereço\n• *Foto do documento* (RG ou CNH)\n• *Foto de um comprovante de residência* (conta de luz ou água)\n\nPode mandar por aqui. Seus dados ficam só com a HR para o contrato e a cobrança.`);
       return; } }
   o.etapa = 'pdf'; await onbSalvar(env, o);
   if (o.orc.qId || o.orc.orcNum) {
@@ -11034,7 +11038,7 @@ async function onbContratoAceito(env, o, from) {
   o.etapa = 'fluxo'; await onbSalvar(env, o);
   // segue o fechamento: pagamento, entrega/retirada, ficha ao Fabrício, Gibson…
   const c = { fonte: 'app', qId: o.orc.qId || '', orcNum: o.orc.orcNum || '', nome: o.dados.nome || o.nome, valor: o.orc.valor || 0, tel: o.num, projeto: o.orc.projeto || '', material: o.orc.material || '' };
-  const forma = o.formaPag === 'boleto' ? 'pix' : o.fechForma || (o.pix || o.formaPag === 'vista' ? 'pix' : 'ent');
+  const forma = o.formaPag === 'boleto' ? (o.entradaPaga ? 'din' : 'pix') : o.fechForma || (o.pix || o.formaPag === 'vista' ? 'pix' : 'ent');
   const boleto = o.formaPag === 'boleto' && asaasAtivo(env) ? { ...bolPlanoOrc(o.orc), nome: o.dados.nome || o.nome, cpf: o.dados.cpf, end: o.dados.end || '', cidade: o.dados.cidade || '', cep: o.dados.cep || '', contrato: ct.n || '' } : null; // v442
   await fechExecutar(env, numeroDono(env), { sel: c, num: o.num, forma, continuacao: true, boleto });
   return true;
@@ -41687,7 +41691,7 @@ function olLinkLimpo(l) {
   return { vista: num(l.vista), parc: num(l.parc), mostrarVista: l.mostrarVista !== false, m2: num(l.m2), pedra: s(l.pedra, 60), fin: s(l.fin, 30), data: s(l.data, 10), ate: s(l.ate, 10), cidade: s(l.cidade, 40),
     amb: (Array.isArray(l.amb) ? l.amb : []).slice(0, 8).map(a => ({ t: s(a && a.t, 30), cuba: s(a && a.cuba, 50), sv: (Array.isArray(a && a.sv) ? a.sv : []).slice(0, 15).map(x => s(x, 50)), pc: (Array.isArray(a && a.pc) ? a.pc : []).slice(0, 30).map(p => ({ d: s(p && p.d, 40), w: num(p && p.w), h: num(p && p.h), q: Math.max(1, Math.round(num(p && p.q)) || 1), ...(num(p && p.lb) ? { lb: num(p.lb) } : {}) })).filter(p => p.w > 0 && p.h > 0) })),
     inc: (Array.isArray(l.inc) ? l.inc : []).slice(0, 16).map(x => s(x, 90)).filter(Boolean),
-    ...(l.bol && num(l.bol.n) >= 1 ? { bol: { n: Math.min(5, Math.round(num(l.bol.n))), vista: l.bol.vista ? 1 : 0, ent: Math.max(0, Math.round(num(l.bol.ent) * 100) / 100) || 0 } } : {}), // v476: cliente fecha 50% + boleto
+    ...(l.bol && num(l.bol.n) >= 1 ? { bol: { n: Math.min(5, Math.round(num(l.bol.n))), vista: l.bol.vista ? 1 : 0, ent: Math.max(0, Math.round(num(l.bol.ent) * 100) / 100) || 0, tx: Math.max(0, Math.min(500, Math.round(num(l.bol.tx) * 100) / 100)) || 0 } } : {}), // v476: cliente fecha 50% + boleto
     ops: (Array.isArray(l.ops) ? l.ops : []).slice(0, 150).map(o => ({ nm: s(o && o.nm, 60), fin: s(o && o.fin, 30), tag: s(o && o.tag, 24), atual: !!(o && o.atual), vista: num(o && o.vista), parc: num(o && o.parc) })).filter(o => o.nm && o.parc > 0) };
 }
 function olSlugBase(nome) { return normaliza(String(nome || '').split(/\s+/)[0] || '').replace(/[^a-z0-9]/g, '').slice(0, 14) || 'orcamento'; }
@@ -41840,7 +41844,8 @@ function olHtml(d, opts) {
   const obras = d.obras.length ? `<section class="sec"><p class="eye">Portfólio</p><h2>Obras que já entregamos</h2><div class="gal">${d.obras.map(o => `<figure><img loading="lazy" src="${e(o.u)}" alt="${e(o.t)}"><figcaption>${e(o.t)}</figcaption></figure>`).join('')}</div><a class="mais" href="/obras">Ver todas as obras ${ic.seta}</a></section>` : '';
   const heroBg = d.pedraFoto ? `background-image:linear-gradient(180deg,rgba(18,16,14,.35) 0%,rgba(18,16,14,.15) 35%,rgba(18,16,14,.88) 100%),url('${e(d.pedraFoto)}')` : '';
   // v476: 50% de entrada + boleto (mesma conta do app: até 5 boletos, mínimo R$ 200 cada)
-  const bolBase = L.bol && L.bol.vista && vista > 0 ? vista : parc; // v494: condição especial no valor à vista
+  const bolTx = (L.bol && +L.bol.tx) || 0; // v512: taxas do Pix e dos boletos embutidas
+  const bolBase = Math.round(((L.bol && L.bol.vista && vista > 0 ? vista : parc) + bolTx) * 100) / 100; // v494: condição especial no valor à vista
   const bolFx = L.bol && L.bol.ent > 0 && L.bol.ent < bolBase ? L.bol.ent : 0; // v495: entrada combinada
   const bolE = bolFx || Math.round(bolBase / 2 * 100) / 100, bolR = Math.round((bolBase - bolE) * 100) / 100, bolN = L.bol ? Math.max(1, Math.min(L.bol.n, 5, Math.floor(bolR / 200) || 1)) : 0, bolP = bolN ? Math.floor(bolR / bolN * 100) / 100 : 0;
   // v476: o cliente vê primeiro o projeto (o que vamos fazer, a pedra, o que está incluso) e só depois o valor
@@ -41930,7 +41935,7 @@ var fe=document.querySelector('[data-ev=fechar]');
 function fmt(n){return n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 document.querySelectorAll('.op').forEach(function(b){b.addEventListener('click',function(){document.querySelectorAll('.op').forEach(function(x){x.classList.remove('sel');});b.classList.add('sel');
 var v=+b.getAttribute('data-v'),p=${L.bol && L.bol.vista ? '+b.getAttribute(\'data-v\')' : '+b.getAttribute(\'data-p\')'},f=fmt(p).split(',');var a=document.getElementById('vI');if(a){a.textContent=f[0];document.getElementById('vC').textContent=f[1];document.getElementById('vP').textContent=fmt(Math.round(p/10*100)/100);}
-var be=document.getElementById('bE');if(be){var bE=${bolFx ? `Math.min(${bolFx},p)` : 'Math.round(p/2*100)/100'},bR=Math.round((p-bE)*100)/100,n=${bolN || 1},bp=Math.floor(bR/n*100)/100;be.textContent=fmt(bE);document.querySelectorAll('.bp').forEach(function(x){x.textContent=fmt(bp);});var bl=document.querySelector('.bpl');if(bl)bl.textContent=fmt(Math.round((bR-bp*(n-1))*100)/100);}
+var be=document.getElementById('bE');if(be){var pT=p+${bolTx},bE=${bolFx ? `Math.min(${bolFx},pT)` : 'Math.round(pT/2*100)/100'},bR=Math.round((pT-bE)*100)/100,n=${bolN || 1},bp=Math.floor(bR/n*100)/100;be.textContent=fmt(bE);document.querySelectorAll('.bp').forEach(function(x){x.textContent=fmt(bp);});var bl=document.querySelector('.bpl');if(bl)bl.textContent=fmt(Math.round((bR-bp*(n-1))*100)/100);}
 var vv=document.getElementById('vV');if(vv){vv.textContent=fmt(v);var t=document.getElementById('vT');if(t)t.textContent=Math.round((p-v)/p*100);}
 var nm=b.getAttribute('data-nm');document.querySelectorAll('.pedra .nm b, .hero p.sub').forEach(function(el){if(el.classList.contains('sub'))el.textContent=el.textContent.replace(/ em .*$/,' em '+nm);else el.textContent=nm;});
 var fo=b.getAttribute('data-fo'),ph=document.querySelector('.pedra .ph'),hr=document.querySelector('.hero');if(hr&&fo)hr.style.backgroundImage="linear-gradient(180deg,rgba(18,16,14,.35) 0%,rgba(18,16,14,.15) 35%,rgba(18,16,14,.88) 100%),url('"+fo+"')";if(ph){ph.style.backgroundImage=fo?"url('"+fo+"')":'';if(!fo)ph.style.background='linear-gradient(135deg,#3a332b,#1a1713)';}var fs=document.querySelector('.pedra .nm span');if(fs&&b.getAttribute('data-fin'))fs.textContent=b.getAttribute('data-fin');
