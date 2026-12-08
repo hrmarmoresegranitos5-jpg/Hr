@@ -1,4 +1,4 @@
-// app-funcoes-equipe.js — v1 (v507 do bot): 👷 Funções da equipe
+// app-funcoes-equipe.js — v1 (v521 do bot): 👷 Funções da equipe
 // O que cada um faz (principal), onde só ajuda às vezes e o que a Helena APRENDEU com os serviços aprovados (60 dias).
 // A Helena usa isso para entender as mensagens da equipe e dar o ponto certo. Dados no bot: /bot/equipe/funcoes
 (function () {
