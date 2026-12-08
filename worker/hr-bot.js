@@ -24953,6 +24953,14 @@ function esperaRajadaMs(m, txt, r) {
   if (/[,:;]$/.test(raw) || /\b(e|mas|tipo|que|porque|pq|entao|ai|com|de|da|do|para|pra|tambem|queria|gostaria|preciso|sobre)$/.test(n) || (n.length < 25 && !/[?.!]$/.test(raw))) return 8000;
   return 5500;
 }
+// v500: depois de responder (comando, fluxo ou IA), as mensagens da rajada ficam marcadas como respondidas
+//   (antes só a IA do cliente marcava: as mensagens do dono voltavam a ser juntadas nas seguintes por 3 minutos)
+async function rajMarcarResp(env) {
+  if (!env._raj || !env.HR_DB) return;
+  try { const nv = await env.HR_DB.prepare('SELECT MAX(id) AS id FROM raj WHERE num = ?').bind(env._raj.num).first();
+    if (nv && nv.id > env._raj.meu) return; // chegou outra enquanto respondia: a nova responde tudo junto
+    await env.HR_DB.prepare('UPDATE raj SET resp = 1 WHERE num = ? AND id <= ?').bind(env._raj.num, env._raj.meu).run(); } catch (_) {}
+}
 async function esperarRajada(env, m) {
   env._raj = null;
   if (String(env.ESPERA_CLIENTE ?? '1') === '0' || !m || !m.from || !m.id || !['text', 'audio'].includes(m.type)) return false;
@@ -25050,7 +25058,7 @@ async function tratarPayload(env, payload) {
         const t0m = Date.now(); globalThis.__logBuf = [];
         const u8m = ultimos8(m.from); (env._resp = env._resp || {})[u8m] = 0; // v424: "só um instante" se demorar + registro de lentidão
         const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Só um instante, chefe, já te respondo… ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, 18000) : null;
-        try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} sentryEnviar(env, 'warning', 'Helena lenta: ' + Math.round(ms / 1000) + ' s', { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' }, ms }); lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
+        try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); await rajMarcarResp(env); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} sentryEnviar(env, 'warning', 'Helena lenta: ' + Math.round(ms / 1000) + ' s', { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' }, ms }); lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
         catch (e) {
           console.log('[BOT] erro ao tratar mensagem:', e.message); sentryEnviar(env, 'error', 'Erro ao tratar mensagem: ' + String(e.message).slice(0, 150), { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' } }, e);
           await filaOk(env, m.id); // v288: o erro já é avisado abaixo; não reprocessa
