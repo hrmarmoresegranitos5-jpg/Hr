@@ -61,6 +61,12 @@
       + '<div style="display:flex;gap:8px;margin-top:10px;align-items:center;"><span style="flex:1;color:' + T2 + ';">Avisar saída esquecida às</span><input id="hpAviso" type="time" value="' + esc(c.aviso || '18:00') + '" style="padding:7px;border-radius:8px;border:1px solid ' + BD + ';background:#14141c;color:#fff;">'
       + btn('Salvar', 'HRPonto.salvarAviso()') + '</div>'
       + '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;padding-top:10px;border-top:1px solid ' + BD + ';"><input id="hpFacial" type="checkbox" onchange="HRPonto.salvarFacial()"' + (c.facial !== false ? ' checked' : '') + ' style="margin-top:3px;"><span><b>Exigir rosto em toda batida</b><br><span style="color:' + T3 + ';">Cada um cadastra o rosto uma vez (aproximar, afastar, virar para os lados). Em toda batida o rosto é conferido; se não bater, fica aguardando o senhor.</span></span></label></div>';
+    // v2 (v507): tablet da oficina — qualquer funcionário bate no tablet, tocando no nome (rosto conferido)
+    h += sec('Tablet da oficina');
+    h += '<div style="padding:12px;border:1px solid ' + BD + ';border-radius:12px;font-size:.8rem;line-height:1.5;">'
+      + '<div style="color:' + T2 + ';">Use um tablet como relógio de ponto: o funcionário toca no próprio nome e bate com o rosto conferido, como no celular. Serve para quem está sem celular.</div>'
+      + '<div style="display:flex;gap:8px;margin-top:10px;">' + btn('📲 Ativar tablet', 'HRPonto.tabletAtivar()', GOLD) + btn('Desativar', 'HRPonto.tabletDesativar()') + '</div>'
+      + '<div id="hpTab"></div></div>';
     // lembretes
     var L = c.lemb || {}, inp = function (id, v, tipo) { return '<input id="' + id + '" type="' + (tipo || 'time') + '" value="' + esc(v) + '" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid ' + BD + ';background:#14141c;color:#fff;font-family:Outfit,sans-serif;">'; };
     h += sec('Lembrete de ponto esquecido');
@@ -184,6 +190,16 @@
         + (estado.ativos[id] ? '<div style="font-size:.68rem;color:#f59e0b;margin-top:6px;">Ao ativar o celular novo, o antigo para de funcionar.</div>' : '') + '</div>';
     }).catch(function (e) { toastP(e.message); });
   }
+  function tabletAtivar() {
+    api('/bot/ponto/codigo', { kiosk: true }).then(function (j) {
+      var link = /^https?:/.test(j.link || '') ? j.link : estado.link, cx = document.getElementById('hpTab');
+      if (!cx) { toastP('Código do tablet: ' + j.codigo); return; }
+      cx.innerHTML = '<div style="margin-top:10px;padding:10px;border-radius:10px;background:rgba(201,168,76,.1);text-align:center;"><div style="font-size:.72rem;color:' + T3 + ';">No tablet, abra o link e digite o código (vale 24 h)</div>'
+        + '<div style="font-size:1.8rem;font-weight:900;letter-spacing:.2em;color:' + GOLD + ';margin:4px 0;">' + esc(j.codigo) + '</div>'
+        + '<a href="' + esc(link) + '" target="_blank" rel="noopener" style="display:block;padding:10px;border-radius:9px;background:' + GOLD + ';color:#000;font-weight:800;text-decoration:none;">Abrir o ponto neste aparelho</a></div>';
+    }).catch(function (e) { toastP(e.message); });
+  }
+  function tabletDesativar() { if (!confirm('Desativar o tablet da oficina? Para usar de novo, precisa de um código novo.')) return; api('/bot/ponto/desativar', { kiosk: true }).then(function (j) { toastP(j.removidos ? '✓ Tablet desativado' : 'Nenhum tablet estava ativado'); }).catch(function (e) { toastP(e.message); }); }
   function externo(id) { api('/bot/ponto/externo', { funcId: id, data: hoje() }).then(function () { toastP('🚚 Liberado hoje para bater na obra (vale a localização da obra)'); }).catch(function (e) { toastP(e.message); }); }
   function desativar(id) { if (!confirm('Desativar o celular deste funcionário? Ele vai precisar de um código novo.')) return; api('/bot/ponto/desativar', { funcId: id }).then(recarregar).catch(function (e) { toastP(e.message); }); }
   // Só para ver: a foto é desenhada num canvas (sem <img>), sem menu de "salvar imagem", sem arrastar e sem selecionar.
@@ -938,5 +954,5 @@
   setTimeout(checarRegerar, 25000);
   setInterval(function () { if (!document.hidden) checarRegerar(); }, 2 * 60000);
 
-  window.HRPonto = { enviarPdfsBot: function (o) { return enviarResumo(true).then(function () { return enviarPdfs(o); }); }, pedirLemb: pedirLemb, corrigir: corrigir, pedDecidir: pedDecidir, pedFoto: pedFoto, sincronizarAuto: sincronizarAuto, cardRH: cardRH, aoAbrirRH: aoAbrirRH, abrir: abrir, salvarLemb: salvarLemb, testar: testar, refazerRosto: refazerRosto, salvarFacial: salvarFacial, enviarRel: enviarRel, salvarRelAuto: salvarRelAuto, cadastrarOficina: cadastrarOficina, salvarAviso: salvarAviso, codigo: codigo, externo: externo, desativar: desativar, foto: foto, decidir: decidir, ajuste: ajuste, importar: importar };
+  window.HRPonto = { enviarPdfsBot: function (o) { return enviarResumo(true).then(function () { return enviarPdfs(o); }); }, pedirLemb: pedirLemb, corrigir: corrigir, pedDecidir: pedDecidir, pedFoto: pedFoto, sincronizarAuto: sincronizarAuto, cardRH: cardRH, aoAbrirRH: aoAbrirRH, abrir: abrir, salvarLemb: salvarLemb, testar: testar, refazerRosto: refazerRosto, salvarFacial: salvarFacial, enviarRel: enviarRel, salvarRelAuto: salvarRelAuto, cadastrarOficina: cadastrarOficina, salvarAviso: salvarAviso, codigo: codigo, externo: externo, desativar: desativar, tabletAtivar: tabletAtivar, tabletDesativar: tabletDesativar, foto: foto, decidir: decidir, ajuste: ajuste, importar: importar };
 })();

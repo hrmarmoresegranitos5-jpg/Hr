@@ -11585,6 +11585,10 @@ async function bolTesteEntradaPaga(env, pid) { // passo 2: entrada paga → carn
   return true;
 }
 async function bolComandoDono(env, from, bruto, msg) {
+  if (/^(?:ativar|ativa|liberar|libera|ligar|liga) (?:o )?tablet(?: d[oa] (?:ponto|oficina))?$|^tablet (?:do |de )?ponto$|^ponto no tablet$/.test(msg)) { // v507
+    const r = await pontoKioskCodigo(env);
+    await enviarTextoPuro(env, from, `Tablet da oficina para o ponto:\n1) No tablet, abra: ${r.link}\n2) Digite o código: *${r.codigo}* (vale 24 h)\n\nDepois disso, qualquer funcionário toca no próprio nome e bate o ponto com o rosto, como no celular. As batidas ficam marcadas como "pelo tablet". Para desligar: desativar tablet`); return true; }
+  if (/^(?:desativar|desativa|desligar|desliga|bloquear) (?:o )?tablet(?: d[oa] (?:ponto|oficina))?$/.test(msg)) { const n = await pontoKioskDesativar(env); await enviar(env, from, n ? 'Tablet do ponto desativado. Para ativar de novo: ativar tablet' : 'Nenhum tablet estava ativado para o ponto.'); return true; }
   if (/^(?:me )?(?:manda|mande|passa|passe|envia|envie|qual|cade|quero)?\s*(?:o |a )?(?:link|endereco) da (?:tv|tela|televisao)\b|^link (?:da )?tv$|^tela do cliente$/.test(msg)) { // v506: link da TV (Tela do cliente)
     const u = (await urlPublica(env)) + '/tela?k=' + await telaToken(env);
     await enviarTextoPuro(env, from, `Link da TV (Tela do cliente):\n${u}\n\nAbra no navegador da TV ou do PC ligado nela, em tela cheia (F11). Não mande esse link para clientes.`); return true; }
@@ -35457,6 +35461,12 @@ async function tratarPosInstalacao(env, from, bruto, msg) {
 // IP novo (roteador reiniciou): a batida fica "aguardando" e o dono confirma no WhatsApp com um toque.
 // KV: ponto:cfg · ponto:cod:<código> · ponto:dev:<token> · ponto:fd:<funcId> · ponto:d:<data>:<funcId> · ponto:f:<id> · ponto:ext:<data>:<funcId>
 // ══════════════════════════════════════════════════════════════════════
+async function pontoKioskCodigo(env) { // v507: código para ativar o tablet da oficina (vale 24 h)
+  let cod = ''; for (let i = 0; i < 5; i++) { cod = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); if (!(await env.HR_KV.get('ponto:cod:' + cod))) break; }
+  await env.HR_KV.put('ponto:cod:' + cod, JSON.stringify({ kiosk: 1, nome: 'Tablet da oficina' }), { expirationTtl: 86400 });
+  return { ok: true, codigo: cod, validoHoras: 24, link: (await urlDoWorker(env).catch(() => '')) + '/ponto' };
+}
+async function pontoKioskDesativar(env) { const l = await env.HR_KV.list({ prefix: 'ponto:kiosk:' }).catch(() => ({ keys: [] })); for (const k of l.keys) await env.HR_KV.delete(k.name); return l.keys.length; }
 const PONTO_TIPOS = { entrada: 'Entrada', saida_almoco: 'Saída para o almoço', volta_almoco: 'Volta do almoço', saida: 'Saída', extra: 'Batida extra' };
 const PONTO_ORDEM = ['entrada', 'saida_almoco', 'volta_almoco', 'saida'];
 const PONTO_TTL = 400 * 86400, PONTO_FOTO_TTL = 120 * 86400;
@@ -37000,6 +37010,7 @@ async function rotaPonto(req, env, ctx, url) {
       const reg = JSON.parse((await env.HR_KV.get('ponto:cod:' + cod)) || 'null');
       if (!reg) return J({ erro: 'Código inválido ou vencido. Peça um novo ao responsável.' }, 400);
       await env.HR_KV.delete('ponto:cod:' + cod);
+      if (reg.kiosk) { const tk = pontoHex(24); await env.HR_KV.put('ponto:kiosk:' + tk, JSON.stringify({ criado: Date.now(), ua: String(req.headers.get('user-agent') || '').slice(0, 160) })); await pontoAvisarDono(env, '📲 *HR Ponto*: o *tablet da oficina* foi ativado. Qualquer funcionário pode bater o ponto nele, com o rosto conferido.'); return J({ ok: true, token: tk, kiosk: true, nome: 'Tablet da oficina' }); } // v507
       const velho = await env.HR_KV.get('ponto:fd:' + reg.funcId);
       if (velho) await env.HR_KV.delete('ponto:dev:' + velho); // um celular por funcionário: o anterior para de funcionar
       const token = pontoHex(24);
@@ -37013,7 +37024,14 @@ async function rotaPonto(req, env, ctx, url) {
     let b = {};
     if (p !== '/ponto/meu') b = await req.json().catch(() => ({}));
     const token = String(tk || b.token || '').replace(/[^a-f0-9]/g, '');
-    const dev = token ? JSON.parse((await env.HR_KV.get('ponto:dev:' + token)) || 'null') : null;
+    let dev = token ? JSON.parse((await env.HR_KV.get('ponto:dev:' + token)) || 'null') : null;
+    if (!dev && token && await env.HR_KV.get('ponto:kiosk:' + token)) { // v507: TABLET DA OFICINA — qualquer funcionário bate escolhendo o nome
+      const cK = await pontoCfg(env), fid = String((p === '/ponto/meu' ? url.searchParams.get('f') : b.funcId) || '');
+      if (!fid) { if (p === '/ponto/meu') return J({ ok: true, kiosk: true, funcs: cK.funcs.map(x => ({ id: x.id, nome: x.nome })) }); return J({ erro: 'Toque no seu nome primeiro.' }, 400); }
+      if (!['/ponto/meu', '/ponto/bater', '/ponto/rosto', '/ponto/pedido', '/ponto/metas', '/ponto/tarefas', '/ponto/tarefa', '/ponto/relatorio'].includes(p)) return J({ erro: 'No tablet da oficina isso não está disponível. Use o seu celular.' }, 403);
+      const fk = cK.funcs.find(x => String(x.id) === fid); if (!fk) return J({ erro: 'Funcionário não encontrado no ponto.' }, 404);
+      dev = { funcId: fk.id, nome: fk.nome, kiosk: true };
+    }
     if (!dev) return J({ erro: 'Este celular não está ativado (ou foi trocado). Peça um código novo ao responsável.', desativado: true }, 401);
     const cfg = await pontoCfg(env);
     const f = cfg.funcs.find(x => String(x.id) === String(dev.funcId));
@@ -37169,6 +37187,7 @@ async function rotaPonto(req, env, ctx, url) {
       const bat = { id, tipo, ts, hora: pontoHora(ts), status, motivo, ip: ipK, lat: temGps ? +lat.toFixed(6) : null, lng: temGps ? +lng.toFixed(6) : null, acc, dist, externo, rosto: rostoDist, vivo, ua: String(req.headers.get('user-agent') || '').slice(0, 120) };
       if (off) { bat.offline = true; bat.enviadaEm = Date.now(); }
       if (idCli) bat.cli = idCli;
+      if (dev.kiosk) bat.via = 'tablet'; // v507
       lista.push(bat); lista.sort((a, c) => a.ts - c.ts);
       await env.HR_KV.put(`ponto:d:${diaB}:${dev.funcId}`, JSON.stringify(lista), { expirationTtl: PONTO_TTL });
       if (status === 'pendente') {
@@ -37616,6 +37635,7 @@ async function rotaBotPonto(req, env, url) {
   }
   if (p === '/bot/ponto/codigo' && req.method === 'POST') {
     const b = await req.json().catch(() => ({}));
+    if (b.kiosk) return jsonR(await pontoKioskCodigo(env)); // v507: tablet da oficina
     const f = cfg.funcs.find(x => String(x.id) === String(b.funcId));
     if (!f) return jsonR({ error: 'Funcionário não está na lista do ponto. Abra a tela de novo para sincronizar.' }, 400);
     let cod = ''; for (let i = 0; i < 5; i++) { cod = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); if (!(await env.HR_KV.get('ponto:cod:' + cod))) break; }
@@ -37624,6 +37644,7 @@ async function rotaBotPonto(req, env, url) {
   }
   if (p === '/bot/ponto/desativar' && req.method === 'POST') {
     const b = await req.json().catch(() => ({}));
+    if (b.kiosk) return jsonR({ ok: true, removidos: await pontoKioskDesativar(env) }); // v507
     const t = await env.HR_KV.get('ponto:fd:' + b.funcId);
     if (t) { await env.HR_KV.delete('ponto:dev:' + t); await env.HR_KV.delete('ponto:fd:' + b.funcId); }
     return jsonR({ ok: true, tinha: !!t });
@@ -37928,6 +37949,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
 .shbox h3{margin:0 0 10px;font-size:1.15rem}.shbox label{display:block;font-size:.8rem;color:var(--t2);margin:12px 0 5px}
 .shbox input,.shbox select,.shbox textarea{width:100%;padding:13px;border-radius:12px;border:1px solid var(--bd);background:var(--s2);color:var(--t1);font-size:1rem;font-family:inherit}
 .fotobt{display:block!important;text-align:center;padding:13px;border-radius:12px;border:1px dashed var(--ouro);color:var(--claro)!important;font-weight:700;font-size:.92rem!important;cursor:pointer}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.kgrid button{padding:22px 10px;border-radius:16px;border:1.5px solid var(--ouro,#c4a46a);background:var(--s1,#1e1e20);color:var(--tx,#f2efe8);font:inherit;font-size:1.15rem;font-weight:800;cursor:pointer}.kgrid button:active{transform:scale(.97)}.kgrid small{display:block;font-size:.72rem;font-weight:500;color:var(--t2,#aaa);margin-top:4px}
 #shPrev{display:block;max-width:100%;max-height:200px;margin:10px auto 0;border-radius:10px}#shPrev[hidden]{display:none}
 .cam[hidden]{display:none}
 </style></head><body>
@@ -37942,6 +37964,14 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
   <div class="inst"><b>Primeiro instale, depois ative pelo ícone instalado</b> (no iPhone, o app instalado não enxerga a ativação feita no Safari).<br><br><b>Para instalar:</b><br>Android (Chrome): menu ⋮ → <i>Instalar app</i> ou <i>Adicionar à tela inicial</i>.<br>iPhone (Safari): botão Compartilhar → <i>Adicionar à Tela de Início</i>.</div>
 </div>
 
+<div id="telaKiosk" hidden>
+  <h2 style="margin:22px 0 4px;font-size:1.5rem;text-align:center;">Quem vai bater o ponto?</h2>
+  <p style="color:var(--t2);font-size:.92rem;margin:0 0 16px;text-align:center;">Toque no seu nome</p>
+  <div class="kgrid" id="kGrid"></div>
+  <p class="aviso" id="kErro"></p>
+  <p style="color:var(--t3,#888);font-size:.78rem;text-align:center;margin-top:18px;">Tablet da oficina · o rosto é conferido em cada batida</p>
+</div>
+
 <div id="telaRosto" hidden>
   <h2 style="margin:16px 0 6px;font-size:1.3rem;text-align:center;">Cadastrar seu rosto</h2>
   <p style="color:var(--t2);font-size:.9rem;line-height:1.45;margin:0 0 12px;text-align:center;">Só uma vez, leva uns 5 segundos. Fique num lugar claro, sem boné e sem óculos escuros, e olhe para a câmera.</p>
@@ -37953,6 +37983,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
 </div>
 
 <div id="telaPonto" hidden>
+  <button type="button" class="outro" id="btKVoltar" hidden style="margin:6px 0 0;">← Não é você? Voltar para os nomes</button>
   <div class="relogio" id="rel">--:--</div>
   <div class="data" id="dat"></div>
   <div class="ola">Olá, <b id="nome"></b></div>
@@ -38005,10 +38036,11 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
 (function(){
   var $=function(i){return document.getElementById(i)};
   var TOKEN='';try{TOKEN=localStorage.getItem('hrponto_token')||''}catch(e){}
+  var KIOSK=false,FUNC='',KTOQUE=Date.now();try{KIOSK=localStorage.getItem('hrponto_kiosk')==='1'}catch(e){} // v507: tablet da oficina
   var TIPOS={entrada:'Entrada',saida_almoco:'Saída almoço',volta_almoco:'Volta almoço',saida:'Saída',extra:'Extra'},CURTO={entrada:'Entrada',saida_almoco:'Almoço',volta_almoco:'Volta',saida:'Saída'},escolhido=false;
   var tipoSel='', proximo='entrada', difHora=0, stream=null, ocupado=false;
   if('serviceWorker' in navigator){try{navigator.serviceWorker.register('/ponto/sw.js',{scope:'/ponto'})}catch(e){}}
-  function api(rota,corpo){return fetch(rota,{method:corpo?'POST':'GET',headers:{'Content-Type':'application/json'},body:corpo?JSON.stringify(corpo):undefined,cache:'no-store'}).then(function(r){return r.json().then(function(j){j._status=r.status;return j})})}
+  function api(rota,corpo){if(KIOSK&&FUNC){if(corpo)corpo=Object.assign({funcId:FUNC},corpo);else if(rota.indexOf('/ponto/meu')===0)rota+='&f='+encodeURIComponent(FUNC)}return fetch(rota,{method:corpo?'POST':'GET',headers:{'Content-Type':'application/json'},body:corpo?JSON.stringify(corpo):undefined,cache:'no-store'}).then(function(r){return r.json().then(function(j){j._status=r.status;return j})})}
   function bip(ok){try{var c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=ok?880:220;g.gain.value=.2;o.start();setTimeout(function(){o.frequency.value=ok?1320:180},140);setTimeout(function(){o.stop();c.close()},320)}catch(e){}try{navigator.vibrate&&navigator.vibrate(ok?[60,40,60]:[300])}catch(e){}}
   function relogio(){var d=new Date(Date.now()+difHora),f=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Bahia',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});$('rel').textContent=f.format(d).slice(0,5);$('dat').textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Bahia',weekday:'long',day:'2-digit',month:'long'}).format(d)}
   function sincHora(){var t0=Date.now();api('/ponto/hora').then(function(j){if(j.ts)difHora=j.ts-(t0+Date.now())/2}).catch(function(){})}
@@ -38074,7 +38106,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
     $('peds').innerHTML=(l||[]).slice(0,5).map(function(x){var d=x.data.slice(8)+'/'+x.data.slice(5,7);return '<div class="ped"><b>'+(x.tipo==='falta'?'Falta de '+d:x.rotulo+' de '+d+' às '+x.hora)+'</b> · '+(P[x.status]||x.status)+'<br><small>'+x.motivo+(x.resposta?' — resposta: '+x.resposta:'')+'</small></div>'}).join('');
   }
   function render(j,offline){
-    FACIAL=!!j.facial;TEMROSTO=!!j.temRosto;if(FACIAL&&!TEMROSTO){if(!offline&&!rodandoR&&$('telaRosto').hidden)telaRosto();return}if(FACIAL)carregarIA().catch(function(){});$('telaRosto').hidden=true;$('telaAtivar').hidden=true;$('telaPonto').hidden=false;$('nome').textContent=j.nome;if(!window._lembOk&&!offline){window._lembOk=1;inscrever(false)}
+    FACIAL=!!j.facial;TEMROSTO=!!j.temRosto;if(FACIAL&&!TEMROSTO){if(!offline&&!rodandoR&&$('telaRosto').hidden)telaRosto();return}if(FACIAL)carregarIA().catch(function(){});$('telaRosto').hidden=true;$('telaAtivar').hidden=true;$('telaPonto').hidden=false;$('nome').textContent=j.nome;$('btKVoltar').hidden=!KIOSK;if(KIOSK){$('lembCard').style.display='none';$('saiCard').style.display='none'}if(!KIOSK&&!window._lembOk&&!offline){window._lembOk=1;inscrever(false)}
     $('offBar').hidden=!offline;
     var hoje=hojeISO(),d0=(j.dias||[])[0]||{},hj=d0.data===hoje?(d0.batidas||[]):[];
     HJ=hj.filter(function(b){return b.status!=='recusada'}).map(function(b){return Object.assign({data:hoje},b)});
@@ -38163,7 +38195,18 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
       else{bip(false);b.disabled=false;b.textContent=t0;alert((r&&r.erro)||'Não deu certo. Tente de novo.')}
     }).catch(function(){b.disabled=false;b.textContent=t0;alert('Sem internet. Tente de novo.')});
   });
+  function telaKiosk(){FUNC='';fecharCamera&&fecharCamera();['telaPonto','telaRosto','telaAtivar'].forEach(function(i){$(i).hidden=true});$('telaKiosk').hidden=false;$('kErro').textContent='';
+    api('/ponto/meu?t='+encodeURIComponent(TOKEN)).then(function(j){
+      if(j.desativado){try{localStorage.removeItem('hrponto_token');localStorage.removeItem('hrponto_kiosk')}catch(e){}TOKEN='';KIOSK=false;$('telaKiosk').hidden=true;telaAtivar();return}
+      var fs=(j.funcs||[]);$('kGrid').innerHTML=fs.length?fs.map(function(f){var n=String(f.nome||'').split(' ');return '<button type="button" data-f="'+String(f.id).replace(/"/g,'')+'">'+n[0]+(n[1]?'<small>'+n.slice(1).join(' ')+'</small>':'')+'</button>'}).join(''):'<p style="text-align:center;color:var(--t2)">Nenhum funcionário no ponto. Cadastre no app: RH → Ponto pelo celular.</p>';
+    }).catch(function(){$('kErro').textContent='Sem internet. Conecte no Wi-Fi da oficina.'});
+  }
+  $('kGrid').onclick=function(e){var b=e.target.closest('[data-f]');if(!b)return;FUNC=b.getAttribute('data-f');KTOQUE=Date.now();$('telaKiosk').hidden=true;carregar()};
+  $('btKVoltar').onclick=function(){telaKiosk()};
+  document.addEventListener('touchstart',function(){KTOQUE=Date.now()},{passive:true});document.addEventListener('click',function(){KTOQUE=Date.now()});
+  setInterval(function(){if(KIOSK&&FUNC&&!ocupado&&Date.now()-KTOQUE>90000)telaKiosk()},15000);
   function carregar(){
+    if(KIOSK&&!FUNC){telaKiosk();return}
     carregarMeta();carregarTarefas();
     api('/ponto/meu?t='+encodeURIComponent(TOKEN)).then(function(j){
       ONLINE=true;
@@ -38354,14 +38397,14 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
   }
   setTimeout(conferirVersao,20000);setInterval(conferirVersao,10*60000);
   document.addEventListener('visibilitychange',function(){if(!document.hidden)conferirVersao()});
-  window.fecharOk=function(){$('okTela').className='ok-tela'};
+  window.fecharOk=function(){$('okTela').className='ok-tela';if(KIOSK&&FUNC&&!ocupado)setTimeout(telaKiosk,300)};
   function mostra(cls,ic,t1,t2,t3){$('okIc').textContent=ic;$('okT1').textContent=t1;$('okT2').textContent=t2;$('okT3').textContent=t3||'';$('okTela').className='ok-tela on '+cls}
   function fecharCamera(){try{if(stream)stream.getTracks().forEach(function(t){t.stop()})}catch(e){}stream=null;$('cam').hidden=true;$('camMsg').style.display=''}
   $('btBater').onclick=function(){
     if(ocupado)return;ocupado=true;var bt=this;bt.disabled=true;bt.textContent='ABRINDO A CÂMERA…';$('cam').hidden=false;
     var rosto=null,corpo=null;
     abrirCamera().then(function(){if(!FACIAL)return null;bt.textContent='PREPARANDO…';return conferirRosto(bt)}).then(function(r){rosto=r;bt.textContent='REGISTRANDO…';return local()}).then(function(g){
-      corpo={tipo:tipoSel||proximo,lat:g.lat,lng:g.lng,acc:g.acc,foto:foto(),rosto:rosto};
+      corpo={tipo:tipoSel||proximo,lat:g.lat,lng:g.lng,acc:g.acc,foto:foto(),rosto:rosto};if(KIOSK)corpo.funcId=FUNC;
       var tsCli=Date.now()+difHora;corpo.tsCli=tsCli;corpo.idCli=tsCli.toString(36)+Math.random().toString(36).slice(2,7);
       return api('/ponto/bater',Object.assign({token:TOKEN},corpo));
     }).then(function(j){
@@ -38377,12 +38420,12 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
       }
       bip(false);mostra('err','✕','Não registrou','',(e&&e.message&&/câmera|navegador/i.test(e.message))?e.message:'Libere a câmera e tente de novo.');
     })
-    .then(function(){ocupado=false;bt.disabled=false;escolhido=false;$('tipos').hidden=true;$('btOutro').textContent='Bater outro tipo';fecharCamera();carregar()});
+    .then(function(){ocupado=false;bt.disabled=false;escolhido=false;$('tipos').hidden=true;$('btOutro').textContent='Bater outro tipo';fecharCamera();if(KIOSK){setTimeout(function(){if($('okTela').className.indexOf('on')>=0)fecharOk();else telaKiosk()},6000)}else carregar()});
   };
   $('btAtivar').onclick=function(){
     var c=$('cod').value.replace(/[^0-9]/g,'');$('erroAtivar').textContent='';
     if(c.length!==6){$('erroAtivar').textContent='Digite os 6 números.';return}
-    api('/ponto/ativar',{codigo:c}).then(function(j){if(!j.ok){$('erroAtivar').textContent=j.erro||'Não deu certo.';return}TOKEN=j.token;try{localStorage.setItem('hrponto_token',TOKEN)}catch(e){}carregar()}).catch(function(){$('erroAtivar').textContent='Sem internet.'});
+    api('/ponto/ativar',{codigo:c}).then(function(j){if(!j.ok){$('erroAtivar').textContent=j.erro||'Não deu certo.';return}TOKEN=j.token;try{localStorage.setItem('hrponto_token',TOKEN)}catch(e){}if(j.kiosk){KIOSK=true;try{localStorage.setItem('hrponto_kiosk','1')}catch(e){}}carregar()}).catch(function(){$('erroAtivar').textContent='Sem internet.'});
   };
   sincHora();relogio();setInterval(relogio,1000);setInterval(function(){if(HJ.length)trabHoje()},30000);setInterval(sincHora,600000);
   if(TOKEN)carregar();else telaAtivar();
