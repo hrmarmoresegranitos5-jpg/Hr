@@ -1,3 +1,4 @@
+// v526 (08/12/2026): ponto de 02/12 de Gibson, Jefferson e Hugo (túmulo fora da cidade, 5h às 20h): lança o que faltou, mantém o que já foi batido
 // v525 (08/12/2026): a IA que responde às mensagens livres da equipe conhece a função de cada um (perfil v521) para registrar a etapa certa
 // v524 (08/12/2026): garantia nunca pede CPF a número da equipe (aviso ao dono); peitoril/soleira orçado como "Outro" no app não pede mais CPF para garantia de 1 ano (o livro de entregas olha o pedido do cliente)
 // v509 (08/12/2026): orçamento de soleira/peitoril com "hoje às 14h" dito depois das 14h vale entrega HOJE (antes recusava e a Helena se perdia, perguntando o prazo 3 vezes); "ação concluída no aplicativo" não chega mais em dobro
@@ -8174,6 +8175,7 @@ async function pedirAvaliacoes(env) {
   await helenaAuditoriaRotina(env).catch(e => console.log('[FALHA] auditoria:', e.message)); // v329
   await aprovLembrete(env).catch(e => console.log('[APROV] lembrete:', e.message)); // v346
   await aprovRestaurarRecusas(env).catch(e => console.log('[APROV] restaurar:', e.message)); // v520
+  await ponto0212Corrigir(env).catch(e => console.log('[PONTO0212]', e.message)); // v526
   if (await env.HR_KV.get('aprov:restaura:v520')) await pontosCorrecaoV504(env).catch(e => console.log('[V504]', e.message)); // v522: depois da devolução das recusas
   await prodLixoChecar(env).catch(e => console.log('[LIXO]', e.message)); // v349
   await siteDetRotina(env).catch(e => console.log('[DET] rotina:', e.message)); // v359
@@ -12058,6 +12060,20 @@ async function ptsExtraBotao(env, from, id) {
   if (!pts) { await enviar(env, from, `Certo, não dei pontos a mais para ${nm}.`); return true; }
   const r = await pontosExtraTool(env, { funcionarios: [f ? f.nome : fid], pontos: pts, motivo: 'trabalho a mais', cliente: p ? p.nome : '' });
   await enviar(env, from, r.erro ? r.texto : `✅ +${vPt(pts)} ponto(s) para ${nm} (trabalho a mais${p ? ' · ' + p.nome : ''}). Ele foi avisado.`); return true;
+}
+// v526: PONTO DE 02/12 (túmulo de Francis Ramos, fora da cidade, 5 e pouco às 20 e pouco): o app só aceita bater na oficina → lança o que faltou
+async function ponto0212Corrigir(env) {
+  const ag = agoraBahia(); if (ag.min < 7 * 60 || ag.min > 20 * 60) return; if (!(await umaVez(env, 'fix:ponto0212', 60))) return;
+  const cfg = await pontoCfg(env), d = '2026-12-02', padrao = { entrada: '05:10', saida_almoco: '12:00', volta_almoco: '13:00', saida: '20:10' }, linhas = [];
+  for (const n of ['gibson', 'jefferson', 'hugo']) {
+    const f = (cfg.funcs || []).find(x => normaliza(String(x.nome).split(' ')[0]) === n); if (!f) { linhas.push(`${n}: não achei no ponto`); continue; }
+    const l = (await pontoDia(env, d, f.id)).filter(b => b.status !== 'recusada'), tem = t => l.some(b => b.tipo === t);
+    const a = { funcionarios: [f.nome], data: d, motivo: 'instalação do túmulo de Francis Ramos fora da cidade (o app só bate na oficina)' };
+    for (const t of Object.keys(padrao)) if (!tem(t)) a[t] = padrao[t];
+    if (Object.keys(a).length === 3) { linhas.push(`${f.nome.split(' ')[0]}: já estava completo (${l.map(b => PONTO_TIPOS[b.tipo] + ' ' + b.hora).join(', ')})`); continue; }
+    const r = await ferrPontoFuncionario(env, a); linhas.push(String(r.texto || '').split('\n')[1] || f.nome);
+  }
+  await pontoAvisarDono(env, `🕔 *Ponto de quarta, 02/12* (túmulo de Francis Ramos, fora da cidade) — o senhor pediu:\n${linhas.join('\n')}\n\nMantive as batidas que já existiam; o que faltava lancei com entrada 05:10, almoço 12:00–13:00 e saída 20:10. Se o horário foi outro (ou não pararam para almoçar), me diga: _ponto do Gibson dia 02/12 entrada 5:20 saída 20:30_. Entra no relatório do 1º decêndio quando o app abrir.`).catch(() => {});
 }
 // v522: correção única dos pontos que não contaram (roda sozinha, em partes, de dia, depois da publicação)
 async function pontosCorrecaoV504(env) {
