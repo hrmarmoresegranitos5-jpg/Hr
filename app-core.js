@@ -652,7 +652,7 @@ function _helenaTelErro(v) { var d = String(v || '').replace(/\D/g, ''); if (!d)
 function _bolComEntradaPaga(q) { var pg = +q._valorRecebido || 0; if (!(pg > 0.005)) return q; var c = Object.assign({}, q); c.bolEnt = Math.round(pg * 100) / 100; c._entForaPix = 1; return c; }
 function _helenaCombinado(q) {
   var fp = q.formaPag || 'vista';
-  if (fp === 'boleto') { var b = _boletoCalc(_bolComEntradaPaga(q)); return { forma: 'boleto', valor: b.total, bol: { n: b.n, ent: b.entrada, tot: b.total }, txt: (b.especial ? 'Entrada + boleto no valor à vista' : 'Entrada + boleto') + ' · entrada R$ ' + fm(b.entrada) + ' · ' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' (último R$ ' + fm(b.ultima) + ')' : '') + ' · total R$ ' + fm(b.total) + ' (com R$ ' + fm(b.taxa) + ' de taxas)' }; }
+  if (fp === 'boleto') { var b = _boletoCalc(_bolComEntradaPaga(q)); return { forma: 'boleto', valor: b.total, bol: { n: b.n, ent: b.entrada, tot: b.total, dia: +q.bolDia || 0 }, txt: (b.especial ? 'Entrada + boleto no valor à vista' : 'Entrada + boleto') + ' · entrada R$ ' + fm(b.entrada) + ' · ' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' (último R$ ' + fm(b.ultima) + ')' : '') + ' · total R$ ' + fm(b.total) + ' (com R$ ' + fm(b.taxa) + ' de taxas)' + (+q.bolDia ? ' · vence todo dia ' + q.bolDia : '') }; }
   if (fp === 'misto' && typeof _mistoCalc === 'function') { var m = _mistoCalc(q); return { forma: 'prazo', valor: m.total, txt: '50% + juros · entrada R$ ' + fm(m.entrada) + ' · total R$ ' + fm(m.total) }; }
   if (fp === 'tres' && typeof _tresCalc === 'function') { var t = _tresCalc(q); return { forma: 'prazo', valor: t.total, txt: '3x HR · entrada R$ ' + fm(t.entrada) + ' · total R$ ' + fm(t.total) }; }
   if (fp === 'parcelado' || fp === 'prazo') { var vp = q.parc > 0 ? q.parc : q.vista; return { forma: 'prazo', valor: vp, txt: 'Parcelado no cartão · R$ ' + fm(vp) }; }
@@ -712,6 +712,7 @@ function _helenaOpcoesHtml(q, fnSet) {
     h += lb('Base do cálculo:') + '<div style="display:flex;gap:6px;">' + [['', 'Valor do projeto'], ['vista', 'Valor à vista']].map(function (o) { return '<button type="button" onclick="' + fnSet + '(\'base\',\'' + o[0] + '\')" style="' + bt((q.bolBase || '') === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
     if (_pg) h += lb('Entrada já recebida:') + '<div style="font-size:.86rem;font-weight:800;color:#5dbf7a;">R$ ' + fm(q._valorRecebido) + '</div>';
     else h += lb('Entrada (R$) · em branco = 50%:') + '<div style="display:flex;gap:6px;"><input id="_stHelEnt" inputmode="decimal" placeholder="50% · R$ ' + fm(Math.round(b.total / 2 * 100) / 100) + '" value="' + (b.livre ? String(q.bolEnt).replace('.', ',') : '') + '" onchange="' + fnSet + '(\'ent\',this.value)" style="flex:1;min-width:0;padding:9px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--s2);color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.82rem;"><button type="button" onclick="' + fnSet + '(\'ent\',\'\')" style="' + bt(!b.livre).replace('flex:1;', '') + 'padding:9px 12px;">50%</button></div>';
+    h += lb('Dia do vencimento (o cliente escolhe):') + '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + [[0, 'Automático'], [5, 'Dia 5'], [10, 'Dia 10'], [15, 'Dia 15'], [20, 'Dia 20'], [25, 'Dia 25']].map(function (o) { return '<button type="button" onclick="' + fnSet + '(\'dia\',' + o[0] + ')" style="' + bt((+q.bolDia || 0) === o[0]) + (o[0] ? 'flex:0 0 auto;padding:9px 10px;' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
     h += lb('Quantos boletos:') + '<div style="display:flex;gap:6px;">' + [1, 2, 3, 4, 5].map(function (n) { var ok = n <= b.max; return '<button type="button" ' + (ok ? 'onclick="' + fnSet + '(\'n\',' + n + ')"' : 'disabled') + ' style="' + bt(n === b.n, ok) + '">' + n + '×</button>'; }).join('') + '</div>';
   }
   return '<div style="margin:-4px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--bd2);">' + h + '</div>';
@@ -952,6 +953,7 @@ function _abrirModalStatusOrc(q, tipo) {
     else if (k === 'base') { q.bolBase = v || ''; }
     else if (k === 'ent') { var x = parseFloat(String(v || '').replace(/[^\d,.]/g, '').replace(/\./g, '').replace(',', '.')); q.bolEnt = x > 0 ? Math.round(x * 100) / 100 : 0; }
     else if (k === 'n') { q.bolN = +v; }
+    else if (k === 'dia') { q.bolDia = +v || 0; }
     if (q.formaPag === 'boleto') q.bolN = _boletoCalc(q).n;
     DB.sv();
     var tel = document.getElementById('_stHelTel'), tv = tel ? tel.value : '', box = _modal.firstElementChild, st = box ? box.scrollTop : 0;
@@ -1220,7 +1222,7 @@ function _orcPainelPagamento(id, e){
   m.addEventListener('click', function(ev){ if (ev.target === m) m.remove(); });
   document.body.appendChild(m);
   window._pgHelSet = function(kk, v){
-    if (kk === 'forma') q.formaPag = v; else if (kk === 'base') q.bolBase = v || ''; else if (kk === 'n') q.bolN = +v;
+    if (kk === 'forma') q.formaPag = v; else if (kk === 'base') q.bolBase = v || ''; else if (kk === 'n') q.bolN = +v; else if (kk === 'dia') q.bolDia = +v || 0;
     else if (kk === 'ent') { var x = parseFloat(String(v || '').replace(/[^\d,.]/g, '').replace(/\./g, '').replace(',', '.')); q.bolEnt = x > 0 ? Math.round(x * 100) / 100 : 0; }
     if (q.formaPag === 'boleto') q.bolN = _boletoCalc(q).n; DB.sv();
     var t = document.getElementById('_pgHelTel'), tv = t ? t.value : '', bx = m.firstElementChild, sc = bx ? bx.scrollTop : 0;

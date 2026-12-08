@@ -10765,11 +10765,12 @@ async function onbIniciarApp(env, b) {
   const ant = await onbLer(env, num), pn0 = nomeDeTratamento(String(b.nome || '')) || 'o cliente';
   const ONB_ST = { modelo: `${pn0} estava fora das 24 h do WhatsApp: mandei o aviso aprovado e espero ele responder para seguir (dados, contrato e entrada).`, dados: `A Helena já falou com ${pn0} e está esperando o nome completo, o CPF e o endereço.`, dados_conf: `${pn0} mandou os dados e está conferindo se estão certos.`, bol_docs: `Esperando ${pn0} mandar o CEP e as fotos do documento e do comprovante.`, bol_aprov: `A ficha de ${pn0} está esperando a aprovação do senhor no WhatsApp.`, pdf: `Refazendo o orçamento de ${pn0} com os dados completos.`, contrato: `O contrato foi para ${pn0}; esperando ele tocar em "Li e concordo".`, fluxo: `${pn0} já aceitou o contrato; a Helena segue com o pagamento e a entrega.` };
   if (ant && ant.orc && ant.orc.qId && ant.orc.qId === String(b.qId || '') && Date.now() - (ant.em || 0) < 3 * 86400000 && !['fim', 'cancelado', 'intro'].includes(ant.etapa)) { // v533: 'intro' = a 1ª mensagem não saiu → tenta de novo
+    { const dd = Math.round(+(b.bol && b.bol.dia) || 0); if (dd >= 1 && dd <= 28 && !['contrato', 'fluxo'].includes(ant.etapa)) { ant.bolDia = dd; if (ant.orc && ant.orc.bol) ant.orc.bol.dia = dd; await onbSalvar(env, ant); } } // v536: o senhor mudou o dia no app
     if (b.forcar && ant.etapa === 'modelo') { await onbContatoCliente(env, ant); const a2 = await onbLer(env, num); return a2 && a2.etapa !== 'intro' ? { ok: true, reenviado: true, etapa: a2.etapa, texto: `Mandei de novo para ${pn0}. ` + (ONB_ST[a2.etapa] || '') } : { error: `O WhatsApp recusou a mensagem para ${pn0}. Confira o número.` }; }
     return { ok: true, ja: true, etapa: ant.etapa, texto: ONB_ST[ant.etapa] || `A Helena já está com ${pn0}.` };
   }
   const fp = ['vista', 'prazo', 'boleto'].includes(b.formaPag) ? (b.formaPag === 'boleto' && !asaasAtivo(env) ? 'vista' : b.formaPag) : '?';
-  const bol = b.bol && +b.bol.tot > 0 && +b.bol.n >= 1 ? { n: Math.round(+b.bol.n), ent: Math.round(+b.bol.ent * 100) / 100, tot: Math.round(+b.bol.tot * 100) / 100 } : null;
+  const bol = b.bol && +b.bol.tot > 0 && +b.bol.n >= 1 ? { n: Math.round(+b.bol.n), ent: Math.round(+b.bol.ent * 100) / 100, tot: Math.round(+b.bol.tot * 100) / 100, ...(+b.bol.dia >= 1 && +b.bol.dia <= 28 ? { dia: Math.round(+b.bol.dia) } : {}) } : null;
   const entPg = Math.max(0, Math.round((+b.entradaPaga || 0) * 100) / 100); if (bol && entPg > 0 && entPg < bol.tot) bol.ent = entPg; // v512: entrada já recebida em mãos → o resto vai nos boletos
   const orc = { qId: String(b.qId || ''), orcNum: orcNumNorm(b.orcNum || ''), valor: Math.round((+b.valor || 0) * 100) / 100, projeto: String(b.projeto || '').slice(0, 60), material: String(b.material || '').slice(0, 60), prazo: +b.prazo || 0, ...(bol && fp === 'boleto' ? { bol } : {}) };
   if (!orc.valor) { const h = await orcDoHistPorId(env, orc.qId, orc.orcNum).catch(() => null); if (h) { orc.valor = +h.valor || 0; orc.projeto = orc.projeto || h.projeto || ''; orc.material = orc.material || h.material || ''; } }
@@ -10866,6 +10867,17 @@ async function onbClienteMsg(env, from, m) {
   const btn = m.type === 'interactive' ? (m.interactive?.button_reply?.id || '') : '';
   if (btn.startsWith('onb_ct_ok|')) return onbContratoAceito(env, o, from);
   if (btn.startsWith('onb_ct_dv|')) { await enviar(env, from, 'Claro! Qual é a sua dúvida sobre o contrato? Pode escrever ou mandar áudio.'); return true; }
+  if (o.formaPag === 'boleto' && m.type === 'text') { // v536: "quero pagar os boletos dia 10"
+    const t = normaliza(String(m.text?.body || '')), mm = /\bdia\s*(\d{1,2})\b/.exec(t);
+    if (mm && /(pag|venc|boleto|todo|prefer|quero|melhor|pode ser|seria)/.test(t) && !/\d{5}-?\d{3}|\d{3}\.?\d{3}\.?\d{3}/.test(t)) {
+      const d = +mm[1], pn = nomeDeTratamento(o.dados.nome || o.nome);
+      if (d < 1 || d > 28) { await enviar(env, from, `Para o vencimento não cair num mês que não tem esse dia, pode ser de 1 a 28${pn ? ', ' + pn : ''}. Qual dia prefere?`); return true; }
+      o.bolDia = d; await onbSalvar(env, o);
+      await enviar(env, from, `Anotado${pn ? ', ' + pn : ''}! Os seus boletos vão vencer todo dia ${d}. Se a entrada for paga hoje, o primeiro vence em ${dataBR(bolPrimeiroVenc(d))}.`);
+      await pontoAvisarDono(env, `${o.dados.nome || o.nome} escolheu pagar os boletos todo dia ${d}.`).catch(() => {});
+      if (t.split(' ').length <= 14) return true; // só falou do dia; se mandou mais coisa junto, segue lendo
+    }
+  }
   if (btn.startsWith('onb_dc_ok|') && o.etapa === 'dados_conf') return onbDadosConfirmados(env, o, from); // v504
   if (btn.startsWith('onb_dc_no|') && o.etapa === 'dados_conf') { o.etapa = 'dados'; await onbSalvar(env, o); await enviar(env, from, 'Sem problema! Me mande só o que está errado, já com o dado certo (por exemplo: o CPF certo é 123.456.789-09).'); return true; }
   if (o.etapa === 'dados_conf' && m.type === 'text') { const t = normaliza(String(m.text?.body || ''));
@@ -10926,7 +10938,7 @@ async function onbAvancar(env, o) {
       if (!o.orc.bol) { const h = await orcDoHistPorId(env, o.orc.qId, o.orc.orcNum).catch(() => null); if (h && h.bol) o.orc.bol = h.bol; } // v496
       const p = bolPlanoOrc(o.orc); o.etapa = 'bol_docs'; o.docs = o.docs || []; await onbSalvar(env, o);
       const pn = nomeDeTratamento(o.dados.nome || o.nome);
-      await enviar(env, o.num, `Combinado${pn ? ', ' + pn : ''}! Fica assim: ${o.entradaPaga ? `entrada de R$ ${reais(o.entradaPaga)} já recebida e ${p.n} boleto${p.n > 1 ? 's' : ''} mensa${p.n > 1 ? 'is' : 'l'} de R$ ${reais(p.parcela)}` : bolPlanoTxt(p)}, com o primeiro boleto 30 dias depois da entrada.\n\nPara o pagamento em boletos eu preciso também:\n• *CEP* do endereço\n• *Foto do documento* (RG ou CNH)\n• *Foto de um comprovante de residência* (conta de luz ou água)\n\nPode mandar por aqui. Seus dados ficam só com a HR para o contrato e a cobrança.`);
+      await enviar(env, o.num, `Combinado${pn ? ', ' + pn : ''}! Fica assim: ${o.entradaPaga ? `entrada de R$ ${reais(o.entradaPaga)} já recebida e ${p.n} boleto${p.n > 1 ? 's' : ''} mensa${p.n > 1 ? 'is' : 'l'} de R$ ${reais(p.parcela)}` : bolPlanoTxt(p)}, ${(+o.bolDia || +(o.orc.bol && o.orc.bol.dia)) ? `vencendo todo dia ${+o.bolDia || +o.orc.bol.dia} (o primeiro cerca de 30 dias depois da entrada)` : 'com o primeiro boleto 30 dias depois da entrada (se preferir um dia do mês para pagar, é só me dizer, ex.: todo dia 10)'}.\n\nPara o pagamento em boletos eu preciso também:\n• *CEP* do endereço\n• *Foto do documento* (RG ou CNH)\n• *Foto de um comprovante de residência* (conta de luz ou água)\n\nPode mandar por aqui. Seus dados ficam só com a HR para o contrato e a cobrança.`);
       return; } }
   o.etapa = 'pdf'; await onbSalvar(env, o);
   if (o.orc.qId || o.orc.orcNum) {
@@ -11092,7 +11104,7 @@ async function onbContratoAceito(env, o, from) {
   // segue o fechamento: pagamento, entrega/retirada, ficha ao Fabrício, Gibson…
   const c = { fonte: 'app', qId: o.orc.qId || '', orcNum: o.orc.orcNum || '', nome: o.dados.nome || o.nome, valor: o.orc.valor || 0, tel: o.num, projeto: o.orc.projeto || '', material: o.orc.material || '' };
   const forma = o.formaPag === 'boleto' ? (o.entradaPaga ? 'din' : 'pix') : o.fechForma || (o.pix || o.formaPag === 'vista' ? 'pix' : 'ent');
-  const boleto = o.formaPag === 'boleto' && asaasAtivo(env) ? { ...bolPlanoOrc(o.orc), nome: o.dados.nome || o.nome, cpf: o.dados.cpf, end: o.dados.end || '', cidade: o.dados.cidade || '', cep: o.dados.cep || '', contrato: ct.n || '' } : null; // v442
+  const boleto = o.formaPag === 'boleto' && asaasAtivo(env) ? { ...bolPlanoOrc(o.orc), dia: +o.bolDia || +(o.orc && o.orc.bol && o.orc.bol.dia) || 0, nome: o.dados.nome || o.nome, cpf: o.dados.cpf, end: o.dados.end || '', cidade: o.dados.cidade || '', cep: o.dados.cep || '', contrato: ct.n || '' } : null; // v442
   await fechExecutar(env, numeroDono(env), { sel: c, num: o.num, forma, continuacao: true, boleto });
   return true;
 }
@@ -11155,12 +11167,21 @@ async function asaasCliente(env, d) {
   if (l.data && l.data[0]) { await asaasApi(env, '/customers/' + l.data[0].id, { method: 'PUT', body: corpo }).catch(() => {}); return l.data[0].id; }
   return (await asaasApi(env, '/customers', { method: 'POST', body: corpo })).id;
 }
+// v536: o cliente escolhe o dia do vencimento (ex.: todo dia 10). O 1º boleto fica no dia escolhido mais perto de 30 dias
+//   depois da entrada, sem ficar antes de 20 dias nem depois de 50 (só o 1º muda; os outros seguem todo mês no mesmo dia).
+function bolPrimeiroVenc(dia, agora) {
+  const hoje = new Date((agora || Date.now()) - 3 * 3600000), alvo = new Date(hoje.getTime() + 30 * 86400000), iso = d => d.toISOString().slice(0, 10);
+  dia = Math.round(+dia || 0); if (!(dia >= 1 && dia <= 28)) return iso(alvo);
+  let melhor = null;
+  for (const dm of [-1, 0, 1]) { const c = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + dm, dia)); const dd = (c - hoje) / 86400000; if (dd < 20 || dd > 50) continue; if (!melhor || Math.abs(c - alvo) < Math.abs(melhor - alvo)) melhor = c; }
+  return iso(melhor || alvo);
+}
 // cria o carnê (ou 1 boleto), guarda o registro e devolve { b, pdf }
 async function bolCriarCarne(env, ped) {
   const bo = ped.boleto; if (!bo || bo.ref && (await bolLer(env, bo.ref))) return null;
   const ref = 'B' + String(ped.id).slice(-8);
   const customer = await asaasCliente(env, { nome: bo.nome || ped.nome, cpf: bo.cpf, num: ped.numero, end: bo.end, cidade: bo.cidade, cep: bo.cep });
-  const v1 = new Date(Date.now() - 3 * 3600000 + 30 * 86400000).toISOString().slice(0, 10);
+  const v1 = bolPrimeiroVenc(bo.dia);
   const corpo = { customer, billingType: 'BOLETO', dueDate: v1, description: `HR Mármores e Granitos – ${[ped.projetoApp, ped.orcNum].filter(Boolean).join(' · ') || 'pedido ' + ped.id}`.slice(0, 480), externalReference: ref,
     fine: { value: 2, type: 'PERCENTAGE' }, interest: { value: 1 } };
   if (bo.n > 1) { corpo.installmentCount = bo.n; corpo.totalValue = bo.resto; } else corpo.value = bo.resto;
