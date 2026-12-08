@@ -6889,17 +6889,18 @@ function _mistoCalc(q) {
 var BOL_MIN_PARC = 200; // menor boleto que vale a pena emitir
 function _boletoMaxN(resto) { return Math.max(1, Math.min(5, Math.floor((+resto || 0) / BOL_MIN_PARC))); }
 function _boletoCalc(q) {
-  var total = Math.round(((q.parc > 0 ? q.parc : q.vista) || 0) * 100) / 100;
+  var _esp = q.bolBase === 'vista' && q.vista > 0; // v494: condição especial — boleto no valor à vista
+  var total = Math.round(((_esp ? q.vista : (q.parc > 0 ? q.parc : q.vista)) || 0) * 100) / 100;
   var ent = Math.round(total / 2 * 100) / 100, resto = Math.round((total - ent) * 100) / 100;
   var max = _boletoMaxN(resto), n = Math.max(1, Math.min(max, +q.bolN || max));
   var parc = Math.floor(resto / n * 100) / 100, ult = Math.round((resto - parc * (n - 1)) * 100) / 100;
-  return { total: total, entrada: ent, resto: resto, n: n, max: max, parcela: parc, ultima: ult };
+  return { total: total, entrada: ent, resto: resto, n: n, max: max, parcela: parc, ultima: ult, especial: _esp };
 }
 function _buildPriceTextBoleto(q) {
   var b = _boletoCalc(q);
   var urg = q.urgPct > 0 ? '🚨 URGÊNCIA +' + q.urgPct + '% (+R$ ' + fm(q.urgVal) + ')\n\n' : '';
   return urg
-    + 'ENTRADA + BOLETO\n'
+    + (b.especial ? 'CONDIÇÃO ESPECIAL · ENTRADA + BOLETO NO VALOR À VISTA\n' : 'ENTRADA + BOLETO\n')
     + 'Entrada (50%, à vista): R$ ' + fm(b.entrada) + '\n'
     + 'Restante: ' + (b.n > 1 ? b.n + ' boletos de R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' (último R$ ' + fm(b.ultima) + ')' : '') : '1 boleto de R$ ' + fm(b.resto)) + ', sem juros\n'
     + '(1º boleto 30 dias após a assinatura' + (b.n > 1 ? ', os outros a cada 30 dias' : '') + ')\n\n'
@@ -6909,12 +6910,14 @@ function _boletoRender() {
   var el = document.getElementById('bolResult'), bx = document.getElementById('bolNs');
   if (!pendQ || !el) return;
   var b = _boletoCalc(pendQ); pendQ.bolN = b.n;
+  var bb = document.getElementById('bolBase'); if (bb) bb.innerHTML = [['', 'Valor do projeto'], ['vista', '⭐ Valor à vista (especial)']].map(function (o) { var on = (pendQ.bolBase || '') === o[0]; return '<button type="button" onclick="setBolBase(\'' + o[0] + '\')" style="flex:1;padding:8px 4px;border-radius:8px;border:1px solid ' + (on ? 'var(--gold2)' : 'var(--bd2)') + ';background:' + (on ? 'rgba(201,168,76,.15)' : 'var(--s3)') + ';color:var(--tx);font-family:Outfit,sans-serif;font-weight:700;font-size:.72rem;">' + o[1] + '</button>'; }).join('');
   if (bx) bx.innerHTML = [1, 2, 3, 4, 5].map(function (n) { var ok = n <= b.max, on = n === b.n; return '<button type="button" ' + (ok ? 'onclick="setBolN(' + n + ')"' : 'disabled') + ' style="flex:1;padding:9px 0;border-radius:8px;border:1px solid ' + (on ? 'var(--gold2)' : 'var(--bd2)') + ';background:' + (on ? 'rgba(201,168,76,.15)' : 'var(--s3)') + ';color:' + (ok ? 'var(--tx)' : 'var(--t3)') + ';opacity:' + (ok ? 1 : .35) + ';font-family:Outfit,sans-serif;font-weight:800;font-size:.8rem;">' + n + '×</button>'; }).join('');
   el.innerHTML = '<div style="display:flex;justify-content:space-between;"><span style="color:var(--t3);">Entrada 50% (Pix/dinheiro)</span><b>R$ ' + fm(b.entrada) + '</b></div>'
     + '<div style="display:flex;justify-content:space-between;"><span style="color:var(--t3);">Restante no boleto</span><span>R$ ' + fm(b.resto) + '</span></div>'
     + '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--bd2);margin-top:4px;padding-top:4px;"><span style="color:var(--t3);">Boletos (sem juros)</span><b style="color:var(--gold);">' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' · último R$ ' + fm(b.ultima) : '') + '</b></div>'
     + '<div style="font-size:.62rem;color:var(--t3);margin-top:4px;">Até ' + b.max + ' boleto' + (b.max > 1 ? 's' : '') + ' para este valor (mínimo R$ ' + BOL_MIN_PARC + ' cada). Total R$ ' + fm(b.total) + '.</div>';
 }
+function setBolBase(v) { if (!pendQ) return; pendQ.bolBase = v || ''; _boletoRender(); _refreshQuoteBoxText(); if (typeof DB !== 'undefined' && DB.sv) DB.sv(); }
 function setBolN(n) { if (!pendQ) return; pendQ.bolN = n; _boletoRender(); _refreshQuoteBoxText(); if (typeof DB !== 'undefined' && DB.sv) DB.sv(); }
 // ── 3x HR: entrada + meio do prazo + entrega, em 3 partes iguais, sem juros (base = valor à vista) ──
 function _tresCalc(q) {
@@ -8177,6 +8180,7 @@ function calcular(){
       +'</div>'
       +'<div id="bolSec" style="display:none;margin:8px 0;background:var(--s2);border:1px solid var(--bd2);border-radius:10px;padding:10px 12px;">'
         +'<div style="font-size:.66rem;color:var(--t3);margin-bottom:8px;">50% de entrada à vista e o restante no boleto, sem juros. Escolha em quantos boletos:</div>'
+        +'<div style="font-size:.62rem;color:var(--t3);margin:0 0 5px;">Base do cálculo:</div><div id="bolBase" style="display:flex;gap:6px;margin-bottom:10px;"></div>'
         +'<div id="bolNs" style="display:flex;gap:6px;"></div>'
         +'<div id="bolResult" style="margin-top:10px;font-size:.74rem;color:var(--tx);line-height:1.7;"></div>'
       +'</div>'
@@ -8932,7 +8936,7 @@ function gerarPDF(){
       : _pdfIsBol
       // ── v475: Cliente fechou 50% + BOLETO ──
       ? '<div style="border:2px solid #C9A84C;border-radius:10px;overflow:hidden;box-shadow:0 3px 16px rgba(201,168,76,0.2);margin-bottom:14px;">'
-        +'<div style="background:#0f0c00;padding:12px 16px;"><div style="font-size:18px;font-weight:800;color:#fff;line-height:1.2;">Valor do projeto</div><div style="font-size:13px;color:rgba(255,255,255,0.78);margin-top:2px;">50% de entrada e o restante no boleto, sem juros</div></div>'
+        +'<div style="background:#0f0c00;padding:12px 16px;"><div style="font-size:18px;font-weight:800;color:#fff;line-height:1.2;">Valor do projeto</div><div style="font-size:13px;color:rgba(255,255,255,0.78);margin-top:2px;">'+(_pdfB.especial?'Condição especial: entrada e boletos no valor à vista':'50% de entrada e o restante no boleto, sem juros')+'</div></div>'
         +'<div style="padding:14px 16px;background:#fff;"><div style="font-size:28px;font-weight:900;color:#7a4400;line-height:1;">R$ '+fm(_pdfB.total)+'</div></div>'
       +'</div>'
       +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;">'

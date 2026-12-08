@@ -40861,7 +40861,7 @@ function olLinkLimpo(l) {
   return { vista: num(l.vista), parc: num(l.parc), mostrarVista: l.mostrarVista !== false, m2: num(l.m2), pedra: s(l.pedra, 60), fin: s(l.fin, 30), data: s(l.data, 10), ate: s(l.ate, 10), cidade: s(l.cidade, 40),
     amb: (Array.isArray(l.amb) ? l.amb : []).slice(0, 8).map(a => ({ t: s(a && a.t, 30), cuba: s(a && a.cuba, 50), sv: (Array.isArray(a && a.sv) ? a.sv : []).slice(0, 15).map(x => s(x, 50)), pc: (Array.isArray(a && a.pc) ? a.pc : []).slice(0, 30).map(p => ({ d: s(p && p.d, 40), w: num(p && p.w), h: num(p && p.h), q: Math.max(1, Math.round(num(p && p.q)) || 1), ...(num(p && p.lb) ? { lb: num(p.lb) } : {}) })).filter(p => p.w > 0 && p.h > 0) })),
     inc: (Array.isArray(l.inc) ? l.inc : []).slice(0, 16).map(x => s(x, 90)).filter(Boolean),
-    ...(l.bol && num(l.bol.n) >= 1 ? { bol: { n: Math.min(5, Math.round(num(l.bol.n))) } } : {}), // v476: cliente fecha 50% + boleto
+    ...(l.bol && num(l.bol.n) >= 1 ? { bol: { n: Math.min(5, Math.round(num(l.bol.n))), vista: l.bol.vista ? 1 : 0 } } : {}), // v476: cliente fecha 50% + boleto
     ops: (Array.isArray(l.ops) ? l.ops : []).slice(0, 150).map(o => ({ nm: s(o && o.nm, 60), fin: s(o && o.fin, 30), tag: s(o && o.tag, 24), atual: !!(o && o.atual), vista: num(o && o.vista), parc: num(o && o.parc) })).filter(o => o.nm && o.parc > 0) };
 }
 function olSlugBase(nome) { return normaliza(String(nome || '').split(/\s+/)[0] || '').replace(/[^a-z0-9]/g, '').slice(0, 14) || 'orcamento'; }
@@ -40990,7 +40990,7 @@ details p{font-size:14px;color:var(--ink2);margin-top:10px}
 function olHtml(d, opts) {
   const { r, L } = d, e = olEsc, nome = String(r.cliente || '').trim(), pn = nome.split(/\s+/)[0] || '';
   const parc = L.parc || r.valor || 0, vista = L.vista || 0, temVista = L.mostrarVista && vista > 0 && parc > vista + 0.5, pct = temVista ? Math.round((parc - vista) / parc * 100) : 0;
-  const base = parc || vista, p10 = Math.round(base / 10 * 100) / 100, [vi, vc] = reais(base).split(',');
+  const base = (L.bol && L.bol.vista && vista > 0) ? vista : (parc || vista), p10 = Math.round(base / 10 * 100) / 100, [vi, vc] = reais(base).split(',');
   const ambNomes = [...new Set((L.amb || []).map(a => a.t).filter(Boolean))], titulo = (ambNomes.length ? ambNomes.join(' + ') : (r.projeto || 'Seu projeto')) + (d.pedraNome ? ' em ' + d.pedraNome : '');
   const hoje = dataBahia(), venceu = L.ate && L.ate < hoje, m2 = L.m2 || 0, chapas = m2 > 0 ? Math.max(1, Math.ceil(m2 * 1.1 / 4.8)) : 0;
   const zap = t => d.whats ? 'https://wa.me/' + d.whats + '?text=' + encodeURIComponent(t) : '#';
@@ -41014,7 +41014,8 @@ function olHtml(d, opts) {
   const obras = d.obras.length ? `<section class="sec"><p class="eye">Portfólio</p><h2>Obras que já entregamos</h2><div class="gal">${d.obras.map(o => `<figure><img loading="lazy" src="${e(o.u)}" alt="${e(o.t)}"><figcaption>${e(o.t)}</figcaption></figure>`).join('')}</div><a class="mais" href="/obras">Ver todas as obras ${ic.seta}</a></section>` : '';
   const heroBg = d.pedraFoto ? `background-image:linear-gradient(180deg,rgba(18,16,14,.35) 0%,rgba(18,16,14,.15) 35%,rgba(18,16,14,.88) 100%),url('${e(d.pedraFoto)}')` : '';
   // v476: 50% de entrada + boleto (mesma conta do app: até 5 boletos, mínimo R$ 200 cada)
-  const bolE = Math.round(parc / 2 * 100) / 100, bolR = Math.round((parc - bolE) * 100) / 100, bolN = L.bol ? Math.max(1, Math.min(L.bol.n, 5, Math.floor(bolR / 200) || 1)) : 0, bolP = bolN ? Math.floor(bolR / bolN * 100) / 100 : 0;
+  const bolBase = L.bol && L.bol.vista && vista > 0 ? vista : parc; // v494: condição especial no valor à vista
+  const bolE = Math.round(bolBase / 2 * 100) / 100, bolR = Math.round((bolBase - bolE) * 100) / 100, bolN = L.bol ? Math.max(1, Math.min(L.bol.n, 5, Math.floor(bolR / 200) || 1)) : 0, bolP = bolN ? Math.floor(bolR / bolN * 100) / 100 : 0;
   // v476: o cliente vê primeiro o projeto (o que vamos fazer, a pedra, o que está incluso) e só depois o valor
   const nPc = (L.amb || []).reduce((t, a) => t + a.pc.reduce((u, p) => u + (p.q || 1), 0), 0);
   const introSec = `<section class="price intro" data-s="intro"><p class="lbl">Seu projeto sob medida</p><p class="itx">Preparamos cada detalhe pensando na sua obra${d.pedraNome ? `, em <b>${e(d.pedraNome)}</b>` : ''}. Veja o que vamos fazer, a pedra e tudo o que está incluso; o investimento vem logo depois.</p><div class="ifx">${nPc ? `<div><b>${nPc}</b><span>peça${nPc > 1 ? 's' : ''} sob medida</span></div>` : ''}<div><b>${semInst ? 'Até a entrega' : '12 meses'}</b><span>de garantia</span></div><div><b>${semInst ? 'Retirada' : 'Instalado'}</b><span>${semInst ? 'ou entrega da pedra' : 'limpo e impermeabilizado'}</span></div></div><a class="ver" href="#${d.pedraNome ? 'ped' : 'proj'}">Ver o projeto ${ic.seta}</a></section>`;
@@ -41068,7 +41069,7 @@ ${semInst ? `<section class="sec rev" data-s="como"><p class="eye">Do sim à ent
  <p class="eye" style="margin:0 0 6px">Agora sim, o investimento</p>
  <p class="lbl">Valor do projeto</p>
  <div class="big"><span class="rs">R$</span><span id="vI">${e(vi)}</span><small>,<span id="vC">${e(vc)}</span></small></div>
- ${L.bol ? `<p class="parc">Sem juros · <b>50% de entrada + ${bolN} boleto${bolN > 1 ? 's' : ''}</b><span id="vP" hidden>${reais(p10)}</span></p>
+ ${L.bol ? `<p class="parc">${L.bol.vista ? '<b style="color:#e6cc7e">Condição especial:</b> no valor à vista · ' : 'Sem juros · '}<b>50% de entrada + ${bolN} boleto${bolN > 1 ? 's' : ''}</b><span id="vP" hidden>${reais(p10)}</span></p>
  <div class="plano"><p class="pt">Como você paga</p>
   <div class="pl ent"><span class="pn">1</span><div class="pd"><b>Entrada (50%)</b><small>Na assinatura · Pix ou dinheiro</small></div><span class="pv">R$ <span id="bE">${reais(bolE)}</span></span></div>
   ${Array.from({ length: bolN }, (_, i) => `<div class="pl"><span class="pn">${i + 2}</span><div class="pd"><b>${bolN > 1 ? (i + 1) + 'º boleto' : 'Boleto'}</b><small>${(i + 1) * 30} dias após a assinatura</small></div><span class="pv">R$ <span class="${i === bolN - 1 ? 'bpl' : 'bp'}">${reais(i === bolN - 1 ? Math.round((bolR - bolP * (bolN - 1)) * 100) / 100 : bolP)}</span></span></div>`).join('')}
@@ -41101,7 +41102,7 @@ document.querySelectorAll('.fam').forEach(function(c){c.addEventListener('click'
 var fe=document.querySelector('[data-ev=fechar]');
 function fmt(n){return n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 document.querySelectorAll('.op').forEach(function(b){b.addEventListener('click',function(){document.querySelectorAll('.op').forEach(function(x){x.classList.remove('sel');});b.classList.add('sel');
-var v=+b.getAttribute('data-v'),p=+b.getAttribute('data-p'),f=fmt(p).split(',');var a=document.getElementById('vI');if(a){a.textContent=f[0];document.getElementById('vC').textContent=f[1];document.getElementById('vP').textContent=fmt(Math.round(p/10*100)/100);}
+var v=+b.getAttribute('data-v'),p=${L.bol && L.bol.vista ? '+b.getAttribute(\'data-v\')' : '+b.getAttribute(\'data-p\')'},f=fmt(p).split(',');var a=document.getElementById('vI');if(a){a.textContent=f[0];document.getElementById('vC').textContent=f[1];document.getElementById('vP').textContent=fmt(Math.round(p/10*100)/100);}
 var be=document.getElementById('bE');if(be){var bE=Math.round(p/2*100)/100,bR=Math.round((p-bE)*100)/100,n=${bolN || 1},bp=Math.floor(bR/n*100)/100;be.textContent=fmt(bE);document.querySelectorAll('.bp').forEach(function(x){x.textContent=fmt(bp);});var bl=document.querySelector('.bpl');if(bl)bl.textContent=fmt(Math.round((bR-bp*(n-1))*100)/100);}
 var vv=document.getElementById('vV');if(vv){vv.textContent=fmt(v);var t=document.getElementById('vT');if(t)t.textContent=Math.round((p-v)/p*100);}
 var nm=b.getAttribute('data-nm');document.querySelectorAll('.pedra .nm b, .hero p.sub').forEach(function(el){if(el.classList.contains('sub'))el.textContent=el.textContent.replace(/ em .*$/,' em '+nm);else el.textContent=nm;});
