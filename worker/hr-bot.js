@@ -10738,8 +10738,12 @@ async function onbIniciarApp(env, b) {
   let d = String(b.num || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d;
   const num = normalizarBR(d); if (!/^55\d{10,11}$/.test(num)) return { error: 'Número inválido. Cole o WhatsApp com DDD.' };
   const nome = String(b.nome || '').trim().slice(0, 60); if (!nome) return { error: 'Orçamento sem nome do cliente.' };
-  const ant = await onbLer(env, num);
-  if (ant && ant.orc && ant.orc.qId && ant.orc.qId === String(b.qId || '') && Date.now() - (ant.em || 0) < 3 * 86400000 && !['fim', 'cancelado'].includes(ant.etapa)) return { ok: true, ja: true, etapa: ant.etapa };
+  const ant = await onbLer(env, num), pn0 = nomeDeTratamento(String(b.nome || '')) || 'o cliente';
+  const ONB_ST = { modelo: `${pn0} estava fora das 24 h do WhatsApp: mandei o aviso aprovado e espero ele responder para seguir (dados, contrato e entrada).`, dados: `A Helena já falou com ${pn0} e está esperando o nome completo, o CPF e o endereço.`, dados_conf: `${pn0} mandou os dados e está conferindo se estão certos.`, bol_docs: `Esperando ${pn0} mandar o CEP e as fotos do documento e do comprovante.`, bol_aprov: `A ficha de ${pn0} está esperando a aprovação do senhor no WhatsApp.`, pdf: `Refazendo o orçamento de ${pn0} com os dados completos.`, contrato: `O contrato foi para ${pn0}; esperando ele tocar em "Li e concordo".`, fluxo: `${pn0} já aceitou o contrato; a Helena segue com o pagamento e a entrega.` };
+  if (ant && ant.orc && ant.orc.qId && ant.orc.qId === String(b.qId || '') && Date.now() - (ant.em || 0) < 3 * 86400000 && !['fim', 'cancelado', 'intro'].includes(ant.etapa)) { // v533: 'intro' = a 1ª mensagem não saiu → tenta de novo
+    if (b.forcar && ant.etapa === 'modelo') { await onbContatoCliente(env, ant); const a2 = await onbLer(env, num); return a2 && a2.etapa !== 'intro' ? { ok: true, reenviado: true, etapa: a2.etapa, texto: `Mandei de novo para ${pn0}. ` + (ONB_ST[a2.etapa] || '') } : { error: `O WhatsApp recusou a mensagem para ${pn0}. Confira o número.` }; }
+    return { ok: true, ja: true, etapa: ant.etapa, texto: ONB_ST[ant.etapa] || `A Helena já está com ${pn0}.` };
+  }
   const fp = ['vista', 'prazo', 'boleto'].includes(b.formaPag) ? (b.formaPag === 'boleto' && !asaasAtivo(env) ? 'vista' : b.formaPag) : '?';
   const bol = b.bol && +b.bol.tot > 0 && +b.bol.n >= 1 ? { n: Math.round(+b.bol.n), ent: Math.round(+b.bol.ent * 100) / 100, tot: Math.round(+b.bol.tot * 100) / 100 } : null;
   const entPg = Math.max(0, Math.round((+b.entradaPaga || 0) * 100) / 100); if (bol && entPg > 0 && entPg < bol.tot) bol.ent = entPg; // v512: entrada já recebida em mãos → o resto vai nos boletos
@@ -10758,10 +10762,12 @@ async function onbIniciarApp(env, b) {
   await onbSalvar(env, o);
   await gravarCliente(env, num, { nome }).catch(() => {});
   await onbContatoCliente(env, o);
+  const oDep = await onbLer(env, num);
+  if (!oDep || oDep.etapa === 'intro') return { error: `O WhatsApp recusou a mensagem para ${pn0}. Confira o número e tente de novo.` }; // v533: não diz que foi quando não foi
   const p = fp === 'boleto' ? bolPlanoOrc(orc) : null;
   const passos = p ? (entradaPaga ? `, e como a entrada de R$ ${reais(entradaPaga)} já foi recebida em mãos, mando direto o carnê com ${p.n} boleto${p.n > 1 ? 's' : ''}` : `, cobrar a entrada de R$ ${reais(p.entrada)} no Pix e, depois que cair, mandar o carnê com ${p.n} boleto${p.n > 1 ? 's' : ''}`) : fp === '?' ? ' e perguntar como ele prefere pagar' : entradaPaga ? ` (a entrada de R$ ${reais(entradaPaga)} já foi recebida)` : ' e seguir com o pagamento';
   await pontoAvisarDono(env, `${nome} aceitou (marcado no app) · ${fechRotulo(c)}\nCombinado: ${combinado || ONB_FP_TXT[fp]}\nJá mandei mensagem a ele. Vou pegar nome completo, CPF e endereço, confirmar com ele, mandar o contrato${passos}. Te aviso em cada etapa.`).catch(() => {});
-  return { ok: true };
+  return { ok: true, etapa: oDep.etapa, texto: oDep.etapa === 'modelo' ? `${pn0} estava fora das 24 h: mandei o aviso aprovado. Quando ele responder, a Helena segue com os dados, o contrato e a entrada.` : `A Helena já mandou a mensagem para ${pn0} e pediu nome completo, CPF e endereço.` };
 }
 async function onbPerguntarForma(env, from, o) {
   if (o.formaPag) return true;

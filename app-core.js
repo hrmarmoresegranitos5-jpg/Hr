@@ -681,12 +681,12 @@ function _helenaAssumir(q, telBruto, cb) {
   if (!base) { toast('Helena não configurada neste aparelho'); return false; }
   q.tel = _helenaTelFmt(tel);
   var c = _helenaCombinado(q);
-  var corpo = { num: '55' + tel, nome: q.cli || '', qId: String(q.id || ''), orcNum: q.orcNum || '', valor: Math.round((c.valor || 0) * 100) / 100, projeto: q.tipo || '', material: q.mat || q.pedra || '', prazo: +q.prazo || 0, formaPag: c.forma, bol: c.bol || null, combinado: c.txt, entradaPaga: Math.round((+q._valorRecebido || 0) * 100) / 100 };
+  var corpo = { num: '55' + tel, nome: q.cli || '', qId: String(q.id || ''), orcNum: q.orcNum || '', valor: Math.round((c.valor || 0) * 100) / 100, projeto: q.tipo || '', material: q.mat || q.pedra || '', prazo: +q.prazo || 0, formaPag: c.forma, bol: c.bol || null, combinado: c.txt, forcar: !!(q._helenaEm && Date.now() - q._helenaEm < 3 * 86400000), entradaPaga: Math.round((+q._valorRecebido || 0) * 100) / 100 };
   q._helenaEm = Date.now(); DB.sv();
   toast('Mandando para a Helena…');
   fetch(base + '/bot/onb/app', { method: 'POST', headers: _botHeaders(), body: JSON.stringify(corpo) })
     .then(function (r) { return r.json(); })
-    .then(function (j) { if (j && j.ok) { toast(j.ja ? 'A Helena já está cuidando de ' + (q.cli || 'cliente') : '✅ A Helena assumiu ' + (q.cli || 'o cliente') + ': ela já mandou mensagem'); if (cb) cb(true); } else { q._helenaEm = 0; DB.sv(); toast('Não foi: ' + ((j && j.error) || 'erro')); if (cb) cb(false); } })
+    .then(function (j) { if (j && j.ok) { var _t = j.texto || (j.ja ? 'A Helena já está cuidando de ' + (q.cli || 'cliente') : 'A Helena assumiu ' + (q.cli || 'o cliente')); try { alert('🤖 ' + _t); } catch (e) { toast(_t); } if (cb) cb(true); } else { q._helenaEm = 0; DB.sv(); try { alert('⚠️ Não foi: ' + ((j && (j.error || j.erro)) || 'erro')); } catch (e) { toast('Não foi'); } if (cb) cb(false); } })
     .catch(function () { q._helenaEm = 0; DB.sv(); toast('Sem internet: tente de novo'); if (cb) cb(false); });
   return true;
 }
