@@ -1,3 +1,4 @@
+// v502 (08/12/2026): PONTOS DA EQUIPE — a aprovação não recusa mais sozinha o registro pendente de outra pessoa/etapa (ex.: fabricação do Hugo recusada quando entrava o acabamento do Lucas); recusas erradas dos últimos 45 dias voltam para "esperando aprovação" com aviso ao dono; serviço com etapa da equipe fica guardado 75 dias (antes sumia em 14/30 dias e levava os pontos do mês)
 // v493 (06/12/2026): HELENA NA TELA (com a FOTO da Helena animada: respira, mexe a cabeça, pisca e abre a boca no ritmo da voz; de Natal em dezembro; desenho animado de reserva) — página /helena (link pelo comando "link da helena") para usar num celular velho, tablet ou PC: "Helena, ..." por voz (reconhecimento do próprio aparelho, grátis) ou microfone/escrita; mesma inteligência do WhatsApp, resposta em texto e na voz dela.
 // v492 (06/12/2026): GASTAR MENOS COM A OPENAI — cache das instruções (mesma chave + 24 h de retenção, com recuo automático), pergunta simples do dono vai para o gpt-4.1-mini (volta ao principal se não resolver ou se precisar mudar algo), preço certo do gpt-4.1 e do cache no relatório, alerta de gasto alto no mesmo dia.
 // v491 (06/12/2026): PAINEL DE GASTOS DA IA — gasto por função e por serviço (link "painel de gastos"), resumo semanal de gastos toda segunda no WhatsApp ("gastos da semana"), legenda palavra por palavra no vídeo do dia (tempos da voz da Helena pelo Whisper da Cloudflare).
@@ -8163,6 +8164,7 @@ async function pedirAvaliacoes(env) {
   await auditRotina(env).catch(e => console.log('[AUDIT] rotina:', e.message)); // v365
   await helenaAuditoriaRotina(env).catch(e => console.log('[FALHA] auditoria:', e.message)); // v329
   await aprovLembrete(env).catch(e => console.log('[APROV] lembrete:', e.message)); // v346
+  await aprovRestaurarRecusas(env).catch(e => console.log('[APROV] restaurar:', e.message)); // v502
   await prodLixoChecar(env).catch(e => console.log('[LIXO]', e.message)); // v349
   await siteDetRotina(env).catch(e => console.log('[DET] rotina:', e.message)); // v359
   await crmRotina(env).catch(e => console.log('[CRM] rotina:', e.message)); // v363
@@ -19924,9 +19926,13 @@ const APROV_ET = { corte: 'corte', polimento: 'polimento', acabamento: 'acabamen
 const aprovChave = x => `${x.e}|${x.ts}|${(x.por || []).map(String).sort().join(',')}`;
 async function aprovMarcar(env, p) {
   if (p && Array.isArray(p.prodLog) && !env._aprovando && !(await aprovDoFunc(env))) { // v346: o Sr. Hangel registrou a etapa (WhatsApp/app) → a pendente igual vira "resolvida pelo dono"
-    const grp = e => ['entrega', 'instalacao', 'retirada', 'finalizado'].includes(e) ? 'ent' : ['fabricacao', 'acabamento', 'polimento'].includes(e) ? 'fab' : e;
-    const novosDono = p.prodLog.filter(x => x.ap === undefined && APROV_ET[x.e]);
-    for (const y of p.prodLog) if (y.ap === 0 && novosDono.some(x => grp(x.e) === grp(y.e) && (x.ts || 0) >= (y.ts || 0))) { y.ap = -1; y.apEm = Date.now(); y.apPorDono = 1; }
+    // v502: só resolve quando o registro do dono é NOVO (não estava gravado), da MESMA etapa e da MESMA pessoa. Antes qualquer registro antigo
+    //   ou automático do mesmo grupo (ex.: acabamento do Lucas, conferência de pontos) recusava em silêncio a fabricação pendente do Hugo — e ele ficava sem ponto.
+    if (!p.prodLog.some(y => y.ap === 0)) return;
+    const grp = e => ['entrega', 'instalacao', 'retirada', 'finalizado'].includes(e) ? 'ent' : e, ids = x => (x.por || []).map(String);
+    const old = await lerPedido(env, p.id).catch(() => null), ja = new Set(((old && old.prodLog) || []).map(aprovChave));
+    const novosDono = p.prodLog.filter(x => x.ap === undefined && APROV_ET[x.e] && !x.rec && !ja.has(aprovChave(x)) && ids(x).length);
+    for (const y of p.prodLog) if (y.ap === 0 && novosDono.some(x => grp(x.e) === grp(y.e) && (x.ts || 0) >= (y.ts || 0) && ids(x).some(id => ids(y).includes(id)))) { y.ap = -1; y.apEm = Date.now(); y.apPorDono = 1; }
     return; }
   if (!p || !(await aprovDoFunc(env)) || !(await aprovAtivo(env))) return;
   const old = await lerPedido(env, p.id).catch(() => null), ja = new Set(((old && old.prodLog) || []).map(aprovChave));
@@ -20016,6 +20022,29 @@ async function prodLixoBotao(env, from, id) {
   if (c !== 's') { await enviar(env, from, `Certo, mantive *${p.nome}*.`); return true; }
   p.status = 'recusado'; p.cancelado = Date.now(); p.motivoCancel = 'nome inválido, aberto por engano (apagado pelo Sr. Hangel)'; await salvarPedido(env, p);
   await enviar(env, from, `🗑️ Apaguei *${p.nome}* da produção.`); return true;
+}
+// v502: devolve para "esperando aprovação" os pontos que a regra antiga recusou sozinha (sem o Sr. Hangel decidir) e avisa o dono uma vez
+async function aprovRestaurarRecusas(env) {
+  const ag = agoraBahia(); if (ag.min < 7 * 60 || ag.min > 20 * 60) return; // aviso ao dono só de dia
+  const k = 'aprov:restaura:v502'; if (await env.HR_KV.get(k)) return; if (!(await travaEnvio(env, k))) return;
+  const lim = Date.now() - 45 * 86400000, grp = e => ['entrega', 'instalacao', 'retirada', 'finalizado'].includes(e) ? 'ent' : e, ids = x => (x.por || []).map(String);
+  const l = await pedidosProducao(env, p => (p.prodLog || []).some(x => x.ap === -1 && x.apPorDono && (x.ts || 0) > lim)).catch(() => []);
+  let n = 0; const nomes = [];
+  env._aprovando = 1;
+  try {
+    for (const p of l) { let mud = false;
+      for (const y of p.prodLog) {
+        if (!(y.ap === -1 && y.apPorDono && (y.ts || 0) > lim)) continue;
+        const resolvido = p.prodLog.some(x => x !== y && x.e !== 'anulado' && x.ap !== 0 && x.ap !== -1 && grp(x.e) === grp(y.e) && (x.ts || 0) >= (y.ts || 0) && ids(x).some(id => ids(y).includes(id)));
+        if (resolvido) continue; // o dono registrou a mesma etapa para a mesma pessoa: os pontos já estão lá
+        y.ap = 0; delete y.apEm; delete y.apPorDono; y.apRest = 1; mud = true; n++;
+      }
+      if (mud) { await salvarPedido(env, p); nomes.push(p.nome); }
+    }
+  } finally { env._aprovando = 0; }
+  await env.HR_KV.put(k, String(n), { expirationTtl: 365 * 86400 });
+  if (n) await enviarComBotoes(env, numeroDono(env), `🔧 Sr. Hangel, achei *${n}* registro(s) da equipe que o sistema tinha recusado sozinho por engano (sem o senhor decidir), por isso ficaram sem ponto: ${[...new Set(nomes)].slice(0, 10).join(', ')}${nomes.length > 10 ? '…' : ''}.\n\nVoltaram para *esperando aprovação*. Confira e aprove para os pontos entrarem.`,
+    [{ id: 'apv_tudo', titulo: '✅ Aprovar tudo' }, { id: 'apv_ver', titulo: 'Ver no app' }]).catch(() => {});
 }
 async function aprovLembrete(env) { // v346: 17:30 — o que ficou sem aprovar hoje (a equipe recebe os pontos só depois)
   const ag = agoraBahia(), hoje = dataBahia(); if (ag.min < 17 * 60 + 30 || ag.min > 19 * 60 || !(await aprovAtivo(env))) return;
@@ -29759,6 +29788,7 @@ async function atualizarAtivos(env, p) {
 // que esperam a fábrica. Agora: pago/em andamento 90 dias, concluído 30, o resto 14.
 const DIA_S = 24 * 60 * 60;
 function ttlPedido(p) {
+  if ((p.prodLog || []).some(x => Array.isArray(x.por) && x.por.length) || p.corteFeitoPor || p.fabFeitoPor || p.entFeitoPor) return 75 * DIA_S; // v502: serviço com etapa feita pela equipe guarda 75 dias — os pontos são somados destes serviços; com 14/30 dias o serviço sumia e os pontos do mês sumiam junto
   if (p.etapa === 'concluido') return 30 * DIA_S;
   if (p.pago || p.sinal || p.prontoEm || p.aguardaPix || ['pagamento', 'localizacao', 'referencia'].includes(p.etapa)) return 90 * DIA_S;
   return 14 * DIA_S;
