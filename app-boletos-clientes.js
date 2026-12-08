@@ -96,7 +96,7 @@
       var stx = s === 'atrasado' ? ['Atrasado', '255,120,100'] : s === 'quitado' ? ['Quitado', '95,210,142'] : ['Em dia', '230,204,126'];
       var at = prox && prox.st === 'atrasada' ? prox.atual.dias : 0;
       return '<div class="bc-card' + (s === 'atrasado' ? ' at' : '') + '" data-a="ver" data-ref="' + esc(x.ref) + '"><div class="bc-l1"><span class="bc-nm">' + esc(x.nome) + '</span>' + (x.pausa ? '<span class="bc-st" style="background:rgba(255,255,255,.1);color:#ddd">⏸ pausado</span>' : '') + '<span class="bc-st" style="background:rgba(' + stx[1] + ',.16);color:rgb(' + stx[1] + ')">' + stx[0] + '</span></div>'
-        + '<div class="bc-sv">' + esc([x.projeto, x.orcNum].filter(Boolean).join(' · ') || 'Carnê') + '</div>'
+        + (x.teste ? '<div class="bc-sv" style="color:#e6cc7e">TESTE · não entra nas Finanças</div>' : '') + '<div class="bc-sv">' + esc([x.projeto, x.orcNum].filter(Boolean).join(' · ') || 'Carnê') + '</div>'
         + '<div class="bc-dots">' + x.parcelas.map(function (p) { return '<i class="' + (p.st === 'paga' ? 'p' : p.st === 'atrasada' ? 'a' : '') + '"></i>'; }).join('') + '</div>'
         + '<div class="bc-dt"><span>' + pagas + ' de ' + x.parcelas.length + ' pagos</span><span>' + (prox ? (at ? '<b style="color:#ff9b8a">' + at + ' dia' + (at > 1 ? 's' : '') + ' de atraso · ' + rs(prox.atual.total) + '</b>' : 'Próximo ' + br(prox.venc) + ' · ' + rs(prox.valor)) : 'Tudo pago') + '</span></div></div>';
     }).join('') : '<div class="bc-vazio">' + (c.length ? 'Nada neste filtro.' : 'Nenhum carnê ainda.<br>Quando um cliente fechar em <b>50% + Boleto</b>, a Helena pega os dados, gera os boletos no Asaas e eles aparecem aqui.') + '</div>';

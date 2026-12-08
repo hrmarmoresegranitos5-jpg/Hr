@@ -11091,8 +11091,8 @@ async function bolEvento(env, ev) {
     if (x.st === 'paga') return;
     x.st = 'paga'; x.pagaEm = Date.now(); x.pago = Number(pg.value) || x.valor; await bolSalvar(env, b);
     const faltam = b.parcelas.filter(p => p.st !== 'paga');
-    try { await registrarLancamento(env, { type: 'in', value: x.pago, desc: `Boleto ${x.n}/${b.parcelas.length} de ${b.nome} (Asaas)`, date: dataBahia(), forma: 'boleto', origem: 'asaas', mpId: 'asaas-' + pg.id, semUltimo: true }); } catch (e) { console.log('[ASAAS] lançamento:', e.message); }
-    const ped = b.pid ? await lerPedido(env, b.pid).catch(() => null) : null;
+    if (!b.teste) try { await registrarLancamento(env, { type: 'in', value: x.pago, desc: `Boleto ${x.n}/${b.parcelas.length} de ${b.nome} (Asaas)`, date: dataBahia(), forma: 'boleto', origem: 'asaas', mpId: 'asaas-' + pg.id, semUltimo: true }); } catch (e) { console.log('[ASAAS] lançamento:', e.message); }
+    const ped = b.pid && !b.teste ? await lerPedido(env, b.pid).catch(() => null) : null;
     if (ped) { await livAuto(env, { cliente: b.nome, tel: b.num, desc: livDescPedido(ped), valor: Number(ped.valor) || 0, pagamento: { valor: x.pago, forma: 'Boleto', data: dataBahia(), ref: 'asaas-' + pg.id, origem: 'asaas', obs: `boleto ${x.n}/${b.parcelas.length}` } }, 'boleto Asaas'); if (!faltam.length) { ped.restantePago = true; await salvarPedido(env, ped).catch(() => {}); } }
     if (b.negativado && !faltam.length) await pontoAvisarDono(env, `*${b.nome}* quitou tudo. A negativação no Serasa sai automaticamente quando a cobrança é paga; confira no painel do Asaas em Negativações.`).catch(() => {});
     const pn = nomeDeTratamento(b.nome);
@@ -11272,7 +11272,7 @@ var ini=${JSON.stringify(pagas.map(x => x.id))}.length;setInterval(function(){if
 async function rotaBolCliApp(req, env, url) {
   const p = url.pathname, hoje = dataBahia();
   const resumo = b => { const vivas = b.parcelas.filter(x => !['cancelada', 'estornada'].includes(x.st));
-    return { ref: b.ref, nome: b.nome, num: b.num, projeto: b.projeto || '', orcNum: b.orcNum || '', cidade: b.cidade || '', total: b.total, entrada: b.entrada, resto: b.resto, criado: b.criado, link: b.tk ? bolLink(env, b) : '', pausa: !!b.pausa, negativado: !!b.negativado, cpf4: String(b.cpf || '').slice(-2),
+    return { ref: b.ref, teste: !!b.teste, nome: b.nome, num: b.num, projeto: b.projeto || '', orcNum: b.orcNum || '', cidade: b.cidade || '', total: b.total, entrada: b.entrada, resto: b.resto, criado: b.criado, link: b.tk ? bolLink(env, b) : '', pausa: !!b.pausa, negativado: !!b.negativado, cpf4: String(b.cpf || '').slice(-2),
       cob: { n: (b.cob && b.cob.n) || 0, ult: (b.cob && b.cob.ult) || '', log: ((b.cob && b.cob.log) || []).slice(-10) },
       parcelas: vivas.map(x => ({ id: x.id, n: x.n, venc: x.venc, valor: x.valor, st: x.st === 'paga' ? 'paga' : diasCorridos(x.venc, hoje) > 0 ? 'atrasada' : 'aberta', pagaEm: x.pagaEm || 0, pago: x.pago || 0, url: x.url || '', atual: bolAtualizado(x, hoje) })) }; };
   if (p === '/bot/bolcli' && req.method === 'GET') {
@@ -11318,7 +11318,46 @@ async function bolNegativar(env, from, ref, pid) {
   return true;
 }
 // comandos do dono: "asaas ligar", "asaas status", "boletos clientes", "carnê Fulano"
+// v497: TESTE com o próprio dono como cliente — 1 boleto de R$ 5,00 vencendo amanhã; não entra nas Finanças; "apagar teste boleto" desfaz
+function cpfValido(c) { c = String(c).replace(/\D/g, ''); if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false; const dv = n => { let s = 0; for (let i = 0; i < n; i++) s += +c[i] * (n + 1 - i); const r = s * 10 % 11; return r === 10 ? 0 : r; }; return dv(9) === +c[9] && dv(10) === +c[10]; }
+async function bolTesteCriar(env, from, nome, cpf) {
+  const cli = await asaasApi(env, '/customers', { method: 'POST', body: { name: nome, cpfCnpj: cpf, mobilePhone: String(from).replace(/^55/, ''), externalReference: 'hr:teste', notificationDisabled: true } });
+  const venc = new Date(Date.now() - 3 * 3600000 + 86400000).toISOString().slice(0, 10);
+  const pg = await asaasApi(env, '/payments', { method: 'POST', body: { customer: cli.id, billingType: 'BOLETO', value: 5, dueDate: venc, description: 'HR Mármores e Granitos – boleto de TESTE', externalReference: 'TESTE', fine: { value: 2, type: 'PERCENTAGE' }, interest: { value: 1 } } });
+  const ref = 'T' + Date.now().toString(36);
+  const b = { ref, teste: 1, pid: '', num: from, nome, cpf, total: 10, entrada: 5, resto: 5, customer: cli.id, inst: '', criado: Date.now(), projeto: 'Teste do sistema de boletos', orcNum: '', parcelas: [{ id: pg.id, n: 1, venc: pg.dueDate || venc, valor: +pg.value || 5, url: pg.bankSlipUrl || pg.invoiceUrl || '', st: 'aberta' }] };
+  await bolSalvar(env, b); await bolTk(env, b); await env.HR_KV.put('bol:pay:' + pg.id, ref, { expirationTtl: 30 * 86400 });
+  const pn = nomeDeTratamento(nome), x = b.parcelas[0];
+  await enviar(env, from, `[TESTE · é isto que o cliente recebe]\n\n${pn ? pn + ', a' : 'A'}qui estão os seus boletos 📄\n\n• 1ª: R$ ${reais(x.valor)} vence ${dataBR(x.venc)}\n\nPode pagar pelo *Pix* (QR Code ou copia e cola) ou pelo código de barras, no app do banco ou na lotérica. Tudo fica nesta página, sempre atualizado:\n${bolLink(env, b)}\n\nDepois do vencimento o boleto continua valendo, com multa de 2% e juros de 1% ao mês, como está no contrato. Eu te aviso um dia antes e no dia de cada vencimento. 😊`);
+  const m1 = bolTextoDia(b, dataBahia(), bolLink(env, b)); if (m1) await enviar(env, from, '[TESTE · lembrete da véspera]\n\n' + m1.texto);
+  const fake = { ...b, parcelas: [{ ...x, venc: new Date(Date.now() - 3 * 3600000 - 5 * 86400000).toISOString().slice(0, 10) }] };
+  const m2 = bolTextoDia(fake, dataBahia(), bolLink(env, b)); if (m2) await enviar(env, from, '[TESTE · exemplo de como fica com 5 dias de atraso; este não é cobrado]\n\n' + m2.texto);
+  await enviar(env, from, `Teste criado. Abra o link, veja o QR Code e, se quiser testar a baixa automática, pague os R$ 5,00 pelo Pix: em segundos chega aqui o "recebi o pagamento" e o boleto fica pago na área Boletos de clientes do app. O teste não entra nas Finanças.\nAmanhã a Helena manda o aviso de "vence hoje", igual a um cliente.\nPara desfazer: apagar teste boleto`);
+}
 async function bolComandoDono(env, from, bruto, msg) {
+  if (/^(fazer |faz |vamos fazer (um )?|quero )?(um )?(teste|testar)( d[eo]s?)? boletos?$|^boletos? (de )?teste$/.test(msg)) {
+    if (!asaasAtivo(env)) { await enviar(env, from, 'Asaas desligado: falta a chave ASAAS_API_KEY no Cloudflare.'); return true; }
+    await env.HR_KV.put('bolteste:aguarda', '1', { expirationTtl: 1800 });
+    await enviar(env, from, 'Vamos testar com o senhor no lugar do cliente. Vou gerar 1 boleto de R$ 5,00 no Asaas, vencendo amanhã, e mandar aqui tudo o que o cliente recebe.\n\nMe mande numa mensagem só o *nome completo* e o *CPF* que vão no boleto (ex.: Fulano de Tal 000.000.000-00). Ficam só no Asaas.');
+    return true;
+  }
+  if (await env.HR_KV.get('bolteste:aguarda').catch(() => null)) {
+    const cpf = (String(bruto).replace(/[.\-\s\/]/g, '').match(/\d{11}/) || [])[0], nome = String(bruto).replace(/[\d.\-\/,:]+/g, ' ').replace(/\b(cpf|nome)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    if (cpf && nome.split(' ').length >= 2) {
+      if (!cpfValido(cpf)) { await enviar(env, from, 'Esse CPF não confere (dígito verificador). Confira e mande de novo.'); return true; }
+      await env.HR_KV.delete('bolteste:aguarda');
+      await enviar(env, from, 'Gerando o boleto de teste no Asaas...');
+      try { await bolTesteCriar(env, from, nome.slice(0, 80), cpf); } catch (e) { await enviar(env, from, 'O Asaas recusou o teste: ' + String(e.message).slice(0, 200)); }
+      return true;
+    }
+  }
+  if (/^(apagar|cancelar|excluir) (o )?(teste (d[eo]s? )?boletos?|boletos? (de )?teste)$/.test(msg)) {
+    const l = await env.HR_KV.list({ prefix: BOL, limit: 1000 }).catch(() => ({ keys: [] })); let n = 0;
+    for (const k of l.keys) { const b = await bolLer(env, k.name.slice(BOL.length)); if (!b || !b.teste) continue;
+      for (const x of b.parcelas) { if (x.st !== 'paga') await asaasApi(env, '/payments/' + x.id, { method: 'DELETE' }).catch(() => {}); await env.HR_KV.delete('bol:pay:' + x.id).catch(() => {}); }
+      if (b.tk) await env.HR_KV.delete('bol:tk:' + b.tk).catch(() => {}); await env.HR_KV.delete(BOL + b.ref); n++; }
+    await enviar(env, from, n ? 'Teste apagado: o boleto foi cancelado no Asaas e saiu da área Boletos de clientes.' : 'Não achei boleto de teste.'); return true;
+  }
   if (/^asaas (ligar|conectar|configurar)$/.test(msg)) {
     if (!asaasAtivo(env)) { await enviar(env, from, 'Falta a chave do Asaas. No Asaas: Integrações → Chaves de API → gerar chave. Depois, no Cloudflare: Workers → hr-bot → Settings → Variables → adicionar o secret *ASAAS_API_KEY* com a chave (o senhor mesmo cola). Aí me escreva de novo: asaas ligar'); return true; }
     const wu = await urlDoWorker(env); if (!wu) { await enviar(env, from, 'Não consegui descobrir o endereço do worker para o aviso de pagamento. Me mande uma mensagem qualquer e tente de novo.'); return true; }
