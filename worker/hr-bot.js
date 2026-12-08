@@ -4954,7 +4954,9 @@ function nomeDoPerfil(bruto, estrito = true) { // estrito = nome vindo do perfil
 
 // Nome que o cliente confirmou (ou digitou): fica guardado e é usado em todas as próximas conversas
 async function lerNomeSalvo(env, from) {
-  try { const r = JSON.parse((await env.HR_KV.get('nm:' + from)) || 'null'); return nomeDoPerfil(r?.nome, false) || null; } catch (_) { return null; }
+  try { const r = JSON.parse((await env.HR_KV.get('nm:' + from)) || 'null'); const n = nomeDoPerfil(r?.nome, false); if (n) return n; } catch (_) {}
+  try { const c = await env.HR_KV.getWithMetadata('cad:' + normalizarBR(String(from || '').replace(/\D/g, ''))); if (c && c.value) { const d = await cadLer(env, from); if (d && d.nome) return nomeDoPerfil(d.nome, false) || null; } } catch (_) {} // v539
+  return null;
 }
 // O cliente informou o nome depois de o pedido já existir: corrige o pedido e, se o PDF já tinha saído com "Cliente",
 // devolve o pedido ao aplicativo para gerar o PDF de novo (o reenvio ao cliente segue o fluxo normal de /bot/pedidos/enviar).
@@ -10807,8 +10809,8 @@ async function onbIniciarApp(env, b) {
   if (!oDep || oDep.etapa === 'intro') return { error: `O WhatsApp recusou a mensagem para ${pn0}. Confira o número e tente de novo.` }; // v533: não diz que foi quando não foi
   const p = fp === 'boleto' ? bolPlanoOrc(orc) : null;
   const passos = p ? (entradaPaga ? `, e como a entrada de R$ ${reais(entradaPaga)} já foi recebida em mãos, mando direto o carnê com ${p.n} boleto${p.n > 1 ? 's' : ''}` : `, cobrar a entrada de R$ ${reais(p.entrada)} no Pix e, depois que cair, mandar o carnê com ${p.n} boleto${p.n > 1 ? 's' : ''}`) : fp === '?' ? ' e perguntar como ele prefere pagar' : entradaPaga ? ` (a entrada de R$ ${reais(entradaPaga)} já foi recebida)` : ' e seguir com o pagamento';
-  await pontoAvisarDono(env, `${nome} aceitou (marcado no app) · ${fechRotulo(c)}\nCombinado: ${combinado || ONB_FP_TXT[fp]}\nJá mandei mensagem a ele. Vou pegar nome completo, CPF e endereço, confirmar com ele, mandar o contrato${passos}. Te aviso em cada etapa.`).catch(() => {});
-  return { ok: true, etapa: oDep.etapa, texto: oDep.etapa === 'modelo' ? `${pn0} estava fora das 24 h: mandei o aviso aprovado. Quando ele responder, a Helena segue com os dados, o contrato e a entrada.` : `A Helena já mandou a mensagem para ${pn0} e pediu nome completo, CPF e endereço.` };
+  await pontoAvisarDono(env, `${nome} aceitou (marcado no app) · ${fechRotulo(c)}\nCombinado: ${combinado || ONB_FP_TXT[fp]}\nJá mandei mensagem a ele. ${oDep.doCad ? 'Ele já tem cadastro guardado: só vai conferir os dados. Depois vou' : 'Vou pegar nome completo, CPF e endereço, confirmar com ele,'} mandar o contrato${passos}. Te aviso em cada etapa.`).catch(() => {});
+  return { ok: true, etapa: oDep.etapa, texto: oDep.etapa === 'modelo' ? `${pn0} estava fora das 24 h: mandei o aviso aprovado. Quando ele responder, a Helena segue com os dados, o contrato e a entrada.` : oDep.doCad ? `${pn0} já tem cadastro: a Helena mandou os dados guardados para ele só conferir.` : `A Helena já mandou a mensagem para ${pn0} e pediu nome completo, CPF e endereço.` };
 }
 async function onbPerguntarForma(env, from, o) {
   if (o.formaPag) return true;
@@ -10846,6 +10848,15 @@ async function onbContatoCliente(env, o) {
   } catch (e) { await pontoAvisarDono(env, `⚠️ A Meta recusou a 1ª mensagem a ${o.nome}: ${String(e.message).slice(0, 120)}`).catch(() => {}); }
 }
 async function onbApresentar(env, o) {
+  const cad = await cadLer(env, o.num).catch(() => null);
+  if (cadCompleto(cad)) { // v539: a Helena não esquece — o cliente só confere
+    o.dados = { ...o.dados, nome: cad.nome, cpf: cad.cpf, end: cad.end, ...(cad.cidade ? { cidade: cad.cidade } : {}), ...(cad.cep ? { cep: cad.cep } : {}) }; o.doCad = cad.cpf;
+    const pn = nomeDeTratamento(cad.nome || o.nome);
+    await enviar(env, o.num, `Olá${pn ? ', ' + pn : ''}! Aqui é a secretária da HR Mármores e Granitos. O Sr. Hangel me passou o seu projeto${o.orc && o.orc.projeto ? ' de ' + String(o.orc.projeto).toLowerCase() : ''} e eu vou te acompanhar por aqui. Os seus dados já estão guardados comigo, então é só conferir.`);
+    await anotarNoHistorico(env, o.num, `[Sou a secretária da HR. O Sr. Hangel me passou este cliente, que APROVOU o orçamento${o.orc ? ' ' + (o.orc.orcNum || '') : ''}. Ele já tem cadastro; pedi só para conferir os dados.]`).catch(() => {});
+    o.etapa = 'dados_conf'; o.pediuEm = Date.now(); await onbSalvar(env, o);
+    await onbPedirConfirmacao(env, o); return;
+  }
   const pn = nomeDeTratamento(o.nome);
   const fala = `Olá${pn ? ', ' + pn : ''}! Tudo bem? Eu sou a secretária da HR Mármores e Granitos. O Sr. Hangel me passou o seu projeto${o.orc && o.orc.projeto ? ' de ' + String(o.orc.projeto).toLowerCase() : ''}, e a partir de agora eu vou dar continuidade com você por aqui e te orientar em cada etapa. Se tiver qualquer dúvida, é só falar comigo, eu sempre vou estar aqui pra te responder. Pra deixar seu orçamento e o contrato completinhos, me manda seu nome completo, seu CPF e o endereço da obra, tá bom?`;
   const ok = await enviarVoz(env, o.num, fala).catch(() => false);
@@ -10862,6 +10873,56 @@ async function onbExtrair(env, texto) {
 }
 const cpfOk = c => { c = String(c || '').replace(/\D/g, ''); if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false; let s = 0; for (let i = 0; i < 9; i++) s += +c[i] * (10 - i); let d = (s * 10) % 11 % 10; if (d !== +c[9]) return false; s = 0; for (let i = 0; i < 10; i++) s += +c[i] * (11 - i); return (s * 10) % 11 % 10 === +c[10]; };
 const cpfFmt = c => String(c).replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+// v539: cadastro permanente do cliente — nome, CPF, endereço e CEP ficam guardados para sempre, presos ao número do WhatsApp,
+// cifrados (AES-GCM) no servidor. Nunca vão para o repositório, nunca para outro número e nunca para a IA (só o primeiro nome).
+const CAD = 'cad:';
+const cpfMasc = c => { const d = String(c || '').replace(/\D/g, ''); return d.length === 11 ? '•••.•••.' + d.slice(6, 9) + '-' + d.slice(9) : ''; };
+async function cadChave(env) {
+  if (globalThis.__cadK) return globalThis.__cadK;
+  let bruto = String(env.CAD_SEGREDO || '').trim();
+  if (!bruto) { bruto = (await env.HR_KV.get('cad:k')) || ''; if (!bruto) { const r = crypto.getRandomValues(new Uint8Array(32)); bruto = btoa(String.fromCharCode(...r)); await env.HR_KV.put('cad:k', bruto); } }
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hr-cad|' + bruto));
+  return (globalThis.__cadK = await crypto.subtle.importKey('raw', h, 'AES-GCM', false, ['encrypt', 'decrypt']));
+}
+async function cadCifrar(env, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await cadChave(env), new TextEncoder().encode(JSON.stringify(obj))));
+  const b = new Uint8Array(12 + c.length); b.set(iv); b.set(c, 12);
+  let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s);
+}
+async function cadDecifrar(env, txt) {
+  const b = Uint8Array.from(atob(txt), ch => ch.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, await cadChave(env), b.subarray(12))));
+}
+const cadNum = n => normalizarBR(String(n || '').replace(/\D/g, ''));
+async function cadLer(env, num) {
+  const k = cadNum(num); if (!k) return null;
+  try { const r = await env.HR_KV.get(CAD + k); return r ? await cadDecifrar(env, r) : null; } catch (e) { console.log('[CAD] ler:', e.message); return null; }
+}
+// junta o que veio com o que já havia; nada é apagado (troca de dado guarda o anterior)
+async function cadSalvar(env, num, d) {
+  const k = cadNum(num); if (!k || !d) return null;
+  const dono = ultimos8(numeroDono(env)); if (ultimos8(k) === dono) return null;
+  try {
+    const a = (await cadLer(env, k)) || { num: k, criado: Date.now(), ant: [] };
+    const novo = {}; for (const f of ['nome', 'cpf', 'end', 'cidade', 'cep']) { const v = String(d[f] || '').trim(); if (v) novo[f] = f === 'cpf' || f === 'cep' ? v.replace(/\D/g, '') : v; }
+    const mud = Object.keys(novo).filter(f => a[f] && a[f] !== novo[f]);
+    if (mud.length) a.ant = [...(a.ant || []), { em: Date.now(), ...Object.fromEntries(mud.map(f => [f, a[f]])) }].slice(-10);
+    if (Array.isArray(d.docs) && d.docs.length) a.docs = [...(a.docs || []), ...d.docs.map(x => ({ id: x.id, t: x.t, k: x.k, em: Date.now() }))].filter((x, i, l) => l.findIndex(y => y.id === x.id) === i).slice(-10);
+    Object.assign(a, novo, { at: Date.now() });
+    await env.HR_KV.put(CAD + k, await cadCifrar(env, a), { metadata: { n: String(a.nome || '').split(' ')[0].slice(0, 20) } }); // sem prazo: nunca expira
+    if (a.nome) await env.HR_KV.put('nm:' + k, JSON.stringify({ nome: a.nome, em: Date.now(), cad: 1 })).catch(() => {}); // o nome também fica para sempre
+    return a;
+  } catch (e) { console.log('[CAD] salvar:', e.message); return null; }
+}
+const cadCompleto = c => !!(c && c.nome && c.cpf && c.end);
+// apelido dado pelo dono não apaga o nome que o cliente confirmou
+async function nmSeNaoTem(env, v, nome) {
+  let r = null; try { r = JSON.parse((await env.HR_KV.get('nm:' + v)) || 'null'); } catch (_) {}
+  if (r && r.cad) return;
+  if (await env.HR_KV.get(CAD + cadNum(v))) return;
+  await env.HR_KV.put('nm:' + v, JSON.stringify({ nome }), { expirationTtl: LEAD_TTL });
+}
 // v537: o que é a foto? documento (RG/CNH) ou comprovante de residência (conta de luz/água) — pela legenda e, se não der, pela IA
 async function bolDocTipo(env, m) {
   const cap = normaliza(String(m.image?.caption || m.document?.caption || '') + ' ' + String(m.document?.filename || ''));
@@ -10894,6 +10955,7 @@ async function onbBolMsg(env, from, m) { // v442: CEP + documento + comprovante 
   const cep = cepDe(txt); if (cep) { o.dados.cep = cep; mudou = true; }
   if (!mudou) return false;
   await onbSalvar(env, o);
+  await cadSalvar(env, o.num, { cep: o.dados.cep, docs: (o.docs || []).filter(x => x.k !== 'outro') }).catch(() => {}); // v539
   const docs = o.docs || [], temDoc = docs.some(x => x.k === 'doc'), temComp = docs.some(x => x.k === 'comp');
   const falta = [!o.dados.cep && 'o CEP', !temDoc && 'a foto do documento (RG ou CNH)', !temComp && 'o comprovante de residência (foto ou PDF de uma conta de luz ou água)'].filter(Boolean);
   const rec = ultimo === 'doc' ? 'Recebi o documento' : ultimo === 'comp' ? 'Recebi o comprovante de residência' : ultimo === 'outro' ? 'Recebi a foto, mas ela não parece documento nem conta' : 'Recebi';
@@ -10950,13 +11012,14 @@ async function onbClienteMsg(env, from, m) {
 }
 async function onbPedirConfirmacao(env, o) {
   const pn = nomeDeTratamento(o.dados.nome || o.nome), d = o.dados;
-  await enviarComBotoes(env, o.num, `${pn ? pn + ', c' : 'C'}onfira os seus dados, por favor. Eles vão no contrato${o.formaPag === 'boleto' ? ' e nos boletos' : ''}:\n\n*Nome:* ${d.nome || o.nome}\n*CPF:* ${d.cpf ? cpfFmt(d.cpf) : '—'}\n*Endereço:* ${d.end || '—'}${d.cidade && !normaliza(d.end || '').includes(normaliza(d.cidade)) ? ', ' + d.cidade : ''}\n\nEstá tudo certo?`,
+  await enviarComBotoes(env, o.num, `${pn ? pn + ', c' : 'C'}onfira os seus dados, por favor. Eles vão no contrato${o.formaPag === 'boleto' ? ' e nos boletos' : ''}:\n\n*Nome:* ${d.nome || o.nome}\n*CPF:* ${d.cpf ? (o.doCad && o.doCad === d.cpf ? cpfMasc(d.cpf) : cpfFmt(d.cpf)) : '—'}\n*Endereço:* ${d.end || '—'}${d.cidade && !normaliza(d.end || '').includes(normaliza(d.cidade)) ? ', ' + d.cidade : ''}\n\nEstá tudo certo?`,
     [{ id: 'onb_dc_ok|' + o.num, titulo: 'Está certo' }, { id: 'onb_dc_no|' + o.num, titulo: 'Corrigir' }]);
 }
 async function onbDadosConfirmados(env, o, from) {
   const pn = nomeDeTratamento(o.dados.nome || o.nome);
   o.etapa = 'dados_ok'; await onbSalvar(env, o);
-  await enviar(env, from, `Obrigada${pn ? ', ' + pn : ''}! Dados confirmados. ✅`);
+  await cadSalvar(env, o.num, o.dados).catch(() => {}); // v539: fica guardado para sempre neste número
+  await enviar(env, from, o.doCad ? `Obrigada${pn ? ', ' + pn : ''}! Seguimos com os mesmos dados. ✅` : `Obrigada${pn ? ', ' + pn : ''}! Dados confirmados. ✅`);
   await cadastrarClienteApp(env, o.dados.nome || o.nome, o.num, { cidade: o.dados.cidade || '', end: o.dados.end || '' }).catch(() => {});
   await onbAvancar(env, o);
   return true;
@@ -11010,6 +11073,7 @@ async function onbRotina(env) {
   const l = await env.HR_KV.list({ prefix: ONB_C, limit: 100 }).catch(() => ({ keys: [] }));
   for (const k of l.keys) {
     let o = null; try { o = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
+    if (o && o.dados && o.dados.nome && o.dados.cpf && !['intro', 'modelo', 'dados', 'dados_conf'].includes(o.etapa) && !o.cadOk) { await cadSalvar(env, o.num, { ...o.dados, docs: (o.docs || []).filter(x => x.k !== 'outro') }).catch(() => {}); o.cadOk = 1; await env.HR_KV.put(k.name, JSON.stringify(o), { expirationTtl: 30 * 86400 }).catch(() => {}); } // v539: quem já confirmou antes também fica guardado
     if (o && o.num && ['intro', 'modelo', 'dados'].includes(o.etapa) && await numeroDaCasa(env, o.num)) { await env.HR_KV.delete(k.name).catch(() => {}); await env.HR_KV.delete('tplpend:' + o.num).catch(() => {}); continue; } // v534: atendimento aberto por engano num número da equipe
     if (o && ['dados', 'dados_conf', 'bol_docs', 'forma_cli'].includes(o.etapa) && o.lemb10 !== o.etapa && o.at && Date.now() - o.at > 10 * 60000 && Date.now() - o.at < 20 * 3600000 && await janela24h(env, o.num)) { // v537: 10 min sem terminar o cadastro → a Helena chama
       const pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), d = o.dados || {}, docs = o.docs || [];
@@ -11839,7 +11903,7 @@ async function bolComandoDono(env, from, bruto, msg) {
 // ficha de crédito → dono aprova
 async function bolFichaDono(env, o) {
   const p = bolPlanoOrc(o.orc), d = o.dados;
-  const lin = [`*Ficha para boletos · ${d.nome || o.nome}*`, `CPF ${cpfFmt(d.cpf)} · CEP ${String(d.cep || '').replace(/(\d{5})(\d{3})/, '$1-$2')}`, `${d.end}${d.cidade ? ', ' + d.cidade : ''}`,
+  const lin = [`*Ficha para boletos · ${d.nome || o.nome}*`, `CPF ${cpfMasc(d.cpf)} · CEP ${String(d.cep || '').replace(/(\d{5})(\d{3})/, '$1-$2')}`, `${d.end}${d.cidade ? ', ' + d.cidade : ''}`,
     `Orçamento ${o.orc.orcNum || ''} R$ ${reais(o.orc.valor)} → ${bolPlanoTxt(p)}`, `Documento e comprovante: ${(o.docs || []).filter(x => x.k !== 'outro').length} arquivo(s), abaixo.`];
   let consulta = `Antes de aprovar, consulte o CPF no Serasa pelo Asaas (R$ 16,99): ${asaasPainel(env)} → Serasa → Consultar.`;
   if (String(env.ASAAS_CONSULTA || '') === '1') { try { const r = await asaasApi(env, '/creditBureauReport', { method: 'POST', body: { cpfCnpj: d.cpf, state: 'BA' } }); consulta = `Consulta Serasa feita (R$ 16,99): ${r.downloadUrl || 'veja no painel do Asaas'}`; } catch (e) { consulta += ` (pela integração não deu: ${String(e.message).slice(0, 80)})`; } }
@@ -23097,7 +23161,7 @@ Responda SÓ JSON: {"nome":"","pedido":""}`, [], String(resto).slice(0, 600), { 
     c.hist = [...(c.hist || []), { role: 'assistant', content: `[Retomada a pedido do Sr. Hangel: ele já atendeu este cliente e mandou orçamento (${String(bruto).replace(tel[0], '').slice(0, 300)}). O cliente parou de responder; perguntei se ainda tem interesse em ${pedido}.]` }].slice(-14);
     c.ultimaEm = Date.now();
     await env.HR_KV.put('ca:' + v, JSON.stringify(c), { expirationTtl: CLIENTE_TTL });
-    if (pn) await env.HR_KV.put('nm:' + v, JSON.stringify({ nome: pn }), { expirationTtl: LEAD_TTL }).catch(() => {});
+    if (pn) await nmSeNaoTem(env, v, pn).catch(() => {});
     await env.HR_KV.put('apr2:' + ultimos8(v), '1', { expirationTtl: apresTtl(env) }).catch(() => {});
     await env.HR_KV.put('ini:' + ultimos8(v), '1', { expirationTtl: 6 * 3600 }).catch(() => {});
   }
@@ -23260,7 +23324,7 @@ async function tratarAtenderEncaminhado(env, from, bruto, msg) {
     c.concluido = true; c.ultimaEm = Date.now();
     c.hist = [...(c.hist || []), { role: 'assistant', content: `[A pedido do Sr. Hangel, enviei ao cliente o orçamento: ${resumo}. O sistema manda o valor com os botões Confirmar pedido / Tenho uma dúvida.]` }].slice(-14);
     await env.HR_KV.put('ca:' + v, JSON.stringify(c), { expirationTtl: CLIENTE_TTL });
-    if (nome) await env.HR_KV.put('nm:' + v, JSON.stringify({ nome }), { expirationTtl: LEAD_TTL }).catch(() => {});
+    if (nome) await nmSeNaoTem(env, v, nome).catch(() => {});
     await env.HR_KV.put('apr2:' + ultimos8(v), '1', { expirationTtl: apresTtl(env) }).catch(() => {}); // sem o banner de 1ª conversa no meio do orçamento
     await env.HR_KV.put('ini:' + ultimos8(v), '1', { expirationTtl: 6 * 3600 }).catch(() => {}); // sem o aviso "fulano chamou": foi o senhor que encaminhou
   }
@@ -27829,7 +27893,7 @@ async function rtpAnotar(env, reg) {
     c.hist = [...(c.hist || []), { role: 'assistant', content: `[O Sr. Hangel atendeu este cliente pelo WhatsApp pessoal dele (lido dos prints). Resumo: ${reg.situacao} Pedido: ${reg.pedido}${reg.valor ? ' · valor ' + reg.valor : ''}. Continue a partir daqui, sem repetir o que ele já respondeu.]` }].slice(-14);
     c.ultimaEm = Date.now(); delete c.concluido;
     await env.HR_KV.put('ca:' + v, JSON.stringify(c), { expirationTtl: 14 * 86400 });
-    if (pn) await env.HR_KV.put('nm:' + v, JSON.stringify({ nome: pn }), { expirationTtl: LEAD_TTL }).catch(() => {});
+    if (pn) await nmSeNaoTem(env, v, pn).catch(() => {});
     await env.HR_KV.put('apr2:' + ultimos8(v), '1', { expirationTtl: apresTtl(env) }).catch(() => {});
   }
 }
@@ -27855,7 +27919,7 @@ async function rtpEnviar(env, from, reg) {
     c.hist = [...(c.hist || []), { role: 'assistant', content: `[Retomada pedida pelo Sr. Hangel, que já atendeu este cliente pessoalmente. Resumo: ${reg.situacao} Pedido: ${reg.pedido}${reg.valor ? ' · valor ' + reg.valor : ''}. ORIENTAÇÕES: ${reg.nota}${reg.obs ? ' O QUE O SR. HANGEL PEDIU (faça assim que o cliente responder): ' + reg.obs : ''}]` }, ...(via ? [{ role: 'assistant', content: enviado }] : [])].slice(-16);
     c.ultimaEm = Date.now(); delete c.concluido;
     await env.HR_KV.put('ca:' + v, JSON.stringify(c), { expirationTtl: 14 * 86400 });
-    if (pn) await env.HR_KV.put('nm:' + v, JSON.stringify({ nome: pn }), { expirationTtl: LEAD_TTL }).catch(() => {});
+    if (pn) await nmSeNaoTem(env, v, pn).catch(() => {});
     await env.HR_KV.put('apr2:' + ultimos8(v), '1', { expirationTtl: apresTtl(env) }).catch(() => {});
     await env.HR_KV.put('ini:' + ultimos8(v), '1', { expirationTtl: 6 * 3600 }).catch(() => {});
     await env.HR_KV.put('rt:' + v, JSON.stringify({ id: Date.now(), num: reg.num, nome: pn, pedido: reg.pedido, em: Date.now(), status: 'enviado', tipo: 'rtp', msg: String(enviado || '').slice(0, 400) }), { expirationTtl: 14 * 86400 });
