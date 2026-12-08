@@ -62,11 +62,39 @@
   var ov = document.getElementById('hrIntro'); if (!ov) return;
   var rapida = false; try { rapida = sessionStorage.getItem('hr_intro') === '1'; } catch (e) {}
   if (rapida) ov.classList.add('rapida');
-  var t0 = Date.now(), MIN = rapida ? 350 : 2300, saiu = false;
+  var t0 = Date.now(), MIN = rapida ? 350 : 3600, saiu = false;
+  // v2: versão, data, números do sistema (contando) e as novidades passando
+  var VERSAO = 533, DESDE = 'Pilão Arcado · Bahia';
+  var NOVIDADES = ['Helena manda o orçamento com o link da página', 'Boletos com Pix e carnê em PDF', 'Cobrança automática dos boletos todo dia', 'Tablet da oficina como relógio de ponto', 'Taxas do Pix e do boleto já no valor final', 'Helena avisa quando não consegue responder'];
+  try {
+    var dt = document.getElementById('hrIntroData'); if (dt) dt.textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
+    var vr = document.getElementById('hrIntroVer'); if (vr) vr.textContent = 'Versão ' + VERSAO;
+    var nv = document.getElementById('hrIntroNV'); if (nv) nv.setAttribute('data-n', VERSAO);
+    var rd = document.getElementById('hrIntroRod'); if (rd) rd.textContent = DESDE;
+    var nmc = +(localStorage.getItem('hr_intro_commits') || 0); if (nmc > 0) { var nm0 = document.getElementById('hrIntroNM'); if (nm0) nm0.setAttribute('data-n', nmc); }
+    var np = document.getElementById('hrIntroNP'); if (np) { var qs = document.querySelectorAll('script[src]').length; if (qs > 50) np.setAttribute('data-n', qs); }
+  } catch (e) {}
+  // melhorias publicadas = atualizações no GitHub (guarda para a próxima abertura; uma consulta por dia)
+  try {
+    var ult = +(localStorage.getItem('hr_intro_commits_em') || 0);
+    if (Date.now() - ult > 86400000 && window.fetch) {
+      localStorage.setItem('hr_intro_commits_em', String(Date.now()));
+      fetch('https://api.github.com/repos/hrmarmoresegranitos5-jpg/Hr/commits?per_page=1').then(function (r) { var l = r.headers.get('link') || '', m = /[?&]page=(\d+)>; rel="last"/.exec(l); if (m) localStorage.setItem('hr_intro_commits', m[1]); }).catch(function () {});
+    }
+  } catch (e) {}
+  function contar() {
+    [].forEach.call(document.querySelectorAll('#hrIntro .hi-st b'), function (b) {
+      var alvo = +b.getAttribute('data-n') || 0, ini = performance.now(), dur = rapida ? 1 : 1300;
+      (function passo(t) { var k = Math.min(1, (t - ini) / dur), e = 1 - Math.pow(1 - k, 3); b.textContent = Math.round(alvo * e).toLocaleString('pt-BR'); if (k < 1 && !saiu) requestAnimationFrame(passo); else b.textContent = alvo.toLocaleString('pt-BR'); })(ini);
+    });
+  }
+  setTimeout(contar, rapida ? 0 : 1550);
+  var novEl = document.getElementById('hrIntroNov'), novI = 0;
+  if (novEl) { novEl.textContent = NOVIDADES[0]; var novT = setInterval(function () { if (saiu) { clearInterval(novT); return; } novEl.classList.add('troca'); setTimeout(function () { novI = (novI + 1) % NOVIDADES.length; novEl.textContent = NOVIDADES[novI]; novEl.classList.remove('troca'); }, 350); }, 1300); }
 
   // saudação
   var h = new Date().getHours(), sd = document.getElementById('hrIntroSaud');
-  if (sd) sd.textContent = h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  if (sd) sd.textContent = (h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', Sr. Hangel';
 
   // nome letra a letra
   var nm = document.getElementById('hrIntroNome');

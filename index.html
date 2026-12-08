@@ -153,7 +153,29 @@
 #hrIntro .hi-trilho{margin-top:34px;width:min(220px,60vw);height:2px;border-radius:2px;background:rgba(232,201,106,.14);overflow:hidden;opacity:0;animation:hiSobe .5s ease .8s forwards}
 #hrIntroBarra{height:100%;width:100%;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#8a6d2c,#e8c96a,#fff3c4,#e8c96a);background-size:200% 100%;animation:hiBrilhoBarra 1.2s linear infinite;box-shadow:0 0 12px rgba(232,201,106,.8)}
 #hrIntro .hi-rodape{position:absolute;bottom:calc(26px + env(safe-area-inset-bottom));font-size:.62rem;letter-spacing:.24em;color:#5f5440;text-transform:uppercase;opacity:0;animation:hiSobe .8s ease 1.7s forwards}
-#hrIntro.rapida .hi-logo,#hrIntro.rapida .hi-saud,#hrIntro.rapida .hi-sub,#hrIntro.rapida .hi-trilho,#hrIntro.rapida .hi-rodape{animation-duration:.01s;animation-delay:0s}
+#hrIntro .hi-topo{position:absolute;top:calc(18px + env(safe-area-inset-top));left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:#8d7b52;opacity:0;animation:hiSobe .7s ease .2s forwards}
+#hrIntro .hi-ver{padding:4px 10px;border-radius:20px;border:1px solid rgba(232,201,106,.35);color:#e8c96a;letter-spacing:.08em;background:rgba(232,201,106,.07)}
+#hrIntro .hi-logo{perspective:600px}
+#hrIntro .hi-foto{animation:hiGiro3d 1.6s cubic-bezier(.2,1,.3,1) .1s both,hiFlutua 4s ease-in-out 1.7s infinite}
+#hrIntro .hi-onda{position:absolute;inset:-4px;border-radius:50%;border:1.5px solid rgba(232,201,106,.5);animation:hiOnda 2.4s ease-out .9s infinite;opacity:0}
+#hrIntro .hi-onda.o2{animation-delay:2.1s}
+#hrIntro .hi-orbita{position:absolute;inset:-22px;animation:hiGira 5s linear infinite}
+#hrIntro .hi-orbita i{position:absolute;width:6px;height:6px;border-radius:50%;background:#f3dc92;box-shadow:0 0 10px 2px rgba(243,220,146,.7);top:50%;left:-3px;margin-top:-3px}
+#hrIntro .hi-orbita i:nth-child(2){left:auto;right:-3px;width:4px;height:4px;opacity:.7}
+#hrIntro .hi-orbita i:nth-child(3){top:-2px;left:50%;margin-left:-2px;width:3px;height:3px;opacity:.5}
+#hrIntro .hi-stats{display:flex;gap:8px;width:min(340px,90vw);margin-top:26px;opacity:0;animation:hiSobe .7s ease 1.55s forwards}
+#hrIntro .hi-st{flex:1;min-width:0;padding:9px 4px 8px;border-radius:14px;border:1px solid rgba(232,201,106,.16);background:linear-gradient(180deg,rgba(232,201,106,.08),rgba(232,201,106,.02));text-align:center}
+#hrIntro .hi-st b{display:block;font-family:'Cormorant Garamond',serif;font-size:1.55rem;line-height:1;color:#f3dc92;font-variant-numeric:tabular-nums}
+#hrIntro .hi-st span{display:block;margin-top:4px;font-size:.5rem;letter-spacing:.04em;color:#9c8a5c;text-transform:uppercase;line-height:1.25}
+#hrIntro .hi-nov{margin-top:16px;display:flex;align-items:center;gap:8px;max-width:86vw;font-size:.74rem;color:#d9c89a;opacity:0;animation:hiSobe .6s ease 1.9s forwards;min-height:20px}
+#hrIntro .hi-nov-tag{flex:0 0 auto;font-size:.56rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#14110c;background:linear-gradient(90deg,#e8c96a,#fff0bd);padding:3px 8px;border-radius:20px}
+#hrIntroNov{transition:opacity .35s ease,transform .35s ease;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hrIntroNov.troca{opacity:0;transform:translateY(-8px)}
+#hrIntro .hi-trilho{margin-top:22px}
+#hrIntro.rapida .hi-logo,#hrIntro.rapida .hi-foto,#hrIntro.rapida .hi-saud,#hrIntro.rapida .hi-sub,#hrIntro.rapida .hi-trilho,#hrIntro.rapida .hi-rodape,#hrIntro.rapida .hi-topo,#hrIntro.rapida .hi-stats,#hrIntro.rapida .hi-nov{animation-duration:.01s;animation-delay:0s}
+@keyframes hiGiro3d{0%{opacity:0;transform:rotateY(-110deg) scale(.6);filter:blur(8px) brightness(1.8)}60%{opacity:1;filter:blur(0) brightness(1.25)}100%{opacity:1;transform:rotateY(0) scale(1);filter:none}}
+@keyframes hiFlutua{0%,100%{transform:translateY(0) rotateY(0)}25%{transform:translateY(-4px) rotateY(8deg)}75%{transform:translateY(3px) rotateY(-8deg)}}
+@keyframes hiOnda{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.75)}}
 @keyframes hiPop{0%{opacity:0;transform:scale(.55);filter:blur(10px)}100%{opacity:1;transform:scale(1);filter:blur(0)}}
 @keyframes hiGira{to{transform:rotate(360deg)}}
 @keyframes hiPulsa{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
@@ -183,14 +205,21 @@
 <body>
 <div id="hrIntro" aria-hidden="true">
   <canvas id="hrIntroCanvas"></canvas>
-  <div class="hi-logo"><div class="hi-brilho"></div><div class="hi-anel"></div><div class="hi-foto"><img src="icon-512.png" alt=""></div></div>
+  <div class="hi-topo"><span id="hrIntroData"></span><span class="hi-ver" id="hrIntroVer">v533</span></div>
+  <div class="hi-logo"><div class="hi-brilho"></div><div class="hi-onda"></div><div class="hi-onda o2"></div><div class="hi-anel"></div><div class="hi-orbita"><i></i><i></i><i></i></div><div class="hi-foto"><img src="icon-512.png" alt=""></div></div>
   <div class="hi-saud" id="hrIntroSaud">Bem-vindo</div>
   <div id="hrIntroNome">HR Mármores</div>
   <div class="hi-sub">e Granitos</div>
+  <div class="hi-stats">
+    <div class="hi-st"><b data-n="533" id="hrIntroNV">0</b><span>versões da Helena</span></div>
+    <div class="hi-st"><b data-n="640" id="hrIntroNM">0</b><span>melhorias publicadas</span></div>
+    <div class="hi-st"><b data-n="136" id="hrIntroNP">0</b><span>partes do sistema</span></div>
+  </div>
+  <div class="hi-nov"><span class="hi-nov-tag">Novidade</span><span id="hrIntroNov">Helena manda o orçamento com o link</span></div>
   <div class="hi-trilho"><div id="hrIntroBarra"></div></div>
-  <div class="hi-rodape">Pilão Arcado · Bahia</div>
+  <div class="hi-rodape" id="hrIntroRod">Pilão Arcado · Bahia</div>
 </div>
-<script src="app-entrada.js?v=1"></script>
+<script src="app-entrada.js?v=3"></script>
 <script>
 // Minimal early bootstrap
 window._pendingPg=null;
