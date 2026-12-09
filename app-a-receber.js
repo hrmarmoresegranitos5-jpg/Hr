@@ -526,9 +526,9 @@
         '<button type="button" data-rec-cfg="1" style="border:1px solid var(--bd2);background:var(--s2);color:var(--t2);border-radius:9px;padding:7px 10px;font-size:.7rem;cursor:pointer;font-family:inherit;">⚙️ Taxas</button>' +
       '</div>';
     if (!l.length) {
-      var sbH = blocoLivAtr() + blocoSemBot();
+      var laH = blocoLivAtr(), sbH = laH + blocoSemBot();
       h += (sbH
-        ? '<div style="text-align:center;padding:14px 10px 4px;color:var(--t3);font-size:.8rem;line-height:1.5;">🤖 O bot ainda não está cobrando ninguém.</div>' + sbH
+        ? (laH ? '' : '<div style="text-align:center;padding:14px 10px 4px;color:var(--t3);font-size:.8rem;line-height:1.5;">🤖 O bot ainda não está cobrando ninguém.</div>') + sbH
         : '<div style="text-align:center;padding:30px 10px;color:var(--t3);font-size:.85rem;line-height:1.6;"><div style="font-size:2rem;">🎉</div>Nenhum cliente devendo.</div>') +
            '<button type="button" id="hrRecFecha" style="' + BTN_NO + '">Fechar</button>';
       sheet(h, { alto: '88vh' }); var b0 = document.getElementById('hrRecFecha'); if (b0) b0.addEventListener('click', fecha);
