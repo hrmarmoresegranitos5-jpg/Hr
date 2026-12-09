@@ -15,8 +15,11 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Instalar dependências
-        run: npm install
+      - name: Instalar firebase-admin
+        run: |
+          mkdir -p /tmp/fb && cd /tmp/fb
+          npm init -y > /dev/null
+          npm install firebase-admin
 
       - name: Checar cubas
         env:
@@ -24,4 +27,5 @@ jobs:
           ML_CLIENT_ID: ${{ secrets.ML_CLIENT_ID }}
           ML_CLIENT_SECRET: ${{ secrets.ML_CLIENT_SECRET }}
           ML_PROXY: ${{ secrets.ML_PROXY }}
+          NODE_PATH: /tmp/fb/node_modules
         run: node checar-cubas-ml.cjs

@@ -11072,35 +11072,64 @@ async function bolDocTipo(env, m) {
     const { buf, tipo } = await baixarMidia(env, m.image.id); if (buf.byteLength > 5 * 1024 * 1024) return '';
     const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(String(tipo).split(';')[0]) ? String(tipo).split(';')[0] : 'image/jpeg';
     const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.AI_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: modeloClaude(env.AI_MODEL_IG, 'claude-haiku-5-5'), max_tokens: 10, system: 'Classifique a foto enviada por um cliente. Responda só uma palavra: DOC se for documento de identidade (RG, CNH, carteira), COMP se for conta ou comprovante de endereço (luz, água, telefone, fatura, contrato de aluguel), OUTRO se for qualquer outra coisa.',
+      body: JSON.stringify({ model: modeloClaude(env.AI_MODEL_IG, 'claude-haiku-5-5'), max_tokens: 24, system: 'Se for COMP e o CEP aparecer na conta, escreva depois da palavra o CEP (ex.: COMP 47240000). Classifique a foto enviada por um cliente. Responda só uma palavra: DOC se for documento de identidade (RG, CNH, carteira), COMP se for conta ou comprovante de endereço (luz, água, telefone, fatura, contrato de aluguel), OUTRO se for qualquer outra coisa.',
         messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data: bufB64(buf) } }, { type: 'text', text: 'DOC, COMP ou OUTRO?' }] }] }) });
     const j = await r.json().catch(() => null); const t = String((j && j.content || []).map(b => b.text || '').join('')).toUpperCase();
-    return /COMP/.test(t) ? 'comp' : /DOC/.test(t) ? 'doc' : /OUTRO/.test(t) ? 'outro' : '';
+    if (/COMP/.test(t)) { const c = cepDe(t); return c ? 'comp:' + c : 'comp'; }
+    return /DOC/.test(t) ? 'doc' : /OUTRO/.test(t) ? 'outro' : '';
   } catch (e) { console.log('[ONB] doc tipo:', e.message); return ''; }
 }
-async function onbBolMsg(env, from, m) { // v442: CEP + documento + comprovante para os boletos (v537: foto ou PDF, sabendo qual é qual)
-  const num = normalizarBR(from), o = await onbLer(env, num); if (!o || o.etapa !== 'bol_docs') return false;
-  const pn = nomeDeTratamento(o.dados.nome || o.nome);
-  let mudou = false, ultimo = '';
-  if (m.type === 'image' || m.type === 'document') { const id = m.image?.id || m.document?.id; if (id) {
-    let k = await bolDocTipo(env, m);
-    const docs = o.docs || [], temDoc = docs.some(x => x.k === 'doc' || (!x.k && docs.indexOf(x) === 0)), temComp = docs.some(x => x.k === 'comp');
-    if (k === 'outro' && docs.filter(x => x.k === 'outro').length >= 1) k = ''; // na 2ª foto "estranha" aceita pela ordem (a IA pode errar foto ruim)
-    if (!k) k = !temDoc ? 'doc' : !temComp ? 'comp' : 'doc';
-    o.docs = [...docs, { id, t: m.type, k }].slice(-8); mudou = true; ultimo = k;
-  } }
-  const txt = m.type === 'text' ? String(m.text?.body || '') : String(m.image?.caption || m.document?.caption || '');
-  const cep = cepDe(txt); if (cep) { o.dados.cep = cep; mudou = true; }
-  if (!mudou) return false;
-  await onbSalvar(env, o);
-  await cadSalvar(env, o.num, { cep: o.dados.cep, docs: (o.docs || []).filter(x => x.k !== 'outro') }).catch(() => {}); // v539
-  const docs = o.docs || [], temDoc = docs.some(x => x.k === 'doc'), temComp = docs.some(x => x.k === 'comp');
-  const falta = [!o.dados.cep && 'o CEP', !temDoc && 'a foto do documento (RG ou CNH)', !temComp && 'o comprovante de residência (foto ou PDF de uma conta de luz ou água)'].filter(Boolean);
-  const rec = ultimo === 'doc' ? 'Recebi o documento' : ultimo === 'comp' ? 'Recebi o comprovante de residência' : ultimo === 'outro' ? 'Recebi a foto, mas ela não parece documento nem conta' : 'Recebi';
-  if (falta.length) { await enviar(env, from, `${rec}${pn ? ', ' + pn : ''}! ${ultimo === 'outro' ? 'Pode mandar de novo? ' : ''}Falta${falta.length > 1 ? 'm' : ''}: ${falta.join(' e ')}.`); return true; }
+// v564: as fotos chegam juntas (RG frente, verso e conta de luz) e eram tratadas ao mesmo tempo — uma apagava a outra
+//   e saíam duas ou três respostas. Agora cada foto vai para uma linha própria no D1 (nada se perde) e só a última responde.
+async function bolDocsD1(env) { if (!env.HR_DB) return false; if (globalThis.__bolDocsTab) return true;
+  try { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS bol_docs (num TEXT, id TEXT, t TEXT, k TEXT, em INTEGER, PRIMARY KEY (num, id))').run(); return (globalThis.__bolDocsTab = true); } catch (e) { console.log('[BOL] D1:', e.message); return false; } }
+const CEP_PILAO = '47240000'; // Pilão Arcado tem CEP único
+function bolCepDaCidade(o) { const t = normaliza([o.dados && o.dados.end, o.dados && o.dados.cidade].join(' ')); return /pilao arcado/.test(t) ? CEP_PILAO : ''; }
+async function bolDocsLer(env, o) {
+  let l = (o.docs || []).map(x => ({ ...x }));
+  if (await bolDocsD1(env)) { try { const r = await env.HR_DB.prepare('SELECT id, t, k, em FROM bol_docs WHERE num = ? ORDER BY em').bind(o.num).all(); for (const x of (r.results || [])) if (!l.some(y => y.id === x.id)) l.push({ id: x.id, t: x.t, k: x.k }); } catch (_) {} }
+  return l;
+}
+async function bolFalta(env, o) {
+  const docs = await bolDocsLer(env, o), temDoc = docs.some(x => x.k === 'doc'), temComp = docs.some(x => x.k === 'comp');
+  if (!o.dados.cep) { const c = bolCepDaCidade(o) || (docs.find(x => x.cep) || {}).cep || ''; if (c) o.dados.cep = c; }
+  o.docs = docs.slice(-8);
+  return { docs, falta: [!o.dados.cep && 'o CEP', !temDoc && 'a foto do documento (RG ou CNH)', !temComp && 'o comprovante de residência (foto ou PDF de uma conta de luz ou água)'].filter(Boolean) };
+}
+async function bolConcluir(env, from, o, pn) {
   o.etapa = 'bol_aprov'; o.bolPedidoEm = Date.now(); await onbSalvar(env, o);
   await enviar(env, from, `Perfeito${pn ? ', ' + pn : ''}! Recebi tudo. Vou passar para o Sr. Hangel aprovar o pagamento em boletos e já te retorno. 😊`);
   await bolFichaDono(env, o);
+}
+async function onbBolMsg(env, from, m) { // v442: CEP + documento + comprovante para os boletos (v537: foto ou PDF, sabendo qual é qual)
+  const num = normalizarBR(from); let o = await onbLer(env, num); if (!o || o.etapa !== 'bol_docs') return false;
+  const pn = nomeDeTratamento(o.dados.nome || o.nome);
+  let ultimo = '', meu = '';
+  if (m.type === 'image' || m.type === 'document') { const id = m.image?.id || m.document?.id; if (id) {
+    let k = await bolDocTipo(env, m), cepC = '';
+    if (String(k).startsWith('comp:')) { cepC = k.slice(5); k = 'comp'; }
+    const docs0 = await bolDocsLer(env, o);
+    if (k === 'outro' && docs0.filter(x => x.k === 'outro').length >= 1) k = '';
+    if (!k) k = !docs0.some(x => x.k === 'doc') ? 'doc' : !docs0.some(x => x.k === 'comp') ? 'comp' : 'doc';
+    meu = id; ultimo = k;
+    if (await bolDocsD1(env)) await env.HR_DB.prepare('INSERT OR IGNORE INTO bol_docs (num, id, t, k, em) VALUES (?, ?, ?, ?, ?)').bind(o.num, id, m.type, k, Date.now()).run().catch(e => console.log('[BOL] doc:', e.message));
+    if (cepC) await env.HR_KV.put('bolcep:' + o.num, cepC, { expirationTtl: 7 * 86400 }).catch(() => {});
+    await new Promise(r => setTimeout(r, 7000)); // espera as outras fotos que vieram junto
+    o = await onbLer(env, num); if (!o || o.etapa !== 'bol_docs') return true; // outra mensagem já concluiu
+    if (await bolDocsD1(env)) { try { const r = await env.HR_DB.prepare('SELECT id FROM bol_docs WHERE num = ? ORDER BY em DESC LIMIT 1').bind(o.num).first(); if (r && r.id !== meu) return true; } catch (_) {} } // só a última foto responde
+  } }
+  const txt = m.type === 'text' ? String(m.text?.body || '') : String(m.image?.caption || m.document?.caption || '');
+  const cep = cepDe(txt); if (cep) o.dados.cep = cep;
+  if (!o.dados.cep) { const c = await env.HR_KV.get('bolcep:' + o.num).catch(() => ''); if (c) o.dados.cep = c; }
+  const { docs, falta } = await bolFalta(env, o);
+  o.docs = docs.slice(-8); await onbSalvar(env, o);
+  await cadSalvar(env, o.num, { cep: o.dados.cep, docs: docs.filter(x => x.k !== 'outro') }).catch(() => {}); // v539
+  if (!falta.length) { await bolConcluir(env, from, o, pn); return true; }
+  if (m.type === 'text' && !cep) { // "olha aí, já mandei": diz exatamente o que já chegou e o que falta, sem a IA inventar
+    await enviar(env, from, `Recebi sim${pn ? ', ' + pn : ''}! Só falta${falta.length > 1 ? 'm' : ''}: ${falta.join(' e ')}.`); return true; }
+  const n = docs.filter(x => x.k === 'doc' || x.k === 'comp').length;
+  const rec = n > 1 ? 'Recebi as fotos' : ultimo === 'doc' ? 'Recebi o documento' : ultimo === 'comp' ? 'Recebi o comprovante de residência' : ultimo === 'outro' ? 'Recebi a foto, mas ela não parece documento nem conta' : 'Recebi';
+  await enviar(env, from, `${rec}${pn ? ', ' + pn : ''}! ${ultimo === 'outro' && n < 2 ? 'Pode mandar de novo? ' : ''}Falta${falta.length > 1 ? 'm' : ''}: ${falta.join(' e ')}.`);
   return true;
 }
 async function onbClienteMsg(env, from, m) {
@@ -11416,6 +11445,9 @@ async function onbRetomar(env, nome) {
   if (o.etapa === 'contrato') { o.etapa = 'pdf'; await onbSalvar(env, o); await onbContrato(env, o); return `Mandei o contrato de novo a ${nm}; falta ela tocar em *Li e concordo*.`; }
   if (o.etapa === 'dados_conf' && o.formaPag && o.formaPag !== '?' && o.dados && o.dados.nome && o.dados.cpf) { o.etapa = 'forma_cli'; await onbSalvar(env, o); await onbAvancar(env, o); return `${nm} já tinha confirmado os dados e escolhido ${ONB_FP_TXT[o.formaPag] || o.formaPag}; o atendimento tinha voltado uma etapa por engano. Segui de onde ela parou.`; }
   if (o.etapa === 'dados_conf') { await enviar(env, o.num, `Oi${pn ? ', ' + pn : ''}! Ficou faltando só você confirmar se os seus dados estão certos: é só responder *sim* ou me dizer o que corrigir. 😊`); return `Lembrei ${nm} de confirmar os dados.`; }
+  if (o.etapa === 'bol_docs') { const { falta } = await bolFalta(env, o); await onbSalvar(env, o); // v564
+    if (!falta.length) { await bolConcluir(env, o.num, o, pn); return `${nm} já tinha mandado tudo: pedi a sua aprovação dos boletos (ficha acima).`; }
+    await enviar(env, o.num, `Oi${pn ? ', ' + pn : ''}! Para eu fechar o seu cadastro dos boletos, só falta${falta.length > 1 ? 'm' : ''}: ${falta.join(' e ')}.`); return `Pedi a ${nm}: ${falta.join(' e ')}.`; }
   if (o.etapa === 'dados') { await enviar(env, o.num, `Oi${pn ? ', ' + pn : ''}! Para eu seguir com o seu pedido, me mande o seu nome completo, CPF e o endereço da obra. 😊`); return `Pedi de novo os dados a ${nm}.`; }
   return `${nm} está na etapa "${o.etapa}"; essa eu não consigo destravar por aqui.`;
 }
