@@ -1,10 +1,10 @@
 {
-    "id": "/Hr/?pwa=2",
+    "id": "./?pwa=2",
     "name": "HR Mármores e Granitos",
     "short_name": "HR Mármores",
     "description": "Sistema de gestão HR Mármores e Granitos",
-    "start_url": "/Hr/index.html?pwa=2",
-    "scope": "/Hr/",
+    "start_url": "./index.html?pwa=2",
+    "scope": "./",
     "display": "standalone",
     "display_override": ["standalone", "minimal-ui"],
     "orientation": "any",
