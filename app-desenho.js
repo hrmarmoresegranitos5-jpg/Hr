@@ -540,7 +540,7 @@
   function retDe(pc) { // v560: peitoril em DEGRAU — 2 placas coladas (perfil em Z): parte alta + parte baixa, uma encaixada embaixo da outra.
     // retenção p/ janela de vidro: parte alta pra dentro · portal de madeira: parte alta pra fora, com furinhos pra água sair
     if (!ehSoleira(pc) || !pc.ret || pc.ret === 'nao') return null;
-    var fora = pc.ret === 'frente', A = Math.max(5, num(pc.A)), P = Math.max(8, num(pc.p)), w = Math.max(3, Math.min(P - 3, num(pc.retL, Math.round(P / 2)) || Math.round(P / 2)));
+    var fora = pc.ret === 'frente', A = Math.max(5, num(pc.A)), P = Math.max(8, num(pc.p)), w = Math.max(3, Math.min(P - 3, num(pc.retL, Math.round(P / 3)) || Math.round(P / 3)));
     var ov = Math.max(1, Math.min(Math.min(w, P - w) - 1, num(pc.retS, 2) || 2)), nf = fora && pc.furos !== false ? Math.max(2, Math.round(A / 30)) : 0;
     return { alto: fora ? 'fora' : 'dentro', w: w, ov: ov, baixa: P - w, placaBaixo: P - w + ov, nf: nf };
   }
@@ -1303,7 +1303,7 @@
         h += '<span class="des-l" style="margin-top:10px">Acabamento da lateral</span>' + chips('acabTipo', pc.acabTipo || 'reto', ACABS);
         h += '<span class="des-l" style="margin-top:8px">Quais laterais têm acabamento</span><div class="des-ch">' + [['fr', ehPeitoril(pc) ? 'Dentro (comprida)' : 'Frente (comprida)'], ['fd', ehPeitoril(pc) ? 'Fora (comprida)' : 'Fundo (comprida)'], ['esq', 'Cabeça esq.'], ['dir', 'Cabeça dir.']].map(function (o) { var on = la2.indexOf(o[0]) >= 0; return '<button type="button" data-acl="' + o[0] + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + o[1] + '</button>'; }).join('') + '</div>';
         if (ehPeitoril(pc)) { h += '<span class="des-l" style="margin-top:10px">Tipo de peitoril</span>' + chips('ret', pc.ret || 'nao', [['nao', 'Reto'], ['fundo', 'Com retenção (janela de vidro)'], ['frente', 'P/ portal de madeira']]);
-          if (pc.ret && pc.ret !== 'nao') h += '<div class="des-g2">' + campo('retL', 'Largura da parte alta (cm)', pc.retL != null && pc.retL !== '' ? pc.retL : Math.round(num(pc.p) / 2), true) + campo('retS', 'Encaixe embaixo (cm)', pc.retS != null && pc.retS !== '' ? pc.retS : 2, true) + '</div><div class="des-g2">' + (pc.ret === 'frente' ? '<div><span class="des-l">Furinhos p/ água</span><div class="des-ch" style="margin-top:0"><button type="button" data-tg="furos" class="' + (pc.furos !== false ? 'on' : '') + '">' + (pc.furos !== false ? '✓ Com furinhos' : 'Sem furinhos') + '</button></div></div>' : '<div></div>') + '</div>';
+          if (pc.ret && pc.ret !== 'nao') h += '<div class="des-g2">' + campo('retL', 'Largura da parte alta (cm)', pc.retL != null && pc.retL !== '' ? pc.retL : Math.round(Math.max(8, num(pc.p)) / 3), true) + campo('retS', 'Encaixe embaixo (cm)', pc.retS != null && pc.retS !== '' ? pc.retS : 2, true) + '</div><div class="des-g2">' + (pc.ret === 'frente' ? '<div><span class="des-l">Furinhos p/ água</span><div class="des-ch" style="margin-top:0"><button type="button" data-tg="furos" class="' + (pc.furos !== false ? 'on' : '') + '">' + (pc.furos !== false ? '✓ Com furinhos' : 'Sem furinhos') + '</button></div></div>' : '<div></div>') + '</div>';
           h += '<span class="des-l" style="margin-top:10px">Sainha / pingadeira na frente</span>' + chips('saia', pc.saia, SAIAS); }
       } else
       h += '<span class="des-l" style="margin-top:10px">Acabamento</span>' + chips('saia', pc.saia, SAIAS);
