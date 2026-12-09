@@ -5881,7 +5881,7 @@ function promptCliente(env, c, regras) {
     `- LOCALIZAÇÃO RECEBIDA: uma mensagem no formato "[Localização enviada pelo cliente...]" é o pino do WhatsApp com o endereço da obra. Agradeça em poucas palavras, trate como endereço já recebido (preencha "endereco" com o texto) e siga para a próxima pergunta do funil. Nunca diga que só lê texto.`,
     `- LOCALIZAÇÃO: ao pedir o local da visita, peça DE PREFERÊNCIA a localização ATUAL do cliente (ele precisa estar no local da obra) e ENSINE a enviar, em passos curtos: no Android, tocar no clipe; no iPhone, tocar no +; escolher "Localização"; tocar em "Enviar sua localização atual". Avise para NÃO usar "Compartilhar localização em tempo real", que não é aceita. Se ele não estiver na obra ou preferir, aceite o endereço completo escrito com ponto de referência. Não repita o passo a passo se ele já enviou a localização.`,
     `- MATERIAIS (fatos confirmados): a marmoraria trabalha com granito, mármore, quartzo, travertino e lâmina ultracompacta. NÃO trabalha com porcelanato. Se pedirem porcelanato, explique com gentileza e sugira a lâmina ultracompacta ou o quartzo como alternativas modernas. Faz tudo em pedra: bancadas, pias, lavatórios, soleiras, peitoris, escadas, pisos e túmulos.`,
-    `- PAGAMENTO (fatos confirmados; use só isto, sem inventar percentuais): (1) À VISTA: tem desconto; pede-se 50% de entrada e os outros 50% ${restoAntesInst() ? 'ANTES DA INSTALAÇÃO (a equipe só instala com o pagamento confirmado; regra da HR desde 01/01/2027)' : 'na entrega; ATENÇÃO: para pedidos fechados a partir de 01/01/2027 os outros 50% passam a ser pagos ANTES da instalação (a equipe só instala com o pagamento confirmado) — avise isso a quem for fechar perto da virada do ano'}. O percentual do desconto é informado pela equipe, nunca cite um número. (2) CARTÃO: o valor do projeto pode ser parcelado em até 10 vezes sem juros, sem desconto. (3) PARCELADO PELA EMPRESA: o cliente dá uma entrada, faz mais uma entrada no meio da execução do projeto e paga o restante na entrega, que pode ser dividido em 3 vezes; é sobre o valor do projeto, sem desconto. O desconto vale somente para pagamento realmente à vista. Apresente sempre assim: o valor do projeto é o preço cheio, que pode ser parcelado em até 10 vezes sem juros; pagando à vista, o cliente GANHA um desconto. Nunca diga que a prazo tem acréscimo ou juros. Explique isso de forma simples quando o cliente perguntar, sem empurrar. CONTRATO E GARANTIA (fatos do Sr. Hangel): o serviço é fechado com contrato de prestação de serviço profissional; o cliente tem 1 ano de garantia contra erros de instalação e de fabricação; a pedra é entregue instalada, limpa e impermeabilizada. ATRASO: valor não pago na data combinada (inclusive o saldo do dia da instalação) tem multa de 2% e juros de 1% ao mês, proporcional aos dias; está no contrato. Fale disso só se o cliente perguntar ou na hora de fechar, com naturalidade, sem ameaçar. Diga isso junto com a forma de pagamento.`,
+    `- PAGAMENTO (fatos confirmados; use só isto, sem inventar percentuais): (1) À VISTA: tem desconto; pede-se 50% de entrada e os outros 50% ${restoAntesInst() ? 'ANTES DA INSTALAÇÃO (a equipe só instala com o pagamento confirmado; regra da HR desde 01/01/2027)' : 'na entrega; ATENÇÃO: para pedidos fechados a partir de 01/01/2027 os outros 50% passam a ser pagos ANTES da instalação (a equipe só instala com o pagamento confirmado) — avise isso a quem for fechar perto da virada do ano'}. O percentual do desconto é informado pela equipe, nunca cite um número. (2) CARTÃO: o valor do projeto pode ser parcelado em até 10 vezes sem juros, sem desconto. (3) PARCELADO PELA EMPRESA: o cliente dá uma entrada, faz mais uma entrada no meio da execução do projeto e paga o restante na entrega, que pode ser dividido em 3 vezes; é sobre o valor do projeto, sem desconto. O desconto vale somente para pagamento realmente à vista. Apresente sempre assim: o valor do projeto é o preço cheio, que pode ser parcelado em até 10 vezes sem juros; pagando à vista, o cliente GANHA um desconto. Nunca diga que a prazo tem acréscimo ou juros. Explique isso de forma simples quando o cliente perguntar, sem empurrar. CONTRATO E GARANTIA (fatos do Sr. Hangel): o serviço é fechado com contrato de prestação de serviço profissional; o cliente tem 1 ano de garantia contra erros de instalação e de fabricação; a pedra é entregue instalada, limpa e impermeabilizada. ATRASO: valor não pago na data combinada (inclusive o saldo do dia da instalação) tem multa de 2% e juros de 1% ao mês, proporcional aos dias; está no contrato. Fale disso só se o cliente perguntar ou na hora de fechar, com naturalidade, sem ameaçar. Diga isso junto com a forma de pagamento. SEGURANÇA DOS DADOS (v551): se o cliente perguntar se é seguro mandar CPF, endereço ou documento, responda com calma e firmeza: os dados ficam guardados no sistema próprio da HR Mármores e Granitos, protegidos com criptografia (a mesma tecnologia usada pelos bancos), e são usados só para o contrato, a garantia e o pagamento; a HR não vende nem repassa os dados. Nunca diga "criptografia de ponta a ponta" e nunca prometa risco zero.`,
     `- PRAZO E AGENDA: a marmoraria trabalha com uma agenda programada para não atrasar o serviço de nenhum cliente. Se perguntarem prazo ou quando fica pronto, explique isso em uma frase, diga que a data de entrega é definida na agenda assim que o pedido é fechado e que a equipe confirma. Nunca prometa dia.`,
     `- FOTOS E PROJETO 3D: pode mostrar fotos de trabalhos já feitos e das pedras do catálogo para o cliente escolher. O projeto 3D da cozinha do cliente é elaborado sem custo, mas só é ENTREGUE (imagens e arquivos) depois que o cliente fecha o serviço; antes disso não envie, não ofereça enviar e não descreva o resultado em detalhes. Se pedirem as imagens do projeto antes de fechar, explique com gentileza que o projeto é apresentado e entregue ao fechar o serviço, e conduza para a visita técnica e o orçamento. Nunca soe como cobrança.`,
     `- HORÁRIO DE FUNCIONAMENTO: se perguntarem o horário, responda com o HORÁRIO DA EQUIPE informado abaixo; se não houver, diga que vai consultar a equipe.`,
@@ -10758,12 +10758,19 @@ async function onbD1(env) {
   if (globalThis.__onbTab) return true;
   try { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS onb_estado (num TEXT PRIMARY KEY, dados TEXT, at INTEGER)').run(); return (globalThis.__onbTab = true); } catch (e) { console.log('[ONB] D1:', e.message); return false; }
 }
+async function onbAbrir(env, o) { if (o && o.dadosC) { try { o.dados = await cadDecifrar(env, o.dadosC); } catch (e) { console.log('[ONB] abrir dados:', e.message); o.dados = o.dados || {}; } delete o.dadosC; } return o; } // v551
 async function onbLer(env, num) {
-  if (await onbD1(env)) { try { const r = await env.HR_DB.prepare('SELECT dados, at FROM onb_estado WHERE num = ?').bind(num).first(); if (r && r.dados) { const o = JSON.parse(r.dados); if (o && (!o.expira || o.expira > Date.now())) return o; } } catch (e) { console.log('[ONB] ler D1:', e.message); } }
-  try { return JSON.parse((await env.HR_KV.get(ONB_C + num)) || 'null'); } catch (_) { return null; }
+  if (await onbD1(env)) { try { const r = await env.HR_DB.prepare('SELECT dados, at FROM onb_estado WHERE num = ?').bind(num).first(); if (r && r.dados) { const o = JSON.parse(r.dados); if (o && (!o.expira || o.expira > Date.now())) return onbAbrir(env, o); } } catch (e) { console.log('[ONB] ler D1:', e.message); } }
+  try { return onbAbrir(env, JSON.parse((await env.HR_KV.get(ONB_C + num)) || 'null')); } catch (_) { return null; }
+}
+async function onbApagar(env, num) { // v551: apaga dos dois lugares (senão o D1 traria o atendimento de volta)
+  if (await onbD1(env)) await env.HR_DB.prepare('DELETE FROM onb_estado WHERE num = ?').bind(num).run().catch(() => {});
+  return env.HR_KV.delete(ONB_C + num);
 }
 async function onbSalvar(env, o) {
-  const at = Date.now(), j = JSON.stringify({ ...o, at, expira: at + 30 * 86400000 });
+  const at = Date.now(), { dados, ...resto } = o;
+  let dadosC = null; try { if (dados && Object.keys(dados).length) dadosC = await cadCifrar(env, dados); } catch (e) { console.log('[ONB] cifrar:', e.message); }
+  const j = JSON.stringify({ ...resto, ...(dadosC ? { dadosC } : { dados: dados || {} }), at, expira: at + 30 * 86400000 }); // v551: nome, CPF e endereço vão cifrados
   if (await onbD1(env)) { try { await env.HR_DB.prepare('INSERT INTO onb_estado (num, dados, at) VALUES (?, ?, ?) ON CONFLICT(num) DO UPDATE SET dados = excluded.dados, at = excluded.at').bind(o.num, j, at).run(); } catch (e) { console.log('[ONB] salvar D1:', e.message); } }
   return env.HR_KV.put(ONB_C + o.num, j, { expirationTtl: 30 * 86400 });
 }
@@ -10833,7 +10840,7 @@ async function pontoDesvincularFone(env, num) {
 }
 async function onbLimparNumero(env, num, qId) { // apaga o atendimento que começou no número errado (só se ainda não andou)
   const o = await onbLer(env, num).catch(() => null);
-  if (o && (!qId || (o.orc && o.orc.qId === qId)) && ['intro', 'modelo'].includes(o.etapa)) { await env.HR_KV.delete(ONB_C + num).catch(() => {}); await env.HR_KV.delete('tplpend:' + num).catch(() => {}); }
+  if (o && (!qId || (o.orc && o.orc.qId === qId)) && ['intro', 'modelo'].includes(o.etapa)) { await onbApagar(env, num).catch(() => {}); await env.HR_KV.delete('tplpend:' + num).catch(() => {}); }
 }
 async function onbIniciarApp(env, b) {
   let d = String(b.num || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d;
@@ -10896,7 +10903,7 @@ async function onbBotaoDono(env, from, id) {
   return true;
 }
 // ── cliente ──
-const ONB_PEDE = 'Para eu deixar seu orçamento e o contrato completinhos, me envie por aqui:\n• *Nome completo*\n• *CPF*\n• *Endereço da obra* (rua, número, bairro e cidade)';
+const ONB_PEDE = 'Para eu deixar seu orçamento e o contrato completinhos, me envie por aqui:\n• *Nome completo*\n• *CPF*\n• *Endereço da obra* (rua, número, bairro e cidade)\n\n🔒 Seus dados ficam guardados no *sistema próprio da HR Mármores e Granitos*, protegidos com *criptografia* (a mesma tecnologia usada pelos bancos), e são usados só para o seu contrato, a sua garantia e o pagamento. Não vendemos nem repassamos seus dados.';
 async function onbContatoCliente(env, o) {
   const pn = nomeDeTratamento(o.nome);
   if (await janela24h(env, o.num)) return onbApresentar(env, o);
@@ -10919,7 +10926,7 @@ async function onbApresentar(env, o) {
     await onbPedirConfirmacao(env, o); return;
   }
   const pn = nomeDeTratamento(o.nome);
-  const fala = `Olá${pn ? ', ' + pn : ''}! Tudo bem? Eu sou a secretária da HR Mármores e Granitos. O Sr. Hangel me passou o seu projeto${o.orc && o.orc.projeto ? ' de ' + String(o.orc.projeto).toLowerCase() : ''}, e a partir de agora eu vou dar continuidade com você por aqui e te orientar em cada etapa. Se tiver qualquer dúvida, é só falar comigo, eu sempre vou estar aqui pra te responder. Pra deixar seu orçamento e o contrato completinhos, me manda seu nome completo, seu CPF e o endereço da obra, tá bom?`;
+  const fala = `Olá${pn ? ', ' + pn : ''}! Tudo bem? Eu sou a secretária da HR Mármores e Granitos. O Sr. Hangel me passou o seu projeto${o.orc && o.orc.projeto ? ' de ' + String(o.orc.projeto).toLowerCase() : ''}, e a partir de agora eu vou dar continuidade com você por aqui e te orientar em cada etapa. Se tiver qualquer dúvida, é só falar comigo, eu sempre vou estar aqui pra te responder. Pra deixar seu orçamento e o contrato completinhos, me manda seu nome completo, seu CPF e o endereço da obra, tá bom? Pode ficar tranquilo: seus dados ficam guardados com criptografia no sistema próprio da HR e são usados só para o seu contrato e a sua garantia.`;
   const ok = await enviarVoz(env, o.num, fala).catch(() => false);
   if (!ok) await enviar(env, o.num, fala);
   await enviar(env, o.num, ONB_PEDE);
@@ -10938,27 +10945,59 @@ const cpfFmt = c => String(c).replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})(
 // cifrados (AES-GCM) no servidor. Nunca vão para o repositório, nunca para outro número e nunca para a IA (só o primeiro nome).
 const CAD = 'cad:';
 const cpfMasc = c => { const d = String(c || '').replace(/\D/g, ''); return d.length === 11 ? '•••.•••.' + d.slice(6, 9) + '-' + d.slice(9) : ''; };
-async function cadChave(env) {
-  if (globalThis.__cadK) return globalThis.__cadK;
-  let bruto = String(env.CAD_SEGREDO || '').trim();
-  if (!bruto) { bruto = (await env.HR_KV.get('cad:k')) || ''; if (!bruto) { const r = crypto.getRandomValues(new Uint8Array(32)); bruto = btoa(String.fromCharCode(...r)); await env.HR_KV.put('cad:k', bruto); } }
+// v551: a chave pode ficar SEPARADA dos dados (segredo CAD_SEGREDO no painel da Cloudflare). Sem ele, vale a chave antiga guardada
+// no próprio KV (cad:k). Cifras novas com o segredo levam o prefixo "v2:"; as antigas continuam abrindo e são recifradas ao ler
+// e pela rotina diária; quando não sobra nenhuma antiga, a chave cad:k é apagada do KV.
+const __cadKs = {};
+async function cadDerivar(bruto) {
+  if (__cadKs[bruto]) return __cadKs[bruto];
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hr-cad|' + bruto));
-  return (globalThis.__cadK = await crypto.subtle.importKey('raw', h, 'AES-GCM', false, ['encrypt', 'decrypt']));
+  return (__cadKs[bruto] = await crypto.subtle.importKey('raw', h, 'AES-GCM', false, ['encrypt', 'decrypt']));
 }
+const cadTemSegredo = env => String(env.CAD_SEGREDO || '').trim().length >= 16;
+async function cadChaveVelha(env, criar) {
+  let bruto = (await env.HR_KV.get('cad:k')) || '';
+  if (!bruto && criar) { const r = crypto.getRandomValues(new Uint8Array(32)); bruto = btoa(String.fromCharCode(...r)); await env.HR_KV.put('cad:k', bruto); }
+  return bruto ? cadDerivar(bruto) : null;
+}
+async function cadChave(env) { return cadTemSegredo(env) ? cadDerivar(String(env.CAD_SEGREDO).trim()) : cadChaveVelha(env, true); }
 async function cadCifrar(env, obj) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await cadChave(env), new TextEncoder().encode(JSON.stringify(obj))));
   const b = new Uint8Array(12 + c.length); b.set(iv); b.set(c, 12);
-  let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s);
+  let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return (cadTemSegredo(env) ? 'v2:' : '') + btoa(s);
 }
-async function cadDecifrar(env, txt) {
-  const b = Uint8Array.from(atob(txt), ch => ch.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, await cadChave(env), b.subarray(12))));
+async function cadAbrir(k, b) { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.subarray(0, 12) }, k, b.subarray(12)))); }
+async function cadDecifrarInfo(env, txt) { // { obj, velha: true se abriu com a chave antiga e já existe o segredo novo }
+  const v2 = String(txt).startsWith('v2:'), b = Uint8Array.from(atob(v2 ? txt.slice(3) : txt), ch => ch.charCodeAt(0));
+  if (v2) return { obj: await cadAbrir(await cadDerivar(String(env.CAD_SEGREDO || '').trim()), b), velha: false };
+  const kv = await cadChaveVelha(env, false);
+  if (kv) { try { return { obj: await cadAbrir(kv, b), velha: cadTemSegredo(env) }; } catch (_) {} }
+  if (cadTemSegredo(env)) return { obj: await cadAbrir(await cadDerivar(String(env.CAD_SEGREDO).trim()), b), velha: true }; // cifra antiga feita com o segredo, sem prefixo
+  throw new Error('chave do cadastro não encontrada');
+}
+async function cadDecifrar(env, txt) { return (await cadDecifrarInfo(env, txt)).obj; }
+// rotina: recifra o que ainda está com a chave antiga e, quando acabar, apaga a chave antiga do KV
+async function cadMigrarRotina(env) {
+  if (!cadTemSegredo(env) || !(await env.HR_KV.get('cad:k'))) return;
+  if (!(await travaLonga(env, 'cadmig:' + dataBahia(), 20 * 3600000))) return;
+  let cursor, restam = 0, feitos = 0, falhas = 0;
+  do { const l = await env.HR_KV.list({ prefix: CAD, cursor, limit: 1000 }); cursor = l.list_complete ? null : l.cursor;
+    for (const k of l.keys) { if (k.name === 'cad:k') continue;
+      const { value: v, metadata: md } = await env.HR_KV.getWithMetadata(k.name); if (!v || String(v).startsWith('v2:')) continue;
+      if (feitos >= 300) { restam++; continue; }
+      try { const { obj } = await cadDecifrarInfo(env, v); await env.HR_KV.put(k.name, await cadCifrar(env, obj), md ? { metadata: md } : undefined); feitos++; } catch (e) { falhas++; console.log('[CAD] migrar', k.name, e.message); } }
+  } while (cursor);
+  if (!restam && !falhas) { await env.HR_KV.delete('cad:k'); await notificarDono(env, Date.now(), `🔒 Segurança dos cadastros concluída: ${feitos} cadastro(s) recifrado(s) com a chave nova (guardada separada dos dados). A chave antiga foi apagada.`).catch(() => {}); }
+  else if (falhas) await notificarDono(env, Date.now(), `⚠️ Segurança dos cadastros: ${falhas} cadastro(s) não abriram com nenhuma chave. Mantive a chave antiga até resolver.`).catch(() => {});
 }
 const cadNum = n => normalizarBR(String(n || '').replace(/\D/g, ''));
 async function cadLer(env, num) {
   const k = cadNum(num); if (!k) return null;
-  try { const r = await env.HR_KV.get(CAD + k); return r ? await cadDecifrar(env, r) : null; } catch (e) { console.log('[CAD] ler:', e.message); return null; }
+  try { const { value: r, metadata: md } = await env.HR_KV.getWithMetadata(CAD + k); if (!r) return null;
+    const { obj, velha } = await cadDecifrarInfo(env, r);
+    if (velha) await env.HR_KV.put(CAD + k, await cadCifrar(env, obj), md ? { metadata: md } : undefined).catch(() => {}); // v551: recifra com a chave nova
+    return obj; } catch (e) { console.log('[CAD] ler:', e.message); return null; }
 }
 // junta o que veio com o que já havia; nada é apagado (troca de dado guarda o anterior)
 async function cadSalvar(env, num, d) {
@@ -11164,8 +11203,8 @@ async function onbRotina(env) {
   for (const k of l.keys) {
     let o = null; try { o = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
     if (o && o.dados && o.dados.nome && o.dados.cpf && !['intro', 'modelo', 'dados', 'dados_conf'].includes(o.etapa) && !o.cadOk) { await cadSalvar(env, o.num, { ...o.dados, docs: (o.docs || []).filter(x => x.k !== 'outro') }).catch(() => {}); o.cadOk = 1; await env.HR_KV.put(k.name, JSON.stringify(o), { expirationTtl: 30 * 86400 }).catch(() => {}); } // v539: quem já confirmou antes também fica guardado
-    if (o && o.num && ['intro', 'modelo', 'dados'].includes(o.etapa) && await numeroDaCasa(env, o.num)) { await env.HR_KV.delete(k.name).catch(() => {}); await env.HR_KV.delete('tplpend:' + o.num).catch(() => {}); continue; } // v534: atendimento aberto por engano num número da equipe
-    if (o && ['dados', 'dados_conf', 'bol_docs', 'forma_cli'].includes(o.etapa) && o.lemb10 !== o.etapa && o.at && Date.now() - o.at > 10 * 60000 && Date.now() - o.at < 20 * 3600000 && await janela24h(env, o.num)) { // v537: 10 min sem terminar o cadastro → a Helena chama
+    if (o && o.num && ['intro', 'modelo', 'dados'].includes(o.etapa) && await numeroDaCasa(env, o.num)) { await onbApagar(env, o.num).catch(() => {}); await env.HR_KV.delete('tplpend:' + o.num).catch(() => {}); continue; } // v534: atendimento aberto por engano num número da equipe
+    if (o && ['dados', 'dados_conf', 'bol_docs', 'forma_cli'].includes(o.etapa) && o.lemb10 !== o.etapa && !(o.lembEm && Date.now() - o.lembEm < 60 * 60000) && !(o.etapa === 'dados_conf' && o.formaPag && o.formaPag !== '?') && o.at && Date.now() - o.at > 10 * 60000 && Date.now() - o.at < 20 * 3600000 && await janela24h(env, o.num)) { // v537: 10 min sem terminar o cadastro → a Helena chama
       const pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), d = o.dados || {}, docs = o.docs || [];
       const falta = o.etapa === 'bol_docs' ? [!d.cep && 'o CEP', !docs.some(x => x.k === 'doc') && 'a foto do documento (RG ou CNH)', !docs.some(x => x.k === 'comp') && 'o comprovante de residência (foto ou PDF da conta de luz ou água)'].filter(Boolean).reduce((t, x, i, l) => t + (i === 0 ? '' : i === l.length - 1 ? ' e ' : ', ') + x, '')
         : o.etapa === 'dados' ? [!d.nome && 'nome completo', !d.cpf && 'CPF', !d.end && 'endereço da obra'].filter(Boolean).reduce((t, x, i, l) => t + (i === 0 ? '' : i === l.length - 1 ? ' e ' : ', ') + x, '') : '';
@@ -11319,6 +11358,7 @@ async function onbRetomar(env, nome) {
   if (!achados.length) return `Não achei atendimento em andamento de "${nome}". Se o contrato já foi aceito, o pedido segue pela produção.`;
   if (achados.length > 1) return `Achei ${achados.length} atendimentos com "${nome}": ${achados.map(o => (o.dados && o.dados.nome) || o.nome).join(', ')}. Mande o nome completo.`;
   const o = achados[0], pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), nm = (o.dados && o.dados.nome) || o.nome;
+  o.lembEm = Date.now(); o.lemb10 = o.etapa; // v550: o lembrete automático não repete o que o Sr. Hangel acabou de mandar destravar
   if (!(await janela24h(env, o.num))) return `${nm} não fala com a HR há mais de 24 h; a Meta só deixa mandar modelo aprovado. Peça para ela mandar qualquer mensagem (ou mande do seu WhatsApp: wa.me/${o.num}) e eu sigo de onde parou (etapa: ${o.etapa}).`;
   if (o.etapa === 'pdf') { await onbContrato(env, o); return `Pronto: mandei o contrato a ${nm} sem esperar o app refazer o PDF. Quando ela tocar em *Li e concordo*, sigo com o pagamento.`; }
   if (o.etapa === 'forma_vista') { await onbPerguntarVista(env, o, !!o.vistaPix); return `Perguntei de novo a ${nm} como ela vai pagar (dinheiro ou Pix).`; }
@@ -25835,6 +25875,10 @@ function avalPodePular(md, agora) {
 }
 
 // Embrulha o KV: toda gravação de conversa (ca:) leva os metadados. O resto passa direto.
+function mascararCpfTexto(t) {
+  return String(t).replace(/\b(\d{3})\.(\d{3})\.(\d{3})-(\d{2})\b/g, (_, a, b, c, d) => `•••.•••.${c}-${d}`)
+    .replace(/(cpf\D{0,15})(\d{11})\b/gi, (m0, pre, n) => pre + '•••••••' + n.slice(7));
+}
 function comKV(env) {
   const kv = env && env.HR_KV;
   if (!kv || kv.__hr24) return env;
@@ -25846,6 +25890,7 @@ function comKV(env) {
     delete: (...a) => kv.delete(...a),
     put(k, v, o) {
       if (typeof k === 'string' && k.startsWith('ca:') && typeof v === 'string') {
+        v = mascararCpfTexto(v); // v551: o CPF não fica aberto no histórico da conversa (o cadastro cifrado guarda o número)
         const md = metaConversa(v);
         if (md) o = { ...(o || {}), metadata: md };
       }
@@ -32753,6 +32798,7 @@ async function rotinaDiaria(env, opts = {}) {
   await passo('indicação', () => indRotina(e2, snap));
   await passo('validade do orçamento', () => olVencerRotina(e2, snap)); // v378
   await passo('serviços em atraso', () => livAtrasoRotina(e2)); // v543
+  await passo('segurança dos cadastros', () => cadMigrarRotina(e2)); // v551
   await passo('saldo na véspera', () => saldoVesperaRotina(e2, snap)); // v380
   await passo('carnê de boletos', () => cnRotina(e2)); // v387
   await passo('resumo do link', () => olResumoSemanaRotina(e2)); // v382
