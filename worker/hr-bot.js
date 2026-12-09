@@ -6307,6 +6307,7 @@ async function atenderClienteIA(env, from, bruto, perfil) {
     if (await orcOutroCliente(env, from, bruto).catch(e => { console.log('[ORC] outro:', e.message); return false; })) return true; // v118
     const brutoL = limparMensagemCliente(bruto); // leitura corrigida (abreviações, erros de digitação) para os leitores de código
 
+    { globalThis.__caUn = globalThis.__caUn || {}; const u8 = ultimos8(from); if (!globalThis.__caUn[u8] || Date.now() - globalThis.__caUn[u8] > 3600000) { globalThis.__caUn[u8] = Date.now(); await caUnificar(env, from, from).catch(e => console.log('[CA] juntar:', e.message)); } } // v542
     const chave = 'ca:' + from;
     // leituras em paralelo (antes eram uma atrás da outra)
     const [cRaw, salvo, cp, status, gal, mem, pedras] = await Promise.all([
@@ -8179,6 +8180,32 @@ async function lembretesDono(env) {
   }
   if (mudou) await env.HR_KV.put('lemb:dono', JSON.stringify(l.filter(x => !x.feito || agora - x.ts < 3600000)));
 }
+// v542: o mesmo cliente salvo com e sem o 9 (ca:5574XXXXXXXX e ca:55749XXXXXXXX) vira um atendimento só.
+//   Fica a chave em que o WhatsApp entrega as mensagens dele (a do "ult:" mais recente); a outra é juntada e apagada.
+function caMesclar(velho, novo) {
+  const sv = x => x != null && x !== '' && !(Array.isArray(x) && !x.length);
+  const dados = { ...(velho.dados || {}) };
+  for (const [k, v] of Object.entries(novo.dados || {})) if (sv(v)) dados[k] = v;
+  const nomes = [velho.dados && velho.dados.nome, novo.dados && novo.dados.nome].filter(Boolean).map(String);
+  if (nomes.length) dados.nome = nomes.sort((a, b) => b.trim().split(/\s+/).length - a.trim().split(/\s+/).length || b.length - a.length)[0]; // nome mais completo
+  const herda = { ...velho }; delete herda.concluido; delete herda.encerradaEm; // o atendimento que vale é o mais novo
+  const hist = [];
+  for (const h of [...(velho.hist || []), ...(novo.hist || [])]) { const u = hist[hist.length - 1]; if (!u || u.role !== h.role || u.content !== h.content) hist.push(h); }
+  return { ...herda, ...novo, dados, hist: hist.slice(-CLIENTE_HIST_MAX), ultimaEm: Math.max(+velho.ultimaEm || 0, +novo.ultimaEm || 0) || undefined };
+}
+async function caUnificar(env, num, preferir) {
+  const vs = variantesNumero(String(num || '').replace(/\D/g, '')); if (vs.length < 2) return null;
+  const regs = []; for (const v of vs) { let c = null; try { c = JSON.parse((await env.HR_KV.get('ca:' + v)) || 'null'); } catch (_) {} if (c) regs.push({ v, c, ult: Number(await env.HR_KV.get('ult:' + v)) || 0 }); }
+  if (regs.length < 2) return regs.length ? regs[0].v : null;
+  if (!(await travaEnvio(env, 'caun:' + ultimos8(num)))) return null;
+  regs.sort((a, b) => (preferir ? (b.v === preferir) - (a.v === preferir) : 0) || (b.ult - a.ult) || ((+b.c.ultimaEm || 0) - (+a.c.ultimaEm || 0))); // quem está escrevendo agora fica com a chave dele
+  const fica = regs[0], sai = regs[1];
+  const [velho, novo] = (+sai.c.ultimaEm || 0) <= (+fica.c.ultimaEm || 0) ? [sai.c, fica.c] : [fica.c, sai.c];
+  await env.HR_KV.put('ca:' + fica.v, JSON.stringify(caMesclar(velho, novo)), { expirationTtl: CLIENTE_TTL });
+  await env.HR_KV.delete('ca:' + sai.v).catch(() => {});
+  console.log('[CA] juntou', sai.v, '→', fica.v);
+  return fica.v;
+}
 async function pedirAvaliacoes(env) {
   await pontoSaidaDiretaRotina(env).catch(e => console.log('[PONTO] saída direta:', e.message)); // v530
   // v528: correções únicas de 08/12 PRIMEIRO (no fim da fila podiam não rodar se a rotina estourasse o tempo); depois de feitas, só checam uma chave
@@ -8239,8 +8266,13 @@ async function pedirAvaliacoes(env) {
     if (Date.now() - (globalThis.__avalVarredura || 0) < 300000) return; // no máximo a cada 5 min, sem gastar gravação do KV
     globalThis.__avalVarredura = Date.now();
     const agora = Date.now();
-    const lista = await env.HR_KV.list({ prefix: 'ca:', limit: 200 });
+    let lista = await env.HR_KV.list({ prefix: 'ca:', limit: 200 });
+    { const grupos = {}; for (const k of lista.keys || []) (grupos[ultimos8(k.name.slice(3))] = grupos[ultimos8(k.name.slice(3))] || []).push(k.name.slice(3)); // v542: o mesmo cliente com e sem o 9 vira um só
+      const dup = Object.values(grupos).filter(g => g.length > 1); for (const g of dup) await caUnificar(env, g[0]).catch(e => console.log('[CA] juntar:', e.message));
+      if (dup.length) lista = await env.HR_KV.list({ prefix: 'ca:', limit: 200 }); }
+    const vistos8 = new Set();
     for (const k of lista.keys || []) {
+      { const u8 = ultimos8(k.name.slice(3)); if (vistos8.has(u8)) continue; vistos8.add(u8); } // v542: um aviso por cliente, mesmo se o KV ainda mostrar a chave apagada
       if (avalPodePular(k.metadata, agora)) continue; // v24: o resumo nos metadados mostra que não há nada a fazer: nem lê a conversa
       const from = k.name.slice(3);
       let c = null; try { c = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
