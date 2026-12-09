@@ -531,7 +531,12 @@
   }
   function ehSoleira(pc) { return !!pc && pc.tipo === 'prateleira' && (pc.amb === 'soleira' || /soleira|peitoril|filete/.test(semAc(pc.nome))); }
   function ehPeitoril(pc) { return /peitor/.test(semAc(pc.nome)); }
-  function ladosAcab(pc) { if (Array.isArray(pc.acabLados)) return pc.acabLados; return pc.polido && pc.polido.length ? pc.polido : ['fr']; } // padrão: 1 lateral comprida (frente)
+  function ladosAcab(pc) { // padrão: soleira 1 lateral comprida (frente); peitoril SEMPRE as duas compridas (frente e fundo)
+    if (Array.isArray(pc.acabLados)) return pc.acabLados;
+    var L = pc.polido && pc.polido.length ? pc.polido.slice() : ['fr'];
+    if (ehPeitoril(pc)) ['fr', 'fd'].forEach(function (k) { if (L.indexOf(k) < 0) L.push(k); });
+    return ['fr', 'fd', 'esq', 'dir'].filter(function (k) { return L.indexOf(k) >= 0; });
+  }
   var ACABS = [['reto', 'Reto polido'], ['boleado', 'Boleado'], ['chanfrado', 'Chanfrado']];
   function acabNome(pc) { return { boleado: 'boleado polido', chanfrado: 'chanfrado polido' }[pc.acabTipo] || 'reto polido'; }
   function ladosTxt(L) {
