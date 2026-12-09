@@ -1482,10 +1482,10 @@ async function orcEnvIniciarFluxo(env, from, o, texto, forma) {
         : 'O pagamento fica para a entrega.'}`);
       if (forma === 'pix') await enviarPixCliente(env, from, novo);
       await pedirRecebimento(env, from, novo, pn);
-      await anotarNoHistorico(env, from, `[O cliente FECHOU o orçamento (R$ ${reais(valor)}) e escolheu ${forma === 'pix' ? 'pagar no Pix; o Pix já foi enviado pelo sistema' : 'pagar na entrega'}. Agora o bot pergunta entrega ou retirada e a localização. Não peça nota, não diga que alguém vai mandar o Pix depois.]`).catch(() => {});
+      await anotarNoHistorico(env, from, `[O cliente FECHOU o orçamento (R$ ${reais(valor)}) e escolheu ${forma === 'pix' ? 'pagar no Pix; o Pix já foi enviado pelo sistema' : 'pagar na entrega'}. Agora o bot pergunta entrega ou retirada e onde entregar (endereço ou ponto de referência; não exige localização). Não peça nota, não diga que alguém vai mandar o Pix depois.]`).catch(() => {});
     } else {
     await enviarComBotoes(env, from, `${o.valorPerguntado ? (pn ? pn + ', s' : 'S') + 'obre o pagamento:' : (pn ? pn + ', o' : 'O') + ' seu pedido está confirmado!'} ${novo.sinalOferta ? textoSinal(novo) + ' Como prefere?' : 'O pagamento será na entrega ou prefere fazer o Pix agora?'}`, botoesPagamento(novo));
-    await anotarNoHistorico(env, from, `[O cliente FECHOU o orçamento (R$ ${reais(valor)}). Agora o bot pergunta a forma de pagamento, depois entrega ou retirada e a localização. Não peça nota e não diga que vai "repassar".]`).catch(() => {});
+    await anotarNoHistorico(env, from, `[O cliente FECHOU o orçamento (R$ ${reais(valor)}). Agora o bot pergunta a forma de pagamento, depois entrega ou retirada e onde entregar (endereço ou ponto de referência; não exige localização). Não peça nota e não diga que vai "repassar".]`).catch(() => {});
     }
   } else if (!o.valorPerguntado) { // v79b: sem o valor, pergunta ao dono e segue assim que ele responder
     o.valorPerguntado = Date.now(); await env.HR_KV.put('orcenv:' + normalizarBR(from), JSON.stringify(o), { expirationTtl: 15 * 86400 });
@@ -8961,7 +8961,7 @@ async function tratarPosOrcamento(env, from, m) {
     && /\b(codigo|cod|pix|chave|copia e cola)\b/.test(msg) && /\b(manda|mande|envia|envie|reenvia|reenvie|outro|de novo|novamente|nao veio|nao chegou|cade|qual|passa|me da)\b/.test(msg)) {
     await reenviarPixCliente(env, from, ped);
     if (ped.etapa === 'recebimento') await enviarComBotoes(env, from, 'E sobre o seu pedido: prefere que a gente entregue ou vai retirar?', botoesRecebimento(ped));
-    else if (ped.etapa === 'localizacao') await enviar(env, from, 'E para a entrega, me envie a localização (clipe > Localização).');
+    else if (ped.etapa === 'localizacao') await enviar(env, from, 'E onde vai ser a entrega? Pode escrever o endereço ou um ponto de referência.');
     return true;
   }
   if (ped.etapa === 'recebimento') {
@@ -8970,7 +8970,7 @@ async function tratarPosOrcamento(env, from, m) {
     if (!ret && !ent) { await enviarComBotoes(env, from, 'Prefere que a gente entregue ou vai retirar?', botoesRecebimento(ped)); return true; }
     if (ret) { await finalizarRetirada(env, from, ped, primeiro); return true; }
     ped.entrega = ped.entrega === 'fora' ? 'fora' : 'cidade'; ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvar();
-    await enviar(env, from, MSG_PEDIR_LOCALIZACAO);
+    await pedirLocalEntrega(env, from, ped, primeiro);
     return true;
   }
 
@@ -8985,7 +8985,7 @@ async function tratarPosOrcamento(env, from, m) {
       }
       await salvar();
       if (ped.refPrevia) { ped.referencia = ped.refPrevia; await concluirReferencia(env, from, ped, primeiro, 'Localização recebida.'); return true; } // já escreveu a referência: não pergunta de novo
-      await enviar(env, from, 'Localização recebida. Qual o ponto de referência? Se puder, diga também quem vai receber.');
+      ped.referencia = ped.entrega.endereco || ped.entrega.nome || 'localização enviada'; await concluirReferencia(env, from, ped, primeiro, 'Localização recebida.'); // v561: não pede referência
       return true;
     }
     const temVia = !!texto && !texto.includes('?') && texto.length >= 8 && RE_VIAS_END.test(msg);
@@ -9002,20 +9002,19 @@ async function tratarPosOrcamento(env, from, m) {
       const refAntes = ped.refPrevia; delete ped.refPrevia;
       if (refAntes) { ped.referencia = refAntes; await salvar(); await concluirReferencia(env, from, ped, primeiro, 'Endereço anotado.'); return true; }
       if (RE_REF_END.test(msg)) { ped.referencia = texto.slice(0, 400); await salvar(); await concluirReferencia(env, from, ped, primeiro, 'Endereço anotado.'); return true; }
-      ped.etapa = 'referencia'; await salvar();
-      await enviar(env, from, 'Endereço anotado. Qual o ponto de referência? Se puder, diga também quem vai receber.');
+      ped.referencia = texto.slice(0, 400); await salvar(); await concluirReferencia(env, from, ped, primeiro, 'Endereço anotado.'); // v561: não pede referência de novo
       return true;
     }
-    // texto que parece só referência (sem endereço, sem pergunta) antes da localização: guarda e pede só a localização
-    if (texto && !ped.refPrevia && !texto.includes('?') && texto.length >= 5
-        && !/^(ok|sim|ta|certo|pode|blz|beleza|ja vou|vou enviar|ja mando|um momento|so um minuto)\b/.test(msg)) {
-      ped.refPrevia = texto.slice(0, 400); await salvar();
-      await enviar(env, from, 'Anotado. Agora envie a localização atual (clipe > Localização).');
+    // v561: ponto de referência escrito ("no açougue do Alex") já basta — o dono sabe onde é; não pede a localização
+    if (texto && !texto.includes('?') && texto.length >= 4
+        && !/^(ok|sim|ta|certo|pode|blz|beleza|ja vou|vou enviar|ja mando|um momento|so um minuto|entrega|entregar)\b/.test(msg)) {
+      ped.entrega = { endereco: texto.slice(0, 300) }; ped.referencia = texto.slice(0, 400); delete ped.refPrevia; await salvar();
+      await concluirReferencia(env, from, ped, primeiro, 'Anotado.');
       return true;
     }
     ped.tentLoc = (ped.tentLoc || 0) + 1;
     await salvar();
-    await enviar(env, from, 'Pode enviar a localização atual (clipe > Localização)? Se não conseguir, escreva o endereço completo.');
+    await enviar(env, from, 'Onde vai ser a entrega? Pode escrever o endereço ou um ponto de referência.');
     return true;
   }
 
@@ -9034,7 +9033,7 @@ async function concluirReferencia(env, from, ped, primeiro, abertura) {
   if (aguardandoPix(ped)) { await segurarPeloPix(env, from, ped, abertura); return; }
   if (ped.forma_pagto === 'entrega' && !ped.pago && !ped.trocoPerguntado) { await pedirTroco(env, from, ped, `${primeiro ? primeiro + ', r' : 'R'}ecebido.`); return; }
   ped.despachadoEm = Date.now(); await salvarPedido(env, ped);
-  await enviar(env, from, `${primeiro ? primeiro + ', r' : 'R'}ecebido. Vamos iniciar a produção e avisamos sobre a entrega. Obrigada!`);
+  await enviar(env, from, `${abertura && abertura.length > 24 ? abertura + ' ' : ''}${primeiro ? primeiro + ', r' : 'R'}ecebido. Vamos iniciar a produção e avisamos sobre a entrega. Obrigada!`);
   await despacharPedido(env, ped);
 }
 
@@ -9042,14 +9041,21 @@ const RE_VIAS_END = /\b(rua|avenida|av|travessa|bairro|povoado|fazenda|sitio|pra
 const RE_REF_END = /\b(perto|proximo|prox|ao lado|do lado|em frente|na frente|atras|esquina|referencia|igreja|escola|mercado|mercadinho|posto|padaria|farmacia|hospital|banco|praca|bar|loja|depois d[aoe]|antes d[aoe]|casa d[aoe])\b/;
 const RE_NAO_SABE_LOC = /\b(nao sei|nao consigo|nao to conseguindo|nao estou conseguindo|nao deu|nao tenho|nao acho|sem como|me ajuda|me ensina|nao entendi)\b|\bsem localizacao\b|\bcomo (eu )?(faco|mando|envio|se manda|manda|envia)\b/;
 const MSG_ENSINAR_LOC_ENTREGA = 'Sem problema! Para enviar a localização: no Android, toque no clipe; no iPhone, toque no +. Escolha "Localização" e depois "Enviar sua localização atual" (não use a de tempo real). Se preferir, escreva o endereço completo com um ponto de referência.';
-const MSG_PEDIR_LOCALIZACAO = 'Para a entrega, que é gratuita em Pilão Arcado (outras cidades a equipe combina), envie a sua localização atual: toque no clipe, escolha "Localização" e depois "Enviar sua localização atual". Se quiser adiantar, escreva antes o ponto de referência e quem vai receber.';
+const MSG_PEDIR_LOCALIZACAO = 'Onde vai ser a entrega? Pode escrever o endereço ou um ponto de referência.'; // v561: o dono conhece a cidade — não exige a localização do clipe
+// v561: endereço que o cliente já deu no cadastro (nome, CPF, endereço da obra): entrega lá, sem perguntar de novo
+async function endDoCadastro(env, from) { try { const o = await onbLer(env, from); const e = o && o.dados && String(o.dados.end || '').trim(); return e && e.length >= 6 ? e.slice(0, 300) : ''; } catch (_) { return ''; } }
+async function pedirLocalEntrega(env, from, ped, primeiro) {
+  const end = await endDoCadastro(env, from);
+  if (end) { ped.entrega = { endereco: end }; ped.referencia = ped.referencia || ''; await salvarPedido(env, ped); await concluirReferencia(env, from, ped, primeiro, 'A entrega vai ser no endereço que você passou (' + end + ').'); return; }
+  await enviar(env, from, MSG_PEDIR_LOCALIZACAO);
+}
 const botoesRecebimento = ped => [{ id: 'rec_ent|' + ped.id, titulo: 'Entrega' }, { id: 'rec_ret|' + ped.id, titulo: 'Retirar aqui' }];
 // depois do pagamento: se o cliente já disse como quer receber, segue; senão, pergunta uma única vez
 async function pedirRecebimento(env, from, ped, primeiro) {
   if (ped.entrega === 'retirada') { await finalizarRetirada(env, from, ped, primeiro); return; }
   if (['cidade', 'fora', 'entregar'].includes(ped.entrega)) {
     ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvarPedido(env, ped);
-    await enviar(env, from, MSG_PEDIR_LOCALIZACAO); return;
+    await pedirLocalEntrega(env, from, ped, primeiro); return;
   }
   ped.etapa = 'recebimento'; await salvarPedido(env, ped);
   await enviarComBotoes(env, from, 'Prefere que a gente entregue ou vai retirar na marmoraria?', botoesRecebimento(ped));
@@ -10141,7 +10147,8 @@ async function fechMsgCliente(env, num, pid, depoisModelo) {
   else if (ped.entrega === 'cidade') { ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvarPedido(env, ped); await enviar(env, num, 'Vou dar continuidade ao seu pedido por aqui. ' + MSG_PEDIR_LOCALIZACAO); }
   else if (!ped.entrega && fechTemInstalacao({ projeto: ped.projetoApp || '', material: ped.cor || '' }) && !/soleira|peitoril/i.test(String(ped.projetoApp || ''))) { // v532: serviço com instalação não pergunta "entrega ou retirada": a equipe vai até a obra
     ped.entrega = 'cidade'; ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvarPedido(env, ped);
-    await enviar(env, num, 'Vou dar continuidade ao seu pedido por aqui. Como o serviço tem instalação, a nossa equipe leva e instala na obra. Para chegarmos certinho, me mande a localização da obra: toque no clipe, escolha "Localização" e envie. Se não estiver na obra agora, pode mandar o ponto de referência por escrito.');
+    { const endC = await endDoCadastro(env, num); if (endC) { ped.entrega = { endereco: endC }; ped.referencia = endC; await salvarPedido(env, ped); await concluirReferencia(env, num, ped, nomeDeTratamento(ped.nome || ''), 'A equipe leva e instala no endereço da obra (' + endC + ').'); }
+      else await enviar(env, num, 'Vou dar continuidade ao seu pedido por aqui. Como o serviço tem instalação, a nossa equipe leva e instala na obra. Qual o endereço da obra ou um ponto de referência?'); } // v561
   }
   else await enviarComBotoes(env, num, 'Vou dar continuidade ao seu pedido por aqui. Prefere que a gente entregue ou vai retirar na marmoraria?', botoesRecebimento(ped));
   await anotarNoHistorico(env, num, `[Peças do pedido: ${pecasTxt(ped).replace(/\*/g, '').replace(/\n/g, '; ') || 'ver orçamento'}.] [O Sr. Hangel FECHOU o pedido${desc} (R$ ${reais(valor)}) com o cliente. Pagamento: ${FECH_FORMA_TXT[ped.fechDono]}${ped.fechDono === 'pix' ? '; a chave Pix já foi enviada, espere o comprovante' : ''}. Agora o bot pergunta entrega ou retirada. Não peça nota, não refaça orçamento.]`).catch(() => {});
@@ -11371,8 +11378,18 @@ async function onbContratoAceito(env, o, from) {
 async function onbRetomar(env, nome) {
   const alvo = tokensPedra(nome || ''); if (!alvo.length) return 'Diga o nome do cliente (ex.: seguir edna).';
   const l = await env.HR_KV.list({ prefix: ONB_C, limit: 200 }).catch(() => ({ keys: [] })), achados = [];
-  for (const k of l.keys) { const o = await onbLer(env, k.name.slice(ONB_C.length)); if (!o || ['fluxo', 'fim'].includes(o.etapa)) continue;
-    const t = new Set([...tokensPedra(o.nome || ''), ...tokensPedra((o.dados && o.dados.nome) || '')]); if (alvo.every(w => t.has(w))) achados.push(o); }
+  const emFluxo = [];
+  for (const k of l.keys) { const o = await onbLer(env, k.name.slice(ONB_C.length)); if (!o || o.etapa === 'fim') continue;
+    const t = new Set([...tokensPedra(o.nome || ''), ...tokensPedra((o.dados && o.dados.nome) || '')]); if (alvo.every(w => t.has(w))) (o.etapa === 'fluxo' ? emFluxo : achados).push(o); }
+  if (!achados.length && emFluxo.length === 1) { // v561: cadastro já fechado e o pedido parado esperando o local da entrega
+    const o = emFluxo[0], nm = (o.dados && o.dados.nome) || o.nome, id = await pedidoIdDoCliente(env, o.num), ped = id ? await lerPedido(env, id) : null;
+    if (ped && ped.etapa === 'localizacao') {
+      if (!(await janela24h(env, o.num))) return `${nm} não fala com a HR há mais de 24 h; peça para ela mandar qualquer mensagem.`;
+      const lugar = ped.refPrevia || (o.dados && o.dados.end) || '';
+      if (lugar) { ped.entrega = { endereco: String(lugar).slice(0, 300) }; ped.referencia = String(lugar).slice(0, 400); await salvarPedido(env, ped); await concluirReferencia(env, o.num, ped, nomeDeTratamento(nm), 'Anotado.'); return `Pronto: o pedido de ${nm} seguiu com a entrega em "${lugar}".`; }
+      await enviar(env, o.num, MSG_PEDIR_LOCALIZACAO); return `Perguntei a ${nm} onde vai ser a entrega.`;
+    }
+  }
   if (!achados.length) return `Não achei atendimento em andamento de "${nome}". Se o contrato já foi aceito, o pedido segue pela produção.`;
   if (achados.length > 1) return `Achei ${achados.length} atendimentos com "${nome}": ${achados.map(o => (o.dados && o.dados.nome) || o.nome).join(', ')}. Mande o nome completo.`;
   const o = achados[0], pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), nm = (o.dados && o.dados.nome) || o.nome;
@@ -29168,11 +29185,11 @@ async function igImportarAntigos(env, max) {
       const quando = Date.parse(m.timestamp) || Date.now();
       const filhos = m.media_type === 'CAROUSEL_ALBUM' && m.children ? m.children.data.slice(0, 10) : [m];
       const o = await acvNovaObra(env, igTituloDaLegenda(m.caption, quando));
-      Object.assign(o, { origem: 'instagram', igId: m.id, permalink: m.permalink, jaPostado: true, postadoEm: quando, criado: quando, atualizado: quando, urlEm: Date.now(), semNome: false });
+      Object.assign(o, { origem: 'instagram', igId: m.id, permalink: m.permalink, igCap: String(m.caption || '').slice(0, 2000), jaPostado: true, postadoEm: quando, criado: quando, atualizado: quando, urlEm: Date.now(), semNome: false });
       o.midias = filhos.map(f => ({ tipo: f.media_type === 'VIDEO' ? 'video' : 'foto', mime: f.media_type === 'VIDEO' ? 'video/mp4' : 'image/jpeg', url: f.media_url || '', ig: true, em: quando }));
       for (const [i, f] of filhos.slice(0, 4).entries()) { // imagens para o álbum do site (capa do vídeo ou a própria foto)
         const u = f.media_type === 'VIDEO' ? (f.thumbnail_url || m.thumbnail_url) : f.media_url; if (!u) continue;
-        try { const r = await fetch(u); if (!r.ok) continue; const buf = await r.arrayBuffer(); if (buf.byteLength < 2000 || buf.byteLength > 1300 * 1024) continue; o.midias[i].pf = await acvPortfolioAdd(env, o, buf, 'image/jpeg', quando); } catch (_) {}
+        try { const r = await fetch(u); if (!r.ok) continue; const buf = await r.arrayBuffer(); if (buf.byteLength < 2000 || buf.byteLength > 1300 * 1024) continue; o.midias[i].pf = await acvPortfolioAdd(env, o, buf, 'image/jpeg', quando, { video: f.media_type === 'VIDEO' }); } catch (_) {}
       }
       await acvGravar(env, o); novos++;
     }
@@ -29282,6 +29299,20 @@ async function fix365Site2(env) { // v365: a 1ª revisão viu só as 80 fotos ma
   }
   if (fora.length) { await alterarPortfolio(env, async x => { for (const i of x) if (fora.includes(i.id)) i.naoSite = 1; }, x => x.filter(i => fora.includes(i.id)).every(i => i.naoSite)); await pontoAvisarDono(env, `Revisei as fotos/capas mais antigas: ${fora.length} não eram de obra (arte, aviso, texto grande). Saíram do site e do vídeo do dia.`).catch(() => {}); }
 }
+async function fix561Ig(env) { // v561: as obras vindas do Instagram passam a guardar a legenda inteira (a pedra do site sai dela) e o link do vídeo
+  const l = (await lerPortfolio(env)).filter(i => i && i.tipo === 'trabalho' && i.obraId && i.igCap == null), porObra = {};
+  for (const i of l) (porObra[i.obraId] = porObra[i.obraId] || []).push(i.id);
+  const upd = {};
+  for (const oid of Object.keys(porObra).slice(0, 80)) {
+    const o = await acvLer(env, oid); if (!o) continue;
+    if (o.origem !== 'instagram' || !o.igId) { for (const id of porObra[oid]) upd[id] = { igCap: '' }; continue; }
+    let cap = o.igCap, tipo = '';
+    try { const j = await igApi(env, `/${o.igId}?fields=caption,permalink,media_type`); cap = String(j.caption || ''); tipo = j.media_type || ''; if (!o.igCap) { o.igCap = cap.slice(0, 2000); await acvGravar(env, o); } } catch (_) { if (cap == null) continue; }
+    for (const id of porObra[oid]) upd[id] = { igCap: String(cap || '').slice(0, 800), ig: o.permalink || '', video: tipo === 'VIDEO' || (o.midias || []).some(m => m.tipo === 'video') ? 1 : 0 };
+  }
+  const ids = Object.keys(upd); if (!ids.length) return;
+  await alterarPortfolio(env, async x => { for (const i of x) if (upd[i.id]) Object.assign(i, upd[i.id]); }, x => x.filter(i => upd[i.id]).every(i => i.igCap != null));
+}
 async function fix374Site(env) { // v374: tira do site os prints (orçamento da Zenilda em "Detalhes") e as fotos de outras empresas (@ de Instagram)
   if (await env.HR_KV.get('fix:v374site') || !(await travaEnvio(env, 'fix374site'))) return; await env.HR_KV.put('fix:v374site', '1', { expirationTtl: 60 * 86400 });
   const c = await siteDetLer(env); let tiradosDet = 0;
@@ -29296,7 +29327,7 @@ async function fix374Site(env) { // v374: tira do site os prints (orçamento da 
   if (todos.length) await alterarPortfolio(env, async x => { for (const i of x) if (todos.includes(i.id)) i.naoSite = 1; }, x => x.filter(i => todos.includes(i.id)).every(i => i.naoSite));
   if (tiradosDet || todos.length) await pontoAvisarDono(env, `Revisei o site: tirei ${tiradosDet} print(s) de "Detalhes que fazem diferença" e ${todos.length} foto(s) de "Obras reais" que não eram obra nossa (inspiração ou com @ de outra empresa).`).catch(() => {});
 }
-async function acvPortfolioAdd(env, o, buf, mime, quando) { // foto (ou capa de vídeo) no álbum de serviços feitos do site
+async function acvPortfolioAdd(env, o, buf, mime, quando, extra) { // foto (ou capa de vídeo) no álbum de serviços feitos do site
   if (legInstrucao(o && o.desc)) return '-'; // v364: recado do dono não vira obra no site ('-' = também fora do vídeo do dia)
   if (!(await fotoEhObra(env, buf, mime))) return '-'; // v364
   const lista = await lerPortfolio(env);
@@ -29305,7 +29336,7 @@ async function acvPortfolioAdd(env, o, buf, mime, quando) { // foto (ou capa de 
   const pid = Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
   await env.HR_KV.put('pf:img:' + pid, buf);
   const legenda = [o.desc ? o.desc.charAt(0).toUpperCase() + o.desc.slice(1) : 'Obra', o.pedra && !normaliza(o.desc).includes(normaliza(o.pedra)) ? 'em ' + o.pedra : ''].filter(Boolean).join(' ').slice(0, 200);
-  await alterarPortfolio(env, async l => { l.push({ id: pid, tipo: 'trabalho', cat: o.cat || '', nome: '', legenda, mime, pedraNome: o.pedra || '', em: quando || Date.now(), viaBot: 1, obraId: o.id, h }); }, l => l.some(i => i.id === pid));
+  await alterarPortfolio(env, async l => { l.push(Object.assign({ id: pid, tipo: 'trabalho', cat: o.cat || '', nome: '', legenda, mime, pedraNome: o.pedra || '', em: quando || Date.now(), viaBot: 1, obraId: o.id, h }, o.origem === 'instagram' ? { ig: o.permalink || '', igCap: String(o.igCap || '').slice(0, 800), video: extra && extra.video ? 1 : 0 } : {})); }, l => l.some(i => i.id === pid));
   return pid;
 }
 // v121: "edite esses vídeos com frase de bom dia", "monte um vídeo", "faz um vídeo com isso"
@@ -39696,6 +39727,7 @@ footer b{color:var(--t2)}
 .galeria::-webkit-scrollbar{display:none}
 .galeria figure{flex:0 0 100%;margin:0;scroll-snap-align:start;position:relative}
 .galeria figure div{aspect-ratio:4/3;background:#100d07 center/cover no-repeat}
+.galeria figure div.vd{background-size:contain}.galeria .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.62);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:12px 18px;font-weight:700;text-decoration:none;font-size:15px;backdrop-filter:blur(4px)}
 .galeria figcaption{position:absolute;left:0;right:0;bottom:0;padding:30px 14px 46px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.8));font-size:13.5px;color:#eee}
 .galeria .cont{position:absolute;top:12px;left:12px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;border-radius:20px;padding:4px 10px}
 .obras{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -20px;padding:0 20px 8px}
@@ -40164,7 +40196,7 @@ footer b{color:var(--t2)}
     var obs=ehP?obrasDe(it):[];
     var vis=ehP&&it.foto
       ?'<div class="vis"><div data-v="foto" class="fg" style="background-image:url(\\''+img(g,it.id)+'\\')"></div>'
-        +(obs.length?'<div data-v="obras" hidden><div class="galeria">'+obs.map(function(o,i){return '<figure><div style="background-image:url(\\''+img('obra',o.id)+'\\')"></div><span class="cont">'+(i+1)+'/'+obs.length+'</span>'+(o.legenda?'<figcaption>'+esc(o.legenda)+'</figcaption>':'')+'</figure>'}).join('')+'</div></div>':'')
+        +(obs.length?'<div data-v="obras" hidden><div class="galeria">'+obs.map(function(o,i){return '<figure><div'+(o.v?' class="vd"':'')+' style="background-image:url(\\''+img('obra',o.id)+'\\')"></div><span class="cont">'+(i+1)+'/'+obs.length+'</span>'+(o.ig?'<a class="play" href="'+esc(o.ig)+'" target="_blank" rel="noopener">▶ '+(o.v?'Ver o vídeo':'Ver no Instagram')+'</a>':'')+(o.legenda?'<figcaption>'+esc(o.legenda)+'</figcaption>':'')+'</figure>'}).join('')+'</div></div>':'')
         +'<div data-v="cena" hidden>'+cena(a.cena,img(g,it.id),!!(S.cuba||S.cubaOp==='Já tenho a cuba'))+'</div>'
         +'<div class="abas"><button data-a="foto" class="on">Foto</button>'+(obs.length?'<button data-a="obras">📸 Obras reais ('+obs.length+')</button>':'')+'<button data-a="cena">Simulação</button></div><button class="x" id="fx">✕</button></div>'
       :'<div class="vis"><div class="fg'+(ehP?'':' claro')+'" style="'+(it.foto?'background-image:url(\\''+img(g,it.id)+'\\')':'')+'"></div><button class="x" id="fx">✕</button></div>';
@@ -41195,14 +41227,15 @@ async function siteObras(env, pedras) {
   const gen = new Set(['granito', 'marmore', 'quartzito', 'pedra', 'de', 'do', 'da', 'e']);
   const chaves = pedras.map(p => ({ id: p.id, ws: normaliza(p.nm).split(' ').filter(w => w.length > 2 && !gen.has(w)) })).filter(x => x.ws.length);
   return l.slice(-60).map(i => {
-    const t = normaliza(i.legenda || '');
-    const pe = chaves.filter(c => c.ws.every(w => t.includes(w))).sort((a, b) => b.ws.length - a.ws.length);
+    // v561: a pedra da obra só vem do que o Sr. Hangel marcou no app ou da LEGENDA DO INSTAGRAM (antes um título montado errado punha vídeo de Siena no São Gabriel)
+    const t = normaliza(i.igCap || '');
+    const pe = t ? chaves.filter(c => c.ws.every(w => new RegExp('\\b' + w + '\\b').test(t))).sort((a, b) => b.ws.length - a.ws.length) : [];
     const porId = i.pedraId && pedras.some(p => p.id === i.pedraId) ? i.pedraId : '';
     const pid = porId || (pe.length ? pe[0].id : ''), pn = i.pedraNome || ((pedras.find(p => p.id === pid) || {}).nm) || '';
     const CATN = { cozinha: 'Cozinha', banheiro: 'Banheiro', lavabo: 'Lavabo', escada: 'Escada', soleira: 'Soleira', peitoril: 'Peitoril', varanda: 'Churrasqueira', piso: 'Piso', area_servico: 'Área de serviço' };
     const leg = String(i.legenda || '').replace(/\s+/g, ' ').trim(), generico = !leg || /^obra( de \d{1,2}\/\d{1,2})?$/i.test(leg);
-    const tit = generico ? [CATN[i.cat] || 'Obra entregue', pn ? 'em ' + pn : ''].filter(Boolean).join(' ') : (leg.split(/[.!?]/)[0] || leg).slice(0, 70); // v360: título limpo (nada de "Obra de 16/11")
-    return { id: i.id, cat: i.cat || '', legenda: leg.slice(0, 220), t: tit, pedra: pid, obra: i.obraId || ('s' + diaDe(i.em || 0) + '|' + normaliza(leg).slice(0, 40)), em: i.em || 0 }; // fotos antigas sem obra: mesmo dia + mesma legenda = mesma obra
+    const tit = generico ? [CATN[i.cat] || 'Obra entregue', pid && pn ? 'em ' + pn : ''].filter(Boolean).join(' ') : (leg.split(/[.!?]/)[0] || leg).slice(0, 70); // v360: título limpo (nada de "Obra de 16/11")
+    return { id: i.id, cat: i.cat || '', legenda: leg.slice(0, 220), t: tit, pedra: pid, ig: i.ig || '', v: i.video ? 1 : 0, obra: i.obraId || ('s' + diaDe(i.em || 0) + '|' + normaliza(leg).slice(0, 40)), em: i.em || 0 }; // fotos antigas sem obra: mesmo dia + mesma legenda = mesma obra
   }).reverse();
 }
 async function siteCatalogo(env, ctx, url) {
@@ -42343,6 +42376,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__det399) { globalThis.__det399 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det399') || !(await travaEnvio(env, 'det399'))) return; await env.HR_KV.put('fix:det399', '1', { expirationTtl: 30 * 86400 }); await env.HR_KV.delete('det:pede'); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET399]', e.message))); } // v399: dono pediu para a Helena pedir as fotos de cada acabamento agora
     if (ctx && ctx.waitUntil && !globalThis.__det359) { globalThis.__det359 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det359') || !(await travaEnvio(env, 'det359'))) return; await env.HR_KV.put('fix:det359', '1', { expirationTtl: 30 * 86400 }); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET359]', e.message))); } // v359: começa a pedir as fotos ao Sr. Hangel agora
     if (ctx && ctx.waitUntil && !globalThis.__gar455) { globalThis.__gar455 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:gar510', 30)) await garSoleiraCancelar(env); })().catch(e => console.log('[GAR455]', e.message))); } // v455
+    if (ctx && ctx.waitUntil && !globalThis.__fix561) { globalThis.__fix561 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:ig561', 30)) await fix561Ig(env); })().catch(e => console.log('[FIX561]', e.message))); } // v561
     if (ctx && ctx.waitUntil && !globalThis.__fix374) { globalThis.__fix374 = 1; ctx.waitUntil(fix374Site(env).catch(e => console.log('[FIX374]', e.message))); } // v374
     if (ctx && ctx.waitUntil && globalThis.__fix365 !== 6) { globalThis.__fix365 = 6; ctx.waitUntil((async () => { // v365: as correções de hoje rodam já (não esperam a rotina)
       if (!(await env.HR_KV.get('fix:v365limpa')) && await travaEnvio(env, 'fix:v365limpa')) { await env.HR_KV.put('fix:v365limpa', '1', { expirationTtl: 60 * 86400 }); await fix365Limpa(env).catch(e => console.log('[FIX365]', e.message)); }
