@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0908">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>HR Projeto 2D</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#0a0908;color:#efe9dc;font-family:Outfit,system-ui,sans-serif;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+  #toastApp{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1e1a12;border:1px solid #c9a84c;color:#f0d78c;padding:12px 18px;border-radius:12px;font-size:15px;z-index:99999;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;text-align:center}
+  #toastApp.on{opacity:1}
+  #carregando{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:"Cormorant Garamond",serif;color:#f0d78c;font-size:28px}
+  #carregando img{width:84px;height:84px;border-radius:20px}
+  /* tablet: alvos de toque maiores */
+  @media (min-width:700px){
+    #hrDes .des-bt{min-height:48px;font-size:1rem}
+    #hrDes .des-ic{min-width:48px;min-height:48px;font-size:1.25rem}
+    #hrDes input,#hrDes select,#hrDes textarea{font-size:1.05rem!important}
+  }
+</style>
+</head>
+<body>
+<div id="carregando"><img src="icon-192.png" alt=""><div>HR Projeto 2D</div></div>
+<div id="toastApp"></div>
+<script>
+  // App próprio do Projeto 2D (tablet). Usa o mesmo módulo do sistema da HR (../app-desenho.js)
+  // e os mesmos dados deste aparelho: desenhos (hr_desenhos), orçamentos (hr_q) e a ligação com a Helena (hr_bot_cfg).
+  window.__desApp = true;
+  function toast(t){ var e=document.getElementById('toastApp'); e.textContent=t; e.classList.add('on'); clearTimeout(e._t); e._t=setTimeout(function(){e.classList.remove('on');},2600); }
+  function _getBotCfg(){ try { return JSON.parse(localStorage.getItem('hr_bot_cfg') || '{}'); } catch(e){ return {}; } }
+  function _botHeaders(){ var h={'Content-Type':'application/json'}, k=_getBotCfg().key; if(k) h['x-bot-key']=k; return h; }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
+</script>
+<script src="../app-desenho.js?v=554"></script>
+<script>
+  (function(){
+    var c=document.getElementById('carregando');
+    try { abrirDesenho(); } catch(e){ c.innerHTML='<div style="font-family:Outfit;font-size:16px;color:#f08a8a;padding:20px;text-align:center">Não consegui abrir o Projeto 2D: '+e.message+'</div>'; return; }
+    c.remove();
+  })();
+</script>
+</body>
+</html>
