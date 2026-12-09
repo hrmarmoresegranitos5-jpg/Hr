@@ -1482,10 +1482,10 @@ async function orcEnvIniciarFluxo(env, from, o, texto, forma) {
         : 'O pagamento fica para a entrega.'}`);
       if (forma === 'pix') await enviarPixCliente(env, from, novo);
       await pedirRecebimento(env, from, novo, pn);
-      await anotarNoHistorico(env, from, `[O cliente FECHOU o orçamento (R$ ${reais(valor)}) e escolheu ${forma === 'pix' ? 'pagar no Pix; o Pix já foi enviado pelo sistema' : 'pagar na entrega'}. Agora o bot pergunta entrega ou retirada e a localização. Não peça nota, não diga que alguém vai mandar o Pix depois.]`).catch(() => {});
+      await anotarNoHistorico(env, from, `[O cliente FECHOU o orçamento (R$ ${reais(valor)}) e escolheu ${forma === 'pix' ? 'pagar no Pix; o Pix já foi enviado pelo sistema' : 'pagar na entrega'}. Agora o bot pergunta entrega ou retirada e onde entregar (endereço ou ponto de referência; não exige localização). Não peça nota, não diga que alguém vai mandar o Pix depois.]`).catch(() => {});
     } else {
     await enviarComBotoes(env, from, `${o.valorPerguntado ? (pn ? pn + ', s' : 'S') + 'obre o pagamento:' : (pn ? pn + ', o' : 'O') + ' seu pedido está confirmado!'} ${novo.sinalOferta ? textoSinal(novo) + ' Como prefere?' : 'O pagamento será na entrega ou prefere fazer o Pix agora?'}`, botoesPagamento(novo));
-    await anotarNoHistorico(env, from, `[O cliente FECHOU o orçamento (R$ ${reais(valor)}). Agora o bot pergunta a forma de pagamento, depois entrega ou retirada e a localização. Não peça nota e não diga que vai "repassar".]`).catch(() => {});
+    await anotarNoHistorico(env, from, `[O cliente FECHOU o orçamento (R$ ${reais(valor)}). Agora o bot pergunta a forma de pagamento, depois entrega ou retirada e onde entregar (endereço ou ponto de referência; não exige localização). Não peça nota e não diga que vai "repassar".]`).catch(() => {});
     }
   } else if (!o.valorPerguntado) { // v79b: sem o valor, pergunta ao dono e segue assim que ele responder
     o.valorPerguntado = Date.now(); await env.HR_KV.put('orcenv:' + normalizarBR(from), JSON.stringify(o), { expirationTtl: 15 * 86400 });
@@ -8961,7 +8961,7 @@ async function tratarPosOrcamento(env, from, m) {
     && /\b(codigo|cod|pix|chave|copia e cola)\b/.test(msg) && /\b(manda|mande|envia|envie|reenvia|reenvie|outro|de novo|novamente|nao veio|nao chegou|cade|qual|passa|me da)\b/.test(msg)) {
     await reenviarPixCliente(env, from, ped);
     if (ped.etapa === 'recebimento') await enviarComBotoes(env, from, 'E sobre o seu pedido: prefere que a gente entregue ou vai retirar?', botoesRecebimento(ped));
-    else if (ped.etapa === 'localizacao') await enviar(env, from, 'E para a entrega, me envie a localização (clipe > Localização).');
+    else if (ped.etapa === 'localizacao') await enviar(env, from, 'E onde vai ser a entrega? Pode escrever o endereço ou um ponto de referência.');
     return true;
   }
   if (ped.etapa === 'recebimento') {
@@ -8970,7 +8970,7 @@ async function tratarPosOrcamento(env, from, m) {
     if (!ret && !ent) { await enviarComBotoes(env, from, 'Prefere que a gente entregue ou vai retirar?', botoesRecebimento(ped)); return true; }
     if (ret) { await finalizarRetirada(env, from, ped, primeiro); return true; }
     ped.entrega = ped.entrega === 'fora' ? 'fora' : 'cidade'; ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvar();
-    await enviar(env, from, MSG_PEDIR_LOCALIZACAO);
+    await pedirLocalEntrega(env, from, ped, primeiro);
     return true;
   }
 
@@ -8985,7 +8985,7 @@ async function tratarPosOrcamento(env, from, m) {
       }
       await salvar();
       if (ped.refPrevia) { ped.referencia = ped.refPrevia; await concluirReferencia(env, from, ped, primeiro, 'Localização recebida.'); return true; } // já escreveu a referência: não pergunta de novo
-      await enviar(env, from, 'Localização recebida. Qual o ponto de referência? Se puder, diga também quem vai receber.');
+      ped.referencia = ped.entrega.endereco || ped.entrega.nome || 'localização enviada'; await concluirReferencia(env, from, ped, primeiro, 'Localização recebida.'); // v561: não pede referência
       return true;
     }
     const temVia = !!texto && !texto.includes('?') && texto.length >= 8 && RE_VIAS_END.test(msg);
@@ -9002,20 +9002,19 @@ async function tratarPosOrcamento(env, from, m) {
       const refAntes = ped.refPrevia; delete ped.refPrevia;
       if (refAntes) { ped.referencia = refAntes; await salvar(); await concluirReferencia(env, from, ped, primeiro, 'Endereço anotado.'); return true; }
       if (RE_REF_END.test(msg)) { ped.referencia = texto.slice(0, 400); await salvar(); await concluirReferencia(env, from, ped, primeiro, 'Endereço anotado.'); return true; }
-      ped.etapa = 'referencia'; await salvar();
-      await enviar(env, from, 'Endereço anotado. Qual o ponto de referência? Se puder, diga também quem vai receber.');
+      ped.referencia = texto.slice(0, 400); await salvar(); await concluirReferencia(env, from, ped, primeiro, 'Endereço anotado.'); // v561: não pede referência de novo
       return true;
     }
-    // texto que parece só referência (sem endereço, sem pergunta) antes da localização: guarda e pede só a localização
-    if (texto && !ped.refPrevia && !texto.includes('?') && texto.length >= 5
-        && !/^(ok|sim|ta|certo|pode|blz|beleza|ja vou|vou enviar|ja mando|um momento|so um minuto)\b/.test(msg)) {
-      ped.refPrevia = texto.slice(0, 400); await salvar();
-      await enviar(env, from, 'Anotado. Agora envie a localização atual (clipe > Localização).');
+    // v561: ponto de referência escrito ("no açougue do Alex") já basta — o dono sabe onde é; não pede a localização
+    if (texto && !texto.includes('?') && texto.length >= 4
+        && !/^(ok|sim|ta|certo|pode|blz|beleza|ja vou|vou enviar|ja mando|um momento|so um minuto|entrega|entregar)\b/.test(msg)) {
+      ped.entrega = { endereco: texto.slice(0, 300) }; ped.referencia = texto.slice(0, 400); delete ped.refPrevia; await salvar();
+      await concluirReferencia(env, from, ped, primeiro, 'Anotado.');
       return true;
     }
     ped.tentLoc = (ped.tentLoc || 0) + 1;
     await salvar();
-    await enviar(env, from, 'Pode enviar a localização atual (clipe > Localização)? Se não conseguir, escreva o endereço completo.');
+    await enviar(env, from, 'Onde vai ser a entrega? Pode escrever o endereço ou um ponto de referência.');
     return true;
   }
 
@@ -9034,7 +9033,7 @@ async function concluirReferencia(env, from, ped, primeiro, abertura) {
   if (aguardandoPix(ped)) { await segurarPeloPix(env, from, ped, abertura); return; }
   if (ped.forma_pagto === 'entrega' && !ped.pago && !ped.trocoPerguntado) { await pedirTroco(env, from, ped, `${primeiro ? primeiro + ', r' : 'R'}ecebido.`); return; }
   ped.despachadoEm = Date.now(); await salvarPedido(env, ped);
-  await enviar(env, from, `${primeiro ? primeiro + ', r' : 'R'}ecebido. Vamos iniciar a produção e avisamos sobre a entrega. Obrigada!`);
+  await enviar(env, from, `${abertura && abertura.length > 24 ? abertura + ' ' : ''}${primeiro ? primeiro + ', r' : 'R'}ecebido. Vamos iniciar a produção e avisamos sobre a entrega. Obrigada!`);
   await despacharPedido(env, ped);
 }
 
@@ -9042,14 +9041,21 @@ const RE_VIAS_END = /\b(rua|avenida|av|travessa|bairro|povoado|fazenda|sitio|pra
 const RE_REF_END = /\b(perto|proximo|prox|ao lado|do lado|em frente|na frente|atras|esquina|referencia|igreja|escola|mercado|mercadinho|posto|padaria|farmacia|hospital|banco|praca|bar|loja|depois d[aoe]|antes d[aoe]|casa d[aoe])\b/;
 const RE_NAO_SABE_LOC = /\b(nao sei|nao consigo|nao to conseguindo|nao estou conseguindo|nao deu|nao tenho|nao acho|sem como|me ajuda|me ensina|nao entendi)\b|\bsem localizacao\b|\bcomo (eu )?(faco|mando|envio|se manda|manda|envia)\b/;
 const MSG_ENSINAR_LOC_ENTREGA = 'Sem problema! Para enviar a localização: no Android, toque no clipe; no iPhone, toque no +. Escolha "Localização" e depois "Enviar sua localização atual" (não use a de tempo real). Se preferir, escreva o endereço completo com um ponto de referência.';
-const MSG_PEDIR_LOCALIZACAO = 'Para a entrega, que é gratuita em Pilão Arcado (outras cidades a equipe combina), envie a sua localização atual: toque no clipe, escolha "Localização" e depois "Enviar sua localização atual". Se quiser adiantar, escreva antes o ponto de referência e quem vai receber.';
+const MSG_PEDIR_LOCALIZACAO = 'Onde vai ser a entrega? Pode escrever o endereço ou um ponto de referência.'; // v561: o dono conhece a cidade — não exige a localização do clipe
+// v561: endereço que o cliente já deu no cadastro (nome, CPF, endereço da obra): entrega lá, sem perguntar de novo
+async function endDoCadastro(env, from) { try { const o = await onbLer(env, from); const e = o && o.dados && String(o.dados.end || '').trim(); return e && e.length >= 6 ? e.slice(0, 300) : ''; } catch (_) { return ''; } }
+async function pedirLocalEntrega(env, from, ped, primeiro) {
+  const end = await endDoCadastro(env, from);
+  if (end) { ped.entrega = { endereco: end }; ped.referencia = ped.referencia || ''; await salvarPedido(env, ped); await concluirReferencia(env, from, ped, primeiro, 'A entrega vai ser no endereço que você passou (' + end + ').'); return; }
+  await enviar(env, from, MSG_PEDIR_LOCALIZACAO);
+}
 const botoesRecebimento = ped => [{ id: 'rec_ent|' + ped.id, titulo: 'Entrega' }, { id: 'rec_ret|' + ped.id, titulo: 'Retirar aqui' }];
 // depois do pagamento: se o cliente já disse como quer receber, segue; senão, pergunta uma única vez
 async function pedirRecebimento(env, from, ped, primeiro) {
   if (ped.entrega === 'retirada') { await finalizarRetirada(env, from, ped, primeiro); return; }
   if (['cidade', 'fora', 'entregar'].includes(ped.entrega)) {
     ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvarPedido(env, ped);
-    await enviar(env, from, MSG_PEDIR_LOCALIZACAO); return;
+    await pedirLocalEntrega(env, from, ped, primeiro); return;
   }
   ped.etapa = 'recebimento'; await salvarPedido(env, ped);
   await enviarComBotoes(env, from, 'Prefere que a gente entregue ou vai retirar na marmoraria?', botoesRecebimento(ped));
@@ -10141,7 +10147,8 @@ async function fechMsgCliente(env, num, pid, depoisModelo) {
   else if (ped.entrega === 'cidade') { ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvarPedido(env, ped); await enviar(env, num, 'Vou dar continuidade ao seu pedido por aqui. ' + MSG_PEDIR_LOCALIZACAO); }
   else if (!ped.entrega && fechTemInstalacao({ projeto: ped.projetoApp || '', material: ped.cor || '' }) && !/soleira|peitoril/i.test(String(ped.projetoApp || ''))) { // v532: serviço com instalação não pergunta "entrega ou retirada": a equipe vai até a obra
     ped.entrega = 'cidade'; ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvarPedido(env, ped);
-    await enviar(env, num, 'Vou dar continuidade ao seu pedido por aqui. Como o serviço tem instalação, a nossa equipe leva e instala na obra. Para chegarmos certinho, me mande a localização da obra: toque no clipe, escolha "Localização" e envie. Se não estiver na obra agora, pode mandar o ponto de referência por escrito.');
+    { const endC = await endDoCadastro(env, num); if (endC) { ped.entrega = { endereco: endC }; ped.referencia = endC; await salvarPedido(env, ped); await concluirReferencia(env, num, ped, nomeDeTratamento(ped.nome || ''), 'A equipe leva e instala no endereço da obra (' + endC + ').'); }
+      else await enviar(env, num, 'Vou dar continuidade ao seu pedido por aqui. Como o serviço tem instalação, a nossa equipe leva e instala na obra. Qual o endereço da obra ou um ponto de referência?'); } // v561
   }
   else await enviarComBotoes(env, num, 'Vou dar continuidade ao seu pedido por aqui. Prefere que a gente entregue ou vai retirar na marmoraria?', botoesRecebimento(ped));
   await anotarNoHistorico(env, num, `[Peças do pedido: ${pecasTxt(ped).replace(/\*/g, '').replace(/\n/g, '; ') || 'ver orçamento'}.] [O Sr. Hangel FECHOU o pedido${desc} (R$ ${reais(valor)}) com o cliente. Pagamento: ${FECH_FORMA_TXT[ped.fechDono]}${ped.fechDono === 'pix' ? '; a chave Pix já foi enviada, espere o comprovante' : ''}. Agora o bot pergunta entrega ou retirada. Não peça nota, não refaça orçamento.]`).catch(() => {});
@@ -11371,8 +11378,18 @@ async function onbContratoAceito(env, o, from) {
 async function onbRetomar(env, nome) {
   const alvo = tokensPedra(nome || ''); if (!alvo.length) return 'Diga o nome do cliente (ex.: seguir edna).';
   const l = await env.HR_KV.list({ prefix: ONB_C, limit: 200 }).catch(() => ({ keys: [] })), achados = [];
-  for (const k of l.keys) { const o = await onbLer(env, k.name.slice(ONB_C.length)); if (!o || ['fluxo', 'fim'].includes(o.etapa)) continue;
-    const t = new Set([...tokensPedra(o.nome || ''), ...tokensPedra((o.dados && o.dados.nome) || '')]); if (alvo.every(w => t.has(w))) achados.push(o); }
+  const emFluxo = [];
+  for (const k of l.keys) { const o = await onbLer(env, k.name.slice(ONB_C.length)); if (!o || o.etapa === 'fim') continue;
+    const t = new Set([...tokensPedra(o.nome || ''), ...tokensPedra((o.dados && o.dados.nome) || '')]); if (alvo.every(w => t.has(w))) (o.etapa === 'fluxo' ? emFluxo : achados).push(o); }
+  if (!achados.length && emFluxo.length === 1) { // v561: cadastro já fechado e o pedido parado esperando o local da entrega
+    const o = emFluxo[0], nm = (o.dados && o.dados.nome) || o.nome, id = await pedidoIdDoCliente(env, o.num), ped = id ? await lerPedido(env, id) : null;
+    if (ped && ped.etapa === 'localizacao') {
+      if (!(await janela24h(env, o.num))) return `${nm} não fala com a HR há mais de 24 h; peça para ela mandar qualquer mensagem.`;
+      const lugar = ped.refPrevia || (o.dados && o.dados.end) || '';
+      if (lugar) { ped.entrega = { endereco: String(lugar).slice(0, 300) }; ped.referencia = String(lugar).slice(0, 400); await salvarPedido(env, ped); await concluirReferencia(env, o.num, ped, nomeDeTratamento(nm), 'Anotado.'); return `Pronto: o pedido de ${nm} seguiu com a entrega em "${lugar}".`; }
+      await enviar(env, o.num, MSG_PEDIR_LOCALIZACAO); return `Perguntei a ${nm} onde vai ser a entrega.`;
+    }
+  }
   if (!achados.length) return `Não achei atendimento em andamento de "${nome}". Se o contrato já foi aceito, o pedido segue pela produção.`;
   if (achados.length > 1) return `Achei ${achados.length} atendimentos com "${nome}": ${achados.map(o => (o.dados && o.dados.nome) || o.nome).join(', ')}. Mande o nome completo.`;
   const o = achados[0], pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), nm = (o.dados && o.dados.nome) || o.nome;
