@@ -2736,8 +2736,11 @@ async function resumoMesTexto(env) {
 const CATS = {
   material: 'Material', mao_obra: 'Mão de obra', insumos: 'Insumos', fixo: 'Custo fixo',
   combustivel: 'Combustível', ferramentas: 'Ferramentas', prolabore: 'Pró-labore (retirada)', outros: 'Outros',
+  doacoes: 'Doações', // v544
 };
+const CATS_BASE = new Set(Object.keys(CATS)); // as que vêm no código; as criadas pela Helena ficam em cfg:cats_extra
 const CAT_REGEX = [
+  ['doacoes', /\bdoa[çc](?:[aã]o|[oõ]es)\b|\bdoei\b|\bdoamos\b|institui[çc][aã]o\b.*\b(?:amor|caridade|apoio|crian[çc]a)|caridade|\bong\b|\bdizimo\b|d[ií]zimo|oferta (?:da|na) igreja|ajuda (?:a|ao|para) (?:fam[ií]lia|institui)/i], // v544
   // gasto PESSOAL do dono / retirada: vem primeiro, para \"aluguel da minha casa\" não virar custo fixo da empresa
   ['prolabore', /pr[oó][\s-]*labore|\bretirada\b|\bretirei\b|\bpessoal\b|particular|minha\s+casa|aluguel\s+d[aeo]s?\s+(?:minha\s+|nossa\s+)?casa|meu\s+aluguel|casa\s+do\s+(?:sr|hangel)|despesa\s+de\s+casa|\bmeu\s+(?:cart[aã]o|carro|plano)/i],
   ['insumos', /disco\s*(de\s*)?corte|disco\s*diamantado|disco\s*(de\s*)?desbaste|lixa|rebolo|resina|talco|abrasivo|broca|pastilha|cola\b|silicone|espatula|espátula|massa\s*plastica|catalisador|serra\s*copo|l[aâ]mina|fio\s*diamantado|flap\b|polidor|boina|selante|ep[oó]xi|parafuso|bucha|fita\s*crepe|\bcera\b|impermeabilizante/i],
@@ -2809,7 +2812,49 @@ function extrairValor(t) {
 const RE_ENTRADA = /\bme\s+pag(?:ou|aram)\b|\b(recebi|recebemos|recebimento|entrou|entrada|vendi|vendemos|ganhei|caiu|depositou|depositaram|transferiu|transferiram)\b|\bpix\s+(?:de|do|da)\b/i;
 const RE_SAIDA = /\b(gastei|gastamos|gasto|paguei|pagamos|pago|comprei|compramos|despesa|saiu|sa[ií]da|pagamento|abasteci|quitei|liquidei|retirei|tirei)\b/i;
 
+// ── v544: CATEGORIAS NOVAS criadas pela Helena (cfg:cats_extra = { chave: { nome, palavras: [..] } }) ──
+const CATS_EXTRA_KEY = 'cfg:cats_extra';
+let __catsExtraEm = 0, __catsExtraRe = [];
+function catsAtualizarEnums() {
+  try { for (const t of FERRAMENTAS) { const c = t && t.input_schema && t.input_schema.properties && t.input_schema.properties.categoria; if (c && Array.isArray(c.enum) && c.enum.includes('material')) c.enum = Object.keys(CATS); } } catch (_) {}
+}
+async function catsExtraLer(env) { try { return JSON.parse((await env.HR_KV.get(CATS_EXTRA_KEY)) || '{}') || {}; } catch (_) { return {}; } }
+async function catsExtrasCarregar(env, forcar) {
+  if (!forcar && Date.now() - __catsExtraEm < 60000) return;
+  __catsExtraEm = Date.now();
+  const ex = await catsExtraLer(env);
+  for (const k of Object.keys(CATS)) if (!CATS_BASE.has(k) && !ex[k]) delete CATS[k];
+  __catsExtraRe = [];
+  for (const [k, v] of Object.entries(ex)) {
+    CATS[k] = v.nome;
+    const ws = (v.palavras || []).map(w => normaliza(w).replace(/[^a-z0-9 ]/g, '').trim()).filter(w => w.length >= 3);
+    if (ws.length) __catsExtraRe.push([k, new RegExp('\\b(?:' + ws.map(w => w.replace(/ /g, '\\s+')).join('|') + ')', 'i')]);
+  }
+  catsAtualizarEnums();
+}
+const catChave = nome => normaliza(nome).replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, '_').slice(0, 24);
+async function catCriar(env, nome, palavras) {
+  nome = String(nome || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (nome.length < 3) return { erro: true, texto: 'Nome da categoria muito curto. Pergunte ao Sr. Hangel o nome.' };
+  await catsExtrasCarregar(env, true);
+  const k = catChave(nome), ja = Object.keys(CATS).find(c => c === k || normaliza(CATS[c]) === normaliza(nome));
+  if (ja) return { texto: `A categoria "${CATS[ja]}" já existe (chave ${ja}). Use categoria="${ja}" no lançamento. Diga isso em uma frase.`, chave: ja };
+  if (Object.keys(CATS).length >= 30) return { erro: true, texto: 'Já existem 30 categorias; para criar outra, o Sr. Hangel precisa apagar uma (apagar categoria nome).' };
+  const ex = await catsExtraLer(env);
+  ex[k] = { nome, palavras: (Array.isArray(palavras) ? palavras : []).map(w => String(w).slice(0, 30)).slice(0, 12), criadaEm: dataBahia() };
+  await env.HR_KV.put(CATS_EXTRA_KEY, JSON.stringify(ex));
+  await catsExtrasCarregar(env, true);
+  return { texto: `Categoria "${nome}" criada (chave ${k}). Ela já aparece no app em Finanças (Gasto → Categoria) na próxima sincronização. Se havia um gasto esperando esta categoria, lance agora com categoria="${k}". Confirme em UMA frase.`, chave: k };
+}
+async function catApagar(env, nome) {
+  await catsExtrasCarregar(env, true);
+  const ex = await catsExtraLer(env), k = Object.keys(ex).find(c => c === catChave(nome) || normaliza(ex[c].nome) === normaliza(nome));
+  if (!k) return CATS_BASE.has(catChave(nome)) ? 'Essa categoria é do sistema e não pode ser apagada.' : `Não achei a categoria "${nome}" entre as criadas.`;
+  delete ex[k]; await env.HR_KV.put(CATS_EXTRA_KEY, JSON.stringify(ex)); await catsExtrasCarregar(env, true);
+  return `Categoria "${nome}" apagada. Os lançamentos antigos continuam com ela no app.`;
+}
 function categoriaDe(desc) {
+  for (const [c, re] of __catsExtraRe) if (re.test(desc)) return c; // v544: as criadas pela Helena primeiro (são mais específicas)
   for (const [c, re] of CAT_REGEX) if (re.test(desc)) return c;
   return 'outros';
 }
@@ -10987,6 +11032,10 @@ async function onbClienteMsg(env, from, m) {
   if (o.etapa === 'dados_conf' && m.type === 'text') { const t = normaliza(String(m.text?.body || ''));
     if (/^(sim|isso|ok|certo|esta certo|ta certo|tudo certo|correto|esta correto|confirmo|pode seguir|pode)\b/.test(t) && t.split(' ').length <= 5) return onbDadosConfirmados(env, o, from);
     o.etapa = 'dados'; await onbSalvar(env, o); } // mandou correção: volta a ler os dados
+  if (btn.startsWith('onb_fv|')) return onbFormaVista(env, o, from, btn.split('|')[2]); // v547
+  if (o.etapa === 'forma_vista' && m.type === 'text') { const t = normaliza(String(m.text?.body || '')); // v547: respondeu escrevendo
+    const esc = /dinheiro|especie|em maos|cash/.test(t) ? 'din' : /\b(agora|hoje|ja|já)\b/.test(t) && o.vistaPix ? 'pixagora' : /entrega|depois|instala/.test(t) && o.vistaPix ? 'pixent' : /\bpix\b/.test(t) ? (/\b(agora|hoje)\b/.test(t) ? 'pixagora' : /entrega|depois/.test(t) ? 'pixent' : 'pix') : '';
+    if (esc) return onbFormaVista(env, o, from, esc); }
   if (btn.startsWith('onb_cf|')) { o.formaPag = btn.split('|')[2]; await onbSalvar(env, o); await enviar(env, from, `Anotado: ${ONB_FP_TXT[o.formaPag]}. 👍`); await onbAvancar(env, o); return true; }
   if (!['dados', 'forma_cli'].includes(o.etapa)) return false;
   let texto = m.type === 'text' ? String(m.text?.body || '') : (m._texto || '');
@@ -11026,11 +11075,33 @@ async function onbDadosConfirmados(env, o, from) {
   return true;
 }
 // decide o próximo passo
+// v547: à vista → "dinheiro ou Pix?". Dinheiro: paga na entrega (o Sr. Hangel confia). Pix: "agora ou na entrega?".
+async function onbPerguntarVista(env, o, pixJa) {
+  const pn = nomeDeTratamento(o.dados.nome || o.nome);
+  if (!pixJa) { o.etapa = 'forma_vista'; await onbSalvar(env, o);
+    return enviarComBotoes(env, o.num, `${pn ? pn + ', v' : 'V'}ai pagar os R$ ${reais(o.orc.valor)} em *dinheiro* ou no *Pix*?`, [{ id: 'onb_fv|' + o.num + '|din', titulo: 'Dinheiro' }, { id: 'onb_fv|' + o.num + '|pix', titulo: 'Pix' }]); }
+  o.etapa = 'forma_vista'; o.vistaPix = 1; await onbSalvar(env, o);
+  return enviarComBotoes(env, o.num, 'Quer fazer o Pix *agora* ou *na entrega*?', [{ id: 'onb_fv|' + o.num + '|pixagora', titulo: 'Pix agora' }, { id: 'onb_fv|' + o.num + '|pixent', titulo: 'Pix na entrega' }]);
+}
+async function onbFormaVista(env, o, from, esc) {
+  if (o.etapa !== 'forma_vista') { await enviar(env, from, 'Já está anotado, obrigada! 😊'); return true; }
+  if (esc === 'pix') { await onbPerguntarVista(env, o, true); return true; }
+  const txt = { din: 'dinheiro na entrega', pixagora: 'Pix agora', pixent: 'Pix na entrega' }[esc]; if (!txt) return false;
+  const depois = !!o.depoisContrato;
+  o.fechForma = esc === 'pixagora' ? 'pix' : 'ent'; o.pagNota = txt; o.etapa = 'forma_cli'; delete o.vistaPix; await onbSalvar(env, o);
+  await enviar(env, from, esc === 'pixagora' ? `Combinado: Pix agora. 👍 ${depois ? 'Já te mando a chave.' : 'Te mando a chave junto com o contrato.'}` : `Combinado: ${txt}. 👍`);
+  await pontoAvisarDono(env, `💵 ${o.dados.nome || o.nome} vai pagar os R$ ${reais(o.orc.valor)} à vista: *${txt}*.`).catch(() => {});
+  await anotarNoHistorico(env, o.num, `[Forma de pagamento combinada: à vista, ${txt}.]`).catch(() => {});
+  if (depois) { await onbFechar(env, o); return true; }
+  await onbAvancar(env, o);
+  return true;
+}
 async function onbAvancar(env, o) {
   o = await onbLer(env, o.num) || o;
   if (!['dados_ok', 'forma_cli'].includes(o.etapa)) return;
   if (!o.orc || !o.orc.valor) return; // espera o dono dizer o orçamento/valor
   if (!o.formaPag) return; // espera o dono
+  if (o.formaPag === 'vista' && !o.fechForma && !o.pix) return onbPerguntarVista(env, o); // v547
   if (o.formaPag === '?') {
     if (o.etapa === 'forma_cli') return;
     o.etapa = 'forma_cli'; await onbSalvar(env, o);
@@ -11047,10 +11118,11 @@ async function onbAvancar(env, o) {
       return; } }
   o.etapa = 'pdf'; await onbSalvar(env, o);
   if (o.orc.qId || o.orc.orcNum) {
+    { const pn = nomeDeTratamento(o.dados.nome || o.nome); await enviar(env, o.num, `Perfeito${pn ? ', ' + pn : ''}! Estou preparando o seu orçamento com os seus dados e o contrato. Em poucos minutos te mando por aqui. 📄`).catch(() => {}); } // v547: antes ficava em silêncio
     await confEnfileirar(env, { tipo: 'orc_completar', orcId: o.orc.qId, orcNum: o.orc.orcNum, cliente: o.dados.nome || o.nome, tel: o.num.replace(/^55/, ''), cpf: o.dados.cpf ? cpfFmt(o.dados.cpf) : '', end: o.dados.end || '', cidade: o.dados.cidade || '', formaPag: o.formaPag === 'prazo' ? 'parcelado' : 'vista' });
     for (const kk of [o.orc.orcNum, o.orc.qId ? 'id' + o.orc.qId : ''].filter(Boolean)) await env.HR_KV.put('onb:pdf:' + kk, o.num, { expirationTtl: 2 * 86400 });
     o.pdfPedidoEm = Date.now(); await onbSalvar(env, o);
-    if (!(await confAppAberto(env))) await pontoAvisarDono(env, `📄 Para refazer o PDF de *${o.dados.nome || o.nome}* com os dados completos, *abra o app* (ele faz sozinho). Se não abrir em 20 min, eu mando o contrato e sigo assim mesmo.`).catch(() => {});
+    if (!(await confAppAberto(env))) await pontoAvisarDono(env, `📄 Para refazer o PDF de *${o.dados.nome || o.nome}* com os dados completos, *abra o app* (ele faz sozinho). Se não abrir em 8 min, eu mando o contrato e sigo assim mesmo.`).catch(() => {});
   } else await onbContrato(env, o);
 }
 // o app refez o PDF (orcpdf/guardar) → manda ao cliente e segue
@@ -11088,7 +11160,7 @@ async function onbRotina(env) {
       await enviar(env, o.num, txt).catch(() => {});
       continue;
     }
-    if (o && o.etapa === 'pdf' && o.pdfPedidoEm && Date.now() - o.pdfPedidoEm > 20 * 60000 && await travaLonga(env, 'onbpdf:' + ultimos8(o.num) + ':' + o.pdfPedidoEm, 6 * 3600000)) { /* v541: contrato uma vez só */ if (o.orc.orcNum) await env.HR_KV.delete('onb:pdf:' + o.orc.orcNum); if (o.orc.qId) await env.HR_KV.delete('onb:pdf:id' + o.orc.qId); await onbContrato(env, o); await pontoAvisarDono(env, `📄 O app não refez o PDF de ${o.nome} (fechado?). Mandei o contrato e segui.`).catch(() => {}); }
+    if (o && o.etapa === 'pdf' && o.pdfPedidoEm && Date.now() - o.pdfPedidoEm > 8 * 60000 && await travaLonga(env, 'onbpdf:' + ultimos8(o.num) + ':' + o.pdfPedidoEm, 6 * 3600000)) { /* v541: contrato uma vez só */ if (o.orc.orcNum) await env.HR_KV.delete('onb:pdf:' + o.orc.orcNum); if (o.orc.qId) await env.HR_KV.delete('onb:pdf:id' + o.orc.qId); await onbContrato(env, o); await pontoAvisarDono(env, `📄 O app não refez o PDF de ${o.nome} (fechado?). Mandei o contrato e segui.`).catch(() => {}); }
     if (o && o.etapa === 'dados' && o.pediuEm && Date.now() - o.pediuEm > 24 * 3600000 && !o.lembrou) { o.lembrou = 1; await onbSalvar(env, o); if (await travaLonga(env, 'onb24:' + ultimos8(o.num), 3 * 86400000) && await janela24h(env, o.num)) await enviar(env, o.num, `${nomeDeTratamento(o.nome) ? nomeDeTratamento(o.nome) + ', p' : 'P'}assando para lembrar: ${ONB_PEDE.charAt(0).toLowerCase() + ONB_PEDE.slice(1)}`).catch(() => {}); }
   }
 }
@@ -11218,7 +11290,31 @@ async function onbContratoAceito(env, o, from) {
   const pn = nomeDeTratamento(o.dados.nome || o.nome);
   await enviar(env, from, `Contrato aceito, obrigada${pn ? ', ' + pn : ''}! ✅ Fica registrado em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}.`);
   await pontoAvisarDono(env, `✍️ *${o.dados.nome || o.nome}* aceitou o contrato ${ct.n || ''} pelo WhatsApp.`).catch(() => {});
-  o.etapa = 'fluxo'; await onbSalvar(env, o);
+  if (o.formaPag === 'vista' && !o.fechForma && !o.pix) { o.depoisContrato = 1; await onbSalvar(env, o); await onbPerguntarVista(env, o); return true; } // v547: falta saber dinheiro/Pix
+  return onbFechar(env, o);
+}
+// v548: DESTRAVAR um atendimento de fechamento parado ("seguir edna", "destravar o atendimento da Edna")
+async function onbRetomar(env, nome) {
+  const alvo = tokensPedra(nome || ''); if (!alvo.length) return 'Diga o nome do cliente (ex.: seguir edna).';
+  const l = await env.HR_KV.list({ prefix: ONB_C, limit: 200 }).catch(() => ({ keys: [] })), achados = [];
+  for (const k of l.keys) { const o = await onbLer(env, k.name.slice(ONB_C.length)); if (!o || ['fluxo', 'fim'].includes(o.etapa)) continue;
+    const t = new Set([...tokensPedra(o.nome || ''), ...tokensPedra((o.dados && o.dados.nome) || '')]); if (alvo.every(w => t.has(w))) achados.push(o); }
+  if (!achados.length) return `Não achei atendimento em andamento de "${nome}". Se o contrato já foi aceito, o pedido segue pela produção.`;
+  if (achados.length > 1) return `Achei ${achados.length} atendimentos com "${nome}": ${achados.map(o => (o.dados && o.dados.nome) || o.nome).join(', ')}. Mande o nome completo.`;
+  const o = achados[0], pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), nm = (o.dados && o.dados.nome) || o.nome;
+  if (!(await janela24h(env, o.num))) return `${nm} não fala com a HR há mais de 24 h; a Meta só deixa mandar modelo aprovado. Peça para ela mandar qualquer mensagem (ou mande do seu WhatsApp: wa.me/${o.num}) e eu sigo de onde parou (etapa: ${o.etapa}).`;
+  if (o.etapa === 'pdf') { await onbContrato(env, o); return `Pronto: mandei o contrato a ${nm} sem esperar o app refazer o PDF. Quando ela tocar em *Li e concordo*, sigo com o pagamento.`; }
+  if (o.etapa === 'forma_vista') { await onbPerguntarVista(env, o, !!o.vistaPix); return `Perguntei de novo a ${nm} como ela vai pagar (dinheiro ou Pix).`; }
+  if (o.etapa === 'forma_cli' || o.etapa === 'dados_ok') { if (o.formaPag && o.formaPag !== '?') { o.etapa = 'forma_cli'; await onbSalvar(env, o); await onbAvancar(env, o); return `Segui o atendimento de ${nm} (forma: ${ONB_FP_TXT[o.formaPag] || o.formaPag}).`; }
+    o.etapa = 'dados_ok'; await onbSalvar(env, o); await onbAvancar(env, o); return `Perguntei de novo a ${nm} como ela prefere pagar.`; }
+  if (o.etapa === 'contrato') { o.etapa = 'pdf'; await onbSalvar(env, o); await onbContrato(env, o); return `Mandei o contrato de novo a ${nm}; falta ela tocar em *Li e concordo*.`; }
+  if (o.etapa === 'dados_conf') { await enviar(env, o.num, `Oi${pn ? ', ' + pn : ''}! Ficou faltando só você confirmar se os seus dados estão certos: é só responder *sim* ou me dizer o que corrigir. 😊`); return `Lembrei ${nm} de confirmar os dados.`; }
+  if (o.etapa === 'dados') { await enviar(env, o.num, `Oi${pn ? ', ' + pn : ''}! Para eu seguir com o seu pedido, me mande o seu nome completo, CPF e o endereço da obra. 😊`); return `Pedi de novo os dados a ${nm}.`; }
+  return `${nm} está na etapa "${o.etapa}"; essa eu não consigo destravar por aqui.`;
+}
+async function onbFechar(env, o) {
+  o.etapa = 'fluxo'; delete o.depoisContrato; await onbSalvar(env, o);
+  let ct = {}; try { ct = JSON.parse((await env.HR_KV.get('contrato:' + o.num)) || '{}'); } catch (_) {}
   // segue o fechamento: pagamento, entrega/retirada, ficha ao Fabrício, Gibson…
   const c = { fonte: 'app', qId: o.orc.qId || '', orcNum: o.orc.orcNum || '', nome: o.dados.nome || o.nome, valor: o.orc.valor || 0, tel: o.num, projeto: o.orc.projeto || '', material: o.orc.material || '' };
   const forma = o.formaPag === 'boleto' ? (o.entradaPaga ? 'din' : 'pix') : o.fechForma || (o.pix || o.formaPag === 'vista' ? 'pix' : 'ent');
@@ -12566,6 +12662,59 @@ async function resumoSemanaTexto(env) {
     ...(devem.length ? ['*Quem está devendo:*', ...devem.slice(0, 6).map(o => `• ${o.x.cliente} — R$ ${reais(o.sd)}`), `Total a receber: R$ ${reais(devem.reduce((t, o) => t + o.sd, 0))}`, ''] : []),
     ...(garV.length ? [`🛡️ Garantias vencendo em 30 dias: ${garV.map(g => g.cliente.split(' ')[0]).join(', ')}`] : []),
     '_Mande "desempenho" para ver a equipe e "lucro" para o lucro do mês._'].join('\n');
+}
+// ── v544: ORÇAMENTO DE DOAÇÕES ─────────────────────────────────────────────────────────────────
+// Quanto a HR pode doar no mês = PERCENTUAL (padrão 2%, o Sr. Hangel muda) do RESULTADO DO CAIXA do mês anterior
+// (entradas − saídas da empresa; não contam retiradas/pró-labore nem as próprias doações). Mês anterior no prejuízo → 0.
+// Também olha o mês atual: se o caixa deste mês está negativo, avisa para segurar. Doado = gastos com categoria doacoes.
+const DOA_KEY = 'cfg:doacoes';
+async function doaConf(env) { try { const c = JSON.parse((await env.HR_KV.get(DOA_KEY)) || '{}') || {}; return { pct: Number.isFinite(+c.pct) && +c.pct >= 0 ? +c.pct : 2, teto: +c.teto > 0 ? +c.teto : 0 }; } catch (_) { return { pct: 2, teto: 0 }; } }
+// cat pode vir como chave (doacoes) ou como rótulo (Doações), conforme a origem do lançamento
+const ehDoacao = r => r.type === 'out' && (/^doa[cç]/i.test(normaliza(r.cat || '')) || categoriaDe(r.desc || '') === 'doacoes');
+const ehRetirada = r => r.type === 'out' && (/pro.?labore|retirada/i.test(normaliza(r.cat || '')) || r.isProLabore || /pr[oó].?labore|\bretirada\b/i.test(r.desc || ''));
+async function doaMes(env, mes) { // { ent, sai, res, doado, doacoes[] } do mês AAAA-MM
+  const ult = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5), 0)).toISOString().slice(0, 10), hj = dataBahia();
+  const u = await lancamentosUnificados(env, mes + '-01', ult < hj ? ult : hj);
+  let ent = 0, sai = 0, doado = 0; const doacoes = [];
+  for (const r of u.itens) { if (String(r.date || '').slice(0, 7) !== mes) continue;
+    if (r.type === 'in') ent += r.value; else if (ehDoacao(r)) { doado += r.value; doacoes.push(r); } else if (!ehRetirada(r)) sai += r.value; }
+  return { ent: livR2(ent), sai: livR2(sai), res: livR2(ent - sai), doado: livR2(doado), doacoes };
+}
+const mesAnt = m => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 2, 1)); return d.toISOString().slice(0, 7); };
+const nomeMes = m => NOMES_MES[+m.slice(5) - 1];
+async function doaCalcular(env) {
+  const c = await doaConf(env), mes = dataBahia().slice(0, 7), ant = mesAnt(mes);
+  const [a, h] = await Promise.all([doaMes(env, ant), doaMes(env, mes)]);
+  let limite = a.res > 0 ? livR2(a.res * c.pct / 100) : 0;
+  if (c.teto && limite > c.teto) limite = c.teto;
+  return { c, mes, ant, a, h, limite, disp: livR2(Math.max(0, limite - h.doado)), passou: livR2(Math.max(0, h.doado - limite)) };
+}
+async function doaTexto(env) {
+  const d = await doaCalcular(env), r = v => 'R$ ' + reais(v);
+  const L = [`❤️ *Doações da HR · ${nomeMes(d.mes)}*`, ''];
+  if (d.a.res <= 0) L.push(`Em ${nomeMes(d.ant)} o caixa da empresa fechou ${d.a.res < 0 ? 'no negativo' : 'zerado'} (entrou ${r(d.a.ent)}, saiu ${r(d.a.sai)}). Pela regra, *este mês não sobra para doação*; o que doar sai do caixa que já está apertado.`);
+  else L.push(`Sobrou no caixa de ${nomeMes(d.ant)}: *${r(d.a.res)}* (entrou ${r(d.a.ent)} · saiu ${r(d.a.sai)}, sem contar retiradas).`, `Regra: ${String(d.c.pct).replace('.', ',')}% do que sobrou${d.c.teto ? `, no máximo ${r(d.c.teto)}` : ''} → *pode doar até ${r(d.limite)} este mês*.`);
+  L.push('', `Já doado em ${nomeMes(d.mes)}: ${r(d.h.doado)}${d.h.doacoes.length ? '\n' + d.h.doacoes.slice(0, 6).map(x => `• ${dataBR(x.date).slice(0, 5)} ${x.desc} — ${r(x.value)}`).join('\n') : ''}`);
+  L.push(d.passou > 0 ? `⚠️ *Passou ${r(d.passou)} do combinado* para este mês.` : `✅ *Ainda dá para doar: ${r(d.disp)}*`);
+  if (d.h.res < 0) L.push('', `Atenção: o caixa de ${nomeMes(d.mes)} está em ${r(d.h.res)} até hoje. Se puder, segure as doações até entrar dinheiro.`);
+  L.push('', `_Para mudar a regra: "doações 3%" ou "doações no máximo 200"._`);
+  return L.join('\n');
+}
+async function doaComando(env, from, msg) {
+  if (!/^(doacoes?|quanto (posso|consigo|da para|dá pra|da pra) doar|orcamento de doacoes?|limite de doacoes?)(\b.*)?$/.test(msg)) return false;
+  const pct = msg.match(/(\d{1,2}(?:[.,]\d+)?)\s*%/), teto = msg.match(/(?:maximo|teto|limite)\s*(?:de\s*)?(?:r\$\s*)?(\d+(?:[.,]\d+)?)/);
+  if (pct || teto) {
+    const c = await doaConf(env);
+    if (pct) c.pct = Math.min(50, +pct[1].replace(',', '.'));
+    if (teto) c.teto = +teto[1].replace(',', '.');
+    if (/sem (teto|maximo|limite)/.test(msg)) c.teto = 0;
+    await env.HR_KV.put(DOA_KEY, JSON.stringify(c));
+  }
+  await enviar(env, from, await doaTexto(env));
+  return true;
+}
+async function doaAvisoLancamento(env) { // frase curta depois de lançar uma doação
+  try { const d = await doaCalcular(env); return d.passou > 0 ? `Com esta, as doações de ${nomeMes(d.mes)} passaram R$ ${reais(d.passou)} do limite do mês (R$ ${reais(d.limite)}).` : `Ainda dá para doar R$ ${reais(d.disp)} este mês (limite R$ ${reais(d.limite)}).`; } catch (_) { return ''; }
 }
 // ── lucro do mês (estimativa: valor fechado − custo da pedra; e o caixa do mês) ──
 async function lucroTexto(env, mes) {
@@ -18223,6 +18372,12 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
   if (nome === 'consultar_entregas_pagamentos') return await livFerramentaConsultar(env, a);
   if (nome === 'pdf_saldo_cliente') return await pdfSaldoCliente(env, from, a); // v322
 
+  if (nome === 'criar_categoria') return await catCriar(env, a.nome, a.palavras);
+  if (nome === 'destravar_atendimento') return { texto: (await onbRetomar(env, a.cliente)) + ' [Repasse isso ao Sr. Hangel em uma frase.]' };
+  if (nome === 'consultar_doacoes') {
+    if (Number.isFinite(+a.percentual) || Number.isFinite(+a.teto)) { const c = await doaConf(env); if (Number.isFinite(+a.percentual) && a.percentual !== undefined) c.pct = Math.min(50, Math.max(0, +a.percentual)); if (Number.isFinite(+a.teto) && a.teto !== undefined) c.teto = Math.max(0, +a.teto); await env.HR_KV.put(DOA_KEY, JSON.stringify(c)); }
+    return { texto: (await doaTexto(env)) + '\n\n[Repasse este texto ao Sr. Hangel como está.]' };
+  }
   if (nome === 'lancar_financeiro') {
     const valor = Math.round(Number(a.valor) * 100) / 100;
     if (!['in', 'out'].includes(a.tipo) || !(valor > 0)) return { erro: true, texto: 'Tipo ou valor inválido.' };
@@ -18235,6 +18390,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
       const pl = await avisoRetiradaPL(env, valor);
       if (pl) avisoPL = ' ' + pl;
     }
+    if (cat === 'doacoes') { const dz = await doaAvisoLancamento(env); if (dz) avisoPL = ' ' + dz; } // v544
     return { texto: 'Lançamento registrado. A confirmação com os detalhes já foi enviada ao Sr. Hangel.' + (avisoPL ? avisoPL + ' Em UMA frase, avise o Sr. Hangel disso.' : ' Responda apenas OK.'), nota: `lançamento ${a.tipo === 'in' ? 'entrada' : 'gasto'} R$ ${reais(valor)} (${desc})` };
   }
 
@@ -18820,7 +18976,7 @@ async function responderAgente(env, from, bruto, F, voz) {
       `- BUSQUE ANTES DE RESPONDER: você conhece o app do Sr. Hangel inteiro pelas ferramentas (histórico de orçamentos, livro de entregas e pagamentos, produção e pontos, finanças, agenda, conversas). Pedido vago ("o do Jailton", "aquele da cozinha", "o PDF do restante") = procure com as ferramentas de consulta primeiro e só pergunte o que não achar. NUNCA mande o Sr. Hangel fazer no app algo que uma ferramenta sua faz (PDF do saldo: pdf_saldo_cliente; pagamento com valor errado ou que precisa apagar, mesmo já no app: corrigir_pagamento_cliente; o último lançamento: corrigir_ultimo_lancamento — os dois corrigem também o que já está no app).`,
       `- VOZ: você FALA por áudio (a sua resposta vira áudio com a sua voz quando ele manda áudio ou pede para ouvir a sua voz). NUNCA diga que não consegue falar em áudio ou que só escreve.`,
       `- LANÇAMENTOS (lancar_financeiro): qualquer relato de pagamento, compra, gasto ou recebimento (\"paguei\", \"gastei\", \"comprei\", \"abasteci\", \"saiu\", \"o João pagou\", \"entrou\", \"recebi\") JÁ É pedido para anotar: execute, sem perguntar se deve anotar. Descrição curta e limpa, só o que foi (\"Aluguel da casa\", nunca a frase inteira nem instruções como \"descontar...\"). Categorias: ${Object.entries(CATS).map(([k, v]) => `${k} = ${v}`).join('; ')}. GASTO PESSOAL do Sr. Hangel (aluguel da casa dele, conta pessoal) ou frase com \"descontar/abater do meu pró-labore\" ou \"retirada\" = categoria prolabore, NUNCA custo fixo da empresa. Mais de um gasto na mesma mensagem = uma chamada por item. Se ele citar quantidade e preço (\"2 sacos de cimento por 150\"), o valor é o TOTAL pago, não a quantidade. Se ele corrigir o que acabou de ser lançado (\"era 600\", \"muda para pró-labore\", \"foi ontem\", \"era entrada\") use corrigir_ultimo_lancamento; para apagar use desfazer_ultimo_lancamento. Só pergunte se faltar o valor ou se for realmente impossível saber se é entrada ou saída. Perguntas sobre finanças, boletos, agenda, orçamentos já existentes e leads você responde com os dados.`,
-      `- LIVRO DE ENTREGAS E PAGAMENTOS: quando o Sr. Hangel disser que ENTREGOU um serviço, que um cliente PAGOU (valor, forma e data) ou informar o TELEFONE de um cliente, CHAME registrar_entrega_pagamento para ficar salvo de forma permanente (se for dinheiro novo que entrou, chame também lancar_financeiro). Para perguntas sobre datas de entrega, formas de pagamento, quem ainda deve ou saldo, use o LIVRO acima ou consultar_entregas_pagamentos. Nunca diga que não tem onde guardar essas informações. O telefone salvo no livro é usado automaticamente na cobrança; se faltar telefone, peça UMA vez e grave com registrar_entrega_pagamento.`,
+      `- LIVRO DE ENTREGAS E PAGAMENTOS: quando o Sr. Hangel disser que ENTREGOU um serviço, que um cliente PAGOU (valor, forma e data) ou informar o TELEFONE de um cliente, CHAME registrar_entrega_pagamento para ficar salvo de forma permanente (se for dinheiro novo que entrou, chame também lancar_financeiro). Para perguntas sobre datas de entrega, formas de pagamento, quem ainda deve ou saldo, use o LIVRO acima ou consultar_entregas_pagamentos. MULTA E JUROS (v542): o saldo de serviço entregue vence no dia da entrega; quando o registro do livro trouxer multa_e_juros_hoje, ao falar do saldo diga também os dias de atraso, a multa, os juros e o saldo com multa e juros de hoje, exatamente como estão no livro (nunca recalcule nem invente percentual). Se ele perguntar "e os juros e multa?", responda com esses números. VALOR DO ORÇAMENTO x VALOR DO LIVRO (v546): se o orçamento do cliente mostrar um valor MENOR que o valor total do livro, normalmente o orçamento é o preço À VISTA (com desconto) e o livro é o preço CHEIO (a prazo/cartão), que vale porque o cliente não pagou à vista ou quebrou o combinado. O valor do LIVRO é o oficial para saldo, multa e juros. Nunca mostre os dois valores soltos: diga em uma frase, por exemplo "o orçamento era R$ X à vista; como não foi pago à vista, vale o preço cheio de R$ Y". Se a diferença não for essa (livro menor que o orçamento, ou diferença fora de uns 5% a 25%), mostre os dois e pergunte ao Sr. Hangel qual vale. Para ver todos os serviços em atraso com multa e juros, ele escreve *atrasados*; a cada alguns dias a Helena pergunta a ele se manda o aviso a cada cliente (nunca manda sozinha). CATEGORIAS E DOAÇÕES (v544): doação (ex.: "doei 54,99 para a Instituição Doe com Amor") é gasto com categoria doacoes; lance direto, sem pedir confirmação de novo se ele já confirmou. Se ele quiser uma categoria que não existe, use criar_categoria e depois lance. Para "quanto posso doar?" use consultar_doacoes. Nunca diga que não tem onde guardar essas informações. O telefone salvo no livro é usado automaticamente na cobrança; se faltar telefone, peça UMA vez e grave com registrar_entrega_pagamento.`,
       `- QUEM É "ELA", "ELE", "ESSE CLIENTE", "ESSE SERVIÇO": é o cliente da mensagem que ele citou (vem como [O Sr. Hangel respondeu em cima desta mensagem do bot: …]) ou, sem citação, o do assunto MAIS RECENTE do histórico (inclusive [Aviso do bot…] e o que o bot acabou de responder). Nunca use um cliente de assunto mais antigo. Se ficar entre dois, pergunte citando os dois nomes. Valor e serviço que o bot acabou de calcular ("calculei: R$ …") valem para link, Pix, PDF e cobrança sem perguntar de novo. Se ele corrigir o nome do cliente, corrija o MESMO pedido/orçamento (não crie outro com o nome antigo) e diga qual ficou.`,
       `- VALOR/ORÇAMENTO DE UM CLIENTE (v49): antes de perguntar o valor ao Sr. Hangel, e antes de dizer que não encontrou um orçamento, chame consultar_historico_cliente com o nome do cliente (o da mensagem citada ou do assunto). Ela traz o número (ORC-…), o valor À VISTA e o valor A PRAZO. Se ele pedir "a prazo", use o valor a prazo; se a prazo não vier no histórico, diga isso e pergunte. Nunca afirme "não encontrei" sem ter consultado nesta mesma resposta.`,
       `- O APP INTEIRO (v340): você enxerga TODOS os orçamentos de todos os tempos (rascunho, aguardando, aceito, entregue, concluído, perdido), as peças e medidas de cada ambiente, a agenda, o contrato, os pagamentos do livro e a produção. Para qualquer pergunta sobre serviço/orçamento/cliente/valor/período chame buscar_no_app; para detalhes de um serviço chame detalhe_no_app. Os DADOS DO APP acima podem estar cortados: na dúvida, BUSQUE. Nunca responda "não encontrei" sem ter buscado.`,
@@ -24053,17 +24209,118 @@ async function livRegistrar(env, a) {
   return { r, criado, addPag };
 }
 function livPagsTxt(r) { return (r.pagamentos || []).map(p => `${dataBR(p.data)} R$ ${reais(p.valor)} (${p.forma}${p.obs ? ', ' + p.obs : ''})`).join('; '); }
-function livLinha(r) {
+// v542: MULTA E JUROS do saldo em atraso. O saldo vence no dia da entrega (contrato: "inclusive o saldo do dia da instalação").
+//   Multa 2% e juros 1% a.m. (cbConfEncargos), carência do livro = livConfAtraso (contrato: nenhuma): multa única sobre o saldo de HOJE;
+//   juros pro rata dia a dia sobre o saldo que estava em aberto em cada dia (pagamento parcial depois da entrega diminui os juros dali em diante).
+function livEncargos(r, conf, hojeISO) {
+  const s = livSaldo(r);
+  if (!(s > 0.009) || !r.entregaEm || !conf) return null;
+  const hoje = hojeISO || dataBahia(), venc = r.entregaEm, dias = cbDiasEntre(venc, hoje);
+  const base = { venc, dias, carencia: conf.carencia, multa: 0, juros: 0, diasJuros: 0, total: s, multaPct: conf.multaPct, jurosMes: conf.jurosMes };
+  if (dias <= conf.carencia) return base;
+  const pags = (r.pagamentos || []).map(p => ({ d: String(p.data || '').slice(0, 10), v: Number(p.valor) || 0 }));
+  const valor = Number(r.valor) || 0, taxaDia = conf.jurosMes / 100 / 30;
+  let juros = 0;
+  for (let d = conf.carencia + 1; d <= dias; d++) { // cada dia de juros usa o saldo do fim do dia anterior
+    const ontem = cbSomaDias(venc, d - 1);
+    const saldoDia = Math.max(0, valor - pags.filter(p => p.d && p.d <= ontem).reduce((t, p) => t + p.v, 0));
+    juros += saldoDia * taxaDia;
+  }
+  const multa = livR2(s * conf.multaPct / 100); juros = livR2(juros);
+  return { ...base, multa, juros, diasJuros: dias - conf.carencia, total: livR2(s + multa + juros) };
+}
+// v543: o livro segue o CONTRATO (multa e juros a partir do dia seguinte ao vencimento, sem carência). Ajuste: ATRASO_CARENCIA_DIAS.
+const livConfAtraso = env => ({ ...cbConfEncargos(env), carencia: Math.round(cbNumEnv(env && env.ATRASO_CARENCIA_DIAS, 0)) });
+function livEncTxt(e) {
+  if (!e) return '';
+  if (!(e.multa + e.juros > 0)) return e.dias >= 0 ? ` | multa e juros: ainda não (saldo venceu na entrega, ${e.dias} dia(s); carência de ${e.carencia} dia(s))` : '';
+  return ` | atraso: ${e.dias} dias desde a entrega (${dataBR(e.venc)}) | multa ${cbPct(e.multaPct)}%: R$ ${reais(e.multa)} | juros ${cbPct(e.jurosMes)}% a.m. (${e.diasJuros} dias, sobre o saldo de cada dia): R$ ${reais(e.juros)} | SALDO COM MULTA E JUROS HOJE: R$ ${reais(e.total)}`;
+}
+// ── v543: REGISTRO DE SERVIÇOS EM ATRASO (livro) ──────────────────────────────────────────────
+// Todo serviço ENTREGUE com saldo vira atraso no dia seguinte à entrega e passa a contar multa e juros (livEncargos).
+// A Helena NÃO manda nada sozinha ao cliente: a cada ATRASO_LEMBRETE_DIAS (padrão 5) ela pergunta ao Sr. Hangel,
+// com o valor de hoje, se manda o aviso [Mandar aviso] [Agora não] [Parar avisos]. Cada aviso mandado fica gravado no registro
+// (r.atrasoAvisos: data e valor). Quem já está no A Receber do app ou numa cobrança profissional aberta fica de fora
+// dos lembretes (esses já têm a régua de cobrança deles) e aparece só na lista *atrasados*.
+const livAtrasoIntervalo = env => Math.max(1, Math.round(cbNumEnv(env && env.ATRASO_LEMBRETE_DIAS, 5)));
+const livNomeChave = n => normaliza(n || '').split(' ').filter(Boolean).slice(0, 2).join(' ');
+async function livCuidadosAtraso(env) { // quem já tem outra régua de cobrança cuidando
+  const rec = { nomes: new Set(), tels: new Set() }, cb = { nomes: new Set(), tels: new Set() };
+  try { const hj = dataBahia(); for (const it of ((await recLerItens(env)).itens || [])) { if (recCalc(it, hj).rest <= 0.005) continue; rec.nomes.add(livNomeChave(it.cliente)); if (it.tel) rec.tels.add(ultimos8(it.tel)); } } catch (_) {}
+  try { if (cbAtivo(env)) for (const c of await cbAll(env, "SELECT cliente_nome, cliente_numero FROM cobrancas WHERE status IN ('aguardando_aprovacao', 'aprovada', 'aguardando_pagamento', 'pix_expirado', 'enviada', 'parcial') LIMIT 300")) { cb.nomes.add(livNomeChave(c.cliente_nome)); if (c.cliente_numero) cb.tels.add(ultimos8(c.cliente_numero)); } } catch (_) {}
+  return { rec, cb };
+}
+function livCuidadoDe(r, cu) {
+  const nk = livNomeChave(r.cliente), t8 = r.tel ? ultimos8(r.tel) : '';
+  if (cu.rec.nomes.has(nk) || (t8 && cu.rec.tels.has(t8))) return 'a_receber';
+  if (cu.cb.nomes.has(nk) || (t8 && cu.cb.tels.has(t8))) return 'cobranca';
+  return null;
+}
+async function livAtrasados(env) {
+  const conf = livConfAtraso(env), hj = dataBahia(), cu = await livCuidadosAtraso(env);
+  return (await livTodos(env)).map(r => ({ r, e: livEncargos(r, conf, hj) })).filter(x => x.e && x.e.multa + x.e.juros > 0)
+    .map(x => ({ ...x, cuidado: livCuidadoDe(x.r, cu) })).sort((a, b) => b.e.dias - a.e.dias);
+}
+const livUltAviso = r => (Array.isArray(r.atrasoAvisos) && r.atrasoAvisos.length ? r.atrasoAvisos[r.atrasoAvisos.length - 1] : null);
+function livAtrasoTextoCliente(r, e) {
+  const pn = nomeDeTratamento(r.cliente);
+  return `Olá${pn ? ', ' + pn : ''}! Tudo bem? Aqui é a Helena, da HR Mármores e Granitos.\n\nO saldo de R$ ${reais(livSaldo(r))} ${r.desc ? 'do serviço (' + r.desc + ')' : 'do seu serviço'}, entregue em ${dataBR(e.venc)}, ainda está em aberto. Pelo contrato, o saldo vence na entrega e depois entram multa de ${cbPct(e.multaPct)}% e juros de ${cbPct(e.jurosMes)}% ao mês. Hoje o valor fica em *R$ ${reais(e.total)}* (multa R$ ${reais(e.multa)} + juros R$ ${reais(e.juros)}).\n\nSe quiser, te mando o Pix por aqui. Se já pagou, me mande o comprovante que eu dou baixa. 😊`;
+}
+async function livAtrasoRotina(env) {
+  const ag = agoraBahia(); if (ag.min < 8 * 60 || ag.min >= 18 * 60) return;
+  const hj = dataBahia(); if (!(await travaLonga(env, 'atr:dia:' + hj, 20 * 3600000))) return; // uma vez por dia, mesmo com vários servidores rodando a rotina juntos (v541)
+  const intervalo = livAtrasoIntervalo(env), semTel = [];
+  let n = 0;
+  for (const { r, e, cuidado } of await livAtrasados(env)) {
+    if (cuidado || r.atrasoPausa) continue;
+    const ref = [r.atrasoPerguntadoEm, (livUltAviso(r) || {}).em].filter(Boolean).sort().pop();
+    if (ref && cbDiasEntre(ref, hj) < intervalo) continue;
+    if (!r.tel) { semTel.push(`• ${r.cliente}: R$ ${reais(e.total)} hoje (${e.dias} dias)`); continue; }
+    if (n >= 4) break; // no máximo 4 perguntas por dia; o resto vem nos próximos dias
+    const ult = livUltAviso(r);
+    const ok = await dpPerguntar(env, { chave: 'atr:' + r.id + ':' + hj, num: r.tel, nome: r.cliente, tipo: 'atraso', livId: r.id, total: e.total, sim: 'Mandar aviso',
+      texto: livAtrasoTextoCliente(r, e),
+      aviso: `⏰ *${r.cliente}*${r.desc ? ' · ' + r.desc : ''}\nEntregue em ${dataBR(e.venc)} · *${e.dias} dias em atraso*\nSaldo R$ ${reais(livSaldo(r))} + multa R$ ${reais(e.multa)} + juros R$ ${reais(e.juros)} = *R$ ${reais(e.total)} hoje*\n${ult ? `Último aviso: ${dataBR(ult.em)} (R$ ${reais(ult.total)}).` : 'Ainda não recebeu aviso.'}\n\nMando o aviso com o valor de hoje?` });
+    if (ok) { r.atrasoPerguntadoEm = hj; await livSalvar(env, r); n++; }
+  }
+  if (semTel.length && await travaLonga(env, 'atr:semtel', intervalo * 86400000)) await notificarDono(env, Date.now(), `Serviços em atraso *sem telefone salvo* (não consigo preparar o aviso):\n${semTel.slice(0, 8).join('\n')}\n\nMe mande assim: _telefone de ${semTel[0].slice(2).split(/[ :]/)[0]} é 74 99999-0000_`).catch(() => {});
+}
+async function livAtrasoRegistrarAviso(env, livId, total, via) {
+  const r = (await livTodos(env)).find(x => x.id === livId); if (!r) return;
+  r.atrasoAvisos = [...(Array.isArray(r.atrasoAvisos) ? r.atrasoAvisos : []), { em: dataBahia(), total: livR2(total), via }].slice(-20);
+  await livSalvar(env, r);
+}
+async function livAtrasoComando(env, from, msg) {
+  const pausa = msg.match(/^(pausar|parar|retomar|voltar) (?:os )?(?:avisos? (?:de |do |da )?)?atraso (?:d[oae]s? )?(.{2,40})$/);
+  if (!pausa && !/^(atrasados?|em atraso|servicos em atraso|clientes em atraso|contas atrasadas|quem esta em atraso|quem ta em atraso)$/.test(msg)) return false;
+  if (pausa) {
+    const alvo = livAchar(await livTodos(env), pausa[2]).filter(r => livTemSaldo(r));
+    if (!alvo.length) { await enviar(env, from, `Não achei serviço em atraso de "${pausa[2]}". Escreva *atrasados* para ver a lista.`); return true; }
+    const parar = /^(pausar|parar)$/.test(pausa[1]);
+    for (const r of alvo) { if (parar) { r.atrasoPausa = true; } else { delete r.atrasoPausa; delete r.atrasoPerguntadoEm; } await livSalvar(env, r); }
+    await enviar(env, from, parar ? `Parei os lembretes de atraso de ${alvo.map(r => r.cliente).join(', ')}. A multa e os juros continuam contando. Para voltar: *retomar atraso ${alvo[0].cliente.split(' ')[0].toLowerCase()}*.` : `Voltei os lembretes de ${alvo.map(r => r.cliente).join(', ')}; amanhã de manhã te pergunto com o valor do dia.`);
+    return true;
+  }
+  const l = await livAtrasados(env);
+  if (!l.length) { await enviar(env, from, 'Nenhum serviço entregue em atraso no livro, Sr. Hangel. 🎉'); return true; }
+  let sp = 0, st = 0;
+  const linhas = l.map(({ r, e, cuidado }) => { sp += livSaldo(r); st += e.total; const ult = livUltAviso(r);
+    return `• *${r.cliente}* — ${e.dias} dias — R$ ${reais(livSaldo(r))} → *R$ ${reais(e.total)}*\n   ${cuidado === 'a_receber' ? 'no A Receber do app (o bot cobra sozinho)' : cuidado === 'cobranca' ? 'com cobrança profissional aberta' : r.atrasoPausa ? 'lembretes parados' : !r.tel ? 'sem telefone salvo' : ult ? `último aviso ${dataBR(ult.em).slice(0, 5)} (R$ ${reais(ult.total)})` : 'ainda não avisado'}`; });
+  await enviar(env, from, `*Serviços entregues em atraso* (multa ${cbPct(l[0].e.multaPct)}% + juros ${cbPct(l[0].e.jurosMes)}% a.m., contados da entrega)\n\n${linhas.slice(0, 15).join('\n')}${l.length > 15 ? `\n… e mais ${l.length - 15}.` : ''}\n\nSaldo: R$ ${reais(sp)}\nCom multa e juros hoje: *R$ ${reais(st)}*\n\nTe pergunto a cada ${livAtrasoIntervalo(env)} dias se mando o aviso a cada um. Para parar um: _pausar atraso nome_.`);
+  return true;
+}
+function livLinha(r, conf) {
   const s = livSaldo(r), pags = livPagsTxt(r);
-  return `${r.cliente} | ${r.desc || 'serviço'} | valor ${Number(r.valor) > 0 ? 'R$ ' + reais(r.valor) : 'não informado'} | entrega: ${r.entregaEm ? dataBR(r.entregaEm) + (r.entregaFonte === 'app' ? ' (data do app)' : '') : 'ainda não entregue'} | pagamentos: ${pags || 'nenhum registrado'} | saldo: ${s === null ? 'não calculável (falta o valor total)' : 'R$ ' + reais(s)} | telefone: ${r.tel ? 'salvo' : 'não salvo'}`;
+  return `${r.cliente} | ${r.desc || 'serviço'} | valor ${Number(r.valor) > 0 ? 'R$ ' + reais(r.valor) : 'não informado'} | entrega: ${r.entregaEm ? dataBR(r.entregaEm) + (r.entregaFonte === 'app' ? ' (data do app)' : '') : 'ainda não entregue'} | pagamentos: ${pags || 'nenhum registrado'} | saldo: ${s === null ? 'não calculável (falta o valor total)' : 'R$ ' + reais(s)}${conf ? livEncTxt(livEncargos(r, conf)) : ''} | telefone: ${r.tel ? 'salvo' : 'não salvo'}`;
 }
 const livPublico = r => ({ ...r, pago: livPago(r), saldo: livSaldo(r) });
-function livContexto(todos, max = 40) { // versão enxuta para o prompt da IA: abertos primeiro, depois os mais recentes
+function livContexto(todos, max = 40, conf = null) { // versão enxuta para o prompt da IA: abertos primeiro, depois os mais recentes
   const abertos = todos.filter(r => livTemSaldo(r) || !r.entregaEm), resto = todos.filter(r => !abertos.includes(r));
-  return [...abertos, ...resto].slice(0, max).map(r => ({ id: r.id, cliente: r.cliente, servico: r.desc || null, valor_total: Number(r.valor) > 0 ? 'R$ ' + reais(r.valor) : null, entrega: r.entregaEm ? dataBR(r.entregaEm) : 'ainda não entregue', pagamentos: (r.pagamentos || []).map(p => ({ data: dataBR(p.data), valor: 'R$ ' + reais(p.valor), forma: p.forma })), total_pago: 'R$ ' + reais(livPago(r)), saldo: livSaldo(r) === null ? null : 'R$ ' + reais(livSaldo(r)), telefone_salvo: !!r.tel }));
+  const encObj = r => { const e = conf && livEncargos(r, conf); return e && e.multa + e.juros > 0 ? { multa_e_juros_hoje: { dias_de_atraso: e.dias, multa: 'R$ ' + reais(e.multa), juros: 'R$ ' + reais(e.juros), saldo_com_multa_e_juros: 'R$ ' + reais(e.total) } } : {}; };
+  return [...abertos, ...resto].slice(0, max).map(r => ({ ...encObj(r), id: r.id, cliente: r.cliente, servico: r.desc || null, valor_total: Number(r.valor) > 0 ? 'R$ ' + reais(r.valor) : null, entrega: r.entregaEm ? dataBR(r.entregaEm) : 'ainda não entregue', pagamentos: (r.pagamentos || []).map(p => ({ data: dataBR(p.data), valor: 'R$ ' + reais(p.valor), forma: p.forma })), total_pago: 'R$ ' + reais(livPago(r)), saldo: livSaldo(r) === null ? null : 'R$ ' + reais(livSaldo(r)), telefone_salvo: !!r.tel }));
 }
 async function livContextoTxt(env) {
-  try { const t = await livTodos(env); return t.length ? JSON.stringify(livContexto(t)) : '(o livro ainda está vazio)'; }
+  try { const t = await livTodos(env); return t.length ? JSON.stringify(livContexto(t, 40, livConfAtraso(env))) : '(o livro ainda está vazio)'; }
   catch (e) { console.log('[BOT] livro (contexto):', e.message); return '(livro indisponível agora)'; }
 }
 async function livNomePorTel(env, tel) { // nome do cliente no livro, só se o número tiver um único nome
@@ -24222,8 +24479,9 @@ async function livFerramentaConsultar(env, a) {
   if (filtro === 'a_receber') lista = lista.filter(r => r.entregaEm && livTemSaldo(r));
   else if (filtro === 'entregues') lista = lista.filter(r => r.entregaEm);
   if (!lista.length) return { texto: nome ? `Nada no livro para "${nome}" com esse filtro. Diga ao Sr. Hangel que não consta e ofereça registrar.` : 'Nenhuma entrega com saldo em aberto no livro.' };
-  const aberto = lista.reduce((t, r) => t + Math.max(0, livSaldo(r) || 0), 0);
-  return { texto: `${lista.length} registro(s) do livro (entrega, pagamentos e saldo):\n${lista.slice(0, 15).map(livLinha).join('\n')}${lista.length > 15 ? `\n… e mais ${lista.length - 15}.` : ''}\nSaldo em aberto somado: R$ ${reais(aberto)}.` };
+  const aberto = lista.reduce((t, r) => t + Math.max(0, livSaldo(r) || 0), 0), conf = livConfAtraso(env);
+  const comEnc = lista.reduce((t, r) => { const e = livEncargos(r, conf); return t + (e ? e.total : Math.max(0, livSaldo(r) || 0)); }, 0);
+  return { texto: `${lista.length} registro(s) do livro (entrega, pagamentos e saldo):\n${lista.slice(0, 15).map(r => livLinha(r, conf)).join('\n')}${lista.length > 15 ? `\n… e mais ${lista.length - 15}.` : ''}\nSaldo em aberto somado: R$ ${reais(aberto)}${comEnc - aberto > 0.009 ? ` (com multa e juros até hoje: R$ ${reais(comEnc)})` : ''}.\nAo informar saldo de serviço entregue em atraso, diga SEMPRE o saldo, a multa, os juros e o total com multa e juros de hoje (valores acima, não recalcule).` };
 }
 const FERRAMENTAS_LIVRO = [
   {
@@ -24258,7 +24516,13 @@ const FERRAMENTAS_LIVRO = [
     input_schema: { type: 'object', properties: { cliente: { type: 'string', description: 'nome (ou parte) do cliente; vazio para todos' }, filtro: { type: 'string', enum: ['a_receber', 'entregues', 'todos'], description: 'a_receber = entregues com saldo em aberto (padrão sem cliente)' } } },
   },
 ];
-FERRAMENTAS.push(...FERRAMENTAS_LIVRO); // FERRAMENTAS já existe (definida antes); as duas ferramentas do livro entram na lista do agente
+FERRAMENTAS.push(...FERRAMENTAS_LIVRO);
+FERRAMENTAS.push( // v544
+  { name: 'criar_categoria', description: 'CRIA uma CATEGORIA NOVA de gasto nas finanças (no bot e no app). Use quando o Sr. Hangel pedir ("cria a categoria Marketing") ou quando ele lançar um gasto que não cabe em nenhuma categoria existente e disser que quer separar. Depois de criar, lance o gasto com a chave devolvida. Não crie categoria parecida com uma que já existe (Doações já existe).', input_schema: { type: 'object', properties: { nome: { type: 'string', description: 'nome curto, ex.: Marketing, Manutenção do caminhão' }, palavras: { type: 'array', items: { type: 'string' }, description: 'palavras que, aparecendo na descrição, já põem o gasto nesta categoria (ex.: anuncio, panfleto, instagram)' } }, required: ['nome'] } },
+  { name: 'destravar_atendimento', description: 'DESTRAVA o atendimento de fechamento de um cliente que parou (dados, forma de pagamento, PDF/contrato): manda a próxima mensagem de onde parou. Use quando o Sr. Hangel disser que travou/parou ("travou a Edna", "dá início de novo, tá parado", "segue com a Edna"). Se ele não disser o nome, use o cliente de quem se falava na conversa.', input_schema: { type: 'object', properties: { cliente: { type: 'string' } }, required: ['cliente'] } },
+  { name: 'consultar_doacoes', description: 'QUANTO A HR PODE DOAR: limite de doações do mês (percentual do que sobrou no caixa do mês anterior), quanto já doou e quanto ainda dá. Use para "quanto posso doar?", "como estão as doações?". Também muda a regra: percentual (ex.: 3) e/ou teto em reais. Devolve o texto pronto: repasse-o.', input_schema: { type: 'object', properties: { percentual: { type: 'number', description: 'novo percentual, só se ele pedir para mudar' }, teto: { type: 'number', description: 'valor máximo por mês em reais, só se ele pedir; 0 tira o teto' } } } },
+);
+catsAtualizarEnums(); // FERRAMENTAS já existe (definida antes); as duas ferramentas do livro entram na lista do agente
 
 // ── Etapa 63: consulta ao histórico completo do app (clientes e orçamentos, inclusive antigos e arquivados) ──
 const HIST_KEY = 'cfg:historico';
@@ -27718,8 +27982,12 @@ async function promoEstrategia(env, from) {
   const sis = `Você é consultor de vendas e marketing de uma marmoraria pequena no interior da Bahia (HR Mármores e Granitos, Pilão Arcado). ${promoRegras(cfg)} Com os dados, escreva um plano prático para os próximos 30 dias para vender mais e entrar nas cidades vizinhas. Responda SÓ com JSON {"plano":["8 a 10 ações curtas e concretas, cada uma com o que fazer, quando e o resultado esperado; cite números dos dados; inclua: qual cidade atacar primeiro e como (dia da HR, parceria com arquiteto/marceneiro/loja de material de construção local, impulsionamento com valor diário), reativar orçamentos parados, pedir indicação, aproveitar as próximas datas, o que postar"],"comandos":["comandos do bot que ajudam (ex.: promocao, dia da HR em Remanso 28/11, video de natal, instagram palavra QUERO)"]}`;
   const r = lerJsonIA(await chamarIA(env, sis, [], 'DADOS: ' + JSON.stringify(ctx), { maxTokens: 2500, timeoutMs: 45000 }));
   if (!(r.plano || []).length) throw new Error('sem plano');
-  await enviar(env, from, cartaoDono('Plano de 30 dias para vender mais', r.plano.slice(0, 10).map((x, n) => `${n + 1}. ${x}`)));
-  if ((r.comandos || []).length) await enviar(env, from, 'Comandos para isso: ' + r.comandos.slice(0, 6).map(c => `*${c}*`).join(' · '));
+  // v545: a IA às vezes devolve cada ação como objeto ({acao, quando, resultado}) e saía "[object Object]" — vira texto
+  const txtItem = x => x == null ? '' : typeof x === 'string' ? x.trim() : typeof x === 'object' ? Object.values(x).map(txtItem).filter(Boolean).join(' — ') : String(x);
+  const plano = r.plano.map(txtItem).filter(Boolean), cmds = (r.comandos || []).map(txtItem).filter(Boolean);
+  if (!plano.length) throw new Error('sem plano');
+  await enviar(env, from, cartaoDono('Plano de 30 dias para vender mais', plano.slice(0, 10).map((x, n) => `${n + 1}. ${x}`)));
+  if (cmds.length) await enviar(env, from, 'Comandos para isso: ' + cmds.slice(0, 6).map(c => `*${c}*`).join(' · '));
 }
 // ── páginas por cidade (SEO) ──
 async function rotaCidade(req, env, url) {
@@ -29953,7 +30221,14 @@ async function enviarOrcamentoCliente(env, num, ped, nome, mensagem) {
     await orcEnvRegistrar(env, num, ped, nome, { qId: ped.qId, orcNum: ped.orcNum, mediaId: ped.mediaId, arquivo: ped.arquivoNome, valor: ped.valor }).catch(() => {}); // v78/v118
     return `Enviei a mensagem e o PDF a ${nome || 'o cliente'} (wa.me/${num}).`;
   }
-  try { const pj = JSON.parse((await env.HR_KV.get('tplpend:' + normalizarBR(num))) || 'null'); if (pj && Date.now() - (pj.em || 0) < 10 * 60000 && (!ped.mediaId || pj.mediaId === ped.mediaId)) return `Já mandei o aviso a ${nome || 'o cliente'} há poucos minutos; assim que responder, vai o orçamento.`; } catch (_) {} // v120: sem aviso duplicado
+  try { const pj = JSON.parse((await env.HR_KV.get('tplpend:' + normalizarBR(num))) || 'null'); if (pj && Date.now() - (pj.em || 0) < 10 * 60000 && (!ped.mediaId || pj.mediaId === ped.mediaId)) return `Já mandei o aviso a ${nome || 'o cliente'} há poucos minutos; assim que responder, vai o orçamento.`;
+    // v543: orçamento corrigido e reenviado (PDF novo) enquanto o cliente ainda não respondeu o aviso de antes: não manda o modelo de novo,
+    // só troca o PDF guardado — quando ele responder, vai a versão nova (antes o cliente recebia "seu orçamento está pronto" duas vezes)
+    if (pj && Date.now() - (pj.em || 0) < 3 * 86400000) {
+      await env.HR_KV.put('tplpend:' + normalizarBR(num), JSON.stringify({ ...pj, texto, mediaId: ped.mediaId || pj.mediaId, arquivo: ped.arquivoNome || pj.arquivo, nome: nome || pj.nome, pedId: ped.id || pj.pedId || null, valor: Number(ped.valor) || pj.valor || 0, qId: ped.qId || pj.qId || null, orcNum: ped.orcNum || pj.orcNum || '', trocadoEm: Date.now() }), { expirationTtl: 7 * 86400 });
+      return `${nome || 'O cliente'} ainda não respondeu o aviso "seu orçamento está pronto" que mandei ${Date.now() - pj.em < 3600000 ? 'há pouco' : 'antes'}. Não mandei de novo (ficaria repetido para ele): só troquei pelo orçamento NOVO${ped.valor ? ' (R$ ' + reais(ped.valor) + ')' : ''}. Assim que responder, vai a versão corrigida com o PDF.`;
+    }
+  } catch (_) {} // v120: sem aviso duplicado
   await tplAutoEnv(env).catch(() => {});
   if (pedido && await tplAvisarOrcamento(env, num, nome, pedido, texto, ped).catch(e => { console.log('[TPL] aviso:', e.message); return false; }))
     return `${nome || 'O cliente'} estava fora das 24 h: mandei o aviso aprovado "orçamento pronto, posso enviar?". Quando tocar em "Pode enviar", vão a mensagem e o PDF, e o Sr. Hangel é avisado.`;
@@ -31170,7 +31445,16 @@ async function rotaBotInterna(req, env, url) {
   }
   if (p === '/bot/livro' && req.method === 'GET') {
     const t = await livTodos(env);
-    return jsonR({ ok: true, total: t.length, registros: t.map(livPublico) });
+    const conf = livConfAtraso(env), hj = dataBahia(), cuid = await livCuidadosAtraso(env).catch(() => null);
+    return jsonR({ ok: true, total: t.length, intervaloAvisoDias: livAtrasoIntervalo(env), registros: t.map(r => { const e = livEncargos(r, conf, hj); return { ...livPublico(r), atraso: e && e.multa + e.juros > 0 ? { ...e, cuidado: cuid ? livCuidadoDe(r, cuid) : null } : null }; }) });
+  }
+  if (p === '/bot/livro/atraso' && req.method === 'POST') { // v543: app avisou pelo WhatsApp (registra data e valor) ou parou/voltou os lembretes
+    let b = {}; try { b = await req.json(); } catch (_) {}
+    const r = (await livTodos(env)).find(x => x.id === String(b.id || ''));
+    if (!r) return jsonR({ ok: false, error: 'Registro não encontrado no livro.' }, 404);
+    if (b.aviso) await livAtrasoRegistrarAviso(env, r.id, Number(b.total) || 0, 'app');
+    if (typeof b.pausa === 'boolean') { if (b.pausa) r.atrasoPausa = true; else { delete r.atrasoPausa; delete r.atrasoPerguntadoEm; } await livSalvar(env, r); }
+    return jsonR({ ok: true });
   }
   if (p === '/bot/livro' && req.method === 'POST') {
     let b = null;
@@ -31227,7 +31511,8 @@ async function rotaBotInterna(req, env, url) {
       await env.HR_KV.put('cfg:chk:fin', String(Date.now()), { expirationTtl: 3600 });
       if (!lancamentos.length && flag) await env.HR_KV.delete('cfg:flag:fin');
     }
-    return jsonR({ lancamentos, correcoes: await correcoesPendentes(env) });
+    const catsNovas = {}; for (const k of Object.keys(CATS)) if (!['material', 'mao_obra', 'insumos', 'fixo', 'combustivel', 'ferramentas', 'prolabore', 'outros'].includes(k)) catsNovas[k] = CATS[k]; // v544: Doações e as criadas pela Helena
+    return jsonR({ lancamentos, correcoes: await correcoesPendentes(env), categorias: catsNovas });
   }
 
   if (p === '/bot/financas-app' && req.method === 'POST') {
@@ -32449,6 +32734,7 @@ async function rotinaDiaria(env, opts = {}) {
   await passo('radar de vendas', () => radarRotina(e2));
   await passo('indicação', () => indRotina(e2, snap));
   await passo('validade do orçamento', () => olVencerRotina(e2, snap)); // v378
+  await passo('serviços em atraso', () => livAtrasoRotina(e2)); // v543
   await passo('saldo na véspera', () => saldoVesperaRotina(e2, snap)); // v380
   await passo('carnê de boletos', () => cnRotina(e2)); // v387
   await passo('resumo do link', () => olResumoSemanaRotina(e2)); // v382
@@ -34846,6 +35132,11 @@ async function tratarCobrancaCliente(env, from, m) {
 
 // ── Comandos do dono: inadimplência, pausar, retomar, cancelar ──
 async function tratarCobrancaProComando(env, from, msg) {
+  if (await livAtrasoComando(env, from, msg)) return true; // v543: *atrasados*, pausar/retomar atraso
+  if (await doaComando(env, from, msg)) return true; // v544: *doações*
+  { const sg = msg.match(/^(?:seguir|segue|segue com|continuar|continua|destravar|destrava|toca|dar inicio(?: de novo)?(?: n[ao])?|reiniciar)(?: o)? (?:atendimento |fechamento |cadastro )?(?:d[aeo]s? |com (?:a |o )?|n[ao] )?(.{2,40})$/); // v548
+    if (sg && !/^(cobranca|atraso)/.test(sg[1])) { await enviar(env, from, await onbRetomar(env, sg[1])); return true; } }
+  { const ac = msg.match(/^apagar categoria (.{3,30})$/); if (ac) { await enviar(env, from, await catApagar(env, ac[1])); return true; } }
   if (/^diagnostico (?:de |das? )?cobrancas?(?: pro)?$/.test(msg)) { await enviarTextoPuro(env, from, await cbDiagnosticoCompleto(env, from)); return true; }
   const lista = msg.match(/^(inadimplencia|inadimplentes|cobrancas em aberto|contas em atraso|quem esta devendo|quem me deve)$/);
   const acao = msg.match(/^(pausar|retomar|cancelar) cobranca (?:d[oae]s? )?(.{2,40})$/);
@@ -41889,6 +42180,7 @@ export default {
     await googleLinkCarregar(env).catch(() => {}); // v151
     await eqModoCarregar(env).catch(() => {}); // v154
     await expCarregar(env).catch(() => {}); // v168
+    await catsExtrasCarregar(env).catch(() => {}); // v544
     configurarRegras(env); // v27: limite de peças e pingadeira
     if (!(await env.HR_KV.get('voz:v3teste2')) && await travaEnvio(env, 'voz:v3teste2').catch(() => false)) { await env.HR_KV.put('voz:v3teste2', '1', { expirationTtl: 30 * 86400 }); ctx.waitUntil(vozVersoesWhatsApp(env, VOZ_MSG_TESTE).then(r => console.log('[VOZ] versões', JSON.stringify(r).slice(0, 300))).catch(e => console.log('[VOZ] versões:', e.message))); } // v295: as 4 versões da Helena, uma vez, no WhatsApp do dono
     ctx.waitUntil(filaReprocessar(env, 2).catch(e => console.log('[FILA]', e.message)).then(() => donoTravadoRotina(env)).catch(e => console.log('[FILA] travado:', e.message))); // v288 · v369b: mensagem que ficou sem resposta (o agendamento tem mais tempo para responder)
@@ -41942,6 +42234,7 @@ export default {
     await googleLinkCarregar(env).catch(() => {}); // v151
     await eqModoCarregar(env).catch(() => {}); // v154
     await expCarregar(env).catch(() => {}); // v168
+    await catsExtrasCarregar(env).catch(() => {}); // v544
     configurarRegras(env); // v27: limite de peças e pingadeira
     if (ctx && ctx.waitUntil) try { env._waitUntil = p => ctx.waitUntil(p); } catch (_) {} // v63k: tarefas depois da resposta
     await tplAutoEnv(env, ctx).catch(() => {}); // v73b
@@ -42518,16 +42811,18 @@ async function dpPerguntar(env, o) {
   if (!o || !o.num || !o.texto || await env.HR_KV.get('dp:feito:' + o.chave)) return false;
   await env.HR_KV.put('dp:feito:' + o.chave, '1', { expirationTtl: 400 * 86400 });
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  await env.HR_KV.put('dp:' + id, JSON.stringify({ num: normalizarBR(o.num), nome: o.nome || '', texto: o.texto, tipo: o.tipo || '' }), { expirationTtl: 10 * 86400 });
-  await enviarComBotoes(env, numeroDono(env), `${o.aviso}\n\nMensagem para ${String(o.nome || 'o cliente').split(/\s+/)[0]}:\n"${o.texto}"`, [{ id: 'dpa|s|' + id, titulo: o.sim || 'Mandar' }, { id: 'dpa|n|' + id, titulo: 'Não' }]);
+  await env.HR_KV.put('dp:' + id, JSON.stringify({ num: normalizarBR(o.num), nome: o.nome || '', texto: o.texto, tipo: o.tipo || '', ...(o.livId ? { livId: o.livId, total: o.total } : {}) }), { expirationTtl: 10 * 86400 });
+  await enviarComBotoes(env, numeroDono(env), `${o.aviso}\n\nMensagem para ${String(o.nome || 'o cliente').split(/\s+/)[0]}:\n"${o.texto}"`, [{ id: 'dpa|s|' + id, titulo: o.sim || 'Mandar' }, { id: 'dpa|n|' + id, titulo: o.livId ? 'Agora não' : 'Não' }, ...(o.livId ? [{ id: 'dpa|p|' + id, titulo: 'Parar avisos' }] : [])]);
   return true;
 }
 async function dpBotao(env, from, id) {
   const [, ac, k] = id.split('|'); let o = null; try { o = JSON.parse((await env.HR_KV.get('dp:' + k)) || 'null'); } catch (_) {}
   if (!o) return enviar(env, from, 'Esse aviso já foi resolvido.');
   await env.HR_KV.delete('dp:' + k); const pn = String(o.nome || 'o cliente').split(/\s+/)[0];
-  if (ac !== 's') return enviar(env, from, `Certo, não mando nada para ${pn}.`);
-  if (await janela24h(env, o.num)) { await enviar(env, o.num, o.texto); await semearConversaProativa(env, o.num, o.texto).catch(() => {}); return enviar(env, from, `Mandei para ${pn}.`); }
+  if (ac === 'p' && o.livId) { const r = (await livTodos(env)).find(x => x.id === o.livId); if (r) { r.atrasoPausa = true; await livSalvar(env, r); } return enviar(env, from, `Parei os lembretes de atraso de ${pn}. A multa e os juros continuam contando; para voltar: *retomar atraso ${pn.toLowerCase()}*.`); }
+  if (ac !== 's') return enviar(env, from, o.livId ? `Certo, não mando agora. Te pergunto de novo em ${livAtrasoIntervalo(env)} dias, com o valor do dia.` : `Certo, não mando nada para ${pn}.`);
+  if (await janela24h(env, o.num)) { await enviar(env, o.num, o.texto); await semearConversaProativa(env, o.num, o.texto).catch(() => {}); if (o.livId) await livAtrasoRegistrarAviso(env, o.livId, o.total, 'helena').catch(() => {}); return enviar(env, from, `Mandei para ${pn}.${o.livId ? ' Ficou registrado no atraso, com o valor de hoje.' : ''}`); }
+  if (o.livId) await livAtrasoRegistrarAviso(env, o.livId, o.total, 'link').catch(() => {});
   return enviar(env, from, `${pn} não fala com a HR há mais de 24 h; pelo número da HR a Meta cobraria. Toque no link para mandar do seu WhatsApp, já com a mensagem pronta (sem custo):\nhttps://wa.me/${o.num}?text=${encodeURIComponent(o.texto)}`);
 }
 async function olIndexar(env, slug, k) {

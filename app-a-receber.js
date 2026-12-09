@@ -433,6 +433,7 @@
     var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
     return (DB.j || []).filter(function (j) {
       if (!j || j.fiado || j.naoCobrar) return false;
+      if ((LIVATR || []).some(function (r) { return chaveNome(r.cliente) === chaveNome(j.cli); })) return false; // v543: já aparece em Entregues em atraso
       var resto = (+j.value || 0) - (+j.pago || 0); if (resto <= 0.01) return false;
       if (j.done) return true;
       if (!j.end) return false;
@@ -455,7 +456,67 @@
     return h;
   }
 
-  function abrirLista() {
+  // ═══ 3b) ENTREGUES EM ATRASO (livro da Helena) — v543 ═════════════
+  // Serviço entregue com saldo que ainda não foi lançado no A Receber: o bot conta multa e juros desde a entrega
+  // (GET /bot/livro → registro.atraso) e a Helena pergunta ao dono, a cada N dias, se manda o aviso.
+  var LIVATR = null, livAtrEm = 0, livAtrInt = 5;
+  function chaveNome(n) { return String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).join(' '); }
+  function buscaLivAtr(forcar) {
+    if (!forcar && LIVATR && Date.now() - livAtrEm < 60000) return Promise.resolve(LIVATR);
+    return chamaBot('GET', '/bot/livro').then(function (d) {
+      livAtrEm = Date.now(); livAtrInt = (d && d.intervaloAvisoDias) || 5;
+      LIVATR = ((d && d.registros) || []).filter(function (r) { return r && r.atraso && r.atraso.cuidado !== 'a_receber'; })
+        .sort(function (a, b) { return b.atraso.dias - a.atraso.dias; });
+      return LIVATR;
+    });
+  }
+  function livAtrTexto(r) {
+    var a = r.atraso, emp = (typeof CFG !== 'undefined' && CFG && CFG.emp) || {};
+    var nome = String(r.cliente || '').trim().split(/\s+/)[0];
+    return 'Olá' + (nome ? ', ' + nome : '') + '! Tudo bem? Aqui é da ' + (emp.nome || 'HR Mármores e Granitos') + '.\n\n' +
+      'O saldo de R$ ' + brl(r.saldo) + (r.desc ? ' do serviço (' + r.desc + ')' : ' do seu serviço') + ', entregue em ' + dmy(a.venc) + ', ainda está em aberto. ' +
+      'Pelo contrato, o saldo vence na entrega e depois entram multa de ' + String(a.multaPct).replace('.', ',') + '% e juros de ' + String(a.jurosMes).replace('.', ',') + '% ao mês. ' +
+      'Hoje o valor fica em *R$ ' + brl(a.total) + '* (multa R$ ' + brl(a.multa) + ' + juros R$ ' + brl(a.juros) + ').\n\nSe já pagou, me mande o comprovante. Obrigado!';
+  }
+  function blocoLivAtr() {
+    var l = LIVATR || []; if (!l.length) return '';
+    var tot = 0, sal = 0; l.forEach(function (r) { tot += r.atraso.total; sal += r.saldo; });
+    var h = '<div style="margin:16px 0 8px;font-size:.84rem;font-weight:800;color:#f08a8a;">⏰ Entregues em atraso · R$ ' + brl(tot) + ' hoje</div>' +
+      '<div style="font-size:.7rem;color:var(--t3);margin:-4px 0 10px;line-height:1.45;">Saldo R$ ' + brl(sal) + ' + multa e juros contados desde a entrega. A Helena te pergunta no WhatsApp a cada ' + livAtrInt + ' dias se manda o aviso com o valor do dia (ela nunca manda sozinha).</div>';
+    l.forEach(function (r) {
+      var a = r.atraso, avs = r.atrasoAvisos || [], ult = avs.length ? avs[avs.length - 1] : null;
+      var st = a.cuidado === 'cobranca' ? '🤖 Cobrança profissional aberta' : r.atrasoPausa ? '⏸ Lembretes parados' : !r.tel ? '⚠️ Sem telefone salvo' : ult ? '📲 Último aviso ' + dm(ult.em) + ' (R$ ' + brl(ult.total) + ')' + (avs.length > 1 ? ' · ' + avs.length + ' avisos' : '') : '📭 Ainda não avisado';
+      h += '<div style="background:var(--s2);border:1px solid var(--bd2);border-left:4px solid #f08a8a;border-radius:14px;padding:12px 13px;margin-bottom:10px;">' +
+        '<div style="display:flex;justify-content:space-between;gap:8px;"><div style="font-weight:800;overflow-wrap:anywhere;">' + esc(r.cliente) + '</div>' +
+          '<div style="font-weight:800;color:#f08a8a;white-space:nowrap;">R$ ' + brl(a.total) + '</div></div>' +
+        '<div style="font-size:.7rem;color:var(--t3);margin:2px 0 6px;overflow-wrap:anywhere;">' + esc(r.desc || 'Serviço') + '</div>' +
+        '<div style="font-size:.74rem;color:#f08a8a;font-weight:700;">⏰ Entregue em ' + dmy(a.venc) + ' · ' + a.dias + (a.dias === 1 ? ' dia' : ' dias') + ' em atraso</div>' +
+        '<div style="font-size:.7rem;color:var(--t2);margin-top:3px;">Saldo R$ ' + brl(r.saldo) + ' + multa R$ ' + brl(a.multa) + ' + juros R$ ' + brl(a.juros) + '<br>Hoje rende R$ ' + brl(r.saldo * a.jurosMes / 100 / 30) + ' de juros por dia.</div>' +
+        '<div style="font-size:.7rem;color:var(--t3);margin-top:5px;">' + st + '</div>' +
+        '<div style="display:flex;gap:6px;margin-top:10px;">' +
+          '<button type="button" data-livatr-w="' + esc(r.id) + '" style="flex:1.6;padding:10px 4px;border:none;border-radius:10px;background:var(--gold3);color:#000;font-weight:800;font-size:.76rem;cursor:pointer;font-family:inherit;">📲 Avisar no WhatsApp</button>' +
+          '<button type="button" data-livatr-p="' + esc(r.id) + '" style="flex:1;padding:10px 4px;border:1px solid var(--bd2);border-radius:10px;background:transparent;color:var(--tx);font-weight:700;font-size:.74rem;cursor:pointer;font-family:inherit;">' + (r.atrasoPausa ? '▶ Retomar' : '⏸ Parar lembretes') + '</button>' +
+        '</div></div>';
+    });
+    return h;
+  }
+  function livAtrAvisar(id) {
+    var r = (LIVATR || []).find(function (x) { return String(x.id) === String(id); }); if (!r) return;
+    var tel = String(r.tel || '').replace(/\D/g, ''); if (tel && tel.length <= 11) tel = '55' + tel;
+    window.open((tel ? 'https://wa.me/' + tel : 'https://wa.me/') + '?text=' + encodeURIComponent(livAtrTexto(r)), '_blank');
+    chamaBot('POST', '/bot/livro/atraso', { id: r.id, aviso: true, total: r.atraso.total }).then(function () { buscaLivAtr(true).then(redesenhaLista); }).catch(function () {});
+  }
+  function livAtrPausa(id) {
+    var r = (LIVATR || []).find(function (x) { return String(x.id) === String(id); }); if (!r) return;
+    chamaBot('POST', '/bot/livro/atraso', { id: r.id, pausa: !r.atrasoPausa }).then(function () {
+      toastS(r.atrasoPausa ? '▶ A Helena volta a lembrar de ' + r.cliente : '⏸ A Helena não lembra mais de ' + r.cliente + ' (multa e juros continuam contando)');
+      buscaLivAtr(true).then(redesenhaLista);
+    }).catch(function (e) { toastS('⚠️ ' + e.message); });
+  }
+  function redesenhaLista() { if (document.getElementById('hrRecLista')) abrirLista(true); }
+
+  function abrirLista(semBusca) {
+    if (!semBusca) buscaLivAtr(false).then(function () { redesenhaLista(); }).catch(function () {});
     var l = lista();
     var totRest = 0, totEnc = 0;
     l.forEach(function (x) { totRest += x.c.rest; totEnc += x.c.enc; });
@@ -465,9 +526,9 @@
         '<button type="button" data-rec-cfg="1" style="border:1px solid var(--bd2);background:var(--s2);color:var(--t2);border-radius:9px;padding:7px 10px;font-size:.7rem;cursor:pointer;font-family:inherit;">⚙️ Taxas</button>' +
       '</div>';
     if (!l.length) {
-      var sbH = blocoSemBot();
+      var laH = blocoLivAtr(), sbH = laH + blocoSemBot();
       h += (sbH
-        ? '<div style="text-align:center;padding:14px 10px 4px;color:var(--t3);font-size:.8rem;line-height:1.5;">🤖 O bot ainda não está cobrando ninguém.</div>' + sbH
+        ? (laH ? '' : '<div style="text-align:center;padding:14px 10px 4px;color:var(--t3);font-size:.8rem;line-height:1.5;">🤖 O bot ainda não está cobrando ninguém.</div>') + sbH
         : '<div style="text-align:center;padding:30px 10px;color:var(--t3);font-size:.85rem;line-height:1.6;"><div style="font-size:2rem;">🎉</div>Nenhum cliente devendo.</div>') +
            '<button type="button" id="hrRecFecha" style="' + BTN_NO + '">Fechar</button>';
       sheet(h, { alto: '88vh' }); var b0 = document.getElementById('hrRecFecha'); if (b0) b0.addEventListener('click', fecha);
@@ -493,7 +554,7 @@
           '<button type="button" data-rec-m="' + j.id + '" style="padding:10px 12px;border:1px solid var(--bd2);border-radius:10px;background:transparent;color:var(--t2);font-size:.9rem;cursor:pointer;font-family:inherit;">⋯</button>' +
         '</div></div>';
     });
-    h += blocoSemBot();
+    h += blocoLivAtr() + blocoSemBot();
     h += '<button type="button" id="hrRecFecha" style="' + BTN_NO + '">Fechar</button>';
     sheet(h, { alto: '90vh' });
     var bf = document.getElementById('hrRecFecha'); if (bf) bf.addEventListener('click', fecha);
@@ -810,6 +871,8 @@
     if ((el = t.closest('[data-rec-bot]'))) { botCobrarAgora(el.getAttribute('data-rec-bot'), el); return; }
     if ((el = t.closest('[data-rec-p]'))) { avisoPDF(el.getAttribute('data-rec-p')); return; }
     if ((el = t.closest('[data-rec-m]'))) { abrirMais(el.getAttribute('data-rec-m')); return; }
+    if ((el = t.closest('[data-livatr-w]'))) { livAtrAvisar(el.getAttribute('data-livatr-w')); return; }
+    if ((el = t.closest('[data-livatr-p]'))) { livAtrPausa(el.getAttribute('data-livatr-p')); return; }
     if ((el = t.closest('[data-rec-cfg]'))) {
       var vinha = document.getElementById('hrRecLista');
       abrirCfg(vinha ? abrirLista : null); return;
