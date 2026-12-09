@@ -20744,6 +20744,15 @@ async function pontoErrosDiaRotina(env, cfg) {
   if (!(await umaVez(env, 'pdc:' + hoje, 2))) return;
   for (const f of cfg.funcs) {
     const l = await pontoDia(env, hoje, f.id).catch(() => []); if (!l.some(b => b.status !== 'recusada')) continue;
+    const pend = l.filter(b => b.status === 'pendente');
+    if (pend.length) { // v572: o que ficou aguardando hoje vem junto, com Confirmar/Recusar
+      const k = `ponto:pdc:${f.id}:${hoje}`; let lista = []; try { lista = JSON.parse((await env.HR_KV.get(k)) || '[]'); } catch (_) {}
+      lista.push({ txt: 'batidas aguardando', sug: [], troca: {}, data: hoje, pend: pend.map(b => b.id) }); await env.HR_KV.put(k, JSON.stringify(lista), { expirationTtl: 7 * 86400 });
+      const nm = apelidoFunc(cfg, f) || f.nome;
+      await enviarComBotoes(env, numeroDono(env), `🕐 *Ponto de ${nm}* · ${pontoDataBR(hoje)}
+Ficaram esperando o senhor confirmar:
+${pend.map(b => `• ${(PONTO_TIPOS[b.tipo] || b.tipo).toLowerCase()} ${b.hora}${b.motivo ? ` (${String(b.motivo).slice(0, 80)})` : ''}`).join('\n')}`, [{ id: `pdc|${f.id}|${hoje}|${lista.length - 1}|k`, titulo: '✅ Confirmar' }, { id: `pdc|${f.id}|${hoje}|${lista.length - 1}|r`, titulo: '❌ Recusar' }]).catch(e => console.log('[PDC] pend', e.message));
+    }
     const probs = (await pontoProblemasPeriodo(env, f.id, somaDias(hoje, -14), hoje, true).catch(() => [])).filter(p => p.data === hoje);
     for (const p of probs.slice(0, 2)) await pdcAvisar(env, cfg, f, p).catch(e => console.log('[PDC]', e.message));
   }
@@ -20774,6 +20783,12 @@ async function pdcBotao(env, from, id) { // pdc|fid|data|i|acao
   if (!(await travaEnvio(env, 'pdc:' + k + ':' + iS))) return true;
   const salvar = async st => { p.feito = st; await env.HR_KV.put(k, JSON.stringify(lista), { expirationTtl: 7 * 86400 }); };
   if (ac === 's') { await pontoAplicarCorrecao(env, fid, p, p.sug, 'Corrigido pelo Sr. Hangel no WhatsApp (horário de costume)'); await salvar('ok'); await enviar(env, from, `✅ ${nm} · ${pontoDataBR(data)}: ${p.sug.length ? 'lancei ' + p.sug.map(x => TN(x.tipo) + ' ' + x.hora).join(', ') : 'corrigido'}.`); return true; }
+  if (ac === 'k' || ac === 'r') { // v572: confirmar/recusar o que ficou aguardando
+    const kd = `ponto:d:${data}:${fid}`, l = await pontoDia(env, data, fid); let n = 0;
+    for (const b of l) if ((p.pend || []).includes(b.id) && b.status === 'pendente') { b.status = ac === 'k' ? 'ok' : 'recusada'; b.decididoEm = Date.now(); n++; }
+    await env.HR_KV.put(kd, JSON.stringify(l), { expirationTtl: PONTO_TTL }); await salvar('ok');
+    await enviar(env, from, n ? `${ac === 'k' ? '✅ Confirmadas' : '❌ Recusadas'} ${n} batida(s) de ${nm} em ${pontoDataBR(data)}.` : `As batidas de ${nm} já tinham sido resolvidas.`); return true;
+  }
   if (ac === 'a') {
     const kd = `ponto:d:${data}:${fid}`, l = await pontoDia(env, data, fid);
     for (const b of l) if (b.status !== 'recusada' && (b.tipo === 'saida_almoco' || b.tipo === 'volta_almoco')) { b.status = 'recusada'; b.decididoEm = Date.now(); b.motivo = (b.motivo ? b.motivo + ' · ' : '') + 'almoçou na empresa e continuou o serviço (Sr. Hangel)'; }
@@ -38441,7 +38456,9 @@ async function rotaPonto(req, env, ctx, url) {
       let alertaRosto = '';
       if (rost) { // o rosto só piora o status: nunca libera o que o Wi-Fi/GPS seguraram
         const prob = rostoDist == null ? 'o rosto não foi conferido (câmera ou internet fraca)' : rostoDist > limMax ? 'ROSTO NÃO CONFERE com o cadastro' : rostoDist > limOk ? 'rosto parecido, mas não igual: confira a foto' : (!vivo && rostoDist > 0.42) ? 'sem prova de vida e rosto só razoável' : ''; // v410: rosto que confere bem não segura a batida por falta de movimento
-        if (prob) { status = 'pendente'; motivo = motivo ? motivo + '; ' + prob : prob; if (rostoDist != null && rostoDist > limMax) alertaRosto = prob; }
+        const tabletOk = dev.kiosk && status === 'ok' && rostoDist != null && rostoDist <= limMax; // v572: tablet fixo na oficina, no Wi-Fi dela: rosto "parecido" não segura a batida (só o que não confere)
+        if (prob && tabletOk) motivo = motivo ? motivo + '; ' + prob : prob;
+        else if (prob) { status = 'pendente'; motivo = motivo ? motivo + '; ' + prob : prob; if (rostoDist != null && rostoDist > limMax) alertaRosto = prob; }
       }
       const id = ts.toString(36) + pontoHex(3);
       await env.HR_KV.put('ponto:f:' + id, foto, { expirationTtl: PONTO_FOTO_TTL });
