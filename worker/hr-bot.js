@@ -18820,7 +18820,7 @@ async function responderAgente(env, from, bruto, F, voz) {
       `- BUSQUE ANTES DE RESPONDER: você conhece o app do Sr. Hangel inteiro pelas ferramentas (histórico de orçamentos, livro de entregas e pagamentos, produção e pontos, finanças, agenda, conversas). Pedido vago ("o do Jailton", "aquele da cozinha", "o PDF do restante") = procure com as ferramentas de consulta primeiro e só pergunte o que não achar. NUNCA mande o Sr. Hangel fazer no app algo que uma ferramenta sua faz (PDF do saldo: pdf_saldo_cliente; pagamento com valor errado ou que precisa apagar, mesmo já no app: corrigir_pagamento_cliente; o último lançamento: corrigir_ultimo_lancamento — os dois corrigem também o que já está no app).`,
       `- VOZ: você FALA por áudio (a sua resposta vira áudio com a sua voz quando ele manda áudio ou pede para ouvir a sua voz). NUNCA diga que não consegue falar em áudio ou que só escreve.`,
       `- LANÇAMENTOS (lancar_financeiro): qualquer relato de pagamento, compra, gasto ou recebimento (\"paguei\", \"gastei\", \"comprei\", \"abasteci\", \"saiu\", \"o João pagou\", \"entrou\", \"recebi\") JÁ É pedido para anotar: execute, sem perguntar se deve anotar. Descrição curta e limpa, só o que foi (\"Aluguel da casa\", nunca a frase inteira nem instruções como \"descontar...\"). Categorias: ${Object.entries(CATS).map(([k, v]) => `${k} = ${v}`).join('; ')}. GASTO PESSOAL do Sr. Hangel (aluguel da casa dele, conta pessoal) ou frase com \"descontar/abater do meu pró-labore\" ou \"retirada\" = categoria prolabore, NUNCA custo fixo da empresa. Mais de um gasto na mesma mensagem = uma chamada por item. Se ele citar quantidade e preço (\"2 sacos de cimento por 150\"), o valor é o TOTAL pago, não a quantidade. Se ele corrigir o que acabou de ser lançado (\"era 600\", \"muda para pró-labore\", \"foi ontem\", \"era entrada\") use corrigir_ultimo_lancamento; para apagar use desfazer_ultimo_lancamento. Só pergunte se faltar o valor ou se for realmente impossível saber se é entrada ou saída. Perguntas sobre finanças, boletos, agenda, orçamentos já existentes e leads você responde com os dados.`,
-      `- LIVRO DE ENTREGAS E PAGAMENTOS: quando o Sr. Hangel disser que ENTREGOU um serviço, que um cliente PAGOU (valor, forma e data) ou informar o TELEFONE de um cliente, CHAME registrar_entrega_pagamento para ficar salvo de forma permanente (se for dinheiro novo que entrou, chame também lancar_financeiro). Para perguntas sobre datas de entrega, formas de pagamento, quem ainda deve ou saldo, use o LIVRO acima ou consultar_entregas_pagamentos. Nunca diga que não tem onde guardar essas informações. O telefone salvo no livro é usado automaticamente na cobrança; se faltar telefone, peça UMA vez e grave com registrar_entrega_pagamento.`,
+      `- LIVRO DE ENTREGAS E PAGAMENTOS: quando o Sr. Hangel disser que ENTREGOU um serviço, que um cliente PAGOU (valor, forma e data) ou informar o TELEFONE de um cliente, CHAME registrar_entrega_pagamento para ficar salvo de forma permanente (se for dinheiro novo que entrou, chame também lancar_financeiro). Para perguntas sobre datas de entrega, formas de pagamento, quem ainda deve ou saldo, use o LIVRO acima ou consultar_entregas_pagamentos. MULTA E JUROS (v542): o saldo de serviço entregue vence no dia da entrega; quando o registro do livro trouxer multa_e_juros_hoje, ao falar do saldo diga também os dias de atraso, a multa, os juros e o saldo com multa e juros de hoje, exatamente como estão no livro (nunca recalcule nem invente percentual). Se ele perguntar "e os juros e multa?", responda com esses números. Nunca diga que não tem onde guardar essas informações. O telefone salvo no livro é usado automaticamente na cobrança; se faltar telefone, peça UMA vez e grave com registrar_entrega_pagamento.`,
       `- QUEM É "ELA", "ELE", "ESSE CLIENTE", "ESSE SERVIÇO": é o cliente da mensagem que ele citou (vem como [O Sr. Hangel respondeu em cima desta mensagem do bot: …]) ou, sem citação, o do assunto MAIS RECENTE do histórico (inclusive [Aviso do bot…] e o que o bot acabou de responder). Nunca use um cliente de assunto mais antigo. Se ficar entre dois, pergunte citando os dois nomes. Valor e serviço que o bot acabou de calcular ("calculei: R$ …") valem para link, Pix, PDF e cobrança sem perguntar de novo. Se ele corrigir o nome do cliente, corrija o MESMO pedido/orçamento (não crie outro com o nome antigo) e diga qual ficou.`,
       `- VALOR/ORÇAMENTO DE UM CLIENTE (v49): antes de perguntar o valor ao Sr. Hangel, e antes de dizer que não encontrou um orçamento, chame consultar_historico_cliente com o nome do cliente (o da mensagem citada ou do assunto). Ela traz o número (ORC-…), o valor À VISTA e o valor A PRAZO. Se ele pedir "a prazo", use o valor a prazo; se a prazo não vier no histórico, diga isso e pergunte. Nunca afirme "não encontrei" sem ter consultado nesta mesma resposta.`,
       `- O APP INTEIRO (v340): você enxerga TODOS os orçamentos de todos os tempos (rascunho, aguardando, aceito, entregue, concluído, perdido), as peças e medidas de cada ambiente, a agenda, o contrato, os pagamentos do livro e a produção. Para qualquer pergunta sobre serviço/orçamento/cliente/valor/período chame buscar_no_app; para detalhes de um serviço chame detalhe_no_app. Os DADOS DO APP acima podem estar cortados: na dúvida, BUSQUE. Nunca responda "não encontrei" sem ter buscado.`,
@@ -24053,17 +24053,43 @@ async function livRegistrar(env, a) {
   return { r, criado, addPag };
 }
 function livPagsTxt(r) { return (r.pagamentos || []).map(p => `${dataBR(p.data)} R$ ${reais(p.valor)} (${p.forma}${p.obs ? ', ' + p.obs : ''})`).join('; '); }
-function livLinha(r) {
+// v542: MULTA E JUROS do saldo em atraso. O saldo vence no dia da entrega (contrato: "inclusive o saldo do dia da instalação").
+//   Mesma regra da cobrança profissional (cbConfEncargos: multa 2%, juros 1% a.m., carência em dias): multa única sobre o saldo de HOJE;
+//   juros pro rata dia a dia sobre o saldo que estava em aberto em cada dia (pagamento parcial depois da entrega diminui os juros dali em diante).
+function livEncargos(r, conf, hojeISO) {
+  const s = livSaldo(r);
+  if (!(s > 0.009) || !r.entregaEm || !conf) return null;
+  const hoje = hojeISO || dataBahia(), venc = r.entregaEm, dias = cbDiasEntre(venc, hoje);
+  const base = { venc, dias, carencia: conf.carencia, multa: 0, juros: 0, diasJuros: 0, total: s, multaPct: conf.multaPct, jurosMes: conf.jurosMes };
+  if (dias <= conf.carencia) return base;
+  const pags = (r.pagamentos || []).map(p => ({ d: String(p.data || '').slice(0, 10), v: Number(p.valor) || 0 }));
+  const valor = Number(r.valor) || 0, taxaDia = conf.jurosMes / 100 / 30;
+  let juros = 0;
+  for (let d = conf.carencia + 1; d <= dias; d++) { // cada dia de juros usa o saldo do fim do dia anterior
+    const ontem = cbSomaDias(venc, d - 1);
+    const saldoDia = Math.max(0, valor - pags.filter(p => p.d && p.d <= ontem).reduce((t, p) => t + p.v, 0));
+    juros += saldoDia * taxaDia;
+  }
+  const multa = livR2(s * conf.multaPct / 100); juros = livR2(juros);
+  return { ...base, multa, juros, diasJuros: dias - conf.carencia, total: livR2(s + multa + juros) };
+}
+function livEncTxt(e) {
+  if (!e) return '';
+  if (!(e.multa + e.juros > 0)) return e.dias >= 0 ? ` | multa e juros: ainda não (saldo venceu na entrega, ${e.dias} dia(s); carência de ${e.carencia} dia(s))` : '';
+  return ` | atraso: ${e.dias} dias desde a entrega (${dataBR(e.venc)}) | multa ${cbPct(e.multaPct)}%: R$ ${reais(e.multa)} | juros ${cbPct(e.jurosMes)}% a.m. (${e.diasJuros} dias, sobre o saldo de cada dia): R$ ${reais(e.juros)} | SALDO COM MULTA E JUROS HOJE: R$ ${reais(e.total)}`;
+}
+function livLinha(r, conf) {
   const s = livSaldo(r), pags = livPagsTxt(r);
-  return `${r.cliente} | ${r.desc || 'serviço'} | valor ${Number(r.valor) > 0 ? 'R$ ' + reais(r.valor) : 'não informado'} | entrega: ${r.entregaEm ? dataBR(r.entregaEm) + (r.entregaFonte === 'app' ? ' (data do app)' : '') : 'ainda não entregue'} | pagamentos: ${pags || 'nenhum registrado'} | saldo: ${s === null ? 'não calculável (falta o valor total)' : 'R$ ' + reais(s)} | telefone: ${r.tel ? 'salvo' : 'não salvo'}`;
+  return `${r.cliente} | ${r.desc || 'serviço'} | valor ${Number(r.valor) > 0 ? 'R$ ' + reais(r.valor) : 'não informado'} | entrega: ${r.entregaEm ? dataBR(r.entregaEm) + (r.entregaFonte === 'app' ? ' (data do app)' : '') : 'ainda não entregue'} | pagamentos: ${pags || 'nenhum registrado'} | saldo: ${s === null ? 'não calculável (falta o valor total)' : 'R$ ' + reais(s)}${conf ? livEncTxt(livEncargos(r, conf)) : ''} | telefone: ${r.tel ? 'salvo' : 'não salvo'}`;
 }
 const livPublico = r => ({ ...r, pago: livPago(r), saldo: livSaldo(r) });
-function livContexto(todos, max = 40) { // versão enxuta para o prompt da IA: abertos primeiro, depois os mais recentes
+function livContexto(todos, max = 40, conf = null) { // versão enxuta para o prompt da IA: abertos primeiro, depois os mais recentes
   const abertos = todos.filter(r => livTemSaldo(r) || !r.entregaEm), resto = todos.filter(r => !abertos.includes(r));
-  return [...abertos, ...resto].slice(0, max).map(r => ({ id: r.id, cliente: r.cliente, servico: r.desc || null, valor_total: Number(r.valor) > 0 ? 'R$ ' + reais(r.valor) : null, entrega: r.entregaEm ? dataBR(r.entregaEm) : 'ainda não entregue', pagamentos: (r.pagamentos || []).map(p => ({ data: dataBR(p.data), valor: 'R$ ' + reais(p.valor), forma: p.forma })), total_pago: 'R$ ' + reais(livPago(r)), saldo: livSaldo(r) === null ? null : 'R$ ' + reais(livSaldo(r)), telefone_salvo: !!r.tel }));
+  const encObj = r => { const e = conf && livEncargos(r, conf); return e && e.multa + e.juros > 0 ? { multa_e_juros_hoje: { dias_de_atraso: e.dias, multa: 'R$ ' + reais(e.multa), juros: 'R$ ' + reais(e.juros), saldo_com_multa_e_juros: 'R$ ' + reais(e.total) } } : {}; };
+  return [...abertos, ...resto].slice(0, max).map(r => ({ ...encObj(r), id: r.id, cliente: r.cliente, servico: r.desc || null, valor_total: Number(r.valor) > 0 ? 'R$ ' + reais(r.valor) : null, entrega: r.entregaEm ? dataBR(r.entregaEm) : 'ainda não entregue', pagamentos: (r.pagamentos || []).map(p => ({ data: dataBR(p.data), valor: 'R$ ' + reais(p.valor), forma: p.forma })), total_pago: 'R$ ' + reais(livPago(r)), saldo: livSaldo(r) === null ? null : 'R$ ' + reais(livSaldo(r)), telefone_salvo: !!r.tel }));
 }
 async function livContextoTxt(env) {
-  try { const t = await livTodos(env); return t.length ? JSON.stringify(livContexto(t)) : '(o livro ainda está vazio)'; }
+  try { const t = await livTodos(env); return t.length ? JSON.stringify(livContexto(t, 40, cbConfEncargos(env))) : '(o livro ainda está vazio)'; }
   catch (e) { console.log('[BOT] livro (contexto):', e.message); return '(livro indisponível agora)'; }
 }
 async function livNomePorTel(env, tel) { // nome do cliente no livro, só se o número tiver um único nome
@@ -24222,8 +24248,9 @@ async function livFerramentaConsultar(env, a) {
   if (filtro === 'a_receber') lista = lista.filter(r => r.entregaEm && livTemSaldo(r));
   else if (filtro === 'entregues') lista = lista.filter(r => r.entregaEm);
   if (!lista.length) return { texto: nome ? `Nada no livro para "${nome}" com esse filtro. Diga ao Sr. Hangel que não consta e ofereça registrar.` : 'Nenhuma entrega com saldo em aberto no livro.' };
-  const aberto = lista.reduce((t, r) => t + Math.max(0, livSaldo(r) || 0), 0);
-  return { texto: `${lista.length} registro(s) do livro (entrega, pagamentos e saldo):\n${lista.slice(0, 15).map(livLinha).join('\n')}${lista.length > 15 ? `\n… e mais ${lista.length - 15}.` : ''}\nSaldo em aberto somado: R$ ${reais(aberto)}.` };
+  const aberto = lista.reduce((t, r) => t + Math.max(0, livSaldo(r) || 0), 0), conf = cbConfEncargos(env);
+  const comEnc = lista.reduce((t, r) => { const e = livEncargos(r, conf); return t + (e ? e.total : Math.max(0, livSaldo(r) || 0)); }, 0);
+  return { texto: `${lista.length} registro(s) do livro (entrega, pagamentos e saldo):\n${lista.slice(0, 15).map(r => livLinha(r, conf)).join('\n')}${lista.length > 15 ? `\n… e mais ${lista.length - 15}.` : ''}\nSaldo em aberto somado: R$ ${reais(aberto)}${comEnc - aberto > 0.009 ? ` (com multa e juros até hoje: R$ ${reais(comEnc)})` : ''}.\nAo informar saldo de serviço entregue em atraso, diga SEMPRE o saldo, a multa, os juros e o total com multa e juros de hoje (valores acima, não recalcule).` };
 }
 const FERRAMENTAS_LIVRO = [
   {
