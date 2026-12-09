@@ -29390,7 +29390,7 @@ async function fix566Moises(env) { // v566: o pedido do Moisés saiu com as peç
   if (o && o.orc && pdf.orcNum) { o.orc.orcNum = pdf.orcNum; await onbSalvar(env, o).catch(() => {}); }
   const pc = pecasTxt({ resumoApp: pdf.resumo }).replace(/\*/g, '');
   await pontoAvisarDono(env, `✅ Corrigi o pedido do Moisés: ${pdf.orcNum || ''} · ${pdf.projeto || ped.projetoApp || ''} em ${pdf.resumo.pedra || ''}\n${pc}\nA ficha do Fabrício sai com isso.`).catch(() => {});
-  if (await janela24h(env, num).catch(() => false)) await enviar(env, num, `Moisés, uma correção: o seu pedido é a *${[pdf.projeto || 'Cozinha', pdf.resumo.pedra].filter(Boolean).join(' em ')}*${pdf.orcNum ? ' (orçamento ' + pdf.orcNum + ')' : ''}. A mensagem anterior saiu com a descrição errada, me desculpe. O valor e o Pix de R$ 700,00 continuam os mesmos.`).catch(() => {});
+  // o Sr. Hangel preferiu não mandar a correção ao cliente
 }
 async function fix374Site(env) { // v374: tira do site os prints (orçamento da Zenilda em "Detalhes") e as fotos de outras empresas (@ de Instagram)
   if (await env.HR_KV.get('fix:v374site') || !(await travaEnvio(env, 'fix374site'))) return; await env.HR_KV.put('fix:v374site', '1', { expirationTtl: 60 * 86400 });
