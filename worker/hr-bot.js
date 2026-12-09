@@ -16862,7 +16862,7 @@ const mpAtivo = env => !!env.MP_ACCESS_TOKEN;
 const aguardandoPix = ped => ped.forma_pagto === 'pix' && !!ped.mp && !ped.pago;
 // v90: domínio próprio (hrmarmoresegranitos.com.br): o mesmo worker atende o site oficial (copiado do GitHub Pages) e o álbum
 const DOMINIO_SITE = 'hrmarmoresegranitos.com.br';
-const SITE_ORIGEM = 'https://hrmarmoresegranitos5-jpg.github.io/Hr/site';
+const SITE_ORIGEM = 'https://app.hrmarmoresegranitos.com.br/site';
 async function urlPublica(env) { // links para clientes: domínio próprio quando já estiver no ar
   let d = env.DOMINIO_SITE || ''; if (!d) { try { d = (await env.HR_KV.get('cfg:dominio')) || ''; } catch (_) {} } if (!d && String(env.SITE_NO_AR ?? '1') !== '0') d = DOMINIO_SITE; // v365: o domínio já está no ar (o senhor reclamou do link workers.dev)
   return d ? 'https://' + d : urlDoWorker(env);
@@ -40459,7 +40459,8 @@ ${lk.pago ? 'pago();' : 'setTimeout(ver,4000);'}
 // já deixa a conversa do cliente com as escolhas (a secretária continua sem perguntar de novo) e abre o WhatsApp do cliente.
 // Dados: o catalogo.json que o app publica no GitHub (CATALOGO_JSON_URL; padrão: o repositório do app). Sem ele, usa as pedras do bot.
 // ══════════════════════════════════════════════════════════════════════
-const CATALOGO_JSON_PADRAO = 'https://raw.githubusercontent.com/hrmarmoresegranitos5-jpg/Hr/main/catalogo.json';
+const APP_HOST = 'app.hrmarmoresegranitos.com.br'; // v553: app, catálogo e site saíram do GitHub Pages (repositório privado) para o Cloudflare Pages
+const CATALOGO_JSON_PADRAO = 'https://' + APP_HOST + '/catalogo.json';
 let _siteCat = null, _siteCatEm = 0;
 async function siteLerCatalogo(env) {
   if (_siteCat && Date.now() - _siteCatEm < 10 * 60000) return _siteCat;
@@ -41411,7 +41412,7 @@ async function totemComandoDono(env, from, msg) {
   if (!(/\btotem\b/.test(n) || /\bcontrole d[ae] (tv|televisao)\b/.test(n)) || n.length > 80) return false;
   if (/\b(novo|trocar|troca|outro) link\b/.test(n)) { await enviar(env, from, `Link novo do controle da TV (o antigo parou de funcionar):\n${await totemLink(env, true)}\n\nAbra no tablet, no Chrome, e toque em ⋮ → "Adicionar à tela inicial" → Instalar.`); return true; }
   if (/\b(link|abrir|abre|endereco|status|ligado|como esta)\b/.test(n)) {
-    await enviar(env, from, `📺 *Tablet do balcão*\nApp no modo balcão (orçamento, histórico e controle da TV): https://hrmarmoresegranitos5-jpg.github.io/Hr/?balcao=1\nEntre com a conta Google da HR para sincronizar.\n\nSó o controle da TV:\n${await totemLink(env)}\n\n${await totemStatusTxt(env)}\n\nNo tablet: abra o link no Chrome → ⋮ → "Adicionar à tela inicial" → Instalar, e abra pelo ícone. Para trocar o link: "novo link do totem".`);
+    await enviar(env, from, `📺 *Tablet do balcão*\nApp no modo balcão (orçamento, histórico e controle da TV): https://app.hrmarmoresegranitos.com.br/?balcao=1\nEntre com a conta Google da HR para sincronizar.\n\nSó o controle da TV:\n${await totemLink(env)}\n\n${await totemStatusTxt(env)}\n\nNo tablet: abra o link no Chrome → ⋮ → "Adicionar à tela inicial" → Instalar, e abra pelo ícone. Para trocar o link: "novo link do totem".`);
     return true;
   }
   return false;
@@ -41586,7 +41587,7 @@ async function totemArquivo(env, req) {
 async function telaVidServir(req, env, url) {
   const nome = url.pathname.slice('/tela/vid/'.length).replace(/[^a-z0-9\-.]/gi, '');
   if (!/^[a-z0-9-]+\.mp4$/i.test(nome)) return new Response('Vídeo inválido', { status: 404 });
-  const base = String(env.VIDEOS_URL || 'https://raw.githubusercontent.com/hrmarmoresegranitos5-jpg/Hr/main/videos/').replace(/\/?$/, '/');
+  const base = String(env.VIDEOS_URL || 'https://' + APP_HOST + '/videos/').replace(/\/?$/, '/');
   const h = {}; const rg = req.headers.get('range'); if (rg) h.Range = rg;
   const r = await fetch(base + nome, { headers: h, cf: { cacheTtl: 86400, cacheEverything: true } });
   if (!r.ok && r.status !== 206) return new Response('Vídeo não encontrado', { status: 404 });
@@ -41811,7 +41812,7 @@ try { if ('serviceWorker' in navigator) navigator.serviceWorker.register(api('/t
 var EXPL = [];
 // v319: as explicações saíram; o orçamento é feito no app (modo balcão)
 function abrirOrcamento() {
-  var url = 'https://hrmarmoresegranitos5-jpg.github.io/Hr/?balcao=1';
+  var url = 'https://app.hrmarmoresegranitos.com.br/?balcao=1';
   if (window.top !== window) { // dentro do app (aba TV): pede ao app para ir ao orçamento; se o app não responder, abre o app de novo
     var ok = false, f = function (e) { if (e.data && e.data.hr === 'go-ok') ok = true; };
     window.addEventListener('message', f);

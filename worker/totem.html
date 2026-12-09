@@ -113,7 +113,7 @@ try { if ('serviceWorker' in navigator) navigator.serviceWorker.register(api('/t
 var EXPL = [];
 // v319: as explicações saíram; o orçamento é feito no app (modo balcão)
 function abrirOrcamento() {
-  var url = 'https://hrmarmoresegranitos5-jpg.github.io/Hr/?balcao=1';
+  var url = 'https://app.hrmarmoresegranitos.com.br/?balcao=1';
   if (window.top !== window) { // dentro do app (aba TV): pede ao app para ir ao orçamento; se o app não responder, abre o app de novo
     var ok = false, f = function (e) { if (e.data && e.data.hr === 'go-ok') ok = true; };
     window.addEventListener('message', f);
