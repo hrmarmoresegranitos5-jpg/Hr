@@ -1051,7 +1051,7 @@ async function orcPdfGuardar(env, d, bytes) {
     valor: Number(d.valor) || 0, projeto: String(d.pedido || d.projeto || '').slice(0, 80), resumo: resumoLimpo(d.resumo), link: olLinkLimpo(d.link), arquivo: String(d.arquivo || (orcNum || 'Orcamento') + '.pdf').slice(0, 80), mediaId: d.mediaId || null, mediaEm: d.mediaId ? Date.now() : 0, em: Date.now() };
   if (bytes) { await env.HR_KV.put(k + ':b', bytesParaBase64(bytes), { expirationTtl: 120 * 86400 }); r.temBytes = 1; }
   else { try { const ant = JSON.parse((await env.HR_KV.get(k)) || 'null'); if (ant && ant.temBytes) r.temBytes = 1; } catch (_) {} }
-  if (!r.resumo || !r.link) { try { const ant = JSON.parse((await env.HR_KV.get(k)) || 'null'); if (ant && ant.resumo && !r.resumo) r.resumo = ant.resumo; if (ant && ant.link && !r.link) r.link = ant.link; if (ant && ant.tel && !r.tel) r.tel = ant.tel; } catch (_) {} }
+  if (!r.resumo || !r.link) { try { const ant0 = JSON.parse((await env.HR_KV.get(k)) || 'null'), mesmo = ant0 && (!ant0.qId || !r.qId || ant0.qId === r.qId) && (!ant0.cliente || !r.cliente || normaliza(ant0.cliente).split(' ')[0] === normaliza(r.cliente).split(' ')[0]), ant = mesmo ? ant0 : null; if (ant && ant.resumo && !r.resumo) r.resumo = ant.resumo; /* v565: não herda as peças de OUTRO orçamento que tinha o mesmo número */ if (ant && ant.link && !r.link) r.link = ant.link; if (ant && ant.tel && !r.tel) r.tel = ant.tel; } catch (_) {} }
   await env.HR_KV.put(k, JSON.stringify(r), { expirationTtl: 120 * 86400 });
   if (r.resumo) await orcPdfIndexar(env, k, r).catch(() => {}); // v286
   if (r.qId && orcNum) await env.HR_KV.put('orcpdf:qid:' + r.qId, orcNum, { expirationTtl: 120 * 86400 });
@@ -11346,7 +11346,10 @@ function pdfDocumento(linhas) { // linhas: [{t, s(tamanho), b(negrito), c(cor rg
 }
 async function contratoPdf(env, o) {
   const G = [0.62, 0.48, 0.16], emp = env.EMPRESA || 'HR Mármores e Granitos', d = o.dados || {}, orc = o.orc || {};
-  const pdf = (orc.orcNum || orc.qId) ? await orcPdfLer(env, orc.orcNum, orc.qId).catch(() => null) : null;
+  const pdf0 = (orc.orcNum || orc.qId) ? await orcPdfLer(env, orc.orcNum, orc.qId).catch(() => null) : null;
+  // v565: só usa as peças se o PDF for MESMO deste cliente e deste orçamento (o Moisés recebeu soleiras de outro orçamento numa cozinha)
+  const pdf = pdf0 && (!orc.qId || !pdf0.qId || String(pdf0.qId) === String(orc.qId)) && (!pdf0.cliente || normaliza(pdf0.cliente).split(' ')[0] === normaliza(d.nome || o.nome || '').split(' ')[0])
+    && (!orc.material || !(pdf0.resumo && pdf0.resumo.pedra) || normaliza(pdf0.resumo.pedra).includes(normaliza(orc.material).split(' ').slice(-1)[0])) ? pdf0 : null;
   const pecas = pdf && pdf.resumo ? pecasTxt({ resumoApp: pdf.resumo }).replace(/\*/g, '').split('\n') : [];
   const nCt = 'CT-' + (orc.orcNum ? orc.orcNum.replace('ORC-', '') : String(Date.now()).slice(-6));
   const hoje = dataBahia(), [yy, mm, dd] = hoje.split('-');
