@@ -28,6 +28,19 @@
 <body>
 <div id="carregando"><img src="icon-192.png" alt=""><div>Desenho 2D</div></div>
 <div id="toastApp"></div>
+<button id="ligBtn" onclick="abrirLigar()">🔗 Ligar à Helena</button>
+<div id="ligarMd"><div class="cx">
+  <h3>🔗 Ligar este tablet à Helena</h3>
+  <ol>
+    <li>No WhatsApp da Helena, mande: <b>convite</b></li>
+    <li>Ela responde com um código de 6 letras (vale 30 minutos).</li>
+    <li>Digite o código aqui:</li>
+  </ol>
+  <input id="ligCod" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABC123">
+  <div id="ligMsg"></div>
+  <div class="bts"><button id="ligNao" onclick="fecharLigar()">Agora não</button><button id="ligOk" onclick="confirmarLigar()">Ligar</button></div>
+  <div style="font-size:12px;color:#7d7566;margin-top:12px">Sem ligar, o desenho funciona normal. A Helena só é usada para voz, rabisco, mandar para o Fabrício, o cliente e a produção.</div>
+</div></div>
 <script>
   // App próprio do Projeto 2D (tablet). Usa o mesmo módulo do sistema da HR (../app-desenho.js)
   // e os mesmos dados deste aparelho: desenhos (hr_desenhos), orçamentos (hr_q) e a ligação com a Helena (hr_bot_cfg).
@@ -36,13 +49,52 @@
   function _getBotCfg(){ try { return JSON.parse(localStorage.getItem('hr_bot_cfg') || '{}'); } catch(e){ return {}; } }
   function _botHeaders(){ var h={'Content-Type':'application/json'}, k=_getBotCfg().key; if(k) h['x-bot-key']=k; return h; }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
+
+  // ── Ligar este aparelho à Helena (código de convite de 6 letras que vai para o WhatsApp do Sr. Hangel) ──
+  var BOT_URL = 'https://hrmarmoresegranitos.com.br';
+  function ligado(){ var c=_getBotCfg(); return !!(c.url && c.key); }
+  function _saveBotCfg(o){ localStorage.setItem('hr_bot_cfg', JSON.stringify(Object.assign(_getBotCfg(), o))); }
+  function abrirLigar(){
+    var m=document.getElementById('ligarMd'); m.style.display='flex';
+    document.getElementById('ligCod').value=''; document.getElementById('ligMsg').textContent='';
+    setTimeout(function(){ document.getElementById('ligCod').focus(); }, 100);
+  }
+  function fecharLigar(){ document.getElementById('ligarMd').style.display='none'; }
+  function confirmarLigar(){
+    var cod=document.getElementById('ligCod').value.toUpperCase().replace(/[^A-Z0-9]/g,''), msg=document.getElementById('ligMsg'), bt=document.getElementById('ligOk');
+    if(cod.length!==6){ msg.textContent='O código tem 6 letras/números.'; return; }
+    bt.disabled=true; bt.textContent='Ligando…'; msg.textContent='';
+    fetch(BOT_URL+'/bot/seg/convite/usar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codigo:cod,nome:'Tablet · Desenho 2D'})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        bt.disabled=false; bt.textContent='Ligar';
+        if(j && j.ok && j.token){ _saveBotCfg({url:BOT_URL,key:j.token}); fecharLigar(); atualizarBotao(); toast('✅ Tablet ligado à Helena'); }
+        else msg.textContent=(j && j.error) || 'Não deu certo. Peça outro código.';
+      }).catch(function(){ bt.disabled=false; bt.textContent='Ligar'; msg.textContent='Sem internet agora. Tente de novo.'; });
+  }
+  function atualizarBotao(){ var b=document.getElementById('ligBtn'); if(b) b.style.display=ligado()?'none':'flex'; }
+  // o módulo avisa "Configure o bot (Secretária → Configurar)": aqui isso abre a tela de ligar
+  var _toast=toast; toast=function(t){ if(/Configure o bot/i.test(String(t))){ abrirLigar(); return; } _toast(t); };
 </script>
+<style>
+  #ligBtn{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:9995;display:none;align-items:center;gap:8px;background:#0f2a3a;border:1.5px solid #c9a84c;color:#f0d78c;border-radius:999px;padding:12px 18px;font:700 15px Outfit,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  #ligarMd{position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;padding:20px}
+  #ligarMd .cx{background:#121010;border:1.5px solid #c9a84c;border-radius:18px;max-width:440px;width:100%;padding:22px;color:#efe9dc;font-family:Outfit,sans-serif}
+  #ligarMd h3{margin:0 0 10px;font-family:"Cormorant Garamond",serif;font-size:26px;color:#f0d78c}
+  #ligarMd ol{margin:0 0 14px;padding-left:20px;line-height:1.6;font-size:15px;color:#cfc6b3}
+  #ligCod{width:100%;box-sizing:border-box;font:800 30px/1 Outfit,monospace;letter-spacing:10px;text-align:center;text-transform:uppercase;padding:14px;border-radius:12px;border:1.5px solid #3a3226;background:#1b1813;color:#f0d78c}
+  #ligMsg{min-height:20px;color:#f08a8a;font-size:14px;margin:8px 0}
+  #ligarMd .bts{display:flex;gap:10px}
+  #ligarMd button{flex:1;padding:14px;border-radius:12px;font:800 16px Outfit,sans-serif;border:none;cursor:pointer}
+  #ligOk{background:#c9a84c;color:#1a1408}
+  #ligNao{background:transparent;color:#9a917e;border:1px solid #3a3226!important}
+</style>
 <script src="../app-desenho.js?v=554"></script>
 <script>
   (function(){
     var c=document.getElementById('carregando');
     try { abrirDesenho(); } catch(e){ c.innerHTML='<div style="font-family:Outfit;font-size:16px;color:#f08a8a;padding:20px;text-align:center">Não consegui abrir o Projeto 2D: '+e.message+'</div>'; return; }
-    c.remove();
+    c.remove(); atualizarBotao();
   })();
 </script>
 </body>
