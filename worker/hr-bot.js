@@ -29510,6 +29510,11 @@ async function fix568Venc(env) { // v568: puxa do Asaas os vencimentos mudados �
   }
   if (mud.length) await pontoAvisarDono(env, 'Atualizei os vencimentos que o senhor mudou no Asaas (lembretes já seguem a data nova):\n' + mud.slice(0, 12).join('\n')).catch(() => {});
 }
+async function fix573Pend(env) { // v573: o que já estava esperando confirmação vai agora ao dono, um por um, com os botões
+  const cfg = await pontoCfg(env); let n = 0;
+  for (const f of (cfg.funcs || [])) for (let i = 0; i <= 7; i++) { const d = dataBahia(-i), l = await pontoDia(env, d, f.id).catch(() => []);
+    for (const x of l) if (x.status === 'pendente' && n < 25) { n++; await pontoAvisarDono(env, `🕐 *HR Ponto*: batida de *${f.nome}* (${PONTO_TIPOS[x.tipo] || x.tipo}${d === dataBahia() ? '' : ` de ${d.slice(8)}/${d.slice(5, 7)}`}, ${x.hora}) está *aguardando*: ${x.motivo || 'confira'}.`, [{ id: `pb_ok|${d}|${f.id}|${x.id}`, titulo: '✅ Confirmar' }, { id: `pb_no|${d}|${f.id}|${x.id}`, titulo: '❌ Recusar' }]); } }
+}
 async function fix566Moises(env) { // v566: o pedido do Moisés saiu com as peças do ORC-0617 (soleiras em Cinza Andorinha de outro cliente); o certo é o orçamento dele pelo id
   const num = '5574999211090', id = await pedidoIdDoCliente(env, num), ped = id ? await lerPedido(env, id) : null; if (!ped) return;
   const o = await onbLer(env, num), qId = ped.qId || (o && o.orc && o.orc.qId) || '';
@@ -38246,7 +38251,7 @@ async function pontoLoteBotao(env, from, bid) {
 }
 async function pontoAvisarDono(env, texto, botoes) {
   const dono = numeroDono(env); if (!dono) return;
-  try { if (botoes) await enviarComBotoes(env, dono, texto, botoes); else await enviar(env, dono, texto); } catch (e) { console.log('[PONTO] aviso ao dono:', e.message); }
+  try { if (botoes) await enviarComBotoes(env, dono, texto, botoes); else await enviar(env, dono, texto); } catch (e) { console.log('[PONTO] aviso ao dono:', e.message); if (botoes) await enviar(env, dono, texto + '\n\nResponda: _confirmar_ ou _recusar_.').catch(() => {}); } // v573: botão falhou → vai como texto
 }
 
 // v39: versão do app do funcionário = resumo da página; mudou o código, muda a versão e aparece "Atualizar" no celular
@@ -38473,8 +38478,8 @@ async function rotaPonto(req, env, ctx, url) {
         const novaRede = !off && !ipOk && ip;
         const dDia = diaB === hoje ? '' : ` de ${diaB.slice(8)}/${diaB.slice(5, 7)}`;
         await env.HR_KV.put('ponto:pend:' + normaliza(nome), JSON.stringify({ pb: `${diaB}|${dev.funcId}|${id}`, pr: novaRede ? ipK : '', em: Date.now() }), { expirationTtl: 2 * 86400 }).catch(() => {}); // v123
-        if (!novaRede) await pontoLoteAdd(env, { pb: `${diaB}|${dev.funcId}|${id}`, nome: String(nome), tipo: PONTO_TIPOS[tipo] + dDia, hora: bat.hora, motivo: String(motivo).slice(0, 140), alerta: !!alertaRosto }); // v434: sai em lote
-        else await pontoAvisarDono(env, (alertaRosto ? '🚨 ' : off ? '📶 ' : '🕐 ') + `*HR Ponto*: batida de *${nome}* (${PONTO_TIPOS[tipo]}${dDia}, ${bat.hora}) ficou *aguardando*: ${motivo}.` + (novaRede ? '\n\nSe ele está na oficina, confirme que esta é a internet de vocês.' : ''),
+        await pontoAvisarDono( // v573: cai na hora no WhatsApp do dono (antes saía em lote 3 min depois)
+          env, (alertaRosto ? '🚨 ' : off ? '📶 ' : '🕐 ') + `*HR Ponto*: batida de *${nome}* (${PONTO_TIPOS[tipo]}${dDia}, ${bat.hora}) ficou *aguardando*: ${motivo}.` + (novaRede ? '\n\nSe ele está na oficina, confirme que esta é a internet de vocês.' : ''),
           novaRede ? [{ id: 'pr_ok|' + ipK, titulo: '✅ É a oficina' }, { id: 'pr_no|' + ipK, titulo: '❌ Não é' }]
             : [{ id: `pb_ok|${diaB}|${dev.funcId}|${id}`, titulo: '✅ Confirmar' }, { id: `pb_no|${diaB}|${dev.funcId}|${id}`, titulo: '❌ Recusar' }]);
       }
@@ -42613,6 +42618,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__det399) { globalThis.__det399 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det399') || !(await travaEnvio(env, 'det399'))) return; await env.HR_KV.put('fix:det399', '1', { expirationTtl: 30 * 86400 }); await env.HR_KV.delete('det:pede'); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET399]', e.message))); } // v399: dono pediu para a Helena pedir as fotos de cada acabamento agora
     if (ctx && ctx.waitUntil && !globalThis.__det359) { globalThis.__det359 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det359') || !(await travaEnvio(env, 'det359'))) return; await env.HR_KV.put('fix:det359', '1', { expirationTtl: 30 * 86400 }); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET359]', e.message))); } // v359: começa a pedir as fotos ao Sr. Hangel agora
     if (ctx && ctx.waitUntil && !globalThis.__gar455) { globalThis.__gar455 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:gar510', 30)) await garSoleiraCancelar(env); })().catch(e => console.log('[GAR455]', e.message))); } // v455
+    if (ctx && ctx.waitUntil && !globalThis.__fix573) { globalThis.__fix573 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:pend573', 30)) await fix573Pend(env); })().catch(e => console.log('[FIX573]', e.message))); } // v573
     if (ctx && ctx.waitUntil && !globalThis.__fix568) { globalThis.__fix568 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:venc568', 30)) await fix568Venc(env); })().catch(e => console.log('[FIX568]', e.message))); } // v568
     if (ctx && ctx.waitUntil && !globalThis.__fix566b) { globalThis.__fix566b = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:carne566', 30)) await fix566CarneDup(env); })().catch(e => console.log('[FIX566B]', e.message))); } // v566
     if (ctx && ctx.waitUntil && !globalThis.__fix566) { globalThis.__fix566 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:moises566', 30)) await fix566Moises(env); })().catch(e => console.log('[FIX566]', e.message))); } // v566
