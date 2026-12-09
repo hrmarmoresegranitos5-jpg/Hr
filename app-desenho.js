@@ -539,8 +539,9 @@
   }
   function retDe(pc) { // v559: peitoril com retenção (filete levantado no fundo) ou para portal de madeira (filete pra fora, na frente, com furinhos)
     if (!ehSoleira(pc) || !pc.ret || pc.ret === 'nao') return null;
-    var fr = pc.ret === 'frente', w = num(pc.retL, 3) || 3, A = Math.max(5, num(pc.A)), nf = fr && pc.furos !== false ? Math.max(2, Math.round(A / 30)) : 0;
-    return { lado: fr ? 'fr' : 'fd', w: w, nf: nf };
+    var fr = pc.ret === 'frente', w = num(pc.retL, 3) || 3, A = Math.max(5, num(pc.A)), P = Math.max(2, num(pc.p)), nf = fr && pc.furos !== false ? Math.max(2, Math.round(A / 30)) : 0;
+    var d = Math.max(0, Math.min(P - w, num(pc.retD, fr ? 0 : 5))); // v560: distância do filete até a borda (janela de vidro encosta atrás dele)
+    return { lado: fr ? 'fr' : 'fd', w: w, nf: nf, d: d };
   }
   var ACABS = [['reto', 'Reto polido'], ['boleado', 'Boleado'], ['chanfrado', 'Chanfrado']];
   function acabNome(pc) { return { boleado: 'boleado polido', chanfrado: 'chanfrado polido' }[pc.acabTipo] || 'reto polido'; }
@@ -579,9 +580,9 @@
     h += R(x0 + 2, y0 + 4, W0, H0, 'rx="1.5" fill="#000" fill-opacity=".09"');
     h += R(x0, y0, W0, H0, 'fill="url(#' + idT + ')"') + R(x0, y0, W0, H0, 'fill="url(#' + idB + ')" stroke="' + TOM.line + '" stroke-width="1.5"');
     var rt = retDe(pc);
-    if (rt) { var rw = Math.min(H0 * 0.6, Math.max(6, rt.w * s)), ry = rt.lado === 'fr' ? y0 + H0 - rw : y0;
+    if (rt) { var rw = Math.min(H0 * 0.6, Math.max(6, rt.w * s)), ry = rt.lado === 'fr' ? y0 + H0 - rw - rt.d * s : y0 + rt.d * s;
       h += R(x0, ry, W0, rw, 'fill="url(#' + idT + ')"') + R(x0, ry, W0, rw, 'fill="' + TOM.side + '" fill-opacity=".22" stroke="' + TOM.line + '" stroke-width="1.2"');
-      h += ln([x0, rt.lado === 'fr' ? ry + 2 : ry + rw - 2], [x0 + W0, rt.lado === 'fr' ? ry + 2 : ry + rw - 2], 'stroke="#fff" stroke-opacity=".55" stroke-width="1"');
+      h += ln([x0, ry + 1.5], [x0 + W0, ry + 1.5], 'stroke="' + OURO + '" stroke-width="2" stroke-opacity=".9"') + ln([x0, ry + rw - 1.5], [x0 + W0, ry + rw - 1.5], 'stroke="' + OURO + '" stroke-width="2" stroke-opacity=".9"'); // bordas do filete polidas
       for (var fi = 0; fi < rt.nf; fi++) { var fx = x0 + W0 * (fi + 0.5) / rt.nf, fw = Math.max(5, 1.2 * s); h += R(fx - fw / 2, ry, fw, rw, 'fill="#3d6f8f" fill-opacity=".28" stroke="#3d6f8f" stroke-width="1" stroke-dasharray="3 2"'); }
       if (W0 > 160 && rw >= 12) h += '<text x="' + (x0 + 10).toFixed(1) + '" y="' + (ry + rw / 2 + 4).toFixed(1) + '" font-size="' + Math.min(12, rw - 2).toFixed(1) + '" font-weight="800" fill="' + TOM.line + '" fill-opacity=".75" letter-spacing="1">' + (rt.lado === 'fr' ? 'RETENÇÃO P/ FORA' + (rt.nf ? ' · ' + rt.nf + ' FURINHOS' : '') : 'RETENÇÃO') + '</text>';
     }
@@ -624,11 +625,12 @@
       h += '<text x="' + (cx0 + 12).toFixed(1) + '" y="' + (cy0 + 17).toFixed(1) + '" font-size="11.5" font-weight="800" fill="#8b877e" letter-spacing="1.6">PERFIL A</text>' + ((fimD || fimE) ? '<text x="' + (cx0 + cw - 12).toFixed(1) + '" y="' + (cy0 + 17).toFixed(1) + '" font-size="12.5" font-weight="800" fill="' + OURO2 + '" text-anchor="end">' + esc(acabNome(pc)) + '</text>' : '');
       h += '<path d="' + path + '" fill="url(#' + idT + ')"/><path d="' + path + '" fill="url(#' + idH + ')" stroke="' + TOM.line + '" stroke-width="1.3" stroke-linejoin="round"/>';
       var gold = function (pp, lado) { var x = lado > 0 ? xD : xE, yB = sy + tz + (lado > 0 ? dh : 0); return '<path d="' + (pp.g || ('M' + x.toFixed(1) + ' ' + sy.toFixed(1) + ' L' + x.toFixed(1) + ' ' + yB.toFixed(1))) + (pp.g && lado > 0 && dh ? ' L' + x.toFixed(1) + ' ' + yB.toFixed(1) : '') + '" fill="none" stroke="' + OURO + '" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>'; };
-      if (rt) { var rw2 = Math.min(sw2 * 0.45, rt.w * k2), rx2 = rt.lado === 'fr' ? xD - rw2 : xE, rp = R(rx2, sy - tR, rw2, tR, '');
+      if (rt) { var rw2 = Math.min(sw2 * 0.45, rt.w * k2), rd2 = rt.d * k2, rx2 = rt.lado === 'fr' ? xD - rw2 - rd2 : xE + rd2, rp = R(rx2, sy - tR, rw2, tR, '');
         h += rp.replace('/>', ' fill="url(#' + idT + ')"/>') + rp.replace('/>', ' fill="url(#' + idH + ')" stroke="' + TOM.line + '" stroke-width="1.3"/>');
         if (rt.nf) { var hx = rx2 + rw2 * 0.15, hw2 = rw2 * 0.7, hh2 = Math.max(4, tR * 0.32); h += R(hx, sy - hh2, hw2, hh2, 'fill="#eaf3f8" stroke="#3d6f8f" stroke-width="1" stroke-dasharray="2.5 2"') + '<text x="' + (xD + 3).toFixed(1) + '" y="' + (sy - 1).toFixed(1) + '" font-size="11" font-weight="800" fill="#3d6f8f">▸</text>'; }
-        var gx = rt.lado === 'fr' ? xD : xE; if (rt.lado === 'fr' ? fimD : fimE) h += ln([gx, sy - tR], [gx, sy], 'stroke="' + OURO + '" stroke-width="4.5" stroke-linecap="round"');
+        [rx2, rx2 + rw2].forEach(function (gx) { var ext = rt.lado === 'fr' ? gx >= xD - 0.5 : gx <= xE + 0.5; if (!ext || (rt.lado === 'fr' ? fimD : fimE)) h += ln([gx, sy - tR], [gx, sy], 'stroke="' + OURO + '" stroke-width="' + (ext ? 4.5 : 3.2) + '" stroke-linecap="round"'); }); // faces do filete polidas
         h += cotaSeta([rx2, sy - tR], [rx2 + rw2, sy - tR], [0, -1], 6, f1(rt.w), 12, null);
+        if (rt.d > 0) h += cotaSeta(rt.lado === 'fr' ? [rx2 + rw2, sy] : [xE, sy], rt.lado === 'fr' ? [xD, sy] : [rx2, sy], [0, -1], tR + 6, f1(rt.d), 12, null);
       }
       if (fimD) h += gold(pd, 1); if (fimE) h += gold(pe, -1);
       h += cotaSeta([sx, sy + tz + dh], [xD, sy + tz + dh], [0, 1], 10, f1(P), 15, null);
@@ -709,7 +711,7 @@
     { g: 'soleira', n: 'Soleira', f: mod('prateleira', function (p) { p.amb = 'soleira'; p.nome = 'Soleira'; p.A = 90; p.p = 15; p.saia = 'nenhuma'; p.frF = false; }) },
     { g: 'soleira', n: 'Peitoril', f: mod('prateleira', function (p) { p.amb = 'soleira'; p.nome = 'Peitoril'; p.A = 120; p.p = 18; p.saiaAlt = 3; p.frF = false; }) },
     { g: 'soleira', n: 'Peitoril com pingadeira', f: mod('prateleira', function (p) { p.amb = 'soleira'; p.nome = 'Peitoril com pingadeira'; p.A = 120; p.p = 20; p.saiaAlt = 3; p.frF = false; p.obs = 'Pingadeira embaixo da frente'; }) },
-    { g: 'soleira', n: 'Peitoril com retenção', f: mod('prateleira', function (p) { p.amb = 'soleira'; p.nome = 'Peitoril com retenção'; p.A = 120; p.p = 18; p.saia = 'nenhuma'; p.frF = false; p.ret = 'fundo'; p.retL = 3; }) },
+    { g: 'soleira', n: 'Peitoril com retenção', f: mod('prateleira', function (p) { p.amb = 'soleira'; p.nome = 'Peitoril com retenção'; p.A = 120; p.p = 18; p.saia = 'nenhuma'; p.frF = false; p.ret = 'fundo'; p.retL = 3; p.retD = 5; }) },
     { g: 'soleira', n: 'Peitoril p/ portal de madeira', f: mod('prateleira', function (p) { p.amb = 'soleira'; p.nome = 'Peitoril p/ portal de madeira'; p.A = 120; p.p = 18; p.saia = 'nenhuma'; p.frF = false; p.ret = 'frente'; p.retL = 3; }) },
     { g: 'soleira', n: 'Filete', f: mod('prateleira', function (p) { p.amb = 'soleira'; p.nome = 'Filete'; p.A = 120; p.p = 5; p.saia = 'nenhuma'; p.frF = false; }) },
     { g: 'escada', n: 'Degrau (piso)', f: mod('prateleira', function (p) { p.amb = 'escada'; p.nome = 'Degrau'; p.A = 100; p.p = 30; p.saiaAlt = 4; p.qtd = 10; p.frF = false; }) },
@@ -777,7 +779,7 @@
       var nTo = R.filter(function (r) { return r.t === 'furo'; }).length; if (nTo && !(cb && cb.apoio)) n.push(nTo + (nTo > 1 ? ' furos' : ' furo') + ' de torneira atrás da cuba'); else if (nTo > 1) n.push(nTo + ' furos de torneira');
       if (num(pc.emX) > 0) n.push('Emenda a ' + f1(num(pc.emX)) + ' do canto esquerdo');
       if (ck) n.push('Cooktop ' + f1(ck.x1 - ck.x0) + 'x' + f1(ck.y1 - ck.y0) + ', centro a ' + f1(ck.cx) + ' do canto esquerdo');
-      if (ehSoleira(pc)) { var la = ladosAcab(pc); n.push(la.length ? 'Acabamento ' + acabNome(pc) + ': ' + ladosTxt(la) : 'Sem lateral com acabamento'); var rt2 = retDe(pc); if (rt2) n.push(rt2.lado === 'fr' ? 'Para portal de madeira: filete de ' + f1(rt2.w) + ' cm colado na frente (pedra mais alta pra fora)' + (rt2.nf ? ', com ' + rt2.nf + ' furinhos para a água escorrer pra fora' : '') : 'Retenção: filete de ' + f1(rt2.w) + ' cm colado no fundo'); }
+      if (ehSoleira(pc)) { var la = ladosAcab(pc); n.push(la.length ? 'Acabamento ' + acabNome(pc) + ': ' + ladosTxt(la) : 'Sem lateral com acabamento'); var rt2 = retDe(pc); if (rt2) n.push(rt2.lado === 'fr' ? 'Para portal de madeira: filete de ' + f1(rt2.w) + ' cm colado na frente (pedra mais alta pra fora)' + (rt2.nf ? ', com ' + rt2.nf + ' furinhos para a água escorrer pra fora' : '') : 'Retenção p/ janela de vidro: filete de ' + f1(rt2.w) + ' cm colado ' + (rt2.d > 0 ? 'a ' + f1(rt2.d) + ' cm do fundo' : 'no fundo') + ', bordas do filete polidas'); }
       if (pc.saia === 'slim') n.push('Acabamento slim (2 cm, só a espessura da pedra)');
       if (temSaia(pc)) n.push('Sainha ' + ({ reta: 'reta', slim: 'slim', '45': 'em 45°', boleada: 'boleada' }[pc.saia]) + ' de ' + f1(num(pc.saiaAlt)) + 'cm');
       if (num(pc.fr) > 0 && (pc.frF || pc.frE || pc.frD) && pc.tipo !== 'prateleira') n.push('Frontão de ' + f1(num(pc.fr)) + 'cm');
@@ -986,7 +988,8 @@
       if (tp === 'L') { pc.frD = false; }
       if (/balcao/.test(t)) pc.nome = 'Balcão'; else if (/ilha/.test(t)) pc.nome = 'Ilha'; else if (/soleira/.test(t)) pc.nome = 'Soleira'; else if (/peitor/.test(t)) pc.nome = 'Peitoril'; else if (/divis/.test(t)) pc.nome = 'Divisória'; else if (/degrau/.test(t)) pc.nome = 'Degrau'; else if (tp === 'placa' && /tampo/.test(t)) pc.nome = 'Tampo';
       if (/balcao|ilha/.test(t) && !/cuba|rebaixo|bojo|area molhada/.test(t)) { pc.cuba.tipo = 'nenhuma'; pc.amb = 'balcao'; }
-      if (/soleira|peitor|filete/.test(t)) { pc.amb = 'soleira'; if (/peitor/.test(t) && /portal|madeira/.test(t)) { pc.ret = 'frente'; pc.retL = 3; pc.nome = 'Peitoril p/ portal de madeira'; } else if (/peitor/.test(t) && /retenc/.test(t)) { pc.ret = 'fundo'; pc.retL = 3; pc.nome = 'Peitoril com retenção'; } } else if (/degrau|espelho|patamar/.test(t)) pc.amb = 'escada';
+      if (/soleira|peitor|filete/.test(t)) { pc.amb = 'soleira'; if (/peitor/.test(t) && /portal|madeira/.test(t)) { pc.ret = 'frente'; pc.retL = 3; pc.nome = 'Peitoril p/ portal de madeira'; } else if (/peitor/.test(t) && /retenc/.test(t)) { pc.ret = 'fundo'; pc.retL = 3; pc.nome = 'Peitoril com retenção'; } }
+      if (/peitor/.test(t) && !pc.ret && /janela de vidro|vidro|blindex/.test(t)) { pc.ret = 'fundo'; pc.retL = 3; pc.nome = 'Peitoril com retenção'; } else if (/degrau|espelho|patamar/.test(t)) pc.amb = 'escada';
       if ((mq = /^(\d+)\s*x?\s+(?=[a-z])/.exec(t)) || (mq = /^(um|uma|dois|duas|tres|quatro|cinco|seis)\s/.exec(t)) || (mq = /\b(\d+)\s*x\b(?!\s*\d)/.exec(t)) || (mq = /\b(\d+)\s*(?:unidades|pecas|vezes)\b/.exec(t))) pc.qtd = PALNUM[mq[1]] || +mq[1];
       var temFr = false, frLados = null, ctx = '', dimsOk = false, obs = [];
       var SEP = /,(?!\d)|;|\.\s|\s+com\s+|\s+e\s+(?=[a-z])|\s(?<!\bsem\s)(?=(?:sainhas?|saias?|frontao|frontoes|espelho|cuba|bojo|rebaixo|area molhada|cooktop|fogao|pe estrutural|largura|profundidade|altura|perna (?:esq|dir|pra|para|na|a)|canto (?:na|no|da|do|fica) (?:perna|fundo)|sem (?:sainha|saia|frontao|frontoes|cuba)|valvula|vista)\b)/g, cl = [], orig = [], ini = 0, mm;
@@ -1289,8 +1292,8 @@
       if (ehSoleira(pc)) { var la2 = ladosAcab(pc);
         h += '<span class="des-l" style="margin-top:10px">Acabamento da lateral</span>' + chips('acabTipo', pc.acabTipo || 'reto', ACABS);
         h += '<span class="des-l" style="margin-top:8px">Quais laterais têm acabamento</span><div class="des-ch">' + [['fr', 'Frente (comprida)'], ['fd', 'Fundo (comprida)'], ['esq', 'Cabeça esq.'], ['dir', 'Cabeça dir.']].map(function (o) { var on = la2.indexOf(o[0]) >= 0; return '<button type="button" data-acl="' + o[0] + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + o[1] + '</button>'; }).join('') + '</div>';
-        if (ehPeitoril(pc)) { h += '<span class="des-l" style="margin-top:10px">Tipo de peitoril</span>' + chips('ret', pc.ret || 'nao', [['nao', 'Reto'], ['fundo', 'Com retenção'], ['frente', 'P/ portal de madeira']]);
-          if (pc.ret && pc.ret !== 'nao') h += '<div class="des-g2">' + campo('retL', 'Largura do filete (cm)', pc.retL || 3, true) + (pc.ret === 'frente' ? '<div><span class="des-l">Furinhos p/ água</span><div class="des-ch" style="margin-top:0"><button type="button" data-tg="furos" class="' + (pc.furos !== false ? 'on' : '') + '">' + (pc.furos !== false ? '✓ Com furinhos' : 'Sem furinhos') + '</button></div></div>' : '<div></div>') + '</div>';
+        if (ehPeitoril(pc)) { h += '<span class="des-l" style="margin-top:10px">Tipo de peitoril</span>' + chips('ret', pc.ret || 'nao', [['nao', 'Reto'], ['fundo', 'Com retenção (janela de vidro)'], ['frente', 'P/ portal de madeira']]);
+          if (pc.ret && pc.ret !== 'nao') h += '<div class="des-g2">' + campo('retL', 'Largura do filete (cm)', pc.retL || 3, true) + campo('retD', pc.ret === 'frente' ? 'Distância da frente (cm)' : 'Distância do fundo (cm)', pc.retD != null && pc.retD !== '' ? pc.retD : (pc.ret === 'frente' ? 0 : 5), true) + '</div><div class="des-g2">' + (pc.ret === 'frente' ? '<div><span class="des-l">Furinhos p/ água</span><div class="des-ch" style="margin-top:0"><button type="button" data-tg="furos" class="' + (pc.furos !== false ? 'on' : '') + '">' + (pc.furos !== false ? '✓ Com furinhos' : 'Sem furinhos') + '</button></div></div>' : '<div></div>') + '</div>';
           h += '<span class="des-l" style="margin-top:10px">Sainha / pingadeira na frente</span>' + chips('saia', pc.saia, SAIAS); }
       } else
       h += '<span class="des-l" style="margin-top:10px">Acabamento</span>' + chips('saia', pc.saia, SAIAS);
