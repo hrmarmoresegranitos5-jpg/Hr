@@ -381,6 +381,24 @@ var _botFinBusy = false;
 
 // Categorias de despesa válidas no app (as mesmas do select do lançamento)
 var _CATS_FIN_PADRAO = ['material', 'mao_obra', 'insumos', 'fixo', 'combustivel', 'ferramentas', 'veiculo', 'outros'];
+// v544: categorias novas que vêm do bot (Doações e as que a Helena criar): entram no select do lançamento e nos rótulos
+function _finCatsExtrasAplicar(cats) {
+  try {
+    if (cats && typeof cats === 'object') localStorage.setItem('hr_cats_extra', JSON.stringify(cats));
+    else cats = JSON.parse(localStorage.getItem('hr_cats_extra') || '{"doacoes":"Doações"}');
+    Object.keys(cats).forEach(function(k){
+      var nome = String(cats[k] || k), rot = (k === 'doacoes' ? '❤️ ' : '🏷️ ') + nome;
+      ['fCat', 'teCat'].forEach(function(id){
+        var sel = document.getElementById(id); if (!sel) return;
+        var op = sel.querySelector('option[value="' + k + '"]');
+        if (!op) { op = document.createElement('option'); op.value = k; var outros = sel.querySelector('option[value="outros"]'); sel.insertBefore(op, outros || null); }
+        op.textContent = rot;
+      });
+      if (typeof PL_CAT_LABEL !== 'undefined' && PL_CAT_LABEL && !PL_CAT_LABEL[k]) PL_CAT_LABEL[k] = rot;
+    });
+  } catch (e) {}
+}
+setTimeout(function(){ _finCatsExtrasAplicar(); }, 1500);
 function _botCatsValidas() {
   var v = [];
   try { document.querySelectorAll('#fCat option').forEach(function(o){ if (o.value) v.push(o.value); }); } catch (e) {}
@@ -429,6 +447,7 @@ function botSyncFinancas(manual) {
       if (!x.ok) { _botFinBusy = false; if (manual) toast('❌ ' + (x.d.error || 'Falha ao buscar lançamentos')); return; }
       var lista = x.d.lancamentos || [];
       var cors = x.d.correcoes || [];
+      if (x.d.categorias) _finCatsExtrasAplicar(x.d.categorias); // v544
       var novos = 0, waIds = [];
       lista.forEach(function(l){
         waIds.push(l.waId);

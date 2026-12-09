@@ -2736,8 +2736,11 @@ async function resumoMesTexto(env) {
 const CATS = {
   material: 'Material', mao_obra: 'Mão de obra', insumos: 'Insumos', fixo: 'Custo fixo',
   combustivel: 'Combustível', ferramentas: 'Ferramentas', prolabore: 'Pró-labore (retirada)', outros: 'Outros',
+  doacoes: 'Doações', // v544
 };
+const CATS_BASE = new Set(Object.keys(CATS)); // as que vêm no código; as criadas pela Helena ficam em cfg:cats_extra
 const CAT_REGEX = [
+  ['doacoes', /\bdoa[çc](?:[aã]o|[oõ]es)\b|\bdoei\b|\bdoamos\b|institui[çc][aã]o\b.*\b(?:amor|caridade|apoio|crian[çc]a)|caridade|\bong\b|\bdizimo\b|d[ií]zimo|oferta (?:da|na) igreja|ajuda (?:a|ao|para) (?:fam[ií]lia|institui)/i], // v544
   // gasto PESSOAL do dono / retirada: vem primeiro, para \"aluguel da minha casa\" não virar custo fixo da empresa
   ['prolabore', /pr[oó][\s-]*labore|\bretirada\b|\bretirei\b|\bpessoal\b|particular|minha\s+casa|aluguel\s+d[aeo]s?\s+(?:minha\s+|nossa\s+)?casa|meu\s+aluguel|casa\s+do\s+(?:sr|hangel)|despesa\s+de\s+casa|\bmeu\s+(?:cart[aã]o|carro|plano)/i],
   ['insumos', /disco\s*(de\s*)?corte|disco\s*diamantado|disco\s*(de\s*)?desbaste|lixa|rebolo|resina|talco|abrasivo|broca|pastilha|cola\b|silicone|espatula|espátula|massa\s*plastica|catalisador|serra\s*copo|l[aâ]mina|fio\s*diamantado|flap\b|polidor|boina|selante|ep[oó]xi|parafuso|bucha|fita\s*crepe|\bcera\b|impermeabilizante/i],
@@ -2809,7 +2812,49 @@ function extrairValor(t) {
 const RE_ENTRADA = /\bme\s+pag(?:ou|aram)\b|\b(recebi|recebemos|recebimento|entrou|entrada|vendi|vendemos|ganhei|caiu|depositou|depositaram|transferiu|transferiram)\b|\bpix\s+(?:de|do|da)\b/i;
 const RE_SAIDA = /\b(gastei|gastamos|gasto|paguei|pagamos|pago|comprei|compramos|despesa|saiu|sa[ií]da|pagamento|abasteci|quitei|liquidei|retirei|tirei)\b/i;
 
+// ── v544: CATEGORIAS NOVAS criadas pela Helena (cfg:cats_extra = { chave: { nome, palavras: [..] } }) ──
+const CATS_EXTRA_KEY = 'cfg:cats_extra';
+let __catsExtraEm = 0, __catsExtraRe = [];
+function catsAtualizarEnums() {
+  try { for (const t of FERRAMENTAS) { const c = t && t.input_schema && t.input_schema.properties && t.input_schema.properties.categoria; if (c && Array.isArray(c.enum) && c.enum.includes('material')) c.enum = Object.keys(CATS); } } catch (_) {}
+}
+async function catsExtraLer(env) { try { return JSON.parse((await env.HR_KV.get(CATS_EXTRA_KEY)) || '{}') || {}; } catch (_) { return {}; } }
+async function catsExtrasCarregar(env, forcar) {
+  if (!forcar && Date.now() - __catsExtraEm < 60000) return;
+  __catsExtraEm = Date.now();
+  const ex = await catsExtraLer(env);
+  for (const k of Object.keys(CATS)) if (!CATS_BASE.has(k) && !ex[k]) delete CATS[k];
+  __catsExtraRe = [];
+  for (const [k, v] of Object.entries(ex)) {
+    CATS[k] = v.nome;
+    const ws = (v.palavras || []).map(w => normaliza(w).replace(/[^a-z0-9 ]/g, '').trim()).filter(w => w.length >= 3);
+    if (ws.length) __catsExtraRe.push([k, new RegExp('\\b(?:' + ws.map(w => w.replace(/ /g, '\\s+')).join('|') + ')', 'i')]);
+  }
+  catsAtualizarEnums();
+}
+const catChave = nome => normaliza(nome).replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, '_').slice(0, 24);
+async function catCriar(env, nome, palavras) {
+  nome = String(nome || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (nome.length < 3) return { erro: true, texto: 'Nome da categoria muito curto. Pergunte ao Sr. Hangel o nome.' };
+  await catsExtrasCarregar(env, true);
+  const k = catChave(nome), ja = Object.keys(CATS).find(c => c === k || normaliza(CATS[c]) === normaliza(nome));
+  if (ja) return { texto: `A categoria "${CATS[ja]}" já existe (chave ${ja}). Use categoria="${ja}" no lançamento. Diga isso em uma frase.`, chave: ja };
+  if (Object.keys(CATS).length >= 30) return { erro: true, texto: 'Já existem 30 categorias; para criar outra, o Sr. Hangel precisa apagar uma (apagar categoria nome).' };
+  const ex = await catsExtraLer(env);
+  ex[k] = { nome, palavras: (Array.isArray(palavras) ? palavras : []).map(w => String(w).slice(0, 30)).slice(0, 12), criadaEm: dataBahia() };
+  await env.HR_KV.put(CATS_EXTRA_KEY, JSON.stringify(ex));
+  await catsExtrasCarregar(env, true);
+  return { texto: `Categoria "${nome}" criada (chave ${k}). Ela já aparece no app em Finanças (Gasto → Categoria) na próxima sincronização. Se havia um gasto esperando esta categoria, lance agora com categoria="${k}". Confirme em UMA frase.`, chave: k };
+}
+async function catApagar(env, nome) {
+  await catsExtrasCarregar(env, true);
+  const ex = await catsExtraLer(env), k = Object.keys(ex).find(c => c === catChave(nome) || normaliza(ex[c].nome) === normaliza(nome));
+  if (!k) return CATS_BASE.has(catChave(nome)) ? 'Essa categoria é do sistema e não pode ser apagada.' : `Não achei a categoria "${nome}" entre as criadas.`;
+  delete ex[k]; await env.HR_KV.put(CATS_EXTRA_KEY, JSON.stringify(ex)); await catsExtrasCarregar(env, true);
+  return `Categoria "${nome}" apagada. Os lançamentos antigos continuam com ela no app.`;
+}
 function categoriaDe(desc) {
+  for (const [c, re] of __catsExtraRe) if (re.test(desc)) return c; // v544: as criadas pela Helena primeiro (são mais específicas)
   for (const [c, re] of CAT_REGEX) if (re.test(desc)) return c;
   return 'outros';
 }
@@ -12567,6 +12612,59 @@ async function resumoSemanaTexto(env) {
     ...(garV.length ? [`🛡️ Garantias vencendo em 30 dias: ${garV.map(g => g.cliente.split(' ')[0]).join(', ')}`] : []),
     '_Mande "desempenho" para ver a equipe e "lucro" para o lucro do mês._'].join('\n');
 }
+// ── v544: ORÇAMENTO DE DOAÇÕES ─────────────────────────────────────────────────────────────────
+// Quanto a HR pode doar no mês = PERCENTUAL (padrão 2%, o Sr. Hangel muda) do RESULTADO DO CAIXA do mês anterior
+// (entradas − saídas da empresa; não contam retiradas/pró-labore nem as próprias doações). Mês anterior no prejuízo → 0.
+// Também olha o mês atual: se o caixa deste mês está negativo, avisa para segurar. Doado = gastos com categoria doacoes.
+const DOA_KEY = 'cfg:doacoes';
+async function doaConf(env) { try { const c = JSON.parse((await env.HR_KV.get(DOA_KEY)) || '{}') || {}; return { pct: Number.isFinite(+c.pct) && +c.pct >= 0 ? +c.pct : 2, teto: +c.teto > 0 ? +c.teto : 0 }; } catch (_) { return { pct: 2, teto: 0 }; } }
+// cat pode vir como chave (doacoes) ou como rótulo (Doações), conforme a origem do lançamento
+const ehDoacao = r => r.type === 'out' && (/^doa[cç]/i.test(normaliza(r.cat || '')) || categoriaDe(r.desc || '') === 'doacoes');
+const ehRetirada = r => r.type === 'out' && (/pro.?labore|retirada/i.test(normaliza(r.cat || '')) || r.isProLabore || /pr[oó].?labore|\bretirada\b/i.test(r.desc || ''));
+async function doaMes(env, mes) { // { ent, sai, res, doado, doacoes[] } do mês AAAA-MM
+  const ult = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5), 0)).toISOString().slice(0, 10), hj = dataBahia();
+  const u = await lancamentosUnificados(env, mes + '-01', ult < hj ? ult : hj);
+  let ent = 0, sai = 0, doado = 0; const doacoes = [];
+  for (const r of u.itens) { if (String(r.date || '').slice(0, 7) !== mes) continue;
+    if (r.type === 'in') ent += r.value; else if (ehDoacao(r)) { doado += r.value; doacoes.push(r); } else if (!ehRetirada(r)) sai += r.value; }
+  return { ent: livR2(ent), sai: livR2(sai), res: livR2(ent - sai), doado: livR2(doado), doacoes };
+}
+const mesAnt = m => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 2, 1)); return d.toISOString().slice(0, 7); };
+const nomeMes = m => NOMES_MES[+m.slice(5) - 1];
+async function doaCalcular(env) {
+  const c = await doaConf(env), mes = dataBahia().slice(0, 7), ant = mesAnt(mes);
+  const [a, h] = await Promise.all([doaMes(env, ant), doaMes(env, mes)]);
+  let limite = a.res > 0 ? livR2(a.res * c.pct / 100) : 0;
+  if (c.teto && limite > c.teto) limite = c.teto;
+  return { c, mes, ant, a, h, limite, disp: livR2(Math.max(0, limite - h.doado)), passou: livR2(Math.max(0, h.doado - limite)) };
+}
+async function doaTexto(env) {
+  const d = await doaCalcular(env), r = v => 'R$ ' + reais(v);
+  const L = [`❤️ *Doações da HR · ${nomeMes(d.mes)}*`, ''];
+  if (d.a.res <= 0) L.push(`Em ${nomeMes(d.ant)} o caixa da empresa fechou ${d.a.res < 0 ? 'no negativo' : 'zerado'} (entrou ${r(d.a.ent)}, saiu ${r(d.a.sai)}). Pela regra, *este mês não sobra para doação*; o que doar sai do caixa que já está apertado.`);
+  else L.push(`Sobrou no caixa de ${nomeMes(d.ant)}: *${r(d.a.res)}* (entrou ${r(d.a.ent)} · saiu ${r(d.a.sai)}, sem contar retiradas).`, `Regra: ${String(d.c.pct).replace('.', ',')}% do que sobrou${d.c.teto ? `, no máximo ${r(d.c.teto)}` : ''} → *pode doar até ${r(d.limite)} este mês*.`);
+  L.push('', `Já doado em ${nomeMes(d.mes)}: ${r(d.h.doado)}${d.h.doacoes.length ? '\n' + d.h.doacoes.slice(0, 6).map(x => `• ${dataBR(x.date).slice(0, 5)} ${x.desc} — ${r(x.value)}`).join('\n') : ''}`);
+  L.push(d.passou > 0 ? `⚠️ *Passou ${r(d.passou)} do combinado* para este mês.` : `✅ *Ainda dá para doar: ${r(d.disp)}*`);
+  if (d.h.res < 0) L.push('', `Atenção: o caixa de ${nomeMes(d.mes)} está em ${r(d.h.res)} até hoje. Se puder, segure as doações até entrar dinheiro.`);
+  L.push('', `_Para mudar a regra: "doações 3%" ou "doações no máximo 200"._`);
+  return L.join('\n');
+}
+async function doaComando(env, from, msg) {
+  if (!/^(doacoes?|quanto (posso|consigo|da para|dá pra|da pra) doar|orcamento de doacoes?|limite de doacoes?)(\b.*)?$/.test(msg)) return false;
+  const pct = msg.match(/(\d{1,2}(?:[.,]\d+)?)\s*%/), teto = msg.match(/(?:maximo|teto|limite)\s*(?:de\s*)?(?:r\$\s*)?(\d+(?:[.,]\d+)?)/);
+  if (pct || teto) {
+    const c = await doaConf(env);
+    if (pct) c.pct = Math.min(50, +pct[1].replace(',', '.'));
+    if (teto) c.teto = +teto[1].replace(',', '.');
+    if (/sem (teto|maximo|limite)/.test(msg)) c.teto = 0;
+    await env.HR_KV.put(DOA_KEY, JSON.stringify(c));
+  }
+  await enviar(env, from, await doaTexto(env));
+  return true;
+}
+async function doaAvisoLancamento(env) { // frase curta depois de lançar uma doação
+  try { const d = await doaCalcular(env); return d.passou > 0 ? `Com esta, as doações de ${nomeMes(d.mes)} passaram R$ ${reais(d.passou)} do limite do mês (R$ ${reais(d.limite)}).` : `Ainda dá para doar R$ ${reais(d.disp)} este mês (limite R$ ${reais(d.limite)}).`; } catch (_) { return ''; }
+}
 // ── lucro do mês (estimativa: valor fechado − custo da pedra; e o caixa do mês) ──
 async function lucroTexto(env, mes) {
   mes = mes || dataBahia().slice(0, 7);
@@ -18223,6 +18321,11 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
   if (nome === 'consultar_entregas_pagamentos') return await livFerramentaConsultar(env, a);
   if (nome === 'pdf_saldo_cliente') return await pdfSaldoCliente(env, from, a); // v322
 
+  if (nome === 'criar_categoria') return await catCriar(env, a.nome, a.palavras);
+  if (nome === 'consultar_doacoes') {
+    if (Number.isFinite(+a.percentual) || Number.isFinite(+a.teto)) { const c = await doaConf(env); if (Number.isFinite(+a.percentual) && a.percentual !== undefined) c.pct = Math.min(50, Math.max(0, +a.percentual)); if (Number.isFinite(+a.teto) && a.teto !== undefined) c.teto = Math.max(0, +a.teto); await env.HR_KV.put(DOA_KEY, JSON.stringify(c)); }
+    return { texto: (await doaTexto(env)) + '\n\n[Repasse este texto ao Sr. Hangel como está.]' };
+  }
   if (nome === 'lancar_financeiro') {
     const valor = Math.round(Number(a.valor) * 100) / 100;
     if (!['in', 'out'].includes(a.tipo) || !(valor > 0)) return { erro: true, texto: 'Tipo ou valor inválido.' };
@@ -18235,6 +18338,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
       const pl = await avisoRetiradaPL(env, valor);
       if (pl) avisoPL = ' ' + pl;
     }
+    if (cat === 'doacoes') { const dz = await doaAvisoLancamento(env); if (dz) avisoPL = ' ' + dz; } // v544
     return { texto: 'Lançamento registrado. A confirmação com os detalhes já foi enviada ao Sr. Hangel.' + (avisoPL ? avisoPL + ' Em UMA frase, avise o Sr. Hangel disso.' : ' Responda apenas OK.'), nota: `lançamento ${a.tipo === 'in' ? 'entrada' : 'gasto'} R$ ${reais(valor)} (${desc})` };
   }
 
@@ -18820,7 +18924,7 @@ async function responderAgente(env, from, bruto, F, voz) {
       `- BUSQUE ANTES DE RESPONDER: você conhece o app do Sr. Hangel inteiro pelas ferramentas (histórico de orçamentos, livro de entregas e pagamentos, produção e pontos, finanças, agenda, conversas). Pedido vago ("o do Jailton", "aquele da cozinha", "o PDF do restante") = procure com as ferramentas de consulta primeiro e só pergunte o que não achar. NUNCA mande o Sr. Hangel fazer no app algo que uma ferramenta sua faz (PDF do saldo: pdf_saldo_cliente; pagamento com valor errado ou que precisa apagar, mesmo já no app: corrigir_pagamento_cliente; o último lançamento: corrigir_ultimo_lancamento — os dois corrigem também o que já está no app).`,
       `- VOZ: você FALA por áudio (a sua resposta vira áudio com a sua voz quando ele manda áudio ou pede para ouvir a sua voz). NUNCA diga que não consegue falar em áudio ou que só escreve.`,
       `- LANÇAMENTOS (lancar_financeiro): qualquer relato de pagamento, compra, gasto ou recebimento (\"paguei\", \"gastei\", \"comprei\", \"abasteci\", \"saiu\", \"o João pagou\", \"entrou\", \"recebi\") JÁ É pedido para anotar: execute, sem perguntar se deve anotar. Descrição curta e limpa, só o que foi (\"Aluguel da casa\", nunca a frase inteira nem instruções como \"descontar...\"). Categorias: ${Object.entries(CATS).map(([k, v]) => `${k} = ${v}`).join('; ')}. GASTO PESSOAL do Sr. Hangel (aluguel da casa dele, conta pessoal) ou frase com \"descontar/abater do meu pró-labore\" ou \"retirada\" = categoria prolabore, NUNCA custo fixo da empresa. Mais de um gasto na mesma mensagem = uma chamada por item. Se ele citar quantidade e preço (\"2 sacos de cimento por 150\"), o valor é o TOTAL pago, não a quantidade. Se ele corrigir o que acabou de ser lançado (\"era 600\", \"muda para pró-labore\", \"foi ontem\", \"era entrada\") use corrigir_ultimo_lancamento; para apagar use desfazer_ultimo_lancamento. Só pergunte se faltar o valor ou se for realmente impossível saber se é entrada ou saída. Perguntas sobre finanças, boletos, agenda, orçamentos já existentes e leads você responde com os dados.`,
-      `- LIVRO DE ENTREGAS E PAGAMENTOS: quando o Sr. Hangel disser que ENTREGOU um serviço, que um cliente PAGOU (valor, forma e data) ou informar o TELEFONE de um cliente, CHAME registrar_entrega_pagamento para ficar salvo de forma permanente (se for dinheiro novo que entrou, chame também lancar_financeiro). Para perguntas sobre datas de entrega, formas de pagamento, quem ainda deve ou saldo, use o LIVRO acima ou consultar_entregas_pagamentos. MULTA E JUROS (v542): o saldo de serviço entregue vence no dia da entrega; quando o registro do livro trouxer multa_e_juros_hoje, ao falar do saldo diga também os dias de atraso, a multa, os juros e o saldo com multa e juros de hoje, exatamente como estão no livro (nunca recalcule nem invente percentual). Se ele perguntar "e os juros e multa?", responda com esses números. Para ver todos os serviços em atraso com multa e juros, ele escreve *atrasados*; a cada alguns dias a Helena pergunta a ele se manda o aviso a cada cliente (nunca manda sozinha). Nunca diga que não tem onde guardar essas informações. O telefone salvo no livro é usado automaticamente na cobrança; se faltar telefone, peça UMA vez e grave com registrar_entrega_pagamento.`,
+      `- LIVRO DE ENTREGAS E PAGAMENTOS: quando o Sr. Hangel disser que ENTREGOU um serviço, que um cliente PAGOU (valor, forma e data) ou informar o TELEFONE de um cliente, CHAME registrar_entrega_pagamento para ficar salvo de forma permanente (se for dinheiro novo que entrou, chame também lancar_financeiro). Para perguntas sobre datas de entrega, formas de pagamento, quem ainda deve ou saldo, use o LIVRO acima ou consultar_entregas_pagamentos. MULTA E JUROS (v542): o saldo de serviço entregue vence no dia da entrega; quando o registro do livro trouxer multa_e_juros_hoje, ao falar do saldo diga também os dias de atraso, a multa, os juros e o saldo com multa e juros de hoje, exatamente como estão no livro (nunca recalcule nem invente percentual). Se ele perguntar "e os juros e multa?", responda com esses números. Para ver todos os serviços em atraso com multa e juros, ele escreve *atrasados*; a cada alguns dias a Helena pergunta a ele se manda o aviso a cada cliente (nunca manda sozinha). CATEGORIAS E DOAÇÕES (v544): doação (ex.: "doei 54,99 para a Instituição Doe com Amor") é gasto com categoria doacoes; lance direto, sem pedir confirmação de novo se ele já confirmou. Se ele quiser uma categoria que não existe, use criar_categoria e depois lance. Para "quanto posso doar?" use consultar_doacoes. Nunca diga que não tem onde guardar essas informações. O telefone salvo no livro é usado automaticamente na cobrança; se faltar telefone, peça UMA vez e grave com registrar_entrega_pagamento.`,
       `- QUEM É "ELA", "ELE", "ESSE CLIENTE", "ESSE SERVIÇO": é o cliente da mensagem que ele citou (vem como [O Sr. Hangel respondeu em cima desta mensagem do bot: …]) ou, sem citação, o do assunto MAIS RECENTE do histórico (inclusive [Aviso do bot…] e o que o bot acabou de responder). Nunca use um cliente de assunto mais antigo. Se ficar entre dois, pergunte citando os dois nomes. Valor e serviço que o bot acabou de calcular ("calculei: R$ …") valem para link, Pix, PDF e cobrança sem perguntar de novo. Se ele corrigir o nome do cliente, corrija o MESMO pedido/orçamento (não crie outro com o nome antigo) e diga qual ficou.`,
       `- VALOR/ORÇAMENTO DE UM CLIENTE (v49): antes de perguntar o valor ao Sr. Hangel, e antes de dizer que não encontrou um orçamento, chame consultar_historico_cliente com o nome do cliente (o da mensagem citada ou do assunto). Ela traz o número (ORC-…), o valor À VISTA e o valor A PRAZO. Se ele pedir "a prazo", use o valor a prazo; se a prazo não vier no histórico, diga isso e pergunte. Nunca afirme "não encontrei" sem ter consultado nesta mesma resposta.`,
       `- O APP INTEIRO (v340): você enxerga TODOS os orçamentos de todos os tempos (rascunho, aguardando, aceito, entregue, concluído, perdido), as peças e medidas de cada ambiente, a agenda, o contrato, os pagamentos do livro e a produção. Para qualquer pergunta sobre serviço/orçamento/cliente/valor/período chame buscar_no_app; para detalhes de um serviço chame detalhe_no_app. Os DADOS DO APP acima podem estar cortados: na dúvida, BUSQUE. Nunca responda "não encontrei" sem ter buscado.`,
@@ -24360,7 +24464,12 @@ const FERRAMENTAS_LIVRO = [
     input_schema: { type: 'object', properties: { cliente: { type: 'string', description: 'nome (ou parte) do cliente; vazio para todos' }, filtro: { type: 'string', enum: ['a_receber', 'entregues', 'todos'], description: 'a_receber = entregues com saldo em aberto (padrão sem cliente)' } } },
   },
 ];
-FERRAMENTAS.push(...FERRAMENTAS_LIVRO); // FERRAMENTAS já existe (definida antes); as duas ferramentas do livro entram na lista do agente
+FERRAMENTAS.push(...FERRAMENTAS_LIVRO);
+FERRAMENTAS.push( // v544
+  { name: 'criar_categoria', description: 'CRIA uma CATEGORIA NOVA de gasto nas finanças (no bot e no app). Use quando o Sr. Hangel pedir ("cria a categoria Marketing") ou quando ele lançar um gasto que não cabe em nenhuma categoria existente e disser que quer separar. Depois de criar, lance o gasto com a chave devolvida. Não crie categoria parecida com uma que já existe (Doações já existe).', input_schema: { type: 'object', properties: { nome: { type: 'string', description: 'nome curto, ex.: Marketing, Manutenção do caminhão' }, palavras: { type: 'array', items: { type: 'string' }, description: 'palavras que, aparecendo na descrição, já põem o gasto nesta categoria (ex.: anuncio, panfleto, instagram)' } }, required: ['nome'] } },
+  { name: 'consultar_doacoes', description: 'QUANTO A HR PODE DOAR: limite de doações do mês (percentual do que sobrou no caixa do mês anterior), quanto já doou e quanto ainda dá. Use para "quanto posso doar?", "como estão as doações?". Também muda a regra: percentual (ex.: 3) e/ou teto em reais. Devolve o texto pronto: repasse-o.', input_schema: { type: 'object', properties: { percentual: { type: 'number', description: 'novo percentual, só se ele pedir para mudar' }, teto: { type: 'number', description: 'valor máximo por mês em reais, só se ele pedir; 0 tira o teto' } } } },
+);
+catsAtualizarEnums(); // FERRAMENTAS já existe (definida antes); as duas ferramentas do livro entram na lista do agente
 
 // ── Etapa 63: consulta ao histórico completo do app (clientes e orçamentos, inclusive antigos e arquivados) ──
 const HIST_KEY = 'cfg:historico';
@@ -31345,7 +31454,8 @@ async function rotaBotInterna(req, env, url) {
       await env.HR_KV.put('cfg:chk:fin', String(Date.now()), { expirationTtl: 3600 });
       if (!lancamentos.length && flag) await env.HR_KV.delete('cfg:flag:fin');
     }
-    return jsonR({ lancamentos, correcoes: await correcoesPendentes(env) });
+    const catsNovas = {}; for (const k of Object.keys(CATS)) if (!['material', 'mao_obra', 'insumos', 'fixo', 'combustivel', 'ferramentas', 'prolabore', 'outros'].includes(k)) catsNovas[k] = CATS[k]; // v544: Doações e as criadas pela Helena
+    return jsonR({ lancamentos, correcoes: await correcoesPendentes(env), categorias: catsNovas });
   }
 
   if (p === '/bot/financas-app' && req.method === 'POST') {
@@ -34966,6 +35076,8 @@ async function tratarCobrancaCliente(env, from, m) {
 // ── Comandos do dono: inadimplência, pausar, retomar, cancelar ──
 async function tratarCobrancaProComando(env, from, msg) {
   if (await livAtrasoComando(env, from, msg)) return true; // v543: *atrasados*, pausar/retomar atraso
+  if (await doaComando(env, from, msg)) return true; // v544: *doações*
+  { const ac = msg.match(/^apagar categoria (.{3,30})$/); if (ac) { await enviar(env, from, await catApagar(env, ac[1])); return true; } }
   if (/^diagnostico (?:de |das? )?cobrancas?(?: pro)?$/.test(msg)) { await enviarTextoPuro(env, from, await cbDiagnosticoCompleto(env, from)); return true; }
   const lista = msg.match(/^(inadimplencia|inadimplentes|cobrancas em aberto|contas em atraso|quem esta devendo|quem me deve)$/);
   const acao = msg.match(/^(pausar|retomar|cancelar) cobranca (?:d[oae]s? )?(.{2,40})$/);
@@ -42009,6 +42121,7 @@ export default {
     await googleLinkCarregar(env).catch(() => {}); // v151
     await eqModoCarregar(env).catch(() => {}); // v154
     await expCarregar(env).catch(() => {}); // v168
+    await catsExtrasCarregar(env).catch(() => {}); // v544
     configurarRegras(env); // v27: limite de peças e pingadeira
     if (!(await env.HR_KV.get('voz:v3teste2')) && await travaEnvio(env, 'voz:v3teste2').catch(() => false)) { await env.HR_KV.put('voz:v3teste2', '1', { expirationTtl: 30 * 86400 }); ctx.waitUntil(vozVersoesWhatsApp(env, VOZ_MSG_TESTE).then(r => console.log('[VOZ] versões', JSON.stringify(r).slice(0, 300))).catch(e => console.log('[VOZ] versões:', e.message))); } // v295: as 4 versões da Helena, uma vez, no WhatsApp do dono
     ctx.waitUntil(filaReprocessar(env, 2).catch(e => console.log('[FILA]', e.message)).then(() => donoTravadoRotina(env)).catch(e => console.log('[FILA] travado:', e.message))); // v288 · v369b: mensagem que ficou sem resposta (o agendamento tem mais tempo para responder)
@@ -42062,6 +42175,7 @@ export default {
     await googleLinkCarregar(env).catch(() => {}); // v151
     await eqModoCarregar(env).catch(() => {}); // v154
     await expCarregar(env).catch(() => {}); // v168
+    await catsExtrasCarregar(env).catch(() => {}); // v544
     configurarRegras(env); // v27: limite de peças e pingadeira
     if (ctx && ctx.waitUntil) try { env._waitUntil = p => ctx.waitUntil(p); } catch (_) {} // v63k: tarefas depois da resposta
     await tplAutoEnv(env, ctx).catch(() => {}); // v73b
