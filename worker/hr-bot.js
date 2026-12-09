@@ -3148,6 +3148,7 @@ async function tratarBotao(env, from, id, F) {
   if (id.startsWith('pronto_ag|')) { await avisarPorRegistro(env, from, id.slice(10)); return true; }
   if (/^(fch|fchf)\|/.test(id)) return fechBotao(env, from, id); // v134
   if (/^onb_(ini|no|q|fp|bl)\|/.test(id)) return onbBotaoDono(env, from, id); // v143 · v442
+  if (/^seg_(off|meu|ok)\|/.test(id)) return segBotaoDono(env, from, id); // v540
   if (id.startsWith('bolneg|')) { const [, ref, pid] = id.split('|'); return bolNegativar(env, from, ref, pid); } // v442
   if (/^gar_(pdf|ct|env)\|/.test(id)) return garBotaoDono(env, from, id); // v144
   if (/^prm_(pag|no)\|/.test(id)) return premioBotao(env, from, id); // v148
@@ -25287,6 +25288,7 @@ async function tratarMensagemBase(env, m, ctx) {
     if (await pqRespostaDono(env, from, bruto, msg).catch(e => { console.log('[PQ] resposta do dono:', e.message); return false; })) return; // v119
     if (/\basaas\b|\bcarne\b|boletos? (dos? )?clientes?/.test(msg)) env._ctx && (env._ctx.asaasCmd = 1);
     if (await bolComandoDono(env, from, bruto, msg).catch(async e => { console.log('[ASAAS] comando:', e.message); const visivel = /\basaas\b|\bboletos?\b|\bcarne\b|\bcobranca\b/.test(msg) || /\d{3}\D?\d{3}\D?\d{3}\D?\d{2}/.test(String(bruto)); if (visivel) await enviar(env, from, 'Erro no comando de boletos: ' + String(e.message).slice(0, 200)).catch(() => {}); return visivel; })) return; // v499: erro aparece // v442 · v444: erro aparece em vez da IA inventar
+    if (await segComandoDono(env, from, msg).catch(e => { console.log('[SEG] comando:', e.message); return false; })) return; // v540
     if (await onbComandoDono(env, from, bruto, msg).catch(e => { console.log('[ONB] comando:', e.message); return false; })) return; // v143
     if (await fechComandoDono(env, from, bruto, msg).catch(e => { console.log('[FECH] comando:', e.message); return false; })) return; // v134
     if (await painelProdDono(env, from, msg).catch(e => { console.log('[PROD] painel:', e.message); return false; })) return; // v137
@@ -30679,6 +30681,111 @@ function chaveOk(req, env) {
   return diff === 0;
 }
 
+// ── v540: segurança do app ─────────────────────────────────────────────
+// Cada aparelho tem a própria chave (dv1.<id>.<segredo>); o servidor guarda só o hash. A chave mestra (BOT_KEY)
+// só serve para registrar o aparelho na 1ª vez e para as rotinas internas. Aparelho novo entra com a chave mestra
+// ou com um código de convite que vai SÓ para o WhatsApp do dono. O dono desconecta pelo WhatsApp ou pelo app.
+// 10 tentativas erradas no mesmo IP → bloqueio de 1 hora e aviso ao dono.
+const SEG_DEV = 'seg:dev:';
+async function segSha(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(t))); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+function segIgual(a, b) { a = String(a); b = String(b); if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+function segAleatorio(n, abc) { abc = abc || 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const r = crypto.getRandomValues(new Uint8Array(n)); let s = ''; for (const x of r) s += abc[x % abc.length]; return s; }
+const __segC = globalThis.__segC || (globalThis.__segC = new Map());
+async function segDev(env, id) { const c = __segC.get('d' + id); if (c && Date.now() - c.t < 60000) return c.v; let d = null; try { d = JSON.parse((await env.HR_KV.get(SEG_DEV + id)) || 'null'); } catch (_) {} __segC.set('d' + id, { t: Date.now(), v: d }); return d; }
+async function segDevSalvar(env, d) { __segC.set('d' + d.id, { t: Date.now(), v: d }); await env.HR_KV.put(SEG_DEV + d.id, JSON.stringify(d)); }
+async function segChave(req, env) {
+  if (chaveOk(req, env)) return { ok: true, mestre: true };
+  const m = /^dv1\.([a-z0-9]{10})\.([A-Za-z0-9]{32})$/.exec(String(req.headers.get('x-bot-key') || ''));
+  if (!m) return { ok: false };
+  const d = await segDev(env, m[1]);
+  if (!d || !segIgual(await segSha(m[2]), d.h)) return { ok: false };
+  if (d.off) return { ok: false, motivo: 'off' };
+  if (Date.now() - (d.ult || 0) > 6 * 3600000) { d.ult = Date.now(); await segDevSalvar(env, d).catch(() => {}); }
+  return { ok: true, dev: d };
+}
+// conta CHAVES DIFERENTES erradas (quem tenta adivinhar troca a chave; um aparelho esquecido repete a mesma e não bloqueia a loja toda)
+async function segFalhasL(env, ip) { const c = __segC.get('f' + ip); if (c && Date.now() - c.t < 30000) return c.v; let l = []; try { l = JSON.parse((await env.HR_KV.get('seg:f:' + ip)) || '[]'); } catch (_) {} if (!Array.isArray(l)) l = []; __segC.set('f' + ip, { t: Date.now(), v: l }); return l; }
+async function segFalhas(env, ip) { return (await segFalhasL(env, ip)).length; }
+async function segFalhou(env, ip, onde, tentada) {
+  const l = await segFalhasL(env, ip), h = (await segSha(String(tentada || ''))).slice(0, 10);
+  if (l.includes(h)) return; l.push(h); const n = l.length; __segC.set('f' + ip, { t: Date.now(), v: l });
+  await env.HR_KV.put('seg:f:' + ip, JSON.stringify(l.slice(-30)), { expirationTtl: 3600 }).catch(() => {});
+  if (n === 10 && await travaEnvio(env, 'segalerta').catch(() => false)) await pontoAvisarDono(env, `Alerta de segurança: alguém tentou 10 chaves erradas no app (${String(onde || '').slice(0, 40)}). Bloqueei esse acesso por 1 hora. Se não foi o senhor nem a equipe, não precisa fazer nada: a chave não foi descoberta.`).catch(() => {});
+}
+function segNomeAparelho(ua, nome) {
+  ua = String(ua || ''); const so = /iPhone|iPad/.test(ua) ? (/iPad/.test(ua) ? 'iPad' : 'iPhone') : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Celular Android' : 'Tablet Android') : /Windows/.test(ua) ? 'PC Windows' : /Mac/.test(ua) ? 'Mac' : 'Aparelho';
+  const nav = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox/.test(ua) ? 'Firefox' : '';
+  const n = String(nome || '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 30);
+  return (n ? n + ' · ' : '') + so + (nav ? ' (' + nav + ')' : '');
+}
+async function segCriarAparelho(env, req, nome, via) {
+  const id = segAleatorio(10, 'abcdefghijkmnpqrstuvwxyz23456789'), seg = segAleatorio(32);
+  const d = { id, nome: segNomeAparelho(req.headers.get('user-agent'), nome), h: await segSha(seg), criado: Date.now(), ult: Date.now(), via, cidade: String((req.cf && req.cf.city) || '').slice(0, 30) };
+  await segDevSalvar(env, d);
+  await enviarComBotoes(env, numeroDono(env), `Aparelho novo conectado ao app da HR:\n${d.nome}${d.cidade ? '\nPerto de: ' + d.cidade : ''}\nEntrou com: ${via === 'convite' ? 'código de convite' : 'a chave do servidor'}\n\nSe o senhor não reconhece, toque em Desconectar.`,
+    [{ id: 'seg_meu|' + id, titulo: 'É meu' }, { id: 'seg_ok|' + id, titulo: 'É da equipe' }, { id: 'seg_off|' + id, titulo: 'Desconectar' }]).catch(() => {});
+  return 'dv1.' + id + '.' + seg;
+}
+async function segConvite(env) {
+  const c = segAleatorio(6, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');
+  await env.HR_KV.put('seg:conv:' + c, '1', { expirationTtl: 1800 });
+  await enviar(env, numeroDono(env), `Código para conectar um aparelho novo ao app: *${c}*\nVale por 30 minutos e uma vez só. Passe só para quem o senhor confia.`);
+  return c;
+}
+async function segListar(env) {
+  const out = []; let cur;
+  do { const l = await env.HR_KV.list({ prefix: SEG_DEV, cursor: cur, limit: 1000 }); for (const k of l.keys) { const d = await segDev(env, k.name.slice(SEG_DEV.length)); if (d) out.push({ id: d.id, nome: d.nome, criado: d.criado, ult: d.ult, via: d.via, dono: !!d.dono, off: !!d.off, cidade: d.cidade || '' }); } cur = l.list_complete ? null : l.cursor; } while (cur);
+  return out.sort((a, b) => (b.ult || 0) - (a.ult || 0));
+}
+async function segBotaoDono(env, from, id) {
+  const [acao, did] = id.split('|'); const d = await segDev(env, did);
+  if (!d) { await enviar(env, from, 'Não achei esse aparelho.'); return true; }
+  if (acao === 'seg_off') { d.off = Date.now(); await segDevSalvar(env, d); await enviar(env, from, `Desconectado: ${d.nome}. Ele não acessa mais nada do app. Para voltar, só com um código novo (escreva *convite*).`); return true; }
+  if (acao === 'seg_meu') { d.dono = 1; d.off = 0; await segDevSalvar(env, d); await enviar(env, from, `Anotado: ${d.nome} é do senhor. Por ele o senhor vê e desconecta os aparelhos no app (Secretaria → Segurança).`); return true; }
+  d.off = 0; d.conf = 1; await segDevSalvar(env, d); await enviar(env, from, `Certo, ${d.nome} fica conectado.`); return true;
+}
+async function segComandoDono(env, from, msg) {
+  if (/^(convite|codigo de convite|conectar aparelho|aparelho novo)$/.test(msg)) { await segConvite(env); return true; }
+  if (/^(aparelhos|aparelhos conectados|quem (esta|ta) conectado)$/.test(msg)) {
+    const l = (await segListar(env)).filter(x => !x.off);
+    if (!l.length) { await enviar(env, from, 'Nenhum aparelho com chave própria ainda. Eles entram sozinhos na próxima vez que abrirem o app.'); return true; }
+    await enviar(env, from, `*Aparelhos conectados (${l.length})*\n` + l.slice(0, 25).map(x => `• ${x.nome}${x.dono ? ' (do senhor)' : ''} · último uso ${dataBR(new Date((x.ult || x.criado) - 3 * 3600000).toISOString().slice(0, 10))}`).join('\n') + '\n\nPara tirar um, abra no app: Secretaria → Segurança.');
+    return true;
+  }
+  return false;
+}
+async function segRotas(req, env, url, au) {
+  const p = url.pathname, b = req.method === 'POST' ? await req.clone().json().catch(() => ({})) : {};
+  if (p === '/bot/seg/aparelho' && req.method === 'POST') { // troca a chave mestra por uma chave só deste aparelho
+    if (!au.mestre) return jsonR({ ok: true, token: null, ja: true });
+    return jsonR({ ok: true, token: await segCriarAparelho(env, req, b.nome, 'chave') });
+  }
+  if (p === '/bot/seg/eu') return jsonR({ ok: true, id: au.dev ? au.dev.id : '', nome: au.dev ? au.dev.nome : 'chave mestra', dono: !!(au.mestre || (au.dev && au.dev.dono)) });
+  if (p === '/bot/seg/convite' && req.method === 'POST') { await segConvite(env); return jsonR({ ok: true, texto: 'O código foi para o WhatsApp do Sr. Hangel. Vale 30 minutos.' }); }
+  const dono = au.mestre || (au.dev && au.dev.dono);
+  if (p === '/bot/seg/aparelhos') { if (!dono) return jsonR({ error: 'Este aparelho ainda não está marcado como do Sr. Hangel. Na mensagem da Helena "Aparelho novo conectado" sobre ele, toque em "É meu".' }, 403); return jsonR({ ok: true, eu: au.dev ? au.dev.id : '', lista: await segListar(env) }); }
+  if (p === '/bot/seg/desligar' && req.method === 'POST') {
+    if (!dono) return jsonR({ error: 'Só o aparelho do proprietário pode desconectar.' }, 403);
+    const d = await segDev(env, String(b.id || '')); if (!d) return jsonR({ error: 'Aparelho não encontrado.' }, 404);
+    if (au.dev && d.id === au.dev.id) return jsonR({ error: 'Este é o aparelho que o senhor está usando.' }, 400);
+    if (b.nome) { d.nome = String(b.nome).replace(/[<>]/g, '').slice(0, 50); await segDevSalvar(env, d); return jsonR({ ok: true }); }
+    d.off = b.religar ? 0 : Date.now(); await segDevSalvar(env, d); return jsonR({ ok: true });
+  }
+  if (p === '/bot/seg/pin/codigo' && req.method === 'POST') { // esqueceu a senha do proprietário: código no WhatsApp do dono
+    const c = segAleatorio(6, '0123456789'); await env.HR_KV.put('seg:pin:' + (au.dev ? au.dev.id : 'm'), JSON.stringify({ h: await segSha(c), n: 0 }), { expirationTtl: 600 });
+    await enviar(env, numeroDono(env), `Código para criar uma senha nova de proprietário no app: *${c}*\nVale 10 minutos. Se não foi o senhor que pediu, ignore.`);
+    return jsonR({ ok: true });
+  }
+  if (p === '/bot/seg/pin/conferir' && req.method === 'POST') {
+    const k = 'seg:pin:' + (au.dev ? au.dev.id : 'm'); let r = null; try { r = JSON.parse((await env.HR_KV.get(k)) || 'null'); } catch (_) {}
+    if (!r) return jsonR({ error: 'O código expirou. Peça outro.' }, 400);
+    if (segIgual(await segSha(String(b.codigo || '').replace(/\D/g, '')), r.h)) { await env.HR_KV.delete(k); return jsonR({ ok: true }); }
+    r.n++; if (r.n >= 5) await env.HR_KV.delete(k); else await env.HR_KV.put(k, JSON.stringify(r), { expirationTtl: 600 });
+    return jsonR({ error: r.n >= 5 ? 'Errou 5 vezes. Peça outro código.' : 'Código errado.' }, 400);
+  }
+  return null;
+}
+
 // Qualquer erro numa rota /bot/* (ex.: cota do KV estourada) vira 503 com CORS: o app mostra um aviso claro
 // em vez de "Failed to fetch" (a página de erro do Cloudflare não traz CORS).
 async function rotaBot(req, env, url) {
@@ -30693,8 +30800,18 @@ async function rotaBot(req, env, url) {
 
 async function rotaBotInterna(req, env, url) {
   if (!env.BOT_KEY) return jsonR({ error: 'Worker sem BOT_KEY configurada.' }, 503);
-  if (!chaveOk(req, env)) return jsonR({ error: 'Chave do bot incorreta.' }, 401);
+  const ip = String(req.headers.get('cf-connecting-ip') || '?');
+  if (await segFalhas(env, ip) >= 10) return jsonR({ error: 'Muitas tentativas com a chave errada. Este acesso ficou bloqueado por 1 hora.' }, 429);
+  if (url.pathname === '/bot/seg/convite/usar' && req.method === 'POST') { // v540: aparelho novo entra com o código que foi para o WhatsApp do dono
+    const b = await req.json().catch(() => ({})), c = String(b.codigo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length !== 6 || !(await env.HR_KV.get('seg:conv:' + c))) { await segFalhou(env, ip, 'código de convite', 'c:' + c); return jsonR({ error: 'Código inválido ou vencido. Peça outro ao Sr. Hangel.' }, 401); }
+    await env.HR_KV.delete('seg:conv:' + c);
+    return jsonR({ ok: true, token: await segCriarAparelho(env, req, b.nome, 'convite') });
+  }
+  const au = await segChave(req, env);
+  if (!au.ok) { if (au.motivo !== 'off') await segFalhou(env, ip, url.pathname, req.headers.get('x-bot-key')); return jsonR(au.motivo === 'off' ? { error: 'Este aparelho foi desconectado pelo proprietário. Para voltar, peça um código de convite.', desconectado: 1 } : { error: 'Chave do bot incorreta.' }, 401); }
   const p = url.pathname;
+  if (p.startsWith('/bot/seg/')) { const r = await segRotas(req, env, url, au); if (r) return r; }
   if (p === '/bot/pedidos' || p === '/bot/qr/fila' || p === '/bot/comandos' || p === '/bot/orcamentos/sync') await marcarAppVisto(env);
   if (p === '/bot/site/leads' && req.method === 'GET') return jsonR(await siteLeadsLista(env)); // v50: projetos montados no site → app
   // v51: "🤖 Bot retoma" no painel do dia do app → mesma retomada de quando o dono escreve "fulano não me respondeu"

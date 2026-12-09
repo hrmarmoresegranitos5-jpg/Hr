@@ -15409,7 +15409,7 @@ function _coletarHRdb(){
 function _coletarLocalStorageExtra(){
   // Coleta chaves extras que não entram nos grupos acima
   var extra={};
-  var ignorar={hr_q:1,hr_j:1,hr_t:1,hr_b:1,hr_cfg:1,hr_sync_code:1,hr_sync_ts:1,hr_adm:1};
+  var ignorar={hr_q:1,hr_j:1,hr_t:1,hr_b:1,hr_cfg:1,hr_sync_code:1,hr_sync_ts:1,hr_adm:1,hr_bot_cfg:1,hr_adm_h:1,hr_adm_err:1,hr_adm_bloq:1,hr_adm_rod:1}; // v540: a chave do aparelho não vai para backup
   try{
     for(var i=0;i<localStorage.length;i++){
       var k=localStorage.key(i);
@@ -16541,45 +16541,112 @@ function openAdminPin(){
     toast('Modo funcionario ativado');
     return;
   }
-  _adB='';
+  _adB=''; _adEst='entrar'; _adNova='';
   _adDots();
-  var m=document.getElementById('adMsg');
-  if(m)m.textContent='';
+  var esp=_adEspera(); _adTxt(esp?'Muitas tentativas. Espere '+(esp>60?Math.ceil(esp/60)+' min':esp+' s')+'.':'');
   showMd('adminPinMd');
 }
+// v540: senha do proprietário com 6 números, guardada só como "impressão" (hash), nunca o número em si.
+// 5 erros → espera 1 min (e dobra a cada nova rodada). Esqueceu: código no WhatsApp do Sr. Hangel.
+var _adEst='entrar', _adNova='';
+function _adLen(){ return _adEst==='entrar' && !_adHashAtual() ? 4 : 6; }
+function _adHashAtual(){ try{ return (CFG&&CFG.emp&&CFG.emp.adminHash)||localStorage.getItem('hr_adm_h')||''; }catch(e){ return ''; } }
+function _adHash(pin, sal){
+  sal = sal || Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function(x){ return ('0'+x.toString(16)).slice(-2); }).join('');
+  var enc = new TextEncoder();
+  return crypto.subtle.importKey('raw', enc.encode(String(pin)), 'PBKDF2', false, ['deriveBits'])
+    .then(function(k){ return crypto.subtle.deriveBits({ name:'PBKDF2', salt: enc.encode('hr-adm|'+sal), iterations: 150000, hash:'SHA-256' }, k, 256); })
+    .then(function(b){ return 'p1$'+sal+'$'+Array.prototype.map.call(new Uint8Array(b), function(x){ return ('0'+x.toString(16)).slice(-2); }).join(''); });
+}
+function _adConfere(pin){
+  var h=_adHashAtual();
+  if(!h){ var velho=(CFG&&CFG.emp&&CFG.emp.adminPin)?String(CFG.emp.adminPin):'1818'; return Promise.resolve(pin===velho); }
+  var parts=h.split('$'); return _adHash(pin, parts[1]).then(function(x){ return x===h; });
+}
+function _adTxt(t, cor){ var m=document.getElementById('adMsg'); if(m){ m.textContent=t||''; m.style.color=cor||'var(--red)'; } }
+function _adTitulo(){
+  var h=document.getElementById('adHint'); if(!h) return;
+  h.textContent = _adEst==='nova1' ? 'Crie a senha nova de 6 números' : _adEst==='nova2' ? 'Repita a senha nova' : _adEst==='codigo' ? 'Digite o código que chegou no seu WhatsApp' : (_adHashAtual() ? 'Digite a sua senha' : 'Digite a senha atual (depois o app pede uma nova, mais forte)');
+}
+function _adEspera(){ var a=+localStorage.getItem('hr_adm_bloq')||0; return a>Date.now()? Math.ceil((a-Date.now())/1000) : 0; }
 function adPin(d){
-  if(_adB.length>=4)return;
+  var esp=_adEspera(); if(esp){ _adTxt('Muitas tentativas. Espere '+(esp>60?Math.ceil(esp/60)+' min':esp+' s')+'.'); return; }
+  if(_adB.length>=_adLen())return;
   _adB+=d;
   _adDots();
-  if(_adB.length===4)setTimeout(_adOk,120);
+  if(_adB.length===_adLen())setTimeout(_adOk,120);
 }
 function adPinDel(){
   _adB=_adB.slice(0,-1);
   _adDots();
 }
 function _adDots(){
-  for(var i=0;i<4;i++){
+  var box=document.getElementById('adDots'), n=_adLen();
+  if(box && box.children.length!==n){ var h=''; for(var k=0;k<n;k++) h+='<div id="ad'+k+'" style="width:14px;height:14px;border-radius:50%;border:2px solid var(--bd2);transition:.15s;"></div>'; box.innerHTML=h; }
+  for(var i=0;i<n;i++){
     var d=document.getElementById('ad'+i);
     if(!d)continue;
     d.style.background=i<_adB.length?'var(--gold2)':'transparent';
     d.style.borderColor=i<_adB.length?'var(--gold)':'var(--bd2)';
   }
+  _adTitulo();
+}
+function _adEntrar(){
+  _adOn=true;
+  localStorage.setItem('hr_adm','1');
+  localStorage.removeItem('hr_adm_err'); localStorage.removeItem('hr_adm_bloq'); localStorage.removeItem('hr_adm_rod');
+  _adEst='entrar';
+  closeAll();
+  _applyMode();
+  toast('Bem-vindo, proprietario!');
+  if(window._pendingPg!=null){var _pp=window._pendingPg;window._pendingPg=null;var _sp=document.getElementById('sSplash');if(_sp&&getComputedStyle(_sp).display!=='none')openApp(_pp);else go(_pp);}
+}
+function _adGravar(pin){
+  return _adHash(pin).then(function(h){
+    try{ CFG.emp=CFG.emp||{}; CFG.emp.adminHash=h; delete CFG.emp.adminPin; if(typeof svCFG==='function') svCFG(); }catch(e){}
+    try{ localStorage.setItem('hr_adm_h', h); }catch(e){}
+  });
 }
 function _adOk(){
-  var p=(typeof CFG!=='undefined'&&CFG&&CFG.emp&&CFG.emp.adminPin)?CFG.emp.adminPin:'1818';
-  if(_adB===p){
-    _adOn=true;
-    localStorage.setItem('hr_adm','1');
-    closeAll();
-    _applyMode();
-    toast('Bem-vindo, proprietario!');
-    if(window._pendingPg!=null){var _pp=window._pendingPg;window._pendingPg=null;var _sp=document.getElementById('sSplash');if(_sp&&getComputedStyle(_sp).display!=='none')openApp(_pp);else go(_pp);}
-  } else {
-    var m=document.getElementById('adMsg');
-    if(m)m.textContent='Senha incorreta';
-    _adB='';
-    _adDots();
+  var pin=_adB; _adB=''; _adDots();
+  if(_adEst==='nova1'){
+    if(/^(\d)\1{5}$/.test(pin)||'0123456789'.indexOf(pin)>=0||'9876543210'.indexOf(pin)>=0||pin==='181818'){ _adTxt('Senha fácil demais (sequência ou números iguais). Escolha outra.'); return; }
+    _adNova=pin; _adEst='nova2'; _adTxt(''); _adDots(); return;
   }
+  if(_adEst==='nova2'){
+    if(pin!==_adNova){ _adEst='nova1'; _adNova=''; _adTxt('As duas não bateram. Crie de novo.'); _adDots(); return; }
+    _adGravar(pin).then(function(){ _adNova=''; toast('Senha nova guardada.'); _adEntrar(); }); return;
+  }
+  if(_adEst==='codigo'){
+    if(pin.length!==6) return;
+    _adBot('/bot/seg/pin/conferir',{codigo:pin}).then(function(j){
+      if(j&&j.ok){ _adEst='nova1'; _adTxt('Código certo. Agora crie a senha nova.','var(--green,#4ade80)'); _adDots(); }
+      else _adTxt((j&&j.error)||'Código errado.');
+    }); return;
+  }
+  _adConfere(pin).then(function(ok){
+    if(ok){
+      if(!_adHashAtual()){ _adEst='nova1'; _adTxt('Agora crie uma senha nova de 6 números.','var(--gold2)'); _adDots(); return; }
+      _adEntrar(); return;
+    }
+    var n=(+localStorage.getItem('hr_adm_err')||0)+1; localStorage.setItem('hr_adm_err',n);
+    if(n>=5){ var r=(+localStorage.getItem('hr_adm_rod')||0)+1; localStorage.setItem('hr_adm_rod',r); localStorage.setItem('hr_adm_err',0); localStorage.setItem('hr_adm_bloq', Date.now()+60000*Math.pow(2,Math.min(r-1,6))); _adTxt('Senha errada 5 vezes. Espere '+Math.pow(2,Math.min(r-1,6))+' min.'); }
+    else _adTxt('Senha incorreta ('+(5-n)+' tentativa'+(5-n>1?'s':'')+' antes de travar)');
+  });
+}
+function _adBot(caminho, corpo){
+  try{ var c=_getBotCfg(); if(!c.url||!c.key) return Promise.resolve({error:'Conecte o bot primeiro.'});
+    return fetch(String(c.url).replace(/\/+$/,'')+caminho,{method:'POST',headers:_botHeaders(),body:JSON.stringify(corpo||{})}).then(function(r){return r.json();}).catch(function(){return {error:'Sem internet.'};});
+  }catch(e){ return Promise.resolve({error:'Bot não configurado.'}); }
+}
+function adEsqueci(){
+  _adBot('/bot/seg/pin/codigo',{}).then(function(j){
+    if(j&&j.ok){ _adEst='codigo'; _adB=''; _adDots(); _adTxt('Mandei um código para o seu WhatsApp.','var(--gold2)'); }
+    else _adTxt((j&&j.error)||'Não consegui mandar o código.');
+  });
+}
+function adTrocarSenha(){ // já como proprietário: pede código no WhatsApp e cria a nova
+  _adOn=false; localStorage.setItem('hr_adm','0'); _adB=''; showMd('adminPinMd'); adEsqueci();
 }
 function _spPart(){
   var h=document.querySelector('.sp-hero');

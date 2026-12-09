@@ -321,7 +321,14 @@ function botConnect() {
   var keyEl = document.getElementById('botKey');
   var key   = keyEl ? (keyEl.value || '').trim() : (_getBotCfg().key || '');
   if (!url) { toast('Informe a URL do Worker'); return; }
-  if (!key) { toast('Informe a chave do bot (BOT_KEY)'); return; }
+  if (!key) { toast('Informe a chave do bot ou o código de convite'); return; }
+  if (/^[A-Za-z0-9]{6}$/.test(key) && typeof hrSegUsarConvite === 'function') { // v540: código de convite que foi para o WhatsApp do dono
+    hrSegUsarConvite(url, key).then(function (j) {
+      if (!j || !j.token) { toast('❌ ' + ((j && j.error) || 'Código inválido.')); return; }
+      _saveBotCfg({ url: url, key: j.token }); if (keyEl) keyEl.value = j.token; botConnect();
+    }).catch(function () { toast('❌ Worker não acessível. Confira a URL.'); });
+    return;
+  }
   _saveBotCfg({ url: url, key: key });
   var btnEl = document.getElementById('botConnectBtn');
   if (btnEl) { btnEl.textContent = '⏳ Verificando...'; btnEl.disabled = true; }
@@ -334,6 +341,7 @@ function botConnect() {
     _botUpdateUI(x.d);
     botLoadLeads();
     toast(x.d.status === 'connected' ? '✅ Bot ativo' : '⚠️ Worker sem alguma variável configurada');
+    if (window.HRSeg) HRSeg.migrar(); // v540: troca a chave mestra pela chave deste aparelho
   })
   .catch(function(){
     if (btnEl) { btnEl.textContent = '🔌 Conectar ao bot'; btnEl.disabled = false; }
@@ -798,7 +806,7 @@ function _renderBotPanel() {
   h += '<input id="botServerUrl" class="sec2-bot-input" type="url" placeholder="https://seu-worker.workers.dev" value="' + escH(cfg.url||'') + '"/></div>';
   h += '</div>';
   h += '<div class="sec2-bot-field"><label class="sec2-bot-label">🔑 Chave do bot (BOT_KEY)</label>';
-  h += '<input id="botKey" class="sec2-bot-input" type="password" autocomplete="off" placeholder="a mesma BOT_KEY do Worker" value="' + escH(cfg.key||'') + '"/></div>';
+  h += '<input id="botKey" class="sec2-bot-input" type="password" autocomplete="off" placeholder="código de convite (6 letras) ou a BOT_KEY" value="' + escH(cfg.key||'') + '"/></div>';
   h += '<button id="botConnectBtn" class="sec2-bot-connect-btn" onclick="botConnect()">🔌 Conectar ao bot</button>';
   h += '</div>';
 
@@ -822,6 +830,7 @@ function _renderBotPanel() {
   h += '<div><div style="color:#4ade80;font-weight:700;font-size:13px;">Bot ativo e respondendo</div>';
   h += '<div style="color:rgba(255,255,255,.4);font-size:11px;">+' + escH(cfg.phone||'—') + '</div></div></div>';
   h += '<button class="sec2-bot-disconnect" onclick="botDisconnect()">Desconectar</button>';
+  h += '<button onclick="hrSegAbrir()" style="margin-top:10px;width:100%;padding:10px;border-radius:12px;border:1px solid rgba(201,168,76,.5);background:rgba(201,168,76,.1);color:#e2c878;font-weight:700;">🔒 Segurança · aparelhos conectados</button>';
   h += '</div>';
   var _wkBase = String(cfg.url || '').replace(/\/+$/, '');
   if (_wkBase) {

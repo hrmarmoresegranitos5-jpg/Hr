@@ -1080,14 +1080,9 @@ function openApp(pg){
   <div style="background:var(--s2);border-top:1px solid var(--bd);border-radius:20px 20px 0 0;width:100%;max-width:460px;padding:22px 22px 40px;animation:slideUp .3s ease;">
     <div style="text-align:center;margin-bottom:16px;">
       <div style="font-size:1.1rem;font-weight:700;color:var(--gold2);margin-bottom:3px;">Acesso Proprietario</div>
-      <div style="font-size:.72rem;color:var(--t3);">Digite a senha (padrao: 1818)</div>
+      <div id="adHint" style="font-size:.72rem;color:var(--t3);">Digite a sua senha</div>
     </div>
-    <div style="display:flex;gap:12px;justify-content:center;margin-bottom:18px;">
-      <div id="ad0" style="width:14px;height:14px;border-radius:50%;border:2px solid var(--bd2);transition:.15s;"></div>
-      <div id="ad1" style="width:14px;height:14px;border-radius:50%;border:2px solid var(--bd2);transition:.15s;"></div>
-      <div id="ad2" style="width:14px;height:14px;border-radius:50%;border:2px solid var(--bd2);transition:.15s;"></div>
-      <div id="ad3" style="width:14px;height:14px;border-radius:50%;border:2px solid var(--bd2);transition:.15s;"></div>
-    </div>
+    <div id="adDots" style="display:flex;gap:12px;justify-content:center;margin-bottom:18px;"></div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:260px;margin:0 auto 10px;">
       <button onclick="adPin('1')" class="pin-key">1</button>
       <button onclick="adPin('2')" class="pin-key">2</button>
@@ -1103,6 +1098,7 @@ function openApp(pg){
       <button onclick="adPinDel()" class="pin-key" style="color:var(--red);">Del</button>
     </div>
     <div id="adMsg" style="text-align:center;color:var(--red);font-size:.72rem;min-height:18px;font-weight:600;"></div>
+    <div style="text-align:center;margin-top:6px;"><button onclick="adEsqueci()" style="background:none;border:none;color:var(--t3);font-size:.72rem;text-decoration:underline;">Esqueci a senha (código no WhatsApp)</button></div>
   </div>
 </div>
 
@@ -1185,7 +1181,7 @@ if (typeof TUM === 'undefined') {
   </script>
   <script src="app-modo-central.js?v=1"></script>
   <script src="app-ia-proxy.js?v=1"></script>
-  <script src="app-core.js?v=139"></script>
+  <script src="app-core.js?v=140"></script>
   <script src="app-termica.js?v=2"></script>
   <script src="app-cubas-v2.js?v=3"></script>
   <script src="app-lixeira.js?v=1"></script>
@@ -1213,7 +1209,8 @@ if (typeof TUM === 'undefined') {
   <script src="app-pdf-prazo.js?v=7"></script>
   <script src="app-pdf-bot.js?v=20"></script>
   <script src="app-notas.js?v=3"></script>
-  <script src="app-secretaria.js?v=37"></script>
+  <script src="app-secretaria.js?v=38"></script>
+  <script src="app-seguranca.js?v=1"></script>
   <script src="app-historico-bot.js?v=7"></script>
   <script src="app-clientes-sync.js?v=1"></script>
   <script src="app-instagram.js?v=2"></script>
@@ -1272,7 +1269,7 @@ if (typeof TUM === 'undefined') {
   <script src="app-rh-ia.js?v=1"></script>
   <script src="app-import-relatorio.js?v=3"></script>
   <script src="app-banco-horas.js?v=1"></script>
-  <script src="app-autobackup.js?v=5"></script>
+  <script src="app-autobackup.js?v=6"></script>
   <script src="pwa.js?v=3"></script>
   <script src="app-ml-import.js?v=2"></script>
   <script src="app-ml-monitor.js?v=1"></script>

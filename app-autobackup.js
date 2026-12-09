@@ -299,7 +299,7 @@ var AUTOBACKUP = {
     // hr_cuba_fotos fica de fora: já é persistido de forma independente e
     // durável; incluí-lo aqui significava guardar até 7 cópias (MAX_SNAPSHOTS)
     // das mesmas fotos em base64, o que estourava a cota do localStorage.
-    var ignorar = {hr_q:1,hr_j:1,hr_t:1,hr_b:1,hr_cfg:1,hr_sync_code:1,hr_sync_ts:1,hr_adm:1,hr_cuba_fotos:1};
+    var ignorar = {hr_q:1,hr_j:1,hr_t:1,hr_b:1,hr_cfg:1,hr_sync_code:1,hr_sync_ts:1,hr_adm:1,hr_cuba_fotos:1,hr_bot_cfg:1,hr_adm_h:1,hr_adm_err:1,hr_adm_bloq:1,hr_adm_rod:1};
     try {
       for (var j = 0; j < localStorage.length; j++) {
         var kk = localStorage.key(j);
