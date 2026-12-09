@@ -11293,6 +11293,25 @@ async function onbContratoAceito(env, o, from) {
   if (o.formaPag === 'vista' && !o.fechForma && !o.pix) { o.depoisContrato = 1; await onbSalvar(env, o); await onbPerguntarVista(env, o); return true; } // v547: falta saber dinheiro/Pix
   return onbFechar(env, o);
 }
+// v548: DESTRAVAR um atendimento de fechamento parado ("seguir edna", "destravar o atendimento da Edna")
+async function onbRetomar(env, nome) {
+  const alvo = tokensPedra(nome || ''); if (!alvo.length) return 'Diga o nome do cliente (ex.: seguir edna).';
+  const l = await env.HR_KV.list({ prefix: ONB_C, limit: 200 }).catch(() => ({ keys: [] })), achados = [];
+  for (const k of l.keys) { const o = await onbLer(env, k.name.slice(ONB_C.length)); if (!o || ['fluxo', 'fim'].includes(o.etapa)) continue;
+    const t = new Set([...tokensPedra(o.nome || ''), ...tokensPedra((o.dados && o.dados.nome) || '')]); if (alvo.every(w => t.has(w))) achados.push(o); }
+  if (!achados.length) return `Não achei atendimento em andamento de "${nome}". Se o contrato já foi aceito, o pedido segue pela produção.`;
+  if (achados.length > 1) return `Achei ${achados.length} atendimentos com "${nome}": ${achados.map(o => (o.dados && o.dados.nome) || o.nome).join(', ')}. Mande o nome completo.`;
+  const o = achados[0], pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), nm = (o.dados && o.dados.nome) || o.nome;
+  if (!(await janela24h(env, o.num))) return `${nm} não fala com a HR há mais de 24 h; a Meta só deixa mandar modelo aprovado. Peça para ela mandar qualquer mensagem (ou mande do seu WhatsApp: wa.me/${o.num}) e eu sigo de onde parou (etapa: ${o.etapa}).`;
+  if (o.etapa === 'pdf') { await onbContrato(env, o); return `Pronto: mandei o contrato a ${nm} sem esperar o app refazer o PDF. Quando ela tocar em *Li e concordo*, sigo com o pagamento.`; }
+  if (o.etapa === 'forma_vista') { await onbPerguntarVista(env, o, !!o.vistaPix); return `Perguntei de novo a ${nm} como ela vai pagar (dinheiro ou Pix).`; }
+  if (o.etapa === 'forma_cli' || o.etapa === 'dados_ok') { if (o.formaPag && o.formaPag !== '?') { o.etapa = 'forma_cli'; await onbSalvar(env, o); await onbAvancar(env, o); return `Segui o atendimento de ${nm} (forma: ${ONB_FP_TXT[o.formaPag] || o.formaPag}).`; }
+    o.etapa = 'dados_ok'; await onbSalvar(env, o); await onbAvancar(env, o); return `Perguntei de novo a ${nm} como ela prefere pagar.`; }
+  if (o.etapa === 'contrato') { o.etapa = 'pdf'; await onbSalvar(env, o); await onbContrato(env, o); return `Mandei o contrato de novo a ${nm}; falta ela tocar em *Li e concordo*.`; }
+  if (o.etapa === 'dados_conf') { await enviar(env, o.num, `Oi${pn ? ', ' + pn : ''}! Ficou faltando só você confirmar se os seus dados estão certos: é só responder *sim* ou me dizer o que corrigir. 😊`); return `Lembrei ${nm} de confirmar os dados.`; }
+  if (o.etapa === 'dados') { await enviar(env, o.num, `Oi${pn ? ', ' + pn : ''}! Para eu seguir com o seu pedido, me mande o seu nome completo, CPF e o endereço da obra. 😊`); return `Pedi de novo os dados a ${nm}.`; }
+  return `${nm} está na etapa "${o.etapa}"; essa eu não consigo destravar por aqui.`;
+}
 async function onbFechar(env, o) {
   o.etapa = 'fluxo'; delete o.depoisContrato; await onbSalvar(env, o);
   let ct = {}; try { ct = JSON.parse((await env.HR_KV.get('contrato:' + o.num)) || '{}'); } catch (_) {}
@@ -18354,6 +18373,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
   if (nome === 'pdf_saldo_cliente') return await pdfSaldoCliente(env, from, a); // v322
 
   if (nome === 'criar_categoria') return await catCriar(env, a.nome, a.palavras);
+  if (nome === 'destravar_atendimento') return { texto: (await onbRetomar(env, a.cliente)) + ' [Repasse isso ao Sr. Hangel em uma frase.]' };
   if (nome === 'consultar_doacoes') {
     if (Number.isFinite(+a.percentual) || Number.isFinite(+a.teto)) { const c = await doaConf(env); if (Number.isFinite(+a.percentual) && a.percentual !== undefined) c.pct = Math.min(50, Math.max(0, +a.percentual)); if (Number.isFinite(+a.teto) && a.teto !== undefined) c.teto = Math.max(0, +a.teto); await env.HR_KV.put(DOA_KEY, JSON.stringify(c)); }
     return { texto: (await doaTexto(env)) + '\n\n[Repasse este texto ao Sr. Hangel como está.]' };
@@ -24499,6 +24519,7 @@ const FERRAMENTAS_LIVRO = [
 FERRAMENTAS.push(...FERRAMENTAS_LIVRO);
 FERRAMENTAS.push( // v544
   { name: 'criar_categoria', description: 'CRIA uma CATEGORIA NOVA de gasto nas finanças (no bot e no app). Use quando o Sr. Hangel pedir ("cria a categoria Marketing") ou quando ele lançar um gasto que não cabe em nenhuma categoria existente e disser que quer separar. Depois de criar, lance o gasto com a chave devolvida. Não crie categoria parecida com uma que já existe (Doações já existe).', input_schema: { type: 'object', properties: { nome: { type: 'string', description: 'nome curto, ex.: Marketing, Manutenção do caminhão' }, palavras: { type: 'array', items: { type: 'string' }, description: 'palavras que, aparecendo na descrição, já põem o gasto nesta categoria (ex.: anuncio, panfleto, instagram)' } }, required: ['nome'] } },
+  { name: 'destravar_atendimento', description: 'DESTRAVA o atendimento de fechamento de um cliente que parou (dados, forma de pagamento, PDF/contrato): manda a próxima mensagem de onde parou. Use quando o Sr. Hangel disser que travou/parou ("travou a Edna", "dá início de novo, tá parado", "segue com a Edna"). Se ele não disser o nome, use o cliente de quem se falava na conversa.', input_schema: { type: 'object', properties: { cliente: { type: 'string' } }, required: ['cliente'] } },
   { name: 'consultar_doacoes', description: 'QUANTO A HR PODE DOAR: limite de doações do mês (percentual do que sobrou no caixa do mês anterior), quanto já doou e quanto ainda dá. Use para "quanto posso doar?", "como estão as doações?". Também muda a regra: percentual (ex.: 3) e/ou teto em reais. Devolve o texto pronto: repasse-o.', input_schema: { type: 'object', properties: { percentual: { type: 'number', description: 'novo percentual, só se ele pedir para mudar' }, teto: { type: 'number', description: 'valor máximo por mês em reais, só se ele pedir; 0 tira o teto' } } } },
 );
 catsAtualizarEnums(); // FERRAMENTAS já existe (definida antes); as duas ferramentas do livro entram na lista do agente
@@ -35113,6 +35134,8 @@ async function tratarCobrancaCliente(env, from, m) {
 async function tratarCobrancaProComando(env, from, msg) {
   if (await livAtrasoComando(env, from, msg)) return true; // v543: *atrasados*, pausar/retomar atraso
   if (await doaComando(env, from, msg)) return true; // v544: *doações*
+  { const sg = msg.match(/^(?:seguir|continuar|destravar|dar inicio(?: de novo)?(?: n[ao])?|reiniciar)(?: o)? (?:atendimento |fechamento |cadastro )?(?:d[aeo]s? |com (?:a |o )?|n[ao] )?(.{2,40})$/); // v548
+    if (sg && !/^(cobranca|atraso)/.test(sg[1])) { await enviar(env, from, await onbRetomar(env, sg[1])); return true; } }
   { const ac = msg.match(/^apagar categoria (.{3,30})$/); if (ac) { await enviar(env, from, await catApagar(env, ac[1])); return true; } }
   if (/^diagnostico (?:de |das? )?cobrancas?(?: pro)?$/.test(msg)) { await enviarTextoPuro(env, from, await cbDiagnosticoCompleto(env, from)); return true; }
   const lista = msg.match(/^(inadimplencia|inadimplentes|cobrancas em aberto|contas em atraso|quem esta devendo|quem me deve)$/);
