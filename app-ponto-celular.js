@@ -283,6 +283,7 @@
       if (e && !ai && !af && mn(e.hora) >= 735 && mn(e.hora) <= 885 && dow !== 6) { var t = {}; t[e.id] = 'volta_almoco'; return { txt: 'esqueceu a manhã: ' + e.hora + ' é a volta do almoço', sug: [{ tipo: 'entrada', hora: hh(costume.e) }, { tipo: 'saida_almoco', hora: hh(Math.min(costume.ai, mn(e.hora) - 30)) }], troca: t, mot: 'Esqueceu de bater a entrada e a saída do almoço' }; }
       if (af && !e && !ai) return { txt: 'sem entrada e sem saída do almoço', sug: [{ tipo: 'entrada', hora: hh(costume.e) }, { tipo: 'saida_almoco', hora: hh(Math.min(costume.ai, mn(af.hora) - 30)) }], troca: {}, mot: 'Esqueceu de bater a entrada e a saída do almoço' };
       if (e && !sa && passado) { var ss = [{ tipo: 'saida', hora: hh(costume.s) }]; if (ai && !af) { var t2 = {}; t2[ai.id] = 'saida'; return { txt: 'só entrada e saída do almoço (foi embora no almoço?)', sug: [], troca: t2, mot: 'Saiu no horário do almoço' }; } return { txt: 'entrada sem saída', sug: ss, troca: {}, mot: 'Esqueceu de bater a saída' }; }
+      if (ai && af && mn(af.hora) - mn(ai.hora) < 30 && mn(af.hora) > mn(ai.hora)) { var t3 = {}; return { txt: 'almoço de só ' + (mn(af.hora) - mn(ai.hora)) + ' min: confira a volta do almoço', sug: [], troca: t3, mot: 'Bateu a volta do almoço por engano' }; } // v568
       if (ai && !af && sa) return { txt: 'sem volta do almoço', sug: [{ tipo: 'volta_almoco', hora: hh(mn(ai.hora) + (costume.af - costume.ai)) }], troca: {}, mot: 'Esqueceu de bater a volta do almoço' };
       if (af && !ai && e) return { txt: 'sem saída para o almoço', sug: [{ tipo: 'saida_almoco', hora: hh(mn(af.hora) - (costume.af - costume.ai)) }], troca: {}, mot: 'Esqueceu de bater a saída do almoço' };
       if (e && sa && !ai && !af && !sabOuMeio) return { txt: 'sem batida do almoço', sug: [{ tipo: 'saida_almoco', hora: hh(costume.ai) }, { tipo: 'volta_almoco', hora: hh(costume.af) }], troca: {}, mot: 'Esqueceu de bater o almoço' };
@@ -301,6 +302,7 @@
       if (!(e >= 0) && sa >= 0) return { txt: 'saída sem entrada', prop: [cst.e, ai, af, sa] };
       if (sa <= e) return { txt: 'saída (' + r.saida + ') antes da entrada (' + r.entrada + ')', prop: [e, ai, af, sa] };
       if (ai >= 0 && !(af >= 0)) return { txt: 'sem volta do almoço', prop: [e, ai, ai + (cst.af - cst.ai), sa] };
+      if (ai >= 0 && af > ai && af - ai < 30 && esp >= 420 && dow !== 6) return { txt: 'almoço de só ' + (af - ai) + ' min (bateu a volta logo depois da saída?)', curto: true, prop: [e, ai, ai + (cst.af - cst.ai), sa] }; // v568
       if (af >= 0 && !(ai >= 0)) return { txt: 'sem saída para o almoço', prop: [e, af - (cst.af - cst.ai), af, sa] };
       if (!(ai >= 0) && !r.semAlmocoConfirmado && esp >= 420 && sa - e > 330 && dow !== 6) return { txt: 'sem batida do almoço', prop: [e, cst.ai, cst.af, sa] };
       return null;
@@ -356,7 +358,8 @@
             r.cel = l; r.porT = porT;
             var pend = l.filter(function (b) { return b.status === 'pendente'; }).length, completo = porT.entrada && porT.saida;
             var hrs = [porT.entrada, porT.saida_almoco, porT.volta_almoco, porT.saida].filter(Boolean).join(' · ');
-            if (pend && completo) r.plano = { acao: 'aprovar', cor: '#4ade80', txt: 'aprovar o que ele bateu no celular (' + hrs + ')' };
+            if (r.curto) r.plano = { acao: 'manual', cor: '#f59e0b', txt: 'toque aqui e corrija a volta do almoço (' + hrs + ')' + (pend ? ' · as batidas aguardando ficam confirmadas' : '') };
+            else if (pend) r.plano = { acao: 'aprovar', cor: '#4ade80', txt: 'confirmar o que ele bateu no celular (' + hrs + ')' + (completo ? '' : ' · o que faltar a Helena pergunta depois') }; // v568: aguardando sempre pode ser confirmada
             else if (completo && (r.vazio || !r.reg || r.reg.entrada !== porT.entrada || r.reg.saida !== porT.saida || (r.reg.saidaAlmoco || '') !== (porT.saida_almoco || ''))) r.plano = { acao: 'lancar', cor: '#4ade80', txt: 'lançar do celular: ' + hrs };
             else r.plano = { acao: 'perguntar', cor: '#f59e0b', txt: (l.length ? 'celular incompleto (' + hrs + ') · ' : 'nada no celular · ') + 'a Helena pergunta a ele no WhatsApp' };
           });
@@ -395,7 +398,7 @@
       // v32: se o celular tem batidas nesse dia, a sugestão são ELAS (não o horário de costume)
       try {
         var crD = d.querySelector('#crD'), crF = d.querySelector('#crF');
-        if (crD && crD.value === r.data && (!crF || String(crF.value) === String(r.fid))) {
+        if (!r.curto && crD && crD.value === r.data && (!crF || String(crF.value) === String(r.fid))) {
           var ord = { entrada: 0, saida_almoco: 1, volta_almoco: 2, saida: 3 }, pc = [NaN, NaN, NaN, NaN], tem = 0;
           linhas.forEach(function (x) { if (!x.remover && x.hora && ord[x.tipo] != null) { pc[ord[x.tipo]] = mn(x.hora); tem++; } });
           if (tem >= 2 && pc[0] >= 0 && pc[3] >= 0) { r.prop = pc; r.txt = r.txt + ' · horários do celular'; }
@@ -418,6 +421,7 @@
     function resolverTudo(bt) {
       if (!problemas.length) return;
       if (problemas.some(function (r) { return !r.plano; })) { toastP('Ainda conferindo o celular, toque de novo em 2 segundos'); return; }
+      if (problemas.every(function (r) { return r.plano.acao === 'manual'; })) { toastP('Toque na linha e corrija a volta do almoço'); return; }
       var nA = problemas.filter(function (r) { return r.plano.acao === 'aprovar'; }).length, nL = problemas.filter(function (r) { return r.plano.acao === 'lancar'; }).length, nP = problemas.filter(function (r) { return r.plano.acao === 'perguntar'; }).length;
       if (!confirm((nA ? '• Aprovar ' + nA + ' dia(s) batido(s) no celular\n' : '') + (nL ? '• Lançar ' + nL + ' dia(s) do celular\n' : '') + (nP ? '• Perguntar no WhatsApp sobre ' + nP + ' dia(s)\n' : '') + '\nConfirma?')) return;
       if (bt) { bt.disabled = true; bt.textContent = 'Resolvendo…'; }
@@ -426,6 +430,7 @@
         return p.then(function () {
           var pt = r.porT || {};
           if (r.plano.acao === 'aprovar') return (r.cel || []).filter(function (b) { return b.status === 'pendente'; }).reduce(function (q, b) { return q.then(function () { return api('/bot/ponto/ajuste', { funcId: r.fid, data: r.data, id: b.id, acao: 'ok', motivo: 'Conferido pelo responsável' }); }); }, Promise.resolve()).then(function () { ok++; });
+          if (r.plano.acao === 'manual') return; // v568: almoço curto: o dono corrige tocando na linha
           if (r.plano.acao === 'lancar') { if (!gravarLocal(r.fid, r.data, [mn(pt.entrada), pt.saida_almoco ? mn(pt.saida_almoco) : NaN, pt.volta_almoco ? mn(pt.volta_almoco) : NaN, mn(pt.saida)], 'Lançado do ponto do celular')) lan++; return; }
           return api('/bot/ponto/perguntar', { funcId: r.fid, data: r.data, falta: r.vazio ? ['entrada', 'saida_almoco', 'volta_almoco', 'saida'] : ((r.sug || []).map(function (x) { return x.tipo; })), troca: r.troca || {}, txt: r.txt })
             .then(function (j) { if (j && j.ok) { perg++; pergNomes[String(r.nome || 'funcionário')] = 1; } }).catch(function () {});
@@ -520,7 +525,7 @@
     else { var tit = document.createElement('div'); tit.style.cssText = 'font-size:.66rem;color:' + T3 + ';text-transform:uppercase;letter-spacing:.06em;margin:6px 0 6px;border-top:1px solid ' + BD + ';padding-top:10px;'; tit.textContent = '✎ Editar batidas de um dia  ›'; tit.style.cursor = 'pointer'; tit.style.color = GOLD; d.querySelector('#crAv').parentNode.insertBefore(tit, d.querySelector('#crAv'));
       // v35: o editor manual fica fechado (a lista + "Resolver" dá conta); abre ao tocar aqui ou numa linha
       var EDIT = ['#crAv', '#crL', '#crAdd', '#crM', '#crOk'], abrirEd = function (v) { EDIT.forEach(function (q) { var el = d.querySelector(q); if (el) el.style.display = v ? '' : 'none'; }); tit.textContent = (v ? '✎ Batidas do celular no dia escolhido  ⌄' : '✎ Editar batidas de um dia  ›'); d._edAberto = v; };
-      abrirEd(false); d.querySelector('#crC').textContent = 'Fechar'; tit.onclick = function () { abrirEd(!d._edAberto); }; d._abrirEd = abrirEd; }
+      abrirEd(!!data); if (data) setTimeout(function () { try { tit.scrollIntoView({ block: 'start' }); } catch (e) {} }, 900); /* v568: veio de um dia (✏️ na batida) → já mostra as batidas */ d.querySelector('#crC').textContent = 'Fechar'; tit.onclick = function () { abrirEd(!d._edAberto); }; d._abrirEd = abrirEd; }
     carregar(); carregarProblemas();
     // v33: puxa do celular os dias que ainda não entraram (até 25 dias) e refaz a lista sozinho
     try { Promise.resolve(sincronizarAuto(false)).then(function (st) { if (st !== null) { carregarProblemas(); try { recarregar(); } catch (e) {} } }); } catch (e) {}
