@@ -18820,7 +18820,7 @@ async function responderAgente(env, from, bruto, F, voz) {
       `- BUSQUE ANTES DE RESPONDER: você conhece o app do Sr. Hangel inteiro pelas ferramentas (histórico de orçamentos, livro de entregas e pagamentos, produção e pontos, finanças, agenda, conversas). Pedido vago ("o do Jailton", "aquele da cozinha", "o PDF do restante") = procure com as ferramentas de consulta primeiro e só pergunte o que não achar. NUNCA mande o Sr. Hangel fazer no app algo que uma ferramenta sua faz (PDF do saldo: pdf_saldo_cliente; pagamento com valor errado ou que precisa apagar, mesmo já no app: corrigir_pagamento_cliente; o último lançamento: corrigir_ultimo_lancamento — os dois corrigem também o que já está no app).`,
       `- VOZ: você FALA por áudio (a sua resposta vira áudio com a sua voz quando ele manda áudio ou pede para ouvir a sua voz). NUNCA diga que não consegue falar em áudio ou que só escreve.`,
       `- LANÇAMENTOS (lancar_financeiro): qualquer relato de pagamento, compra, gasto ou recebimento (\"paguei\", \"gastei\", \"comprei\", \"abasteci\", \"saiu\", \"o João pagou\", \"entrou\", \"recebi\") JÁ É pedido para anotar: execute, sem perguntar se deve anotar. Descrição curta e limpa, só o que foi (\"Aluguel da casa\", nunca a frase inteira nem instruções como \"descontar...\"). Categorias: ${Object.entries(CATS).map(([k, v]) => `${k} = ${v}`).join('; ')}. GASTO PESSOAL do Sr. Hangel (aluguel da casa dele, conta pessoal) ou frase com \"descontar/abater do meu pró-labore\" ou \"retirada\" = categoria prolabore, NUNCA custo fixo da empresa. Mais de um gasto na mesma mensagem = uma chamada por item. Se ele citar quantidade e preço (\"2 sacos de cimento por 150\"), o valor é o TOTAL pago, não a quantidade. Se ele corrigir o que acabou de ser lançado (\"era 600\", \"muda para pró-labore\", \"foi ontem\", \"era entrada\") use corrigir_ultimo_lancamento; para apagar use desfazer_ultimo_lancamento. Só pergunte se faltar o valor ou se for realmente impossível saber se é entrada ou saída. Perguntas sobre finanças, boletos, agenda, orçamentos já existentes e leads você responde com os dados.`,
-      `- LIVRO DE ENTREGAS E PAGAMENTOS: quando o Sr. Hangel disser que ENTREGOU um serviço, que um cliente PAGOU (valor, forma e data) ou informar o TELEFONE de um cliente, CHAME registrar_entrega_pagamento para ficar salvo de forma permanente (se for dinheiro novo que entrou, chame também lancar_financeiro). Para perguntas sobre datas de entrega, formas de pagamento, quem ainda deve ou saldo, use o LIVRO acima ou consultar_entregas_pagamentos. MULTA E JUROS (v542): o saldo de serviço entregue vence no dia da entrega; quando o registro do livro trouxer multa_e_juros_hoje, ao falar do saldo diga também os dias de atraso, a multa, os juros e o saldo com multa e juros de hoje, exatamente como estão no livro (nunca recalcule nem invente percentual). Se ele perguntar "e os juros e multa?", responda com esses números. Nunca diga que não tem onde guardar essas informações. O telefone salvo no livro é usado automaticamente na cobrança; se faltar telefone, peça UMA vez e grave com registrar_entrega_pagamento.`,
+      `- LIVRO DE ENTREGAS E PAGAMENTOS: quando o Sr. Hangel disser que ENTREGOU um serviço, que um cliente PAGOU (valor, forma e data) ou informar o TELEFONE de um cliente, CHAME registrar_entrega_pagamento para ficar salvo de forma permanente (se for dinheiro novo que entrou, chame também lancar_financeiro). Para perguntas sobre datas de entrega, formas de pagamento, quem ainda deve ou saldo, use o LIVRO acima ou consultar_entregas_pagamentos. MULTA E JUROS (v542): o saldo de serviço entregue vence no dia da entrega; quando o registro do livro trouxer multa_e_juros_hoje, ao falar do saldo diga também os dias de atraso, a multa, os juros e o saldo com multa e juros de hoje, exatamente como estão no livro (nunca recalcule nem invente percentual). Se ele perguntar "e os juros e multa?", responda com esses números. Para ver todos os serviços em atraso com multa e juros, ele escreve *atrasados*; a cada alguns dias a Helena pergunta a ele se manda o aviso a cada cliente (nunca manda sozinha). Nunca diga que não tem onde guardar essas informações. O telefone salvo no livro é usado automaticamente na cobrança; se faltar telefone, peça UMA vez e grave com registrar_entrega_pagamento.`,
       `- QUEM É "ELA", "ELE", "ESSE CLIENTE", "ESSE SERVIÇO": é o cliente da mensagem que ele citou (vem como [O Sr. Hangel respondeu em cima desta mensagem do bot: …]) ou, sem citação, o do assunto MAIS RECENTE do histórico (inclusive [Aviso do bot…] e o que o bot acabou de responder). Nunca use um cliente de assunto mais antigo. Se ficar entre dois, pergunte citando os dois nomes. Valor e serviço que o bot acabou de calcular ("calculei: R$ …") valem para link, Pix, PDF e cobrança sem perguntar de novo. Se ele corrigir o nome do cliente, corrija o MESMO pedido/orçamento (não crie outro com o nome antigo) e diga qual ficou.`,
       `- VALOR/ORÇAMENTO DE UM CLIENTE (v49): antes de perguntar o valor ao Sr. Hangel, e antes de dizer que não encontrou um orçamento, chame consultar_historico_cliente com o nome do cliente (o da mensagem citada ou do assunto). Ela traz o número (ORC-…), o valor À VISTA e o valor A PRAZO. Se ele pedir "a prazo", use o valor a prazo; se a prazo não vier no histórico, diga isso e pergunte. Nunca afirme "não encontrei" sem ter consultado nesta mesma resposta.`,
       `- O APP INTEIRO (v340): você enxerga TODOS os orçamentos de todos os tempos (rascunho, aguardando, aceito, entregue, concluído, perdido), as peças e medidas de cada ambiente, a agenda, o contrato, os pagamentos do livro e a produção. Para qualquer pergunta sobre serviço/orçamento/cliente/valor/período chame buscar_no_app; para detalhes de um serviço chame detalhe_no_app. Os DADOS DO APP acima podem estar cortados: na dúvida, BUSQUE. Nunca responda "não encontrei" sem ter buscado.`,
@@ -24054,7 +24054,7 @@ async function livRegistrar(env, a) {
 }
 function livPagsTxt(r) { return (r.pagamentos || []).map(p => `${dataBR(p.data)} R$ ${reais(p.valor)} (${p.forma}${p.obs ? ', ' + p.obs : ''})`).join('; '); }
 // v542: MULTA E JUROS do saldo em atraso. O saldo vence no dia da entrega (contrato: "inclusive o saldo do dia da instalação").
-//   Mesma regra da cobrança profissional (cbConfEncargos: multa 2%, juros 1% a.m., carência em dias): multa única sobre o saldo de HOJE;
+//   Multa 2% e juros 1% a.m. (cbConfEncargos), carência do livro = livConfAtraso (contrato: nenhuma): multa única sobre o saldo de HOJE;
 //   juros pro rata dia a dia sobre o saldo que estava em aberto em cada dia (pagamento parcial depois da entrega diminui os juros dali em diante).
 function livEncargos(r, conf, hojeISO) {
   const s = livSaldo(r);
@@ -24073,10 +24073,85 @@ function livEncargos(r, conf, hojeISO) {
   const multa = livR2(s * conf.multaPct / 100); juros = livR2(juros);
   return { ...base, multa, juros, diasJuros: dias - conf.carencia, total: livR2(s + multa + juros) };
 }
+// v543: o livro segue o CONTRATO (multa e juros a partir do dia seguinte ao vencimento, sem carência). Ajuste: ATRASO_CARENCIA_DIAS.
+const livConfAtraso = env => ({ ...cbConfEncargos(env), carencia: Math.round(cbNumEnv(env && env.ATRASO_CARENCIA_DIAS, 0)) });
 function livEncTxt(e) {
   if (!e) return '';
   if (!(e.multa + e.juros > 0)) return e.dias >= 0 ? ` | multa e juros: ainda não (saldo venceu na entrega, ${e.dias} dia(s); carência de ${e.carencia} dia(s))` : '';
   return ` | atraso: ${e.dias} dias desde a entrega (${dataBR(e.venc)}) | multa ${cbPct(e.multaPct)}%: R$ ${reais(e.multa)} | juros ${cbPct(e.jurosMes)}% a.m. (${e.diasJuros} dias, sobre o saldo de cada dia): R$ ${reais(e.juros)} | SALDO COM MULTA E JUROS HOJE: R$ ${reais(e.total)}`;
+}
+// ── v543: REGISTRO DE SERVIÇOS EM ATRASO (livro) ──────────────────────────────────────────────
+// Todo serviço ENTREGUE com saldo vira atraso no dia seguinte à entrega e passa a contar multa e juros (livEncargos).
+// A Helena NÃO manda nada sozinha ao cliente: a cada ATRASO_LEMBRETE_DIAS (padrão 5) ela pergunta ao Sr. Hangel,
+// com o valor de hoje, se manda o aviso [Mandar aviso] [Agora não] [Parar avisos]. Cada aviso mandado fica gravado no registro
+// (r.atrasoAvisos: data e valor). Quem já está no A Receber do app ou numa cobrança profissional aberta fica de fora
+// dos lembretes (esses já têm a régua de cobrança deles) e aparece só na lista *atrasados*.
+const livAtrasoIntervalo = env => Math.max(1, Math.round(cbNumEnv(env && env.ATRASO_LEMBRETE_DIAS, 5)));
+const livNomeChave = n => normaliza(n || '').split(' ').filter(Boolean).slice(0, 2).join(' ');
+async function livCuidadosAtraso(env) { // quem já tem outra régua de cobrança cuidando
+  const rec = { nomes: new Set(), tels: new Set() }, cb = { nomes: new Set(), tels: new Set() };
+  try { const hj = dataBahia(); for (const it of ((await recLerItens(env)).itens || [])) { if (recCalc(it, hj).rest <= 0.005) continue; rec.nomes.add(livNomeChave(it.cliente)); if (it.tel) rec.tels.add(ultimos8(it.tel)); } } catch (_) {}
+  try { if (cbAtivo(env)) for (const c of await cbAll(env, "SELECT cliente_nome, cliente_numero FROM cobrancas WHERE status IN ('aguardando_aprovacao', 'aprovada', 'aguardando_pagamento', 'pix_expirado', 'enviada', 'parcial') LIMIT 300")) { cb.nomes.add(livNomeChave(c.cliente_nome)); if (c.cliente_numero) cb.tels.add(ultimos8(c.cliente_numero)); } } catch (_) {}
+  return { rec, cb };
+}
+function livCuidadoDe(r, cu) {
+  const nk = livNomeChave(r.cliente), t8 = r.tel ? ultimos8(r.tel) : '';
+  if (cu.rec.nomes.has(nk) || (t8 && cu.rec.tels.has(t8))) return 'a_receber';
+  if (cu.cb.nomes.has(nk) || (t8 && cu.cb.tels.has(t8))) return 'cobranca';
+  return null;
+}
+async function livAtrasados(env) {
+  const conf = livConfAtraso(env), hj = dataBahia(), cu = await livCuidadosAtraso(env);
+  return (await livTodos(env)).map(r => ({ r, e: livEncargos(r, conf, hj) })).filter(x => x.e && x.e.multa + x.e.juros > 0)
+    .map(x => ({ ...x, cuidado: livCuidadoDe(x.r, cu) })).sort((a, b) => b.e.dias - a.e.dias);
+}
+const livUltAviso = r => (Array.isArray(r.atrasoAvisos) && r.atrasoAvisos.length ? r.atrasoAvisos[r.atrasoAvisos.length - 1] : null);
+function livAtrasoTextoCliente(r, e) {
+  const pn = nomeDeTratamento(r.cliente);
+  return `Olá${pn ? ', ' + pn : ''}! Tudo bem? Aqui é a Helena, da HR Mármores e Granitos.\n\nO saldo de R$ ${reais(livSaldo(r))} ${r.desc ? 'do serviço (' + r.desc + ')' : 'do seu serviço'}, entregue em ${dataBR(e.venc)}, ainda está em aberto. Pelo contrato, o saldo vence na entrega e depois entram multa de ${cbPct(e.multaPct)}% e juros de ${cbPct(e.jurosMes)}% ao mês. Hoje o valor fica em *R$ ${reais(e.total)}* (multa R$ ${reais(e.multa)} + juros R$ ${reais(e.juros)}).\n\nSe quiser, te mando o Pix por aqui. Se já pagou, me mande o comprovante que eu dou baixa. 😊`;
+}
+async function livAtrasoRotina(env) {
+  const ag = agoraBahia(); if (ag.min < 8 * 60 || ag.min >= 18 * 60) return;
+  const hj = dataBahia(); if (!(await travaLonga(env, 'atr:dia:' + hj, 20 * 3600000))) return; // uma vez por dia, mesmo com vários servidores rodando a rotina juntos (v541)
+  const intervalo = livAtrasoIntervalo(env), semTel = [];
+  let n = 0;
+  for (const { r, e, cuidado } of await livAtrasados(env)) {
+    if (cuidado || r.atrasoPausa) continue;
+    const ref = [r.atrasoPerguntadoEm, (livUltAviso(r) || {}).em].filter(Boolean).sort().pop();
+    if (ref && cbDiasEntre(ref, hj) < intervalo) continue;
+    if (!r.tel) { semTel.push(`• ${r.cliente}: R$ ${reais(e.total)} hoje (${e.dias} dias)`); continue; }
+    if (n >= 4) break; // no máximo 4 perguntas por dia; o resto vem nos próximos dias
+    const ult = livUltAviso(r);
+    const ok = await dpPerguntar(env, { chave: 'atr:' + r.id + ':' + hj, num: r.tel, nome: r.cliente, tipo: 'atraso', livId: r.id, total: e.total, sim: 'Mandar aviso',
+      texto: livAtrasoTextoCliente(r, e),
+      aviso: `⏰ *${r.cliente}*${r.desc ? ' · ' + r.desc : ''}\nEntregue em ${dataBR(e.venc)} · *${e.dias} dias em atraso*\nSaldo R$ ${reais(livSaldo(r))} + multa R$ ${reais(e.multa)} + juros R$ ${reais(e.juros)} = *R$ ${reais(e.total)} hoje*\n${ult ? `Último aviso: ${dataBR(ult.em)} (R$ ${reais(ult.total)}).` : 'Ainda não recebeu aviso.'}\n\nMando o aviso com o valor de hoje?` });
+    if (ok) { r.atrasoPerguntadoEm = hj; await livSalvar(env, r); n++; }
+  }
+  if (semTel.length && await travaLonga(env, 'atr:semtel', intervalo * 86400000)) await notificarDono(env, Date.now(), `Serviços em atraso *sem telefone salvo* (não consigo preparar o aviso):\n${semTel.slice(0, 8).join('\n')}\n\nMe mande assim: _telefone de ${semTel[0].slice(2).split(/[ :]/)[0]} é 74 99999-0000_`).catch(() => {});
+}
+async function livAtrasoRegistrarAviso(env, livId, total, via) {
+  const r = (await livTodos(env)).find(x => x.id === livId); if (!r) return;
+  r.atrasoAvisos = [...(Array.isArray(r.atrasoAvisos) ? r.atrasoAvisos : []), { em: dataBahia(), total: livR2(total), via }].slice(-20);
+  await livSalvar(env, r);
+}
+async function livAtrasoComando(env, from, msg) {
+  const pausa = msg.match(/^(pausar|parar|retomar|voltar) (?:os )?(?:avisos? (?:de |do |da )?)?atraso (?:d[oae]s? )?(.{2,40})$/);
+  if (!pausa && !/^(atrasados?|em atraso|servicos em atraso|clientes em atraso|contas atrasadas|quem esta em atraso|quem ta em atraso)$/.test(msg)) return false;
+  if (pausa) {
+    const alvo = livAchar(await livTodos(env), pausa[2]).filter(r => livTemSaldo(r));
+    if (!alvo.length) { await enviar(env, from, `Não achei serviço em atraso de "${pausa[2]}". Escreva *atrasados* para ver a lista.`); return true; }
+    const parar = /^(pausar|parar)$/.test(pausa[1]);
+    for (const r of alvo) { if (parar) { r.atrasoPausa = true; } else { delete r.atrasoPausa; delete r.atrasoPerguntadoEm; } await livSalvar(env, r); }
+    await enviar(env, from, parar ? `Parei os lembretes de atraso de ${alvo.map(r => r.cliente).join(', ')}. A multa e os juros continuam contando. Para voltar: *retomar atraso ${alvo[0].cliente.split(' ')[0].toLowerCase()}*.` : `Voltei os lembretes de ${alvo.map(r => r.cliente).join(', ')}; amanhã de manhã te pergunto com o valor do dia.`);
+    return true;
+  }
+  const l = await livAtrasados(env);
+  if (!l.length) { await enviar(env, from, 'Nenhum serviço entregue em atraso no livro, Sr. Hangel. 🎉'); return true; }
+  let sp = 0, st = 0;
+  const linhas = l.map(({ r, e, cuidado }) => { sp += livSaldo(r); st += e.total; const ult = livUltAviso(r);
+    return `• *${r.cliente}* — ${e.dias} dias — R$ ${reais(livSaldo(r))} → *R$ ${reais(e.total)}*\n   ${cuidado === 'a_receber' ? 'no A Receber do app (o bot cobra sozinho)' : cuidado === 'cobranca' ? 'com cobrança profissional aberta' : r.atrasoPausa ? 'lembretes parados' : !r.tel ? 'sem telefone salvo' : ult ? `último aviso ${dataBR(ult.em).slice(0, 5)} (R$ ${reais(ult.total)})` : 'ainda não avisado'}`; });
+  await enviar(env, from, `*Serviços entregues em atraso* (multa ${cbPct(l[0].e.multaPct)}% + juros ${cbPct(l[0].e.jurosMes)}% a.m., contados da entrega)\n\n${linhas.slice(0, 15).join('\n')}${l.length > 15 ? `\n… e mais ${l.length - 15}.` : ''}\n\nSaldo: R$ ${reais(sp)}\nCom multa e juros hoje: *R$ ${reais(st)}*\n\nTe pergunto a cada ${livAtrasoIntervalo(env)} dias se mando o aviso a cada um. Para parar um: _pausar atraso nome_.`);
+  return true;
 }
 function livLinha(r, conf) {
   const s = livSaldo(r), pags = livPagsTxt(r);
@@ -24089,7 +24164,7 @@ function livContexto(todos, max = 40, conf = null) { // versão enxuta para o pr
   return [...abertos, ...resto].slice(0, max).map(r => ({ ...encObj(r), id: r.id, cliente: r.cliente, servico: r.desc || null, valor_total: Number(r.valor) > 0 ? 'R$ ' + reais(r.valor) : null, entrega: r.entregaEm ? dataBR(r.entregaEm) : 'ainda não entregue', pagamentos: (r.pagamentos || []).map(p => ({ data: dataBR(p.data), valor: 'R$ ' + reais(p.valor), forma: p.forma })), total_pago: 'R$ ' + reais(livPago(r)), saldo: livSaldo(r) === null ? null : 'R$ ' + reais(livSaldo(r)), telefone_salvo: !!r.tel }));
 }
 async function livContextoTxt(env) {
-  try { const t = await livTodos(env); return t.length ? JSON.stringify(livContexto(t, 40, cbConfEncargos(env))) : '(o livro ainda está vazio)'; }
+  try { const t = await livTodos(env); return t.length ? JSON.stringify(livContexto(t, 40, livConfAtraso(env))) : '(o livro ainda está vazio)'; }
   catch (e) { console.log('[BOT] livro (contexto):', e.message); return '(livro indisponível agora)'; }
 }
 async function livNomePorTel(env, tel) { // nome do cliente no livro, só se o número tiver um único nome
@@ -24248,7 +24323,7 @@ async function livFerramentaConsultar(env, a) {
   if (filtro === 'a_receber') lista = lista.filter(r => r.entregaEm && livTemSaldo(r));
   else if (filtro === 'entregues') lista = lista.filter(r => r.entregaEm);
   if (!lista.length) return { texto: nome ? `Nada no livro para "${nome}" com esse filtro. Diga ao Sr. Hangel que não consta e ofereça registrar.` : 'Nenhuma entrega com saldo em aberto no livro.' };
-  const aberto = lista.reduce((t, r) => t + Math.max(0, livSaldo(r) || 0), 0), conf = cbConfEncargos(env);
+  const aberto = lista.reduce((t, r) => t + Math.max(0, livSaldo(r) || 0), 0), conf = livConfAtraso(env);
   const comEnc = lista.reduce((t, r) => { const e = livEncargos(r, conf); return t + (e ? e.total : Math.max(0, livSaldo(r) || 0)); }, 0);
   return { texto: `${lista.length} registro(s) do livro (entrega, pagamentos e saldo):\n${lista.slice(0, 15).map(r => livLinha(r, conf)).join('\n')}${lista.length > 15 ? `\n… e mais ${lista.length - 15}.` : ''}\nSaldo em aberto somado: R$ ${reais(aberto)}${comEnc - aberto > 0.009 ? ` (com multa e juros até hoje: R$ ${reais(comEnc)})` : ''}.\nAo informar saldo de serviço entregue em atraso, diga SEMPRE o saldo, a multa, os juros e o total com multa e juros de hoje (valores acima, não recalcule).` };
 }
@@ -29980,7 +30055,14 @@ async function enviarOrcamentoCliente(env, num, ped, nome, mensagem) {
     await orcEnvRegistrar(env, num, ped, nome, { qId: ped.qId, orcNum: ped.orcNum, mediaId: ped.mediaId, arquivo: ped.arquivoNome, valor: ped.valor }).catch(() => {}); // v78/v118
     return `Enviei a mensagem e o PDF a ${nome || 'o cliente'} (wa.me/${num}).`;
   }
-  try { const pj = JSON.parse((await env.HR_KV.get('tplpend:' + normalizarBR(num))) || 'null'); if (pj && Date.now() - (pj.em || 0) < 10 * 60000 && (!ped.mediaId || pj.mediaId === ped.mediaId)) return `Já mandei o aviso a ${nome || 'o cliente'} há poucos minutos; assim que responder, vai o orçamento.`; } catch (_) {} // v120: sem aviso duplicado
+  try { const pj = JSON.parse((await env.HR_KV.get('tplpend:' + normalizarBR(num))) || 'null'); if (pj && Date.now() - (pj.em || 0) < 10 * 60000 && (!ped.mediaId || pj.mediaId === ped.mediaId)) return `Já mandei o aviso a ${nome || 'o cliente'} há poucos minutos; assim que responder, vai o orçamento.`;
+    // v543: orçamento corrigido e reenviado (PDF novo) enquanto o cliente ainda não respondeu o aviso de antes: não manda o modelo de novo,
+    // só troca o PDF guardado — quando ele responder, vai a versão nova (antes o cliente recebia "seu orçamento está pronto" duas vezes)
+    if (pj && Date.now() - (pj.em || 0) < 3 * 86400000) {
+      await env.HR_KV.put('tplpend:' + normalizarBR(num), JSON.stringify({ ...pj, texto, mediaId: ped.mediaId || pj.mediaId, arquivo: ped.arquivoNome || pj.arquivo, nome: nome || pj.nome, pedId: ped.id || pj.pedId || null, valor: Number(ped.valor) || pj.valor || 0, qId: ped.qId || pj.qId || null, orcNum: ped.orcNum || pj.orcNum || '', trocadoEm: Date.now() }), { expirationTtl: 7 * 86400 });
+      return `${nome || 'O cliente'} ainda não respondeu o aviso "seu orçamento está pronto" que mandei ${Date.now() - pj.em < 3600000 ? 'há pouco' : 'antes'}. Não mandei de novo (ficaria repetido para ele): só troquei pelo orçamento NOVO${ped.valor ? ' (R$ ' + reais(ped.valor) + ')' : ''}. Assim que responder, vai a versão corrigida com o PDF.`;
+    }
+  } catch (_) {} // v120: sem aviso duplicado
   await tplAutoEnv(env).catch(() => {});
   if (pedido && await tplAvisarOrcamento(env, num, nome, pedido, texto, ped).catch(e => { console.log('[TPL] aviso:', e.message); return false; }))
     return `${nome || 'O cliente'} estava fora das 24 h: mandei o aviso aprovado "orçamento pronto, posso enviar?". Quando tocar em "Pode enviar", vão a mensagem e o PDF, e o Sr. Hangel é avisado.`;
@@ -31197,7 +31279,16 @@ async function rotaBotInterna(req, env, url) {
   }
   if (p === '/bot/livro' && req.method === 'GET') {
     const t = await livTodos(env);
-    return jsonR({ ok: true, total: t.length, registros: t.map(livPublico) });
+    const conf = livConfAtraso(env), hj = dataBahia(), cuid = await livCuidadosAtraso(env).catch(() => null);
+    return jsonR({ ok: true, total: t.length, intervaloAvisoDias: livAtrasoIntervalo(env), registros: t.map(r => { const e = livEncargos(r, conf, hj); return { ...livPublico(r), atraso: e && e.multa + e.juros > 0 ? { ...e, cuidado: cuid ? livCuidadoDe(r, cuid) : null } : null }; }) });
+  }
+  if (p === '/bot/livro/atraso' && req.method === 'POST') { // v543: app avisou pelo WhatsApp (registra data e valor) ou parou/voltou os lembretes
+    let b = {}; try { b = await req.json(); } catch (_) {}
+    const r = (await livTodos(env)).find(x => x.id === String(b.id || ''));
+    if (!r) return jsonR({ ok: false, error: 'Registro não encontrado no livro.' }, 404);
+    if (b.aviso) await livAtrasoRegistrarAviso(env, r.id, Number(b.total) || 0, 'app');
+    if (typeof b.pausa === 'boolean') { if (b.pausa) r.atrasoPausa = true; else { delete r.atrasoPausa; delete r.atrasoPerguntadoEm; } await livSalvar(env, r); }
+    return jsonR({ ok: true });
   }
   if (p === '/bot/livro' && req.method === 'POST') {
     let b = null;
@@ -32476,6 +32567,7 @@ async function rotinaDiaria(env, opts = {}) {
   await passo('radar de vendas', () => radarRotina(e2));
   await passo('indicação', () => indRotina(e2, snap));
   await passo('validade do orçamento', () => olVencerRotina(e2, snap)); // v378
+  await passo('serviços em atraso', () => livAtrasoRotina(e2)); // v543
   await passo('saldo na véspera', () => saldoVesperaRotina(e2, snap)); // v380
   await passo('carnê de boletos', () => cnRotina(e2)); // v387
   await passo('resumo do link', () => olResumoSemanaRotina(e2)); // v382
@@ -34873,6 +34965,7 @@ async function tratarCobrancaCliente(env, from, m) {
 
 // ── Comandos do dono: inadimplência, pausar, retomar, cancelar ──
 async function tratarCobrancaProComando(env, from, msg) {
+  if (await livAtrasoComando(env, from, msg)) return true; // v543: *atrasados*, pausar/retomar atraso
   if (/^diagnostico (?:de |das? )?cobrancas?(?: pro)?$/.test(msg)) { await enviarTextoPuro(env, from, await cbDiagnosticoCompleto(env, from)); return true; }
   const lista = msg.match(/^(inadimplencia|inadimplentes|cobrancas em aberto|contas em atraso|quem esta devendo|quem me deve)$/);
   const acao = msg.match(/^(pausar|retomar|cancelar) cobranca (?:d[oae]s? )?(.{2,40})$/);
@@ -42545,16 +42638,18 @@ async function dpPerguntar(env, o) {
   if (!o || !o.num || !o.texto || await env.HR_KV.get('dp:feito:' + o.chave)) return false;
   await env.HR_KV.put('dp:feito:' + o.chave, '1', { expirationTtl: 400 * 86400 });
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  await env.HR_KV.put('dp:' + id, JSON.stringify({ num: normalizarBR(o.num), nome: o.nome || '', texto: o.texto, tipo: o.tipo || '' }), { expirationTtl: 10 * 86400 });
-  await enviarComBotoes(env, numeroDono(env), `${o.aviso}\n\nMensagem para ${String(o.nome || 'o cliente').split(/\s+/)[0]}:\n"${o.texto}"`, [{ id: 'dpa|s|' + id, titulo: o.sim || 'Mandar' }, { id: 'dpa|n|' + id, titulo: 'Não' }]);
+  await env.HR_KV.put('dp:' + id, JSON.stringify({ num: normalizarBR(o.num), nome: o.nome || '', texto: o.texto, tipo: o.tipo || '', ...(o.livId ? { livId: o.livId, total: o.total } : {}) }), { expirationTtl: 10 * 86400 });
+  await enviarComBotoes(env, numeroDono(env), `${o.aviso}\n\nMensagem para ${String(o.nome || 'o cliente').split(/\s+/)[0]}:\n"${o.texto}"`, [{ id: 'dpa|s|' + id, titulo: o.sim || 'Mandar' }, { id: 'dpa|n|' + id, titulo: o.livId ? 'Agora não' : 'Não' }, ...(o.livId ? [{ id: 'dpa|p|' + id, titulo: 'Parar avisos' }] : [])]);
   return true;
 }
 async function dpBotao(env, from, id) {
   const [, ac, k] = id.split('|'); let o = null; try { o = JSON.parse((await env.HR_KV.get('dp:' + k)) || 'null'); } catch (_) {}
   if (!o) return enviar(env, from, 'Esse aviso já foi resolvido.');
   await env.HR_KV.delete('dp:' + k); const pn = String(o.nome || 'o cliente').split(/\s+/)[0];
-  if (ac !== 's') return enviar(env, from, `Certo, não mando nada para ${pn}.`);
-  if (await janela24h(env, o.num)) { await enviar(env, o.num, o.texto); await semearConversaProativa(env, o.num, o.texto).catch(() => {}); return enviar(env, from, `Mandei para ${pn}.`); }
+  if (ac === 'p' && o.livId) { const r = (await livTodos(env)).find(x => x.id === o.livId); if (r) { r.atrasoPausa = true; await livSalvar(env, r); } return enviar(env, from, `Parei os lembretes de atraso de ${pn}. A multa e os juros continuam contando; para voltar: *retomar atraso ${pn.toLowerCase()}*.`); }
+  if (ac !== 's') return enviar(env, from, o.livId ? `Certo, não mando agora. Te pergunto de novo em ${livAtrasoIntervalo(env)} dias, com o valor do dia.` : `Certo, não mando nada para ${pn}.`);
+  if (await janela24h(env, o.num)) { await enviar(env, o.num, o.texto); await semearConversaProativa(env, o.num, o.texto).catch(() => {}); if (o.livId) await livAtrasoRegistrarAviso(env, o.livId, o.total, 'helena').catch(() => {}); return enviar(env, from, `Mandei para ${pn}.${o.livId ? ' Ficou registrado no atraso, com o valor de hoje.' : ''}`); }
+  if (o.livId) await livAtrasoRegistrarAviso(env, o.livId, o.total, 'link').catch(() => {});
   return enviar(env, from, `${pn} não fala com a HR há mais de 24 h; pelo número da HR a Meta cobraria. Toque no link para mandar do seu WhatsApp, já com a mensagem pronta (sem custo):\nhttps://wa.me/${o.num}?text=${encodeURIComponent(o.texto)}`);
 }
 async function olIndexar(env, slug, k) {
