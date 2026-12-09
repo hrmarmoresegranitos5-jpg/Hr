@@ -1,15 +1,24 @@
 {
-  "name": "HR Projeto 2D",
-  "short_name": "Projeto 2D",
+  "name": "Desenho 2D · HR",
+  "short_name": "Desenho 2D",
   "description": "Desenho técnico sob medida da HR Mármores e Granitos",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0a0908",
-  "theme_color": "#0a0908",
+  "background_color": "#071621",
+  "theme_color": "#0f2a3a",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }
