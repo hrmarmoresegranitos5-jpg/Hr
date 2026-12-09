@@ -8970,6 +8970,7 @@ async function tratarPosOrcamento(env, from, m) {
     if (!ret && !ent) { await enviarComBotoes(env, from, 'Prefere que a gente entregue ou vai retirar?', botoesRecebimento(ped)); return true; }
     if (ret) { await finalizarRetirada(env, from, ped, primeiro); return true; }
     ped.entrega = ped.entrega === 'fora' ? 'fora' : 'cidade'; ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvar();
+    if (pedTemInstalacao(ped)) { await pedirRecebimento(env, from, ped, primeiro); return true; }
     await pedirLocalEntrega(env, from, ped, primeiro);
     return true;
   }
@@ -9033,7 +9034,7 @@ async function concluirReferencia(env, from, ped, primeiro, abertura) {
   if (aguardandoPix(ped)) { await segurarPeloPix(env, from, ped, abertura); return; }
   if (ped.forma_pagto === 'entrega' && !ped.pago && !ped.trocoPerguntado) { await pedirTroco(env, from, ped, `${primeiro ? primeiro + ', r' : 'R'}ecebido.`); return; }
   ped.despachadoEm = Date.now(); await salvarPedido(env, ped);
-  await enviar(env, from, `${abertura && abertura.length > 24 ? abertura + ' ' : ''}${primeiro ? primeiro + ', r' : 'R'}ecebido. Vamos iniciar a produção e avisamos sobre a entrega. Obrigada!`);
+  await enviar(env, from, `${abertura && abertura.length > 24 ? abertura + ' ' : ''}${primeiro ? primeiro + ', r' : 'R'}ecebido. Vamos iniciar a produção e avisamos ${ped.instalacao ? 'o dia da instalação' : 'sobre a entrega'}. Obrigada!`);
   await despacharPedido(env, ped);
 }
 
@@ -9043,7 +9044,14 @@ const RE_NAO_SABE_LOC = /\b(nao sei|nao consigo|nao to conseguindo|nao estou con
 const MSG_ENSINAR_LOC_ENTREGA = 'Sem problema! Para enviar a localização: no Android, toque no clipe; no iPhone, toque no +. Escolha "Localização" e depois "Enviar sua localização atual" (não use a de tempo real). Se preferir, escreva o endereço completo com um ponto de referência.';
 const MSG_PEDIR_LOCALIZACAO = 'Onde vai ser a entrega? Pode escrever o endereço ou um ponto de referência.'; // v561: o dono conhece a cidade — não exige a localização do clipe
 // v561: endereço que o cliente já deu no cadastro (nome, CPF, endereço da obra): entrega lá, sem perguntar de novo
-async function endDoCadastro(env, from) { try { const o = await onbLer(env, from); const e = o && o.dados && String(o.dados.end || '').trim(); return e && e.length >= 6 ? e.slice(0, 300) : ''; } catch (_) { return ''; } }
+async function endDoCadastro(env, from) { // v562: também o endereço/localização que o cliente mandou no começo da conversa (o Sr. Hangel já foi lá medir)
+  try { const o = await onbLer(env, from); const e = o && o.dados && String(o.dados.end || '').trim(); if (e && e.length >= 6) return e.slice(0, 300); } catch (_) {}
+  try { const c = JSON.parse((await env.HR_KV.get('ca:' + from)) || 'null'), d = (c && c.dados) || {};
+    const e = String(d.endereco || '').trim(); if (e && !/^\[?Localiza/i.test(e) && e.length >= 6) return e.slice(0, 300);
+    if (d.loc || /^\[?Localiza/i.test(e)) return 'localização que você mandou no início da conversa'; } catch (_) {}
+  return '';
+}
+function pedTemInstalacao(ped) { return ped.entrega !== 'retirada' && fechTemInstalacao({ projeto: ped.projetoApp || ped.interesse || '', material: ped.cor || '' }) && !/soleira|peitoril|filete/i.test(String(ped.projetoApp || ped.interesse || '')); }
 async function pedirLocalEntrega(env, from, ped, primeiro) {
   const end = await endDoCadastro(env, from);
   if (end) { ped.entrega = { endereco: end }; ped.referencia = ped.referencia || ''; await salvarPedido(env, ped); await concluirReferencia(env, from, ped, primeiro, 'A entrega vai ser no endereço que você passou (' + end + ').'); return; }
@@ -9053,6 +9061,11 @@ const botoesRecebimento = ped => [{ id: 'rec_ent|' + ped.id, titulo: 'Entrega' }
 // depois do pagamento: se o cliente já disse como quer receber, segue; senão, pergunta uma única vez
 async function pedirRecebimento(env, from, ped, primeiro) {
   if (ped.entrega === 'retirada') { await finalizarRetirada(env, from, ped, primeiro); return; }
+  if (pedTemInstalacao(ped)) { // v562: bancada com instalação não tem "entrega ou retirada" nem pede localização — a equipe instala na obra (já medida)
+    const end = await endDoCadastro(env, from);
+    ped.instalacao = 1; ped.entrega = { endereco: end || 'obra do cliente (medição já feita)' }; ped.referencia = end || ''; ped.etapa = 'localizacao'; await salvarPedido(env, ped);
+    await concluirReferencia(env, from, ped, primeiro, 'A nossa equipe leva e instala na obra.'); return;
+  }
   if (['cidade', 'fora', 'entregar'].includes(ped.entrega)) {
     ped.etapa = 'localizacao'; ped.tentLoc = 0; await salvarPedido(env, ped);
     await pedirLocalEntrega(env, from, ped, primeiro); return;
@@ -11386,6 +11399,7 @@ async function onbRetomar(env, nome) {
     if (ped && ped.etapa === 'localizacao') {
       if (!(await janela24h(env, o.num))) return `${nm} não fala com a HR há mais de 24 h; peça para ela mandar qualquer mensagem.`;
       const lugar = ped.refPrevia || (o.dados && o.dados.end) || '';
+      if (pedTemInstalacao(ped)) { ped.instalacao = 1; ped.entrega = { endereco: String(lugar || 'obra do cliente (medição já feita)').slice(0, 300) }; ped.referencia = String(lugar || '').slice(0, 400); await salvarPedido(env, ped); await concluirReferencia(env, o.num, ped, nomeDeTratamento(nm), 'A nossa equipe leva e instala na obra.'); return `Pronto: o pedido de ${nm} seguiu para a produção, com instalação na obra.`; }
       if (lugar) { ped.entrega = { endereco: String(lugar).slice(0, 300) }; ped.referencia = String(lugar).slice(0, 400); await salvarPedido(env, ped); await concluirReferencia(env, o.num, ped, nomeDeTratamento(nm), 'Anotado.'); return `Pronto: o pedido de ${nm} seguiu com a entrega em "${lugar}".`; }
       await enviar(env, o.num, MSG_PEDIR_LOCALIZACAO); return `Perguntei a ${nm} onde vai ser a entrega.`;
     }
