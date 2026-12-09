@@ -358,7 +358,7 @@
             r.cel = l; r.porT = porT;
             var pend = l.filter(function (b) { return b.status === 'pendente'; }).length, completo = porT.entrada && porT.saida;
             var hrs = [porT.entrada, porT.saida_almoco, porT.volta_almoco, porT.saida].filter(Boolean).join(' · ');
-            if (r.curto) r.plano = { acao: 'manual', cor: '#f59e0b', txt: 'toque aqui e corrija a volta do almoço (' + hrs + ')' + (pend ? ' · as batidas aguardando ficam confirmadas' : '') };
+            if (/almoço/.test(r.txt) && !r.vazio && r.prop && r.prop[0] >= 0 && r.prop[3] >= 0) r.plano = { acao: 'manual', cor: '#f59e0b', txt: 'toque aqui: almoçou na empresa ou esqueceu de bater?' }; // v569
             else if (pend) r.plano = { acao: 'aprovar', cor: '#4ade80', txt: 'confirmar o que ele bateu no celular (' + hrs + ')' + (completo ? '' : ' · o que faltar a Helena pergunta depois') }; // v568: aguardando sempre pode ser confirmada
             else if (completo && (r.vazio || !r.reg || r.reg.entrada !== porT.entrada || r.reg.saida !== porT.saida || (r.reg.saidaAlmoco || '') !== (porT.saida_almoco || ''))) r.plano = { acao: 'lancar', cor: '#4ade80', txt: 'lançar do celular: ' + hrs };
             else r.plano = { acao: 'perguntar', cor: '#f59e0b', txt: (l.length ? 'celular incompleto (' + hrs + ') · ' : 'nada no celular · ') + 'a Helena pergunta a ele no WhatsApp' };
@@ -394,6 +394,16 @@
         carregarProblemas(); carregar(); recarregar();
       }).catch(function (e) { if (bt) { bt.disabled = false; bt.textContent = 'Aprovar'; } toastP(e.message); });
     }
+    // v569: almoço resolvido em 1 toque — grava o dia no relatório e confirma o que ficou aguardando no celular
+    function almocoResolver(r, saiu) {
+      var t = saiu ? [r.prop[0], r.prop[1], r.prop[2], r.prop[3]] : [r.prop[0], NaN, NaN, r.prop[3]];
+      var er = gravarLocal(r.fid, r.data, t, saiu ? 'Esqueceu de bater o almoço (horário de costume)' : 'Almoçou na empresa e continuou o serviço');
+      if (er) { toastP(er); return; }
+      api('/bot/ponto/registros?leve=1&de=' + r.data + '&ate=' + r.data + '&funcId=' + encodeURIComponent(r.fid)).then(function (j) {
+        var l = (((j.dias || {})[r.data] || {})[r.fid] || []).filter(function (b) { return b.status === 'pendente'; });
+        return l.reduce(function (p, b) { return p.then(function () { return api('/bot/ponto/ajuste', { funcId: r.fid, data: r.data, id: b.id, acao: 'ok', motivo: 'Conferido pelo responsável' }); }); }, Promise.resolve());
+      }).catch(function () {}).then(function () { toastP('✓ ' + r.data.slice(8) + '/' + r.data.slice(5, 7) + ' resolvido'); carregarProblemas(); carregar(); recarregar(); });
+    }
     function corrigirLocal(r) {
       // v32: se o celular tem batidas nesse dia, a sugestão são ELAS (não o horário de costume)
       try {
@@ -421,7 +431,7 @@
     function resolverTudo(bt) {
       if (!problemas.length) return;
       if (problemas.some(function (r) { return !r.plano; })) { toastP('Ainda conferindo o celular, toque de novo em 2 segundos'); return; }
-      if (problemas.every(function (r) { return r.plano.acao === 'manual'; })) { toastP('Toque na linha e corrija a volta do almoço'); return; }
+      if (problemas.every(function (r) { return r.plano.acao === 'manual'; })) { toastP('Toque em cada linha do almoço e escolha o que aconteceu'); return; }
       var nA = problemas.filter(function (r) { return r.plano.acao === 'aprovar'; }).length, nL = problemas.filter(function (r) { return r.plano.acao === 'lancar'; }).length, nP = problemas.filter(function (r) { return r.plano.acao === 'perguntar'; }).length;
       if (!confirm((nA ? '• Aprovar ' + nA + ' dia(s) batido(s) no celular\n' : '') + (nL ? '• Lançar ' + nL + ' dia(s) do celular\n' : '') + (nP ? '• Perguntar no WhatsApp sobre ' + nP + ' dia(s)\n' : '') + '\nConfirma?')) return;
       if (bt) { bt.disabled = true; bt.textContent = 'Resolvendo…'; }
@@ -494,9 +504,14 @@
     }
     d.querySelector('#crF').onchange = function () { costume = costumes[d.querySelector('#crF').value] || costume; carregar(); if (!equipe) carregarProblemas(); }; d.querySelector('#crD').onchange = function () { carregar(); };
     d.querySelector('#crP').onclick = function (ev) {
-      var pv = ev.target.closest('[data-pv]'); if (pv) { var r = problemas[+pv.getAttribute('data-pv')]; try { if (d._abrirEd) d._abrirEd(true); if (r.fid && d.querySelector('#crF') && String(d.querySelector('#crF').value) !== String(r.fid)) d.querySelector('#crF').value = r.fid; } catch (e1) {} try { var cD = d.querySelector('#crD'); if (cD && cD.value !== r.data) { cD.value = r.data; carregar(); } } catch (e0) {} var box = d.querySelector('[data-pvbox="' + r.i + '"]'); if (box && box.innerHTML) { box.innerHTML = ''; return; } if (box) box.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px;border-radius:10px;background:#1a1a24;"><span style="font-size:.74rem;color:#fff;margin-right:4px;"><b>' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '</b>:</span><button data-pb="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #4ade80;background:none;color:#4ade80;font-weight:700;font-size:.72rem;">✓ Trabalhou</button><button data-pf="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #f87171;background:none;color:#f87171;font-weight:700;font-size:.72rem;">✗ Faltou</button><button data-pq="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid ' + BD + ';background:none;color:#fff;font-size:.72rem;">📱 Perguntar</button></div>'; return; }
+      var pv = ev.target.closest('[data-pv]'); if (pv) { var r = problemas[+pv.getAttribute('data-pv')]; try { if (d._abrirEd) d._abrirEd(true); if (r.fid && d.querySelector('#crF') && String(d.querySelector('#crF').value) !== String(r.fid)) d.querySelector('#crF').value = r.fid; } catch (e1) {} try { var cD = d.querySelector('#crD'); if (cD && cD.value !== r.data) { cD.value = r.data; carregar(); } } catch (e0) {} var box = d.querySelector('[data-pvbox="' + r.i + '"]'); if (box && box.innerHTML) { box.innerHTML = ''; return; } var alm = /almoço/.test(r.txt) && !r.vazio && r.prop && r.prop[0] >= 0 && r.prop[3] >= 0, bs = 'display:block;width:100%;text-align:left;padding:11px 12px;margin-top:6px;border-radius:10px;font-size:.8rem;font-weight:700;background:none;';
+          if (box && alm) { box.innerHTML = '<div style="margin-top:8px;padding:10px;border-radius:10px;background:#1a1a24;"><div style="font-size:.76rem;color:#fff;">O que aconteceu no almoço de <b>' + esc(String(r.nome || 'dele')) + '</b> em ' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '?</div>'
+            + '<button data-pl="' + r.i + '" style="' + bs + 'border:1px solid #4ade80;color:#4ade80;">🍽 Almoçou aqui e continuou o serviço<br><span style="font-weight:400;font-size:.7rem;color:' + T3 + ';">conta direto ' + hh(r.prop[0]) + ' até ' + hh(r.prop[3]) + ', sem pausa</span></button>'
+            + '<button data-pe="' + r.i + '" style="' + bs + 'border:1px solid ' + GOLD + ';color:' + GOLD + ';">⏰ Saiu para almoçar e esqueceu de bater<br><span style="font-weight:400;font-size:.7rem;color:' + T3 + ';">almoço ' + hh(r.prop[1]) + ' até ' + hh(r.prop[2]) + ' (horário de costume dele)</span></button>'
+            + '<button data-pq="' + r.i + '" style="' + bs + 'border:1px solid ' + BD + ';color:#fff;">📱 Não sei: a Helena pergunta a ele</button></div>'; return; } // v569: almoço em 1 toque
+          if (box) box.innerHTML = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px;border-radius:10px;background:#1a1a24;"><span style="font-size:.74rem;color:#fff;margin-right:4px;"><b>' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '</b>:</span><button data-pb="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #4ade80;background:none;color:#4ade80;font-weight:700;font-size:.72rem;">✓ Trabalhou</button><button data-pf="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid #f87171;background:none;color:#f87171;font-weight:700;font-size:.72rem;">✗ Faltou</button><button data-pq="' + r.i + '" style="padding:6px 10px;border-radius:8px;border:1px solid ' + BD + ';background:none;color:#fff;font-size:.72rem;">📱 Perguntar</button></div>'; return; }
       var pa = ev.target.closest('[data-pa]'); if (pa) return aprovarDia(problemas[+pa.getAttribute('data-pa')], pa);
-      var b = ev.target.closest('[data-pb]'); if (b) return corrigirLocal(problemas[+b.getAttribute('data-pb')]); var pf = ev.target.closest('[data-pf]'); if (pf) return marcarFalta(problemas[+pf.getAttribute('data-pf')]); var q = ev.target.closest('[data-pq]'); if (q) return perguntar(problemas[+q.getAttribute('data-pq')]); if (ev.target.closest('[data-todos]')) corrigirTodos(); if (ev.target.closest('[data-resolver]')) resolverTudo(ev.target.closest('[data-resolver]')); };
+      var pl = ev.target.closest('[data-pl]'); if (pl) return almocoResolver(problemas[+pl.getAttribute('data-pl')], false); var pe = ev.target.closest('[data-pe]'); if (pe) return almocoResolver(problemas[+pe.getAttribute('data-pe')], true); var b = ev.target.closest('[data-pb]'); if (b) return corrigirLocal(problemas[+b.getAttribute('data-pb')]); var pf = ev.target.closest('[data-pf]'); if (pf) return marcarFalta(problemas[+pf.getAttribute('data-pf')]); var q = ev.target.closest('[data-pq]'); if (q) return perguntar(problemas[+q.getAttribute('data-pq')]); if (ev.target.closest('[data-todos]')) corrigirTodos(); if (ev.target.closest('[data-resolver]')) resolverTudo(ev.target.closest('[data-resolver]')); };
     d.querySelector('#crL').addEventListener('change', function () { lerCampos(); avisoAoVivo(); });
     d.querySelector('#crL').onclick = function (ev) { var b = ev.target.closest('[data-rm]'); if (!b) return; lerCampos(); var x = linhas[+b.getAttribute('data-rm')]; if (x.id) x.remover = true; else linhas.splice(+b.getAttribute('data-rm'), 1); desenhar(); };
     d.querySelector('#crAdd').onclick = function () { lerCampos(); var tem = linhas.filter(function (x) { return !x.remover; }).map(function (x) { return x.tipo; }); var prox = TP_OPT.map(function (o) { return o[0]; }).filter(function (t) { return tem.indexOf(t) < 0; })[0] || 'saida'; linhas.push({ tipo: prox, hora: '' }); desenhar(); };
