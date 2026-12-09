@@ -27929,8 +27929,12 @@ async function promoEstrategia(env, from) {
   const sis = `Você é consultor de vendas e marketing de uma marmoraria pequena no interior da Bahia (HR Mármores e Granitos, Pilão Arcado). ${promoRegras(cfg)} Com os dados, escreva um plano prático para os próximos 30 dias para vender mais e entrar nas cidades vizinhas. Responda SÓ com JSON {"plano":["8 a 10 ações curtas e concretas, cada uma com o que fazer, quando e o resultado esperado; cite números dos dados; inclua: qual cidade atacar primeiro e como (dia da HR, parceria com arquiteto/marceneiro/loja de material de construção local, impulsionamento com valor diário), reativar orçamentos parados, pedir indicação, aproveitar as próximas datas, o que postar"],"comandos":["comandos do bot que ajudam (ex.: promocao, dia da HR em Remanso 28/11, video de natal, instagram palavra QUERO)"]}`;
   const r = lerJsonIA(await chamarIA(env, sis, [], 'DADOS: ' + JSON.stringify(ctx), { maxTokens: 2500, timeoutMs: 45000 }));
   if (!(r.plano || []).length) throw new Error('sem plano');
-  await enviar(env, from, cartaoDono('Plano de 30 dias para vender mais', r.plano.slice(0, 10).map((x, n) => `${n + 1}. ${x}`)));
-  if ((r.comandos || []).length) await enviar(env, from, 'Comandos para isso: ' + r.comandos.slice(0, 6).map(c => `*${c}*`).join(' · '));
+  // v545: a IA às vezes devolve cada ação como objeto ({acao, quando, resultado}) e saía "[object Object]" — vira texto
+  const txtItem = x => x == null ? '' : typeof x === 'string' ? x.trim() : typeof x === 'object' ? Object.values(x).map(txtItem).filter(Boolean).join(' — ') : String(x);
+  const plano = r.plano.map(txtItem).filter(Boolean), cmds = (r.comandos || []).map(txtItem).filter(Boolean);
+  if (!plano.length) throw new Error('sem plano');
+  await enviar(env, from, cartaoDono('Plano de 30 dias para vender mais', plano.slice(0, 10).map((x, n) => `${n + 1}. ${x}`)));
+  if (cmds.length) await enviar(env, from, 'Comandos para isso: ' + cmds.slice(0, 6).map(c => `*${c}*`).join(' · '));
 }
 // ── páginas por cidade (SEO) ──
 async function rotaCidade(req, env, url) {
