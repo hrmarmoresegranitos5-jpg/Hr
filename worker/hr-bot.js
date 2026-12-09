@@ -17412,13 +17412,13 @@ async function processarPagamentoMP(env, idPag, opc = {}) {
 
   const primeiro = nomeDeTratamento(ped.nome);
   try {
-    if (ped.boleto) { await enviar(env, ped.numero, `${primeiro ? primeiro + ', e' : 'E'}ntrada recebida. Obrigada! ✅ O seu pedido já foi para a produção. Agora vou te mandar os boletos do restante.`); if (asaasAtivo(env)) await bolEnviarCarne(env, ped); } else // v442
+    if (ped.boleto) { if (!(asaasAtivo(env) && await bolEnviarCarne(env, ped))) await enviar(env, ped.numero, `${primeiro ? primeiro + ', e' : 'E'}ntrada recebida. Obrigada! ✅ O seu pedido já foi para a produção. Agora vou te mandar os boletos do restante.`); /* v567: o carnê já diz "recebi a sua entrada" — antes saíam 3 confirmações */ } else // v442
     await enviar(env, ped.numero, liberar
       ? (ehSinal ? `${primeiro ? primeiro + ', s' : 'S'}inal recebido. O seu pedido já foi para a produção. O restante (R$ ${reais(ped.sinal.resto)}) fica para a entrega. Obrigada!` : `${primeiro ? primeiro + ', p' : 'P'}agamento recebido. O seu pedido já foi para a produção. Obrigada!`)
       : (ehSinal ? 'Sinal recebido. Obrigada! O restante fica para a entrega. Falta só concluir os dados da entrega por aqui.' : 'Pagamento recebido. Obrigada! Falta só concluir os dados da entrega por aqui.'));
   } catch (e) { console.log('[BOT] aviso de pagamento ao cliente:', e.message); }
 
-  await atualizarPixNativo(env, ped.numero, ped, 'pago');
+  if (!ped.boleto) await atualizarPixNativo(env, ped.numero, ped, 'pago'); // v567: com boletos, a confirmação já foi junto do carnê
   if (!ehSinal) await agendarAvaliacaoGoogle(env, ped.numero, ped.nome); // pedido pago por inteiro: pede a avaliação no Google depois
   if (liberar) await despacharPedido(env, ped); // o resumo ao dono sai junto
   else await notificarDono(env, Date.now(), `*${ehSinal ? `Sinal de ${ped.sinal.pct}% (Pix) recebido` : fmMP + ' recebido'} de ${ped.nome || 'cliente'}: R$ ${reais(pago)}.* Ele ainda está informando os dados de entrega; a ficha de corte segue assim que terminar.\nwa.me/${ped.numero}`);
@@ -25371,8 +25371,8 @@ async function tratarMensagem(env0, m) {
   if (ctx.cliente) await avisarInicioConversa(env, m).catch(e => console.log('[BOT] aviso de início:', e.message));
   if (ctx.voz && !ctx.falou && ctx.textos.length) {
     filaPasso(env, 'voz');
-    const tarde = Date.now() - (env._t0 || Date.now()) > 16000; // v290: o segundo plano tem ~30 s; se já passou da metade, o texto sai antes (o áudio vem depois, se der tempo)
-    if (tarde && ctx.suprimiu) { await enviarTextoPuro(env, m.from, ctx.textos.join('\n\n')).catch(() => {}); ctx.suprimiu = false; env._vozRapida = true; if (ctx.func) ctx.textos = []; } // v350: funcionário já leu o texto → não manda o mesmo em áudio (chegava repetido)
+    const tarde = Date.now() - (env._t0 || Date.now()) > 19000; // v290: o segundo plano tem ~30 s; se já passou da metade, o texto sai antes (o áudio vem depois, se der tempo)
+    if (tarde && ctx.suprimiu) { await enviarTextoPuro(env, m.from, ctx.textos.join('\n\n')).catch(() => {}); ctx.suprimiu = false; env._vozRapida = true; ctx.textos = []; } // v567: saiu o texto → não manda o mesmo em áudio (o cliente recebia tudo em dobro) // v350: funcionário já leu o texto → não manda o mesmo em áudio (chegava repetido)
     const fala = textoParaFala(ctx.textos.join('\n\n'));
     if (!ehDono(env0, m.from)) ctx.tx.push({ q: 'b', t: Date.now(), x: '[áudio] ' + ctx.textos.join(' ').slice(0, 1100) }); // v62
     // cliente que falou só recebe áudio; se o áudio não couber ou falhar, o texto sai para ele não ficar sem resposta
