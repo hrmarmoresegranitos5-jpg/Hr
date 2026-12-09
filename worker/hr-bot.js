@@ -11544,6 +11544,8 @@ function bolPrimeiroVenc(dia, agora) {
 // cria o carnê (ou 1 boleto), guarda o registro e devolve { b, pdf }
 async function bolCriarCarne(env, ped) {
   const bo = ped.boleto; if (!bo || bo.ref && (await bolLer(env, bo.ref))) return null;
+  if (!(await travaEnvio(env, 'bolcarne:' + ped.id))) return null; // v566: dois gatilhos ao mesmo tempo criavam DOIS carnês no Asaas (Moisés)
+  { const ja = await asaasApi(env, '/payments?externalReference=B' + String(ped.id).slice(-8) + '&limit=20').catch(() => null); if (ja && (ja.data || []).some(x => !x.deleted)) { console.log('[ASAAS] carnê já existe para', ped.id); return null; } }
   const ref = 'B' + String(ped.id).slice(-8);
   const customer = await asaasCliente(env, { nome: bo.nome || ped.nome, cpf: bo.cpf, num: ped.numero, end: bo.end, cidade: bo.cidade, cep: bo.cep });
   const v1 = bolPrimeiroVenc(bo.dia);
@@ -17374,6 +17376,7 @@ async function processarPagamentoMP(env, idPag, opc = {}) {
     await notificarDono(env, Date.now(), `*Pix de R$ ${reais(Number(pg.transaction_amount) || 0)} aprovado, mas não achei o pedido ${idPed}.* Pagador no banco: ${pagadorMP(pg) || 'não informado'}. Id do Mercado Pago: ${pg.id}. Confira no painel.`).catch(e => falhou(env, 'processarPagamentoMP: pedido ausente', e));
     return;
   }
+  if (pg.status === 'approved' && !(await travaEnvio(env, 'mppg:' + pg.id))) return; // v566: o mesmo Pix chegava 2x (aviso e boletos em dobro)
   if (ped.pago) {
     if (String(ped.mpPagamentoId || '') === String(pg.id)) return; // o mesmo pagamento de novo
     const extra = Number(pg.transaction_amount) || 0; // outro Pix para um pedido já pago (ex.: o cliente pagou o código antigo)
@@ -29391,6 +29394,14 @@ async function fix566Moises(env) { // v566: o pedido do Moisés saiu com as peç
   const pc = pecasTxt({ resumoApp: pdf.resumo }).replace(/\*/g, '');
   await pontoAvisarDono(env, `✅ Corrigi o pedido do Moisés: ${pdf.orcNum || ''} · ${pdf.projeto || ped.projetoApp || ''} em ${pdf.resumo.pedra || ''}\n${pc}\nA ficha do Fabrício sai com isso.`).catch(() => {});
   // o Sr. Hangel preferiu não mandar a correção ao cliente
+}
+async function fix566CarneDup(env) { // v566: o Moisés ganhou DOIS carnês no Asaas (o Pix da entrada foi processado 2x). Fica o carnê que foi mandado a ele; o outro é cancelado.
+  const num = '5574999211090', id = await pedidoIdDoCliente(env, num), ped = id ? await lerPedido(env, id) : null; if (!ped || !ped.boleto) return;
+  const ref = 'B' + String(ped.id).slice(-8), b = ped.boleto.ref ? await bolLer(env, ped.boleto.ref).catch(() => null) : null, fica = b && b.inst;
+  const l = await asaasApi(env, '/payments?externalReference=' + ref + '&limit=40').catch(() => null); if (!l || !fica) { await pontoAvisarDono(env, '⚠️ Não consegui conferir os boletos duplicados do Moisés no Asaas. Confira lá: devem existir só 5 boletos de R$ 975,70.').catch(() => {}); return; }
+  const outros = [...new Set((l.data || []).filter(x => !x.deleted && x.installment && x.installment !== fica && x.status === 'PENDING').map(x => x.installment))];
+  for (const inst of outros) await asaasApi(env, '/installments/' + inst, { method: 'DELETE' }).catch(e => console.log('[FIX566] apagar carnê:', e.message));
+  await pontoAvisarDono(env, outros.length ? `✅ Boletos do Moisés: havia ${outros.length + 1} carnês no Asaas. Cancelei ${outros.length === 1 ? 'o repetido' : 'os repetidos'} e ficou só o que foi mandado a ele (5 boletos de R$ 975,70).` : '✅ Boletos do Moisés conferidos no Asaas: só existe um carnê, nada repetido.').catch(() => {});
 }
 async function fix374Site(env) { // v374: tira do site os prints (orçamento da Zenilda em "Detalhes") e as fotos de outras empresas (@ de Instagram)
   if (await env.HR_KV.get('fix:v374site') || !(await travaEnvio(env, 'fix374site'))) return; await env.HR_KV.put('fix:v374site', '1', { expirationTtl: 60 * 86400 });
@@ -42455,6 +42466,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__det399) { globalThis.__det399 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det399') || !(await travaEnvio(env, 'det399'))) return; await env.HR_KV.put('fix:det399', '1', { expirationTtl: 30 * 86400 }); await env.HR_KV.delete('det:pede'); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET399]', e.message))); } // v399: dono pediu para a Helena pedir as fotos de cada acabamento agora
     if (ctx && ctx.waitUntil && !globalThis.__det359) { globalThis.__det359 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det359') || !(await travaEnvio(env, 'det359'))) return; await env.HR_KV.put('fix:det359', '1', { expirationTtl: 30 * 86400 }); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET359]', e.message))); } // v359: começa a pedir as fotos ao Sr. Hangel agora
     if (ctx && ctx.waitUntil && !globalThis.__gar455) { globalThis.__gar455 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:gar510', 30)) await garSoleiraCancelar(env); })().catch(e => console.log('[GAR455]', e.message))); } // v455
+    if (ctx && ctx.waitUntil && !globalThis.__fix566b) { globalThis.__fix566b = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:carne566', 30)) await fix566CarneDup(env); })().catch(e => console.log('[FIX566B]', e.message))); } // v566
     if (ctx && ctx.waitUntil && !globalThis.__fix566) { globalThis.__fix566 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:moises566', 30)) await fix566Moises(env); })().catch(e => console.log('[FIX566]', e.message))); } // v566
     if (ctx && ctx.waitUntil && !globalThis.__fix561) { globalThis.__fix561 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:ig561', 30)) await fix561Ig(env); })().catch(e => console.log('[FIX561]', e.message))); } // v561
     if (ctx && ctx.waitUntil && !globalThis.__fix374) { globalThis.__fix374 = 1; ctx.waitUntil(fix374Site(env).catch(e => console.log('[FIX374]', e.message))); } // v374
