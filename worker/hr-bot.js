@@ -20785,7 +20785,7 @@ async function pdcBotao(env, from, id) { // pdc|fid|data|i|acao
   if (ac === 's') { await pontoAplicarCorrecao(env, fid, p, p.sug, 'Corrigido pelo Sr. Hangel no WhatsApp (horário de costume)'); await salvar('ok'); await enviar(env, from, `✅ ${nm} · ${pontoDataBR(data)}: ${p.sug.length ? 'lancei ' + p.sug.map(x => TN(x.tipo) + ' ' + x.hora).join(', ') : 'corrigido'}.`); return true; }
   if (ac === 'k' || ac === 'r') { // v572: confirmar/recusar o que ficou aguardando
     const kd = `ponto:d:${data}:${fid}`, l = await pontoDia(env, data, fid); let n = 0;
-    for (const b of l) if ((p.pend || []).includes(b.id) && b.status === 'pendente') { b.status = ac === 'k' ? 'ok' : 'recusada'; b.decididoEm = Date.now(); n++; }
+    for (const b of l) if ((p.pend || []).includes(b.id) && b.status === 'pendente') { b.status = ac === 'k' ? 'ok' : 'recusada'; b.decididoEm = Date.now(); if (ac === 'k') await pontoAprenderRosto(env, fid, b).catch(() => {}); else delete b.rd; n++; }
     await env.HR_KV.put(kd, JSON.stringify(l), { expirationTtl: PONTO_TTL }); await salvar('ok');
     await enviar(env, from, n ? `${ac === 'k' ? '✅ Confirmadas' : '❌ Recusadas'} ${n} batida(s) de ${nm} em ${pontoDataBR(data)}.` : `As batidas de ${nm} já tinham sido resolvidas.`); return true;
   }
@@ -38433,7 +38433,7 @@ async function rotaPonto(req, env, ctx, url) {
           const cand = [r.d, ...(Array.isArray(r.ds) ? r.ds.filter(pontoDescOk).slice(0, 6) : [])]; // v410: média de vários quadros + cada quadro
           rostoDist = Math.round(Math.min(...cand.map(c => Math.min(...rost.descs.map(x => pontoDescDist(x, c))))) * 100) / 100;
           // v410: aprende com o tempo (como o Face ID): batida que confere bem guarda a assinatura nova (até 20; as do cadastro ficam)
-          if (rostoDist <= 0.42 && vivo) { const base = rost.base || Math.min(rost.descs.length, 8); rost.base = base; rost.descs = rost.descs.slice(0, base).concat(rost.descs.slice(base).concat([r.d]).slice(-(20 - base))); await env.HR_KV.put('ponto:face:' + dev.funcId, JSON.stringify(rost)).catch(() => {}); }
+          if (rostoDist <= 0.46 && vivo) { const base = rost.base || Math.min(rost.descs.length, 8); rost.base = base; rost.descs = rost.descs.slice(0, base).concat(rost.descs.slice(base).concat([r.d]).slice(-(20 - base))); await env.HR_KV.put('ponto:face:' + dev.funcId, JSON.stringify(rost)).catch(() => {}); }
         }
       }
       const limOk = Number(env.PONTO_ROSTO_OK) || 0.52, limMax = Number(env.PONTO_ROSTO_MAX) || 0.6;
@@ -38466,6 +38466,7 @@ async function rotaPonto(req, env, ctx, url) {
       if (off) { bat.offline = true; bat.enviadaEm = Date.now(); }
       if (idCli) bat.cli = idCli;
       if (dev.kiosk) bat.via = 'tablet'; // v507
+      if (rost && pontoDescOk((b.rosto || {}).d) && rostoDist != null && rostoDist <= 0.75) bat.rd = b.rosto.d.map(x => Math.round(x * 10000) / 10000); // v573: o dono confirmou = é ele → o sistema aprende
       lista.push(bat); lista.sort((a, c) => a.ts - c.ts);
       await env.HR_KV.put(`ponto:d:${diaB}:${dev.funcId}`, JSON.stringify(lista), { expirationTtl: PONTO_TTL });
       if (status === 'pendente') {
@@ -38641,6 +38642,13 @@ async function pontoPedidoBotao(env, from, id) {
   await enviar(env, from, r.erro ? r.erro : `${acao === 'ppd_ok' ? 'Aprovado' : 'Recusado'}: ${r.pedido.nome}, ${pontoPedidoTexto(r.pedido)}. Já avisei ele.`);
   return true;
 }
+// v573: o dono confirmou a batida → aquela assinatura do rosto é dele (outra câmera, outra luz). Guarda para as próximas conferirem.
+async function pontoAprenderRosto(env, funcId, bat) {
+  if (!bat || !pontoDescOk(bat.rd)) return; const rost = await pontoRosto(env, funcId); if (!rost || !Array.isArray(rost.descs)) return;
+  const base = rost.base || Math.min(rost.descs.length, 8); rost.base = base;
+  rost.descs = rost.descs.slice(0, base).concat(rost.descs.slice(base).concat([bat.rd]).slice(-(24 - base)));
+  await env.HR_KV.put('ponto:face:' + funcId, JSON.stringify(rost)).catch(() => {}); delete bat.rd;
+}
 async function pontoBatidaBotao(env, from, id, opc = {}) { // pb_ok|data|funcId|id — dono confirma/recusa a batida pendente pelo WhatsApp
   if (!ehDono(env, from)) return true;
   const [acao, data, funcId, bid] = id.split('|');
@@ -38648,6 +38656,7 @@ async function pontoBatidaBotao(env, from, id, opc = {}) { // pb_ok|data|funcId|
   if (!x) { if (opc.quieto) { opc.out.txt = 'batida não encontrada'; return true; } await enviar(env, from, 'Não achei essa batida.'); return true; }
   if (x.status !== 'pendente') { if (opc.quieto) { opc.out.txt = `${x.hora}: já estava ${x.status === 'ok' ? 'confirmada' : 'recusada'}`; return true; } await enviar(env, from, `Essa batida já está ${x.status === 'ok' ? 'confirmada' : 'recusada'}.`); return true; }
   x.status = acao === 'pb_ok' ? 'ok' : 'recusada'; x.decididoEm = Date.now();
+  if (x.status === 'ok') await pontoAprenderRosto(env, funcId, x).catch(() => {}); else delete x.rd;
   await env.HR_KV.put(`ponto:d:${data}:${funcId}`, JSON.stringify(l), { expirationTtl: PONTO_TTL });
   const cfg = await pontoCfg(env), f = cfg.funcs.find(y => String(y.id) === String(funcId));
   if (opc.quieto) opc.out.txt = `${(f && f.nome) || 'funcionário'}, ${PONTO_TIPOS[x.tipo]} ${x.hora}`; else await enviar(env, from, `${x.status === 'ok' ? 'Confirmada' : 'Recusada'}: ${(f && f.nome) || 'funcionário'}, ${PONTO_TIPOS[x.tipo]} das ${x.hora}.`);
@@ -39134,7 +39143,7 @@ async function rotaBotPonto(req, env, url) {
       }
     } else if (b.id && (b.acao === 'ok' || b.acao === 'recusar')) {
       const x = l.find(y => y.id === b.id); if (!x) return jsonR({ error: 'Batida não encontrada.' }, 404);
-      x.status = b.acao === 'ok' ? 'ok' : 'recusada'; x.decididoEm = Date.now(); if (b.motivo) x.motivo = (x.motivo ? x.motivo + ' · ' : '') + String(b.motivo).slice(0, 120);
+      x.status = b.acao === 'ok' ? 'ok' : 'recusada'; x.decididoEm = Date.now(); if (x.status === 'ok') await pontoAprenderRosto(env, b.funcId, x).catch(() => {}); else delete x.rd; if (b.motivo) x.motivo = (x.motivo ? x.motivo + ' · ' : '') + String(b.motivo).slice(0, 120);
     } else {
       if (!/^\d{2}:\d{2}$/.test(b.hora || '') || !PONTO_TIPOS[b.tipo]) return jsonR({ error: 'Informe tipo e hora (HH:MM).' }, 400);
       if (!String(b.motivo || '').trim()) return jsonR({ error: 'Ajuste precisa de motivo.' }, 400);
@@ -39604,7 +39613,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
     IA.catch(function(){IA=null});
     return IA;
   }
-  var OPT=null;function opt(){return OPT||(OPT=new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.4}))}
+  var OPT=null;function opt(){return OPT||(OPT=new faceapi.TinyFaceDetectorOptions({inputSize:416,scoreThreshold:0.32}))}
   function ler(v,comDesc){var q=faceapi.detectAllFaces(v,opt()).withFaceLandmarks();if(comDesc)q=q.withFaceDescriptors();return q.then(function(l){
     if(!l||!l.length)return{n:0};
     var f=l[0],p=f.landmarks.positions,jl=p[0],jr=p[16],na=p[30],b=f.detection.box,W=v.videoWidth||1,H=v.videoHeight||1;
@@ -39663,7 +39672,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
   function conferirRosto(bt){
     return carregarIA().then(function(){
       bt.textContent='OLHE PARA A CÂMERA';
-      return lerPassivo($('vid'),3000,3,function(n){if(n>0)bt.textContent='RECONHECENDO…'});
+      return lerPassivo($('vid'),4500,5,function(n){if(n>0)bt.textContent='RECONHECENDO…'});
     }).catch(function(){luz(false);return null});
   }
   // v39: aviso de versão nova
