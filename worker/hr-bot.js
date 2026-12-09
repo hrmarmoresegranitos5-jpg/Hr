@@ -577,8 +577,17 @@ function partirMensagem(t) {
   if (out.length > 1 && out[out.length - 1].length < 60) { const u = out.pop(); out[out.length - 1] += '\n\n' + u; } // não deixa um pedacinho sozinho no fim
   return out.length > 1 ? out : [t];
 }
+// v558: qualquer mensagem que sai para um número dá baixa nas mensagens dele que estavam na fila de "sem resposta".
+// Antes a fila só dava baixa por id; se a resposta saía por outro caminho (fechamento, botões), a mensagem era reprocessada
+// e, sem nada novo a dizer, virava o alarme falso "ficou sem resposta" (Edna "PIX", "Sim" do dono — 09/12).
+function filaRespondeu(env, para) {
+  try { if (!env || !env.HR_DB) return; const u8 = ultimos8(para); env._filaMarc = env._filaMarc || {}; if (env._filaMarc[u8]) return; env._filaMarc[u8] = 1;
+    const p = env.HR_DB.prepare('UPDATE msg_fila SET ok = 1 WHERE ok = 0 AND de LIKE ? AND em <= ?').bind('%' + u8, Date.now()).run().catch(() => {});
+    if (env._ctx && env._ctx.waitUntil) env._ctx.waitUntil(p); } catch (_) {}
+}
 async function enviarTextoPuro(env, para, texto, jaVariado) {
   try { if (env && env._resp) env._resp[ultimos8(para)] = 1; } catch (_) {} // v424
+  if (!/^Só um instante/.test(String(texto || ''))) filaRespondeu(env, para); // o "Só um instante…" não conta como resposta
   if (env && env._painelCap && ehDono(env, para)) { env._painelCap.push(String(texto || '')); return 'painel'; } // v286: comando digitado no Painel do computador
   if (!jaVariado && env && !ehDono(env, para) && String(env.PARTIR_MSG ?? '1') !== '0') { // v272: explicação grande vai em 2 ou 3 mensagens, como gente escreve
     const partes = partirMensagem(String(texto || ''));
@@ -2255,6 +2264,7 @@ async function econComandoDono(env, from, msg) {
   return true;
 }
 async function postarMsg(env, para, extra) {
+  filaRespondeu(env, para); // v558
   if (extra && extra.type === 'template' && extra.template && tplEconBloqueia(env, extra.template.name) && await econ(env)) { console.log('[ECON] modelo não enviado (economia):', extra.template.name); await custoAnotar(env, 'WhatsApp · economizado (' + extra.template.name + ')', 1, 0, 0); return { messages: [{ id: 'economia' }] }; }
   if (env && env._painelCap && ehDono(env, para)) { const x = extra || {}; env._painelCap.push(String((x.text && x.text.body) || (x.interactive && x.interactive.body && x.interactive.body.text) || (x.image && x.image.caption) || (x.document && x.document.caption) || (x.audio ? '[áudio]' : '') || '').trim()); if (x.interactive && x.interactive.action && Array.isArray(x.interactive.action.buttons)) env._painelCap.push('[botões] ' + x.interactive.action.buttons.map(b => b.reply && b.reply.title).filter(Boolean).join(' · ')); return 'painel'; } // v286
   if (env && env._digTimer) { env._digParar = true; clearInterval(env._digTimer); env._digTimer = null; } // v130
@@ -8946,6 +8956,14 @@ async function tratarPosOrcamento(env, from, m) {
     return true;
   }
 
+  // v558: cliente pede o código do Pix de novo no meio do fechamento ("manda outro código") — antes a pergunta da etapa repetia e o pedido era ignorado
+  if (!btn && ped.mp && ped.mp.copiaCola && !ped.pago && ['recebimento', 'localizacao', 'troco'].includes(ped.etapa)
+    && /\b(codigo|cod|pix|chave|copia e cola)\b/.test(msg) && /\b(manda|mande|envia|envie|reenvia|reenvie|outro|de novo|novamente|nao veio|nao chegou|cade|qual|passa|me da)\b/.test(msg)) {
+    await reenviarPixCliente(env, from, ped);
+    if (ped.etapa === 'recebimento') await enviarComBotoes(env, from, 'E sobre o seu pedido: prefere que a gente entregue ou vai retirar?', botoesRecebimento(ped));
+    else if (ped.etapa === 'localizacao') await enviar(env, from, 'E para a entrega, me envie a localização (clipe > Localização).');
+    return true;
+  }
   if (ped.etapa === 'recebimento') {
     const ret = btn === 'rec_ret|' + ped.id || /\b(retir\w*|buscar|busco|buscamos|pego|pegar)\b/.test(msg);
     const ent = btn === 'rec_ent|' + ped.id || /\b(entreg\w*|levar|levem|leva)\b/.test(msg);
@@ -24268,7 +24286,7 @@ async function livRegistrar(env, a) {
 }
 function livPagsTxt(r) { return (r.pagamentos || []).map(p => `${dataBR(p.data)} R$ ${reais(p.valor)} (${p.forma}${p.obs ? ', ' + p.obs : ''})`).join('; '); }
 // v542: MULTA E JUROS do saldo em atraso. O saldo vence no dia da entrega (contrato: "inclusive o saldo do dia da instalação").
-//   Multa 2% e juros 1% a.m. (cbConfEncargos), carência do livro = livConfAtraso (contrato: nenhuma): multa única sobre o saldo de HOJE;
+//   Multa 2% e juros 1% a.m. (cbConfEncargos), carência do livro = livConfAtraso (contrato: nenhuma); juros simples sobre o saldo de hoje, igual à cobrança: multa única sobre o saldo de HOJE;
 //   juros pro rata dia a dia sobre o saldo que estava em aberto em cada dia (pagamento parcial depois da entrega diminui os juros dali em diante).
 function livEncargos(r, conf, hojeISO) {
   const s = livSaldo(r);
@@ -24278,12 +24296,10 @@ function livEncargos(r, conf, hojeISO) {
   if (dias <= conf.carencia) return base;
   const pags = (r.pagamentos || []).map(p => ({ d: String(p.data || '').slice(0, 10), v: Number(p.valor) || 0 }));
   const valor = Number(r.valor) || 0, taxaDia = conf.jurosMes / 100 / 30;
-  let juros = 0;
-  for (let d = conf.carencia + 1; d <= dias; d++) { // cada dia de juros usa o saldo do fim do dia anterior
-    const ontem = cbSomaDias(venc, d - 1);
-    const saldoDia = Math.max(0, valor - pags.filter(p => p.d && p.d <= ontem).reduce((t, p) => t + p.v, 0));
-    juros += saldoDia * taxaDia;
-  }
+  // v558: juros simples sobre o saldo de hoje, pelos dias de atraso — o mesmo cálculo da cobrança profissional (antes era dia a dia
+  // sobre o saldo de cada dia e a Helena dizia R$ 3.337,39 enquanto a cobrança da Renata mostrava R$ 3.333,14)
+  void pags; void valor;
+  let juros = s * taxaDia * (dias - conf.carencia);
   const multa = livR2(s * conf.multaPct / 100); juros = livR2(juros);
   return { ...base, multa, juros, diasJuros: dias - conf.carencia, total: livR2(s + multa + juros) };
 }
@@ -24292,7 +24308,7 @@ const livConfAtraso = env => ({ ...cbConfEncargos(env), carencia: Math.round(cbN
 function livEncTxt(e) {
   if (!e) return '';
   if (!(e.multa + e.juros > 0)) return e.dias >= 0 ? ` | multa e juros: ainda não (saldo venceu na entrega, ${e.dias} dia(s); carência de ${e.carencia} dia(s))` : '';
-  return ` | atraso: ${e.dias} dias desde a entrega (${dataBR(e.venc)}) | multa ${cbPct(e.multaPct)}%: R$ ${reais(e.multa)} | juros ${cbPct(e.jurosMes)}% a.m. (${e.diasJuros} dias, sobre o saldo de cada dia): R$ ${reais(e.juros)} | SALDO COM MULTA E JUROS HOJE: R$ ${reais(e.total)}`;
+  return ` | atraso: ${e.dias} dias desde a entrega (${dataBR(e.venc)}) | multa ${cbPct(e.multaPct)}%: R$ ${reais(e.multa)} | juros ${cbPct(e.jurosMes)}% a.m. (${e.diasJuros} dias): R$ ${reais(e.juros)} | SALDO COM MULTA E JUROS HOJE: R$ ${reais(e.total)}`;
 }
 // ── v543: REGISTRO DE SERVIÇOS EM ATRASO (livro) ──────────────────────────────────────────────
 // Todo serviço ENTREGUE com saldo vira atraso no dia seguinte à entrega e passa a contar multa e juros (livEncargos).
@@ -28364,7 +28380,7 @@ async function qcobBotao(env, from, id) {
 async function qcobCriar(env, from, x) {
   if (!x.saldo || x.saldo <= 0) { await enviar(env, from, `${x.nome}: não sei o valor que falta. Mande: *cobrar ${String(x.nome).split(' ')[0]} 350 ${String(x.desc).toLowerCase()}*.`); return true; }
   if (!cbAtivo(env)) { await enviar(env, from, 'O sistema de cobrança com Pix precisa do banco HR_DB ligado ao Worker.'); return true; }
-  const r = await cbFerramentaCriar(env, from, { cliente: x.tel ? x.tel.replace(/^55/, '') : x.nome, nome: x.nome, valor: x.saldo, descricao: `${x.desc} (entregue ${dataBR(x.entrega).slice(0, 5)})`.slice(0, 60), regua: true });
+  const r = await cbFerramentaCriar(env, from, { cliente: x.tel ? x.tel.replace(/^55/, '') : x.nome, nome: x.nome, valor: x.saldo, descricao: cortarDescricao(`${x.desc} (entregue ${dataBR(x.entrega).slice(0, 5)})`, 90), regua: true });
   if (r && r.erro) { await enviar(env, from, `Não montei a cobrança de ${x.nome}: ${r.texto}`); return true; }
   await enviar(env, from, `Acima está a cobrança de ${x.nome} (${x.desc}, entregue ${DIAS_SEMANA[diaSemanaISO(x.entrega)].replace('-feira', '')}). Tocando em *Aprovar e enviar*, ele recebe a mensagem com o Pix e o link para pagar, mesmo sem ter conversado com a HR nas últimas 24 h. Se não pagar, os lembretes seguem sozinhos e o senhor é avisado quando ele ler e quando pagar.`);
   return true;
@@ -34360,7 +34376,7 @@ const cbDiariaDesde = env => Math.max(8, Math.round(cbNumEnv(env && env.COBRANCA
 const cbDiariaMax = env => Math.min(15, Math.max(1, Math.round(cbNumEnv(env && env.COBRANCA_DIARIA_MAX, 7))));
 const cbNumEnv = (v, pad) => { const s = String(v == null ? '' : v).trim().replace(',', '.'); const n = Number(s); return s !== '' && Number.isFinite(n) && n >= 0 ? n : pad; };
 function cbConfEncargos(env) {
-  return { multaPct: cbNumEnv(env.COBRANCA_MULTA_PCT, 2), jurosMes: cbNumEnv(env.COBRANCA_JUROS_MES_PCT, 1), carencia: Math.round(cbNumEnv(env.COBRANCA_CARENCIA_DIAS, 3)) };
+  return { multaPct: cbNumEnv(env.COBRANCA_MULTA_PCT, 2), jurosMes: cbNumEnv(env.COBRANCA_JUROS_MES_PCT, 1), carencia: Math.round(cbNumEnv(env.COBRANCA_CARENCIA_DIAS, 0)) }; // v558: contrato = juros desde o dia seguinte ao vencimento (antes 3 dias de carência, e a cobrança dava valor diferente do livro)
 }
 const cbPct = n => String(Math.round(n * 100) / 100).replace('.', ',');
 const cbDiasEntre = (aISO, bISO) => Math.round((Date.parse(bISO + 'T00:00:00Z') - Date.parse(aISO + 'T00:00:00Z')) / 86400000);
@@ -35389,6 +35405,15 @@ async function cobrancasAgendadasRotina(env) {
 }
 
 // ── Ferramenta da IA: criar a cobrança profissional (prévia ao dono; nada vai ao cliente antes do OK) ──
+// v558: corta texto longo sem deixar palavra ou parêntese pela metade ("saldo em aberto (entregue em" ficava assim na cobrança)
+function cortarDescricao(t, n) {
+  t = String(t || '').replace(/\s+/g, ' ').trim(); if (t.length <= n) return t;
+  let c = t.slice(0, n); const sp = c.lastIndexOf(' '); if (sp > n * 0.6) c = c.slice(0, sp);
+  c = c.replace(/[\s,;:\-–—(]+$/, '');
+  const ab = (c.match(/\(/g) || []).length - (c.match(/\)/g) || []).length;
+  if (ab > 0) { const i = c.lastIndexOf('('); c = c.slice(0, i).replace(/[\s,;:\-–—]+$/, ''); }
+  return c;
+}
 async function cbFerramentaCriar(env, from, a) {
   if (!cbAtivo(env)) return { erro: true, texto: 'O sistema de cobrança profissional exige o banco HR_DB, que ainda não está ligado ao Worker. Avise o Sr. Hangel e, se ele quiser, ofereça a cobrança simples (criar_link_pagamento).' };
   const dest = await destinoCobranca(env, a.cliente);
@@ -35400,7 +35425,7 @@ async function cbFerramentaCriar(env, from, a) {
     const sem = desc.replace(new RegExp('\\s*[-–—:|]\\s*' + parte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'i'), '').trim();
     if (sem) desc = sem; // só remove se sobrar texto
   }
-  desc = desc.slice(0, 60);
+  desc = cortarDescricao(desc, 90);
   if (!desc) return { erro: true, texto: 'Falta dizer a que se refere a cobrança (ex.: Soleira preto São Gabriel).' };
   const venc = a.vencimento ? cbDataValida(a.vencimento) : '';
   if (a.vencimento && !venc) return { erro: true, texto: 'Vencimento inválido: use AAAA-MM-DD ou deixe em branco (vence hoje).' };

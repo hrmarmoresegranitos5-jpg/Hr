@@ -9143,7 +9143,7 @@ function gerarPDF(){
           +'<div style="background:#0f0c00;padding:10px 14px;"><span style="font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:#C9A84C;font-weight:900;">3. Entrega</span></div>'
           +'<div style="padding:14px;background:#faf8f4;">'
             +'<div style="font-size:22px;font-weight:900;color:#555;line-height:1;margin-bottom:5px;">R$ '+fm(_pdfT.entrega)+'</div>'
-            +'<div style="font-size:11px;color:#999;line-height:1.4;">'+'No dia da entrega e instalação'+'</div>'
+            +'<div style="font-size:11px;color:#999;line-height:1.4;">'+(_soSolPeitPDF?'No dia da entrega':'No dia da entrega e instalação')+'</div>'
           +'</div>'
         +'</div>'
       +'</div>'
@@ -9169,7 +9169,7 @@ function gerarPDF(){
               +(_projBaixo
                 ?'<div style="font-size:19px;font-weight:900;color:#a06020;margin-bottom:4px;">🤝 Opção 2 — Pagar na entrega</div>'
                   +'<div style="font-size:32px;font-weight:900;color:#7a4400;line-height:1.15;">R$ '+fm(_projTotal)+'</div>'
-                  +'<div style="font-size:18px;color:#333;margin-top:4px;line-height:1.5;">Sem entrada. Você paga tudo no dia da entrega e instalação.</div>'
+                  +'<div style="font-size:18px;color:#333;margin-top:4px;line-height:1.5;">Sem entrada. Você paga tudo no dia da entrega'+(_soSolPeitPDF?'':' e instalação')+'.</div>'
                 :'<div style="font-size:19px;font-weight:900;color:#a06020;margin-bottom:4px;">🤝 Opção 2 — Metade e metade</div>'
                   +'<div style="font-size:28px;font-weight:900;color:#7a4400;line-height:1.25;">R$ '+fm(_projMeta1)+' <span style="font-size:19px;font-weight:700;color:#333;">quando assinar</span></div>'
                   +'<div style="font-size:28px;font-weight:900;color:#7a4400;line-height:1.25;">R$ '+fm(_projMeta2)+' <span style="font-size:19px;font-weight:700;color:#333;">no dia da entrega</span></div>')
@@ -9303,8 +9303,8 @@ function gerarPDF(){
       ? '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:12px;padding:18px 20px;margin-bottom:6px;">'
           +'<div style="font-size:19px;color:#222;line-height:1.65;margin-bottom:14px;"><b style="color:#7a4400;">💳 Se escolher o cartão:</b> o cartão é passado uma vez só, quando você assinar. Depois, a parcela de <b>R$ '+fm(_proj8)+'</b> vem todo mês na fatura. Não tem juros.</div>'
           +(_projBaixo
-            ?'<div style="font-size:19px;color:#222;line-height:1.65;"><b style="color:#7a4400;">🤝 Se escolher pagar na entrega:</b> você não paga nada antes. Paga <b>R$ '+fm(_projTotal)+'</b> no dia em que entregarmos e instalarmos.</div>'
-            :'<div style="font-size:19px;color:#222;line-height:1.65;"><b style="color:#7a4400;">🤝 Se escolher metade e metade:</b> você paga <b>R$ '+fm(_projMeta1)+'</b> quando assinar, para começarmos a produção. A outra metade, <b>R$ '+fm(_projMeta2)+'</b>, você paga no dia da entrega e instalação.</div>')
+            ?'<div style="font-size:19px;color:#222;line-height:1.65;"><b style="color:#7a4400;">🤝 Se escolher pagar na entrega:</b> você não paga nada antes. Paga <b>R$ '+fm(_projTotal)+'</b> no dia em que entregarmos'+(_soSolPeitPDF?'':' e instalarmos')+'.</div>'
+            :'<div style="font-size:19px;color:#222;line-height:1.65;"><b style="color:#7a4400;">🤝 Se escolher metade e metade:</b> você paga <b>R$ '+fm(_projMeta1)+'</b> quando assinar, para começarmos a produção. A outra metade, <b>R$ '+fm(_projMeta2)+'</b>, você paga no dia da entrega'+(_soSolPeitPDF?'':' e instalação')+'.</div>')
         +'</div>'
       : _pdfIsParc
       // ── Cliente fechou PARCELADO: explica a mecânica sem repetir os números já mostrados acima ──
