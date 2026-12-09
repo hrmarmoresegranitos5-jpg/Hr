@@ -11798,6 +11798,7 @@ async function bolEvento(env, ev) {
     if (await janela24h(env, b.num).catch(() => false)) await enviar(env, b.num, `${pn ? pn + ', r' : 'R'}ecebi o pagamento do boleto ${x.n} (R$ ${reais(x.pago)}). Obrigada! ✅${faltam.length ? ` Falta${faltam.length > 1 ? 'm' : ''} ${faltam.length}.` : ' Agora está tudo quitado. 🎉'}`).catch(() => {});
     await pontoAvisarDono(env, `Boleto ${x.n}/${b.parcelas.length} de *${b.nome}* pago: R$ ${reais(x.pago)}.${faltam.length ? ` Faltam ${faltam.length} (R$ ${reais(faltam.reduce((s, p) => s + p.valor, 0))}).` : ' Quitado.'}`, { rotina: true }).catch(() => {});
   } else if (ev.event === 'PAYMENT_OVERDUE') { if (x.st !== 'paga') { x.st = 'atrasada'; await bolSalvar(env, b); } }
+  else if (ev.event === 'PAYMENT_UPDATED') { if (await bolAjustarDoAsaas(env, b, x, pg)) await bolSalvar(env, b); }
   else if (/^PAYMENT_(DELETED|REFUNDED)$/.test(ev.event)) { x.st = ev.event === 'PAYMENT_DELETED' ? 'cancelada' : 'estornada'; await bolSalvar(env, b); }
 }
 // régua de cobrança (roda na rotina): D-3 e D0 lembrete · D+1 atraso · D+7 negociar · D+15 aviso ao dono · D+30 pergunta se negativa
@@ -11810,6 +11811,7 @@ async function bolRegua(env) {
   const l = await env.HR_KV.list({ prefix: BOL, limit: 1000 }).catch(() => ({ keys: [] }));
   for (const k of l.keys) {
     const b = await bolLer(env, k.name.slice(BOL.length)).catch(() => null); if (!b) continue;
+    for (const x of b.parcelas) if (!['paga', 'cancelada', 'estornada'].includes(x.st) && diasCorridos(x.venc, hoje) >= -4) await bolSincParcela(env, b, x).catch(() => {}); // v568: confere a data no Asaas antes de cobrar
     await bolCobrarDia(env, b, hoje).catch(e => console.log('[ASAAS] régua ' + b.ref + ':', e.message));
   }
 }
@@ -11862,9 +11864,20 @@ async function bolMsgCliente(env, b, texto) {
 //   valor atualizado (multa 2% + juros 1% a.m.); API da área "Boletos" do app (/bot/bolcli)
 // ═════════════════════════════════════════════════════════════════════════════
 const BOL_PAGO_ASAAS = /^(RECEIVED|CONFIRMED|RECEIVED_IN_CASH)$/;
+// v568: o dono pode mudar vencimento ou valor direto no Asaas (ex.: pediu ao gerente); o sistema acompanha para a régua e a página do boleto
+async function bolAjustarDoAsaas(env, b, x, pg) {
+  if (!pg || ['paga', 'cancelada', 'estornada'].includes(x.st)) return false;
+  let mudou = false; const antes = x.venc;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(pg.dueDate || '') && pg.dueDate !== x.venc) { x.venc = pg.dueDate; mudou = true; if (x.st === 'atrasada' && pg.status !== 'OVERDUE') x.st = 'aberta'; }
+  const v = Number(pg.value); if (v > 0 && Math.abs(v - (+x.valor || 0)) >= 0.01) { x.valor = v; mudou = true; }
+  if (pg.deleted || pg.status === 'DELETED') { x.st = 'cancelada'; mudou = true; }
+  if (mudou) { await env.HR_KV.delete('bol:pix:' + x.id + ':' + dataBahia()).catch(() => {}); if (antes !== x.venc) console.log('[ASAAS] venc ' + b.ref + ' #' + x.n + ': ' + antes + ' -> ' + x.venc); }
+  return mudou;
+}
 async function bolSincParcela(env, b, x) { // confere no Asaas; se já pagou e o aviso não chegou, dá baixa
   const pg = await asaasApi(env, '/payments/' + x.id).catch(() => null); if (!pg) return x;
   if (pg.bankSlipUrl && !x.url) { x.url = pg.bankSlipUrl; await bolSalvar(env, b); }
+  if (await bolAjustarDoAsaas(env, b, x, pg)) await bolSalvar(env, b); // v568: vencimento/valor mudados direto no Asaas
   if (BOL_PAGO_ASAAS.test(pg.status || '') && x.st !== 'paga') { await bolEvento(env, { event: 'PAYMENT_RECEIVED', payment: pg }); const nb = await bolLer(env, b.ref); if (nb) { Object.assign(b, nb); return b.parcelas.find(p => p.id === x.id) || x; } }
   else if (pg.status === 'OVERDUE' && x.st === 'aberta') { x.st = 'atrasada'; await bolSalvar(env, b); }
   return x;
@@ -12117,7 +12130,7 @@ async function bolComandoDono(env, from, bruto, msg) {
       const atuais = (await asaasApi(env, '/webhooks').catch(() => ({}))).data || [];
       for (const w of atuais) if (String(w.url || '').includes('/asaas/webhook')) await asaasApi(env, '/webhooks/' + w.id, { method: 'DELETE' }).catch(() => {});
       await env.HR_KV.put('asaas:whtoken', tk);
-      await asaasApi(env, '/webhooks', { method: 'POST', body: { name: 'Helena HR', url: wu + '/asaas/webhook', email: env.EMAIL_DONO || 'giliardhangel18@gmail.com', enabled: true, interrupted: false, apiVersion: 3, authToken: tk, sendType: 'SEQUENTIALLY', events: ['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_OVERDUE', 'PAYMENT_DELETED', 'PAYMENT_REFUNDED'] } });
+      await asaasApi(env, '/webhooks', { method: 'POST', body: { name: 'Helena HR', url: wu + '/asaas/webhook', email: env.EMAIL_DONO || 'giliardhangel18@gmail.com', enabled: true, interrupted: false, apiVersion: 3, authToken: tk, sendType: 'SEQUENTIALLY', events: ['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED', 'PAYMENT_OVERDUE', 'PAYMENT_DELETED', 'PAYMENT_REFUNDED', 'PAYMENT_UPDATED'] } });
       await enviar(env, from, 'Asaas ligado ✅\nOs pagamentos dos boletos agora caem sozinhos nas Finanças e no A Receber.\n\nNo painel do Asaas, confira em Minha conta → Configurações: multa 2% e juros 1% (o sistema já manda nos boletos), e deixe as notificações por e-mail/SMS ligadas.');
     } catch (e) { await enviar(env, from, 'O Asaas recusou: ' + String(e.message).slice(0, 200)); }
     return true;
@@ -29383,6 +29396,17 @@ async function fix561Ig(env) { // v561: as obras vindas do Instagram passam a gu
   const ids = Object.keys(upd); if (!ids.length) return;
   await alterarPortfolio(env, async x => { for (const i of x) if (upd[i.id]) Object.assign(i, upd[i.id]); }, x => x.filter(i => upd[i.id]).every(i => i.igCap != null));
 }
+async function fix568Venc(env) { // v568: puxa do Asaas os vencimentos mudados à mão (Moisés foi para o dia 10) e liga o aviso PAYMENT_UPDATED no webhook
+  try { const ws = (await asaasApi(env, '/webhooks').catch(() => ({}))).data || [];
+    for (const w of ws) if (String(w.url || '').includes('/asaas/webhook') && !(w.events || []).includes('PAYMENT_UPDATED')) await asaasApi(env, '/webhooks/' + w.id, { method: 'PUT', body: { events: [...(w.events || []), 'PAYMENT_UPDATED'] } }).catch(e => console.log('[FIX568] webhook', e.message));
+  } catch (_) {}
+  const l = await env.HR_KV.list({ prefix: BOL, limit: 1000 }).catch(() => ({ keys: [] })), mud = [];
+  for (const k of l.keys) {
+    const b = await bolLer(env, k.name.slice(BOL.length)).catch(() => null); if (!b || b.teste) continue;
+    for (const x of b.parcelas) { if (['paga', 'cancelada', 'estornada'].includes(x.st)) continue; const pg = await asaasApi(env, '/payments/' + x.id).catch(() => null); if (!pg) continue; const a = x.venc; if (await bolAjustarDoAsaas(env, b, x, pg)) { await bolSalvar(env, b); if (a !== x.venc) mud.push(`${b.nome}: boleto ${x.n} agora vence ${dataBR(x.venc)}`); } }
+  }
+  if (mud.length) await pontoAvisarDono(env, 'Atualizei os vencimentos que o senhor mudou no Asaas (lembretes já seguem a data nova):\n' + mud.slice(0, 12).join('\n')).catch(() => {});
+}
 async function fix566Moises(env) { // v566: o pedido do Moisés saiu com as peças do ORC-0617 (soleiras em Cinza Andorinha de outro cliente); o certo é o orçamento dele pelo id
   const num = '5574999211090', id = await pedidoIdDoCliente(env, num), ped = id ? await lerPedido(env, id) : null; if (!ped) return;
   const o = await onbLer(env, num), qId = ped.qId || (o && o.orc && o.orc.qId) || '';
@@ -42466,6 +42490,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__det399) { globalThis.__det399 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det399') || !(await travaEnvio(env, 'det399'))) return; await env.HR_KV.put('fix:det399', '1', { expirationTtl: 30 * 86400 }); await env.HR_KV.delete('det:pede'); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET399]', e.message))); } // v399: dono pediu para a Helena pedir as fotos de cada acabamento agora
     if (ctx && ctx.waitUntil && !globalThis.__det359) { globalThis.__det359 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det359') || !(await travaEnvio(env, 'det359'))) return; await env.HR_KV.put('fix:det359', '1', { expirationTtl: 30 * 86400 }); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET359]', e.message))); } // v359: começa a pedir as fotos ao Sr. Hangel agora
     if (ctx && ctx.waitUntil && !globalThis.__gar455) { globalThis.__gar455 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:gar510', 30)) await garSoleiraCancelar(env); })().catch(e => console.log('[GAR455]', e.message))); } // v455
+    if (ctx && ctx.waitUntil && !globalThis.__fix568) { globalThis.__fix568 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:venc568', 30)) await fix568Venc(env); })().catch(e => console.log('[FIX568]', e.message))); } // v568
     if (ctx && ctx.waitUntil && !globalThis.__fix566b) { globalThis.__fix566b = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:carne566', 30)) await fix566CarneDup(env); })().catch(e => console.log('[FIX566B]', e.message))); } // v566
     if (ctx && ctx.waitUntil && !globalThis.__fix566) { globalThis.__fix566 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:moises566', 30)) await fix566Moises(env); })().catch(e => console.log('[FIX566]', e.message))); } // v566
     if (ctx && ctx.waitUntil && !globalThis.__fix561) { globalThis.__fix561 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:ig561', 30)) await fix561Ig(env); })().catch(e => console.log('[FIX561]', e.message))); } // v561
