@@ -35134,7 +35134,7 @@ async function tratarCobrancaCliente(env, from, m) {
 async function tratarCobrancaProComando(env, from, msg) {
   if (await livAtrasoComando(env, from, msg)) return true; // v543: *atrasados*, pausar/retomar atraso
   if (await doaComando(env, from, msg)) return true; // v544: *doações*
-  { const sg = msg.match(/^(?:seguir|continuar|destravar|dar inicio(?: de novo)?(?: n[ao])?|reiniciar)(?: o)? (?:atendimento |fechamento |cadastro )?(?:d[aeo]s? |com (?:a |o )?|n[ao] )?(.{2,40})$/); // v548
+  { const sg = msg.match(/^(?:seguir|segue|segue com|continuar|continua|destravar|destrava|toca|dar inicio(?: de novo)?(?: n[ao])?|reiniciar)(?: o)? (?:atendimento |fechamento |cadastro )?(?:d[aeo]s? |com (?:a |o )?|n[ao] )?(.{2,40})$/); // v548
     if (sg && !/^(cobranca|atraso)/.test(sg[1])) { await enviar(env, from, await onbRetomar(env, sg[1])); return true; } }
   { const ac = msg.match(/^apagar categoria (.{3,30})$/); if (ac) { await enviar(env, from, await catApagar(env, ac[1])); return true; } }
   if (/^diagnostico (?:de |das? )?cobrancas?(?: pro)?$/.test(msg)) { await enviarTextoPuro(env, from, await cbDiagnosticoCompleto(env, from)); return true; }
