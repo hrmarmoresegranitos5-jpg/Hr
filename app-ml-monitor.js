@@ -26,7 +26,9 @@
   function brl0(n) { return 'R$ ' + Math.round(Number(n || 0)).toLocaleString('pt-BR'); }
   // TEM que ser igual ao chaveFb() do checar-cubas-ml.js
   function mlKey(id) { return String(id).replace(/[.#$\[\]\/]/g, '_'); }
-  function lista(tipo) { return tipo === 'coz' ? CFG.coz : CFG.lav; }
+  function lista(tipo) { return tipo === 'coz' ? CFG.coz : tipo === 'ac' ? (CFG.ac || (CFG.ac = [])) : CFG.lav; }
+  var AUTO_LIMITE = 0.20; // v563: mudança de preço até 20% entra sozinha; acima disso espera o Sr. Hangel aprovar
+  function autoLigado(c) { return c._ml_auto !== false; } // v563: ligado por padrão
   function _toast(m) { if (typeof toast === 'function') toast(m); }
   function quando(ts) {
     if (!ts) return '';
@@ -126,7 +128,7 @@
     }
 
     // Auto + ações
-    h += '<label style="display:flex;align-items:center;gap:7px;margin-top:9px;font-size:.66rem;color:var(--t3);cursor:pointer;"><input type="checkbox" ' + (c._ml_auto ? 'checked' : '') + ' onchange="mlSetCampo(\'' + tipo + '\',' + i + ',\'_ml_auto\',this.checked)"> Aplicar preço novo automaticamente (sem pedir aprovação)</label>';
+    h += '<label style="display:flex;align-items:center;gap:7px;margin-top:9px;font-size:.66rem;color:var(--t3);cursor:pointer;"><input type="checkbox" ' + (autoLigado(c) ? 'checked' : '') + ' onchange="mlSetCampo(\'' + tipo + '\',' + i + ',\'_ml_auto\',this.checked)"> Atualizar preço sozinho (mudança acima de 20% pede aprovação)</label>';
     h += '<div style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap;">';
     h += '<button class="cfgbtn" style="font-size:.7rem;" onclick="event.stopPropagation();mlAtualizarCuba(\'' + tipo + '\',' + i + ')">🔄 Atualizar do ML</button>';
     if (c._ml_url) h += '<a class="cfgbtn" style="font-size:.7rem;text-decoration:none;display:inline-block;" href="' + esc(c._ml_url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">↗ Abrir anúncio</a>';
@@ -279,21 +281,40 @@
     return confirm('🔴 ' + (c.nm || 'Esta cuba') + ' está indisponível no Mercado Livre (' + info.motivo + ').\n\nAdicionar ao orçamento mesmo assim?');
   };
 
-  // ─── Auto-aplicar (só cubas com a opção ligada) ──────────────
+  // ─── v563: tudo sozinho — preço (com a mesma margem), estoque (tira do site) e fotos ─────────
+  var _fotoBusy = false;
+  function trocarFotos(c, st) {
+    if (_fotoBusy || typeof window._mlDownloadFotoB64 !== 'function' || !(st.fotos || []).length) return;
+    _fotoBusy = true; var novas = [], idx = 0, urls = st.fotos.slice(0, 6);
+    (function prox() {
+      if (idx >= urls.length) { _fotoBusy = false; if (novas.length) { c.fotos = novas; c.photo = novas[0]; c._ml_fotosSig = st.fotosSig; svCFG(); if (typeof buildCubaList === 'function') buildCubaList(); _toast('📷 Fotos de ' + (c.nm || 'cuba') + ' atualizadas pelo Mercado Livre'); } return; }
+      window._mlDownloadFotoB64(urls[idx++], function (b64) { if (b64) novas.push(b64); prox(); });
+    })();
+  }
   function autoAplicar() {
-    var n = 0;
-    ['coz', 'lav'].forEach(function (t) {
+    var n = 0, mud = false, fotoPend = null;
+    ['coz', 'lav', 'ac'].forEach(function (t) {
       (lista(t) || []).forEach(function (c) {
-        if (!c || !c._ml_auto) return;
-        var info = mlInfo(c);
-        if (info.precoMudou && !info.indisponivel && aplicarPreco(c, true)) n++;
+        if (!c) return;
+        var info = mlInfo(c), st = info.st; if (!st || st.checkedAt == null) return;
+        var indisp = !!info.indisponivel;
+        if (!!c._ml_indisp !== indisp) { if (indisp) c._ml_indisp = true; else delete c._ml_indisp; mud = true; } // o site e a loja escondem as esgotadas
+        if (info.precoMudou && !indisp && autoLigado(c)) {
+          var base = Number(c._ml_preco_custo) || 0, varia = base > 0 ? Math.abs(st.preco - base) / base : 1;
+          if (varia <= AUTO_LIMITE && aplicarPreco(c, true)) n++;
+        }
+        if (st.fotosSig && c._ml_fotosSig !== st.fotosSig) {
+          if (!c._ml_fotosSig && (c.fotos || []).length) { c._ml_fotosSig = st.fotosSig; mud = true; } // 1ª vez: guarda a assinatura sem trocar as fotos que você escolheu
+          else if (!fotoPend) fotoPend = { c: c, st: st };
+        }
       });
     });
-    if (n) {
+    if (n || mud) {
       svCFG();
       if (typeof buildCubaList === 'function') buildCubaList();
-      _toast('🔄 ' + n + ' preço(s) de cuba atualizado(s) automaticamente pelo ML');
+      if (n) _toast('🔄 ' + n + ' preço(s) atualizado(s) pelo Mercado Livre');
     }
+    if (fotoPend) trocarFotos(fotoPend.c, fotoPend.st);
   }
 
   function atualizarTela() {

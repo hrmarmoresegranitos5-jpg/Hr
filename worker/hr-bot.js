@@ -29040,6 +29040,15 @@ async function mlLerAnuncio(env, txt) {
 async function cubaPeloLink(env, from, bruto, msg) {
   if (!RE_ML_LINK.test(bruto)) return false;
   if (!/\b(cadastr\w*|catalog\w*|adicion\w*|inclu\w*|coloc\w*|bota|poe|cuba|cubas|lavatorio|torneira|acessorio|produto)\b/.test(msg)) return false;
+  { // v563: vários links numa mensagem só — cadastra um de cada vez (cada um com a sua prévia e o botão de confirmar)
+    const links = [...new Set((String(bruto).match(/https?:\/\/\S+|\bMLB-?\d{6,}\b/gi) || []).filter(x => RE_ML_LINK.test(x)))];
+    if (links.length > 1) {
+      const resto = String(bruto).replace(/https?:\/\/\S+|\bMLB-?\d{6,}\b/gi, ' ').replace(/\s+/g, ' ').trim();
+      await enviar(env, from, `Recebi ${links.length} links. Vou abrir um de cada vez${links.length > 8 ? ' (os 8 primeiros; mande o resto depois)' : ''}.`);
+      for (const l of links.slice(0, 8)) await cubaPeloLink(env, from, (resto || 'cadastrar') + ' ' + l, msg).catch(e => enviar(env, from, 'Não consegui ler ' + l + ': ' + String(e.message).slice(0, 120)));
+      return true;
+    }
+  }
   await enviar(env, from, 'Abrindo o anúncio do Mercado Livre…');
   let a;
   try { a = await mlLerAnuncio(env, bruto); }
@@ -29149,7 +29158,7 @@ async function cubaBotao(env, from, id) {
   c.enviado = Date.now(); await env.HR_KV.put('cub:p:' + k, JSON.stringify(c), { expirationTtl: 3 * 86400 });
   const cmd = { id: Date.now() * 10 + (_seqPedido++ % 10), acao: 'cadastrar_cuba', parametros: c, resumo: `cadastrar "${c.nm}" no catálogo (venda R$ ${reais(c.pr)})`, status: 'aprovado', tsAprov: Date.now(), hora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }) };
   await salvarCmd(env, cmd);
-  await enviar(env, from, `Mandei ao app: ${cmd.resumo}. Ele cadastra quando estiver aberto (com internet) e eu te aviso. A margem ${c.margem}% ficou guardada no produto.`);
+  await enviar(env, from, `Mandei ao app: ${cmd.resumo}. Ele cadastra quando estiver aberto (com internet) e eu te aviso. A margem ${c.margem}% ficou guardada no produto.${c.mlLink ? ' Ele fica ligado ao anúncio: todo dia de manhã o preço (com a mesma margem), o estoque e as fotos se atualizam sozinhos; se esgotar, some do site.' : ''}`);
   return true;
 }
 // ═════════════════════════════════════════════════════════════════════════════
@@ -41264,9 +41273,9 @@ async function siteCatalogo(env, ctx, url) {
   if (cat) {
     pedras = cat.pedras.filter(x => x && x.nm && !x.oculto).map(x => ({ id: String(x.id), nm: String(x.nm).trim().slice(0, 60), cat: String(x.cat || '').slice(0, 40), fin: String(x.fin || '').slice(0, 30), desc: String(x.desc || '').slice(0, 600), pr: preco ? n(x.pr) : 0, foto: !!siteFoto(x) }));
     const item = x => ({ id: String(x.id), nm: String(x.nm || '').trim().slice(0, 60), brand: String(x.brand || x.marca || '').slice(0, 30), dim: String(x.dim || '').slice(0, 40), desc: String(x.desc || x.titulo || '').slice(0, 400), pr: preco ? n(x.pr) : 0, foto: !!siteFoto(x), nf: siteFotos(x).length, titulo: String(x.titulo || '').slice(0, 140), inst: n(x.instCli), _x: x });
-    cubas_coz = (cat.cubas_coz || []).filter(x => x && x.nm).map(item);
-    cubas_lav = (cat.cubas_lav || []).filter(x => x && x.nm).map(item);
-    acessorios = (cat.acessorios || []).filter(x => x && x.nm).map(item);
+    cubas_coz = (cat.cubas_coz || []).filter(x => x && x.nm && !x._ml_indisp).map(item);
+    cubas_lav = (cat.cubas_lav || []).filter(x => x && x.nm && !x._ml_indisp).map(item);
+    acessorios = (cat.acessorios || []).filter(x => x && x.nm && !x._ml_indisp).map(item);
     let buscar = 0; // v432: sem foto no catálogo → fotos do anúncio do Mercado Livre
     for (const it of [...cubas_coz, ...cubas_lav, ...acessorios]) { const x = it._x; delete it._x; if (it.foto || !x._ml_id) continue;
       const c = await mlFotosCache(env, x); if (c && c.length) { it.foto = true; it.nf = c.length; } else if (!c && buscar < 4 && ctx) { buscar++; ctx.waitUntil(mlFotosBuscar(env, x)); } }
