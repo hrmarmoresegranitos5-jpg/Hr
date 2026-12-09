@@ -39677,7 +39677,7 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
   function conferirRosto(bt){
     return carregarIA().then(function(){
       bt.textContent='OLHE PARA A CÂMERA';
-      return lerPassivo($('vid'),4500,5,function(n){if(n>0)bt.textContent='RECONHECENDO…'});
+      return lerPassivo($('vid'),3200,3,function(n){if(n>0)bt.textContent='RECONHECENDO…'});
     }).catch(function(){luz(false);return null});
   }
   // v39: aviso de versão nova
@@ -39699,7 +39699,8 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
   $('btBater').onclick=function(){
     if(ocupado)return;ocupado=true;var bt=this;bt.disabled=true;bt.textContent='ABRINDO A CÂMERA…';$('cam').hidden=false;
     var rosto=null,corpo=null;
-    abrirCamera().then(function(){if(!FACIAL)return null;bt.textContent='PREPARANDO…';return conferirRosto(bt)}).then(function(r){rosto=r;bt.textContent='REGISTRANDO…';return local()}).then(function(g){
+    var gps=KIOSK?Promise.resolve({}):Promise.race([local(),new Promise(function(r){setTimeout(function(){r({})},3000)})]); // v574: localização junto com o rosto, sem esperar
+    abrirCamera().then(function(){if(!FACIAL)return null;bt.textContent='OLHE PARA A CÂMERA';return conferirRosto(bt)}).then(function(r){rosto=r;bt.textContent='REGISTRANDO…';return gps}).then(function(g){
       corpo={tipo:tipoSel||proximo,lat:g.lat,lng:g.lng,acc:g.acc,foto:foto(),rosto:rosto};if(KIOSK)corpo.funcId=FUNC;
       var tsCli=Date.now()+difHora;corpo.tsCli=tsCli;corpo.idCli=tsCli.toString(36)+Math.random().toString(36).slice(2,7);
       return api('/ponto/bater',Object.assign({token:TOKEN},corpo));
