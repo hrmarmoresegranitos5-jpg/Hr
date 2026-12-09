@@ -40365,6 +40365,9 @@ footer b{color:var(--t2)}
     desenharCapa();desenharPedras();
     if(atual){desenharEtapas();atualizarBarra();}
     var IRP=(location.search.match(/[?&]ir=([a-z_]+)/)||[])[1]||'';
+    var AMBQ=(location.search.match(/[?&]amb=([a-z_]+)/)||[])[1]||''; // v563: os cards da página inicial abrem já no ambiente
+    if(AMBQ&&AMBS.some(function(a){return a.k===AMBQ})&&!IRP){S.amb=AMBQ;salvar();desenharAmbs();ir('p-pedra');}
+    else if(IRP==='pedras'){if(!S.amb){S.amb='cozinha';salvar();desenharAmbs();}ir('p-pedra');}
     if(IRP==='cubas_lav'||IRP==='cubas_coz'){S.amb=IRP==='cubas_lav'?(S.amb==='lavabo'?'lavabo':'banheiro'):'cozinha';S.tipoC=IRP==='cubas_lav'?'lav':'coz';salvar();desenharAmbs();ir('p-cuba');}
   }).catch(function(){$('gPedra').innerHTML='<div class="carr">Não consegui carregar o catálogo. Puxe a tela para atualizar.</div>';});
 })();
@@ -40821,33 +40824,50 @@ footer{background:#111814;color:#7f8781;font-size:13px;padding:22px 0 calc(90px 
 .flut svg{width:30px;height:30px;fill:#062611}
 .zoom{position:fixed;inset:0;z-index:50;background:rgba(8,11,10,.94);display:none;align-items:center;justify-content:center;padding:16px;flex-direction:column;gap:12px;color:#eee}
 .zoom.on{display:flex}.zoom img{max-height:80vh;border-radius:6px}.zoom p{margin:0;max-width:640px;text-align:center;font-size:15px}
+/* v563: menu fixo no celular, sobre, perguntas, garantia */
+.nav-cel{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;background:rgba(17,24,20,.97);backdrop-filter:blur(8px);border-top:1px solid rgba(201,168,76,.28);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+.nav-cel a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:#dfe3df;font-size:11.5px;font-weight:600;padding:6px 2px;border-radius:10px}
+.nav-cel a i{font-style:normal;font-size:21px;line-height:1}
+.nav-cel a.z{color:#062611;background:var(--zap)}
+@media(max-width:720px){.nav-cel{display:flex}.flut{display:none}}
+.dica{font-size:13.5px;color:var(--veio);margin:2px 0 0}
+.sobre .g2{display:grid;gap:26px}@media(min-width:900px){.sobre .g2{grid-template-columns:1.1fr 1fr;align-items:start}}
+.nums{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.nums div{border-top:2px solid var(--ubatuba);padding-top:12px}.nums b{display:block;font-size:20px}.nums span{color:var(--grafite);font-size:14.5px;line-height:1.45}
+.faq details{border-bottom:1px solid #d5d3cd;padding:16px 0}.faq summary{cursor:pointer;font-weight:700;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::after{content:'+';color:var(--ouro);font-size:24px;line-height:1}.faq details[open] summary::after{content:'–'}
+.faq p{margin:10px 0 0;color:var(--grafite);line-height:1.6;font-size:15.5px;max-width:70ch}
+.aval{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+.pol{background:#fff}.pol .g3{display:grid;gap:22px}@media(min-width:900px){.pol .g3{grid-template-columns:repeat(3,1fr)}}
+.pol h3{margin:0 0 8px;font-size:19px}.pol p{margin:0;color:var(--grafite);line-height:1.6;font-size:15px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
 <header class="top"><div class="w">
-  <img src="/portfolio/img/logo/1" alt="" onerror="this.style.visibility='hidden'"><b>HR Mármores e Granitos</b>
-  <nav><a class="m" href="#obras">Obras</a><a class="m" href="#pedras">Pedras</a><a href="/loja">Loja</a><a class="z" id="zap1" href="#" target="_blank" rel="noopener">Orçamento</a></nav>
+  <img src="/portfolio/img/logo/1" alt="HR Mármores e Granitos" onerror="this.style.visibility='hidden'"><b>HR Mármores e Granitos</b>
+  <nav><a class="m" href="/projeto?ir=pedras">Pedras</a><a class="m" href="/loja">Cubas</a><a class="m" href="#obras">Obras</a><a class="m" href="#duvidas">Dúvidas</a><a class="z" id="zap1" href="#" target="_blank" rel="noopener">Orçamento</a></nav>
 </div></header>
 <section class="hero"><div class="w">
   <h1 id="h1"><span>Pedra</span> <span>sob</span> <span>medida.</span></h1>
   <div class="sub">
     <p>Bancadas, pias, escadas, soleiras e pisos em granito, mármore e quartzito. A gente mede, corta e instala, em Pilão Arcado e região.</p>
     <div class="ctas"><a class="bt z" id="zap2" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/></svg>Pedir orçamento</a><a class="bt l" href="/projeto">Montar meu projeto</a></div>
+    <p class="dica">Pelo WhatsApp você manda a medida ou a foto e a gente responde. Em "Montar meu projeto" você escolhe a pedra, a cuba e o acabamento e já vê o valor.</p>
   </div>
-  <div class="pedras"><div class="lbl" id="pLbl">Toque numa pedra para ver no título</div><div class="trilho" id="trilho"></div></div>
+  <div class="pedras"><div class="lbl" id="pLbl">Toque numa cor para ver a pedra</div><div class="trilho" id="trilho"></div></div>
 </div></section>
 
 <section class="s" id="servicos"><div class="w">
   <h2>O que a gente faz</h2>
   <p class="lead">Do primeiro desenho à instalação. Escolha o ambiente e monte o projeto, ou mande a medida pelo WhatsApp.</p>
   <div class="serv">
-    <a href="/projeto"><b>Cozinha</b><span>bancada, pia, ilha, cooktop</span></a>
-    <a href="/projeto"><b>Banheiro</b><span>bancada, cuba esculpida, nicho</span></a>
-    <a href="/projeto"><b>Escada</b><span>degraus e espelhos</span></a>
-    <a href="/projeto"><b>Soleira e peitoril</b><span>portas e janelas</span></a>
-    <a href="/projeto"><b>Churrasqueira</b><span>bancada gourmet e varanda</span></a>
-    <a href="/projeto"><b>Piso e parede</b><span>revestimento e lavanderia</span></a>
+    <a href="/projeto?amb=cozinha"><b>Cozinha</b><span>bancada, pia, ilha, cooktop</span></a>
+    <a href="/projeto?amb=banheiro"><b>Banheiro</b><span>bancada, cuba esculpida, nicho</span></a>
+    <a href="/projeto?amb=escada"><b>Escada</b><span>degraus e espelhos</span></a>
+    <a href="/projeto?amb=soleira"><b>Soleira e peitoril</b><span>portas e janelas</span></a>
+    <a href="/projeto?amb=varanda"><b>Churrasqueira</b><span>bancada gourmet e varanda</span></a>
+    <a href="/projeto?amb=piso"><b>Piso e parede</b><span>revestimento e lavanderia</span></a>
   </div>
 </div></section>
 
@@ -40862,7 +40882,7 @@ footer{background:#111814;color:#7f8781;font-size:13px;padding:22px 0 calc(90px 
   <h2>As pedras</h2>
   <p class="lead">Granitos, mármores e quartzitos em estoque e por encomenda. O preço é por metro quadrado, sem instalação.</p>
   <div class="cat" id="cat"></div>
-  <div class="mais"><a class="bt l" href="/projeto">Ver todas e montar o projeto</a></div>
+  <div class="mais"><a class="bt l" href="/projeto?ir=pedras">Ver todas as pedras</a></div>
 </div></section>
 
 <section class="s loja"><div class="w">
@@ -40883,13 +40903,40 @@ footer{background:#111814;color:#7f8781;font-size:13px;padding:22px 0 calc(90px 
   </div>
 </div></section>
 
+<section class="s sobre" id="sobre"><div class="w"><div class="g2">
+  <div><h2>Quem somos</h2><p class="lead">A HR Mármores e Granitos é uma marmoraria de Pilão Arcado, na Bahia. A mesma equipe mede, corta, faz o acabamento e instala, então quem tira a medida é quem entrega a pedra no lugar.</p>
+  <div class="aval"><a class="bt o" id="avalBt" href="https://www.google.com/maps/search/?api=1&query=HR%20M%C3%A1rmores%20e%20Granitos%20Pil%C3%A3o%20Arcado%20BA" target="_blank" rel="noopener">★ Ver avaliações no Google</a><a class="bt l" href="https://instagram.com/hrmarmoregranito" target="_blank" rel="noopener">Instagram</a></div></div>
+  <div class="nums"><div><b>Equipe própria</b><span>medição, produção e instalação feitas por nós</span></div><div><b>Contrato e garantia</b><span>todo serviço sai com contrato e garantia por escrito</span></div><div><b>Pagamento fácil</b><span>Pix, cartão em até 10x ou boleto</span></div><div><b>Região toda</b><span>Pilão Arcado, Remanso, Campo Alegre de Lourdes, Casa Nova, Sento Sé</span></div></div>
+</div></div></section>
+
+<section class="s faq" id="duvidas"><div class="w">
+  <h2>Perguntas frequentes</h2>
+  <details><summary>Como peço um orçamento?</summary><p>Mande pelo WhatsApp a medida, uma foto do ambiente ou o projeto. Se preferir ver o valor na hora, use "Montar meu projeto": escolha o ambiente, a pedra, a cuba e o acabamento.</p></details>
+  <details><summary>Vocês vão até a obra medir?</summary><p>Sim. Antes de cortar, a nossa equipe confere cada medida no local.</p></details>
+  <details><summary>O preço da pedra inclui a instalação?</summary><p>O valor por metro quadrado das pedras é só da pedra. O orçamento completo mostra a pedra, o acabamento, os recortes e a instalação.</p></details>
+  <details><summary>Posso comprar a cuba com vocês ou usar a minha?</summary><p>Os dois. Na loja tem cubas e acessórios, e se você já tiver a cuba, é só avisar no projeto.</p></details>
+  <details><summary>Quais as formas de pagamento?</summary><p>Pix, cartão em até 10x ou boleto.</p></details>
+  <details><summary>Atendem fora de Pilão Arcado?</summary><p>Sim: Remanso, Campo Alegre de Lourdes, Casa Nova, Sento Sé e região. A entrega em Pilão Arcado é gratuita; nas outras cidades a equipe combina com você.</p></details>
+  <details><summary>Meus dados ficam seguros?</summary><p>Ficam guardados no sistema próprio da HR e são usados só para o seu orçamento, contrato e entrega.</p></details>
+</div></section>
+
+<section class="s pol" id="garantia"><div class="w">
+  <h2>Garantia e políticas</h2>
+  <div class="g3">
+    <div><h3>Garantia do serviço</h3><p>Todo serviço instalado sai com contrato e garantia por escrito. Se aparecer algum problema, chame no WhatsApp que a equipe volta para ver.</p></div>
+    <div><h3>Compras na loja</h3><p>Cubas e acessórios comprados pelo site seguem o direito de arrependimento de 7 dias do Código de Defesa do Consumidor, com o produto sem uso e na embalagem.</p></div>
+    <div><h3>Privacidade</h3><p>Seus dados (nome, telefone, CPF e endereço) ficam no sistema próprio da HR e não são vendidos nem repassados. Você pode pedir para apagar quando quiser.</p></div>
+  </div>
+</div></section>
+
 <section class="s ct" id="contato"><div class="w"><div class="g">
   <div><h2>Venha ver as pedras de perto</h2><p class="lead" style="color:#b9c0ba">A loja tem amostras e chapas para você escolher a cor certa.</p>
-  <div class="ctas"><a class="bt z" id="zap3" href="#" target="_blank" rel="noopener">Chamar no WhatsApp</a><a class="bt l" id="mapa" href="#" target="_blank" rel="noopener">Abrir no mapa</a></div></div>
+  <div class="ctas"><a class="bt z" id="zap3" href="#" target="_blank" rel="noopener">Chamar no WhatsApp</a><a class="bt l" id="mapa" href="https://www.google.com/maps/search/?api=1&query=HR%20M%C3%A1rmores%20e%20Granitos%20Pil%C3%A3o%20Arcado%20BA" target="_blank" rel="noopener">Abrir no mapa</a></div></div>
   <dl><div><dt>Endereço</dt><dd id="end">Av. Rodolfo de Queiroz Filho, 653, Centro, Pilão Arcado – BA</dd></div><div><dt>Horário</dt><dd id="hor">Segunda a sábado</dd></div><div><dt>Atendemos</dt><dd>Pilão Arcado, Remanso, Campo Alegre de Lourdes, Casa Nova, Sento Sé e região</dd></div></dl>
 </div></div></section>
 <footer><div class="w" id="rod">HR Mármores e Granitos</div></footer>
 <a class="flut" id="zap4" href="#" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg></a>
+<nav class="nav-cel" aria-label="Menu"><a href="/projeto?ir=pedras"><i>🪨</i>Pedras</a><a href="/loja"><i>🚰</i>Cubas</a><a href="#obras"><i>📸</i>Obras</a><a class="z" id="zap5" href="#" target="_blank" rel="noopener"><i>💬</i>Orçamento</a></nav>
 <div class="zoom" id="zoom" role="dialog" aria-modal="true"><img id="zImg" alt=""><p id="zTx"></p></div>
 <script>
 (function(){
@@ -40903,7 +40950,7 @@ function escolher(p,btn){$('h1').style.backgroundImage='url("/portfolio/img/pedr
 $('zoom').onclick=function(){this.classList.remove('on')};
 document.addEventListener('keydown',function(e){if(e.key==='Escape')$('zoom').classList.remove('on')});
 fetch('/portfolio/catalogo').then(function(r){return r.json()}).then(function(j){
-  ZAP=j.whatsapp||'';['zap1','zap2','zap3','zap4'].forEach(function(i){$(i).href=zap('Olá! Vim pelo site e quero um orçamento.')});
+  ZAP=j.whatsapp||'';['zap1','zap2','zap3','zap4','zap5'].forEach(function(i){$(i).href=zap('Olá! Vim pelo site e quero um orçamento.')});
   var e=j.emp||{};if(e.end)$('end').textContent=e.end+(e.cidade?', '+e.cidade:'');if(e.horario)$('hor').textContent=e.horario;
   $('mapa').href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent('HR Mármores e Granitos '+(e.cidade||'Pilão Arcado BA'));
   var zd=String(ZAP).replace(/^55/,''),zt=zd.length===11?'('+zd.slice(0,2)+') '+zd.slice(2,7)+'-'+zd.slice(7):zd.length===10?'('+zd.slice(0,2)+') '+zd.slice(2,6)+'-'+zd.slice(6):'';
