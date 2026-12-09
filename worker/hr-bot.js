@@ -8249,7 +8249,7 @@ async function pedirAvaliacoes(env) {
       if (c.hist.filter(h => h.role === 'user').length < 2) continue;                 // conversa de verdade, não só um "oi"
       const ociosoC = agora - c.ultimaEm;
       if (!c.resumoDono && !c.concluido && ociosoC >= AVAL_OCIOSO_MS && ociosoC <= 3 * 86400000 && !ehDono(env, from) && !(await env.HR_KV.get('humano:' + from)) && !(await pedidoIdDoCliente(env, from))
-        && !(await env.HR_KV.get('orcenv:' + normalizarBR(from))) && await travaEnvio(env, 'resumo:' + from)) { // v79b: uma vez só, e não quando há orçamento do dono em andamento
+        && !(await env.HR_KV.get('orcenv:' + normalizarBR(from))) && await travaLonga(env, 'resumo8:' + ultimos8(from), 3 * 86400000)) { // v541: trava pelo número (com ou sem o 9) e por 3 dias: o mesmo cliente salvo em duas variações do número gerava dois avisos // v79b: uma vez só, e não quando há orçamento do dono em andamento
         c.resumoDono = agora; // o cliente parou no meio do atendimento: o dono fica sabendo onde
         const nm = (c.dados && c.dados.nome) || await nomeParaDono(env, from);
         const col = [c.dados && c.dados.cor && 'pedra ' + c.dados.cor, c.dados && pecasOk(c.dados) && textoPecas(c.dados.pecas)].filter(Boolean).join('; ');
@@ -11083,11 +11083,13 @@ async function onbRotina(env) {
       const txt = o.etapa === 'dados_conf' ? `Oi${pn ? ', ' + pn : ''}! Ficou faltando só você confirmar se os seus dados estão certos (é só tocar em *Está certo* na mensagem acima, ou me dizer o que corrigir).`
         : o.etapa === 'forma_cli' ? `Oi${pn ? ', ' + pn : ''}! Ficou faltando só você me dizer como prefere pagar, para eu seguir com o seu pedido.`
         : `Oi${pn ? ', ' + pn : ''}! Ficou faltando só terminar o seu cadastro para eu seguir com o seu pedido${falta ? ': me mande ' + falta : ''}. Pode mandar por aqui, eu fico esperando. 😊`;
-      o.lemb10 = o.etapa; await onbSalvar(env, o); await enviar(env, o.num, txt).catch(() => {});
+      o.lemb10 = o.etapa; await onbSalvar(env, o);
+      if (!(await travaLonga(env, 'onb10:' + ultimos8(o.num) + ':' + o.etapa, 20 * 3600000))) continue; // v541: vários servidores rodavam a rotina juntos e o cliente recebia o lembrete 3 vezes
+      await enviar(env, o.num, txt).catch(() => {});
       continue;
     }
-    if (o && o.etapa === 'pdf' && o.pdfPedidoEm && Date.now() - o.pdfPedidoEm > 20 * 60000) { if (o.orc.orcNum) await env.HR_KV.delete('onb:pdf:' + o.orc.orcNum); if (o.orc.qId) await env.HR_KV.delete('onb:pdf:id' + o.orc.qId); await onbContrato(env, o); await pontoAvisarDono(env, `📄 O app não refez o PDF de ${o.nome} (fechado?). Mandei o contrato e segui.`).catch(() => {}); }
-    if (o && o.etapa === 'dados' && o.pediuEm && Date.now() - o.pediuEm > 24 * 3600000 && !o.lembrou) { o.lembrou = 1; await onbSalvar(env, o); if (await janela24h(env, o.num)) await enviar(env, o.num, `${nomeDeTratamento(o.nome) ? nomeDeTratamento(o.nome) + ', p' : 'P'}assando para lembrar: ${ONB_PEDE.charAt(0).toLowerCase() + ONB_PEDE.slice(1)}`).catch(() => {}); }
+    if (o && o.etapa === 'pdf' && o.pdfPedidoEm && Date.now() - o.pdfPedidoEm > 20 * 60000 && await travaLonga(env, 'onbpdf:' + ultimos8(o.num) + ':' + o.pdfPedidoEm, 6 * 3600000)) { /* v541: contrato uma vez só */ if (o.orc.orcNum) await env.HR_KV.delete('onb:pdf:' + o.orc.orcNum); if (o.orc.qId) await env.HR_KV.delete('onb:pdf:id' + o.orc.qId); await onbContrato(env, o); await pontoAvisarDono(env, `📄 O app não refez o PDF de ${o.nome} (fechado?). Mandei o contrato e segui.`).catch(() => {}); }
+    if (o && o.etapa === 'dados' && o.pediuEm && Date.now() - o.pediuEm > 24 * 3600000 && !o.lembrou) { o.lembrou = 1; await onbSalvar(env, o); if (await travaLonga(env, 'onb24:' + ultimos8(o.num), 3 * 86400000) && await janela24h(env, o.num)) await enviar(env, o.num, `${nomeDeTratamento(o.nome) ? nomeDeTratamento(o.nome) + ', p' : 'P'}assando para lembrar: ${ONB_PEDE.charAt(0).toLowerCase() + ONB_PEDE.slice(1)}`).catch(() => {}); }
   }
 }
 // ── contrato ──
