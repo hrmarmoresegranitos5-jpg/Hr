@@ -366,6 +366,7 @@
     return { x0: Math.min.apply(0, xs), x1: Math.max.apply(0, xs), y0: Math.min.apply(0, ys), y1: Math.max.apply(0, ys) };
   }
   function bboxPeca(pc) {
+    if (ehSoleira(pc) && !MINI) return { w: Math.max(5, num(pc.A)), h: Math.max(2, num(pc.p)), mL: 16, mR: 300, mT: 48, mB: 58 }; // v559: vista de cima + perfil ao lado
     if (oblq(pc)) { var b = bboxOb(pc); return { w: b.x1 - b.x0, h: b.y1 - b.y0, mL: 110, mR: 110, mT: pc.reb && pc.reb.on && pc.tipo !== 'prateleira' ? 135 : 78, mB: (pc.tipo === 'L' ? 78 : 30) + 40 }; }
     var A = Math.max(5, num(pc.A)), H = Math.max(5, num(pc.H));
     return pc.tipo === 'nicho' ? { w: A + 2 * nOut(pc), h: H + 2 * nOut(pc), mL: 80, mR: 30, mT: 70, mB: 90 } : { w: A, h: H, mL: 30, mR: 80, mT: 20, mB: 100 };
@@ -522,6 +523,97 @@
     }
     return h;
   }
+  // ── v559: SOLEIRA / PEITORIL / FILETE — ficha própria: vista de cima na cor da pedra, linhas finas,
+  // cotas com setas, a lateral com acabamento em dourado e o perfil (corte) ao lado ──
+  function solNorm(pc) { // a soleira escrita vinha como "placa" (vista de frente): vira peça deitada, comprimento × largura
+    if (pc && pc.tipo === 'placa' && (pc.amb === 'soleira' || /soleira|peitoril|filete/.test(semAc(pc.nome)))) { var a = num(pc.A), b = num(pc.H); pc.tipo = 'prateleira'; pc.amb = 'soleira'; pc.A = Math.max(a, b) || 90; pc.p = Math.min(a, b) || 15; pc.saia = ehPeitoril(pc) ? pc.saia : 'nenhuma'; pc.frF = pc.frE = pc.frD = false; }
+    return pc;
+  }
+  function ehSoleira(pc) { return !!pc && pc.tipo === 'prateleira' && (pc.amb === 'soleira' || /soleira|peitoril|filete/.test(semAc(pc.nome))); }
+  function ehPeitoril(pc) { return /peitor/.test(semAc(pc.nome)); }
+  function ladosAcab(pc) { if (Array.isArray(pc.acabLados)) return pc.acabLados; return pc.polido && pc.polido.length ? pc.polido : ['fr']; } // padrão: 1 lateral comprida (frente)
+  var ACABS = [['reto', 'Reto polido'], ['boleado', 'Boleado'], ['chanfrado', 'Chanfrado']];
+  function acabNome(pc) { return { boleado: 'boleado polido', chanfrado: 'chanfrado polido' }[pc.acabTipo] || 'reto polido'; }
+  function ladosTxt(L) {
+    if (!L.length) return 'sem lateral com acabamento';
+    var nm = { fr: 'frente', fd: 'fundo', esq: 'cabeça esquerda', dir: 'cabeça direita' }, comp = L.filter(function (k) { return k === 'fr' || k === 'fd'; }).length, curt = L.length - comp, p = [];
+    if (comp) p.push(comp + (comp > 1 ? ' laterais compridas' : ' lateral comprida')); if (curt) p.push(curt + (curt > 1 ? ' cabeças' : ' cabeça'));
+    return p.join(' e ') + ' (' + L.map(function (k) { return nm[k]; }).join(', ') + ')';
+  }
+  function texturaPedra(id) { // granito: pintinhas claras e escuras sobre a cor da pedra
+    var sd = 11, rnd = function () { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; }, h = '<pattern id="' + id + '" width="52" height="52" patternUnits="userSpaceOnUse"><rect width="52" height="52" fill="' + TOM.top + '"/>';
+    for (var i = 0; i < 95; i++) { var r = rnd(), cor = r < 0.42 ? TOM.side : r < 0.72 ? TOM.front : '#ffffff', op = r < 0.42 ? 0.5 : r < 0.72 ? 0.55 : 0.6; h += '<circle cx="' + (rnd() * 52).toFixed(1) + '" cy="' + (rnd() * 52).toFixed(1) + '" r="' + (0.45 + rnd() * 1.45).toFixed(2) + '" fill="' + cor + '" fill-opacity="' + op + '"/>'; }
+    return h + '</pattern>';
+  }
+  function cotaSeta(a, b, n, d, t, fs, key) { // linha fina com setas nas pontas e o número em cima
+    if (MINI) return '';
+    var ln = 'stroke="#76767d" stroke-width="1.1"', o1 = [a[0] + n[0] * d, a[1] + n[1] * d], o2 = [b[0] + n[0] * d, b[1] + n[1] * d], h = '';
+    [[a, o1], [b, o2]].forEach(function (q) { h += '<line x1="' + (q[0][0] + n[0] * 4).toFixed(1) + '" y1="' + (q[0][1] + n[1] * 4).toFixed(1) + '" x2="' + (q[1][0] + n[0] * 6).toFixed(1) + '" y2="' + (q[1][1] + n[1] * 6).toFixed(1) + '" ' + ln + '/>'; });
+    var vx = o2[0] - o1[0], vy = o2[1] - o1[1], L0 = Math.hypot(vx, vy) || 1, u = [vx / L0, vy / L0], k = Math.min(9, L0 / 3), w = Math.min(3.2, k / 2.6);
+    h += '<line x1="' + o1[0].toFixed(1) + '" y1="' + o1[1].toFixed(1) + '" x2="' + o2[0].toFixed(1) + '" y2="' + o2[1].toFixed(1) + '" ' + ln + '/>';
+    var seta = function (p, sg) { return poly([p, [p[0] + sg * u[0] * k - u[1] * w, p[1] + sg * u[1] * k + u[0] * w], [p[0] + sg * u[0] * k + u[1] * w, p[1] + sg * u[1] * k - u[0] * w]], 'fill="#55555b"'); };
+    h += seta(o1, 1) + seta(o2, -1);
+    var mx = (o1[0] + o2[0]) / 2, my = (o1[1] + o2[1]) / 2;
+    if (Math.abs(u[0]) > 0.5) return h + dimTxt(mx, n[1] > 0 ? my + fs + 4 : my - 7, t, fs, 'middle', key);
+    return h + dimTxt(mx + n[0] * 9, my + fs * 0.36, t, fs, n[0] > 0 ? 'start' : 'end', key);
+  }
+  function soleiraSvg(pc, s, x0, y0, idx, rot) {
+    var A = Math.max(5, num(pc.A)), P = Math.max(2, num(pc.p)), W0 = A * s, H0 = P * s, it = INTER && idx >= 0, L = ladosAcab(pc), OURO = '#C9A84C', OURO2 = '#7a5f1c', h = '';
+    var tem = function (k) { return L.indexOf(k) >= 0; }, R = function (x, y, w, hh, ex) { return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" ' + ex + '/>'; };
+    var ln = function (a, b, ex) { return '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '" ' + ex + '/>'; };
+    var idT = CLP + 't' + (++nClip), idB = CLP + 'b' + (++nClip), idH = CLP + 'h' + (++nClip), idC = CLP + 'c' + (++nClip);
+    h += '<defs>' + texturaPedra(idT) + '<linearGradient id="' + idB + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".07"/></linearGradient>'
+      + '<pattern id="' + idH + '" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="' + TOM.line + '" stroke-width=".9" stroke-opacity=".38"/></pattern></defs>';
+    if (it) { st.lay[idx] = { s: s }; h += '<g data-pcsel="' + idx + '">' + R(x0 - 24, y0 - 50, W0 + 300, H0 + 110, 'rx="18" fill="#fff" fill-opacity="0"' + (st.sel === idx && st.d.pecas.length > 1 ? ' stroke="#c9a84c" stroke-width="3" stroke-dasharray="12 8"' : '')); }
+    // a pedra vista de cima: sombra leve, cor + textura, brilho e contorno fino
+    h += R(x0 + 2, y0 + 4, W0, H0, 'rx="1.5" fill="#000" fill-opacity=".09"');
+    h += R(x0, y0, W0, H0, 'fill="url(#' + idT + ')"') + R(x0, y0, W0, H0, 'fill="url(#' + idB + ')" stroke="' + TOM.line + '" stroke-width="1.5"');
+    // laterais com acabamento: faixa dourada com um fio de brilho
+    var E = { fr: [[x0, y0 + H0], [x0 + W0, y0 + H0], [0, -1]], fd: [[x0, y0], [x0 + W0, y0], [0, 1]], esq: [[x0, y0], [x0, y0 + H0], [1, 0]], dir: [[x0 + W0, y0], [x0 + W0, y0 + H0], [-1, 0]] };
+    L.forEach(function (k) { var e = E[k]; if (!e) return; h += ln(e[0], e[1], 'stroke="' + OURO + '" stroke-width="5.5" stroke-linecap="square"') + ln([e[0][0] + e[2][0] * 3.6, e[0][1] + e[2][1] * 3.6], [e[1][0] + e[2][0] * 3.6, e[1][1] + e[2][1] * 3.6], 'stroke="#fff6d6" stroke-width="1" stroke-opacity=".9"'); });
+    // marca do corte A (onde é tirado o perfil)
+    if (W0 > 140 && !MINI) { var xs = x0 + W0 * 0.86, ya = y0 - 12, yb = y0 + H0 + 14, tri = function (y, sg) { return poly([[xs, y], [xs - 9, y - 4.5 * sg], [xs - 9, y + 4.5 * sg]], 'fill="#55555b"') + '<text x="' + (xs + 5).toFixed(1) + '" y="' + (y + 4.5).toFixed(1) + '" font-size="12.5" font-weight="800" fill="#55555b">A</text>'; };
+      h += ln([xs, ya], [xs, yb], 'stroke="#55555b" stroke-width="1" stroke-dasharray="9 4 2 4"') + tri(ya, 1) + tri(yb, -1); }
+    // cotas
+    var fs = Math.max(20, Math.min(28, s * 4.4));
+    h += cotaSeta([x0, y0], [x0 + W0, y0], [0, -1], tem('fd') ? 30 : 26, f1(A), fs, it && idx + '|A');
+    var dP = tem('dir') ? 26 : 22; h += cotaSeta([x0 + W0, y0], [x0 + W0, y0 + H0], [1, 0], dP, f1(P), fs * 0.86, it && idx + '|p');
+    // legenda do acabamento logo abaixo
+    if (!MINI) { var an = acabNome(pc), nmL = { fr: 'frente', fd: 'fundo', esq: 'cabeça esq.', dir: 'cabeça dir.' }, lg = L.length ? an.charAt(0).toUpperCase() + an.slice(1) + ' na ' + L.map(function (k) { return nmL[k]; }).join(' + ') : 'Sem lateral com acabamento', ly = y0 + H0 + 46, lx = x0;
+      if (rot) { var pw = rot.t.length * 9.4 + (rot.varias ? 48 : 26); h += R(x0, ly - 21, pw, 28, 'rx="14" fill="#1f1d19"');
+        if (rot.varias) h += '<circle cx="' + (x0 + 15).toFixed(1) + '" cy="' + (ly - 7).toFixed(1) + '" r="9.5" fill="' + OURO + '"/><text x="' + (x0 + 15).toFixed(1) + '" y="' + (ly - 2.5).toFixed(1) + '" font-size="12.5" font-weight="800" text-anchor="middle" fill="#1f1d19">' + rot.n + '</text>';
+        h += '<text x="' + (x0 + (rot.varias ? 31 : 13)).toFixed(1) + '" y="' + (ly - 1.5).toFixed(1) + '" font-size="15.5" font-weight="700" fill="#f4efe2" letter-spacing=".4">' + esc(rot.t) + '</text>'; lx = x0 + pw + 14; }
+      if (L.length) h += R(lx, ly - 10, 22, 5.5, 'rx="2" fill="' + OURO + '"');
+      h += '<text x="' + (lx + (L.length ? 30 : 0)).toFixed(1) + '" y="' + (ly - 2).toFixed(1) + '" font-size="15" font-weight="700" fill="' + (L.length ? OURO2 : '#8b877e') + '" letter-spacing=".3">' + esc(lg) + '</text>'; }
+    // perfil (corte A): a seção da pedra com a ponta acabada em dourado
+    if (!MINI) {
+      var cw = 190, cx0 = x0 + W0 + dP + 74, k2 = Math.min(150 / P, 11), sw2 = P * k2, tz = Math.max(22, 2 * k2), dh = ehPeitoril(pc) && temSaia(pc) ? Math.min(54, num(pc.saiaAlt) * k2) : 0;
+      var ch2 = 62 + tz + dh + 40, cy0 = Math.max(y0 - 48, y0 + H0 / 2 - ch2 / 2), sx = cx0 + (cw - sw2) / 2, sy = cy0 + 50;
+      var fimD = tem('fr') || (!tem('fd') && L.length > 0), fimE = tem('fd'), tp = pc.acabTipo || 'reto', rb = tz / 2, cf = tz * 0.38;
+      var ponta = function (lado) { // contorno do topo e da cabeça de um lado (x da cabeça), do topo até embaixo
+        var x = lado > 0 ? sx + sw2 : sx, ac = lado > 0 ? fimD : fimE, yB = sy + tz + (lado > 0 ? dh : 0);
+        if (!ac || tp === 'reto') return { p: [[x, sy], [x, yB]], d: 'L' + x.toFixed(1) + ' ' + sy.toFixed(1) + ' L' + x.toFixed(1) + ' ' + yB.toFixed(1) };
+        if (tp === 'chanfrado') { var xi = x - lado * cf; return { d: 'L' + xi.toFixed(1) + ' ' + sy.toFixed(1) + ' L' + x.toFixed(1) + ' ' + (sy + cf).toFixed(1) + ' L' + x.toFixed(1) + ' ' + yB.toFixed(1), g: 'M' + xi.toFixed(1) + ' ' + sy.toFixed(1) + ' L' + x.toFixed(1) + ' ' + (sy + cf).toFixed(1) + ' L' + x.toFixed(1) + ' ' + yB.toFixed(1) }; }
+        var xr = x - lado * rb; return { d: 'L' + xr.toFixed(1) + ' ' + sy.toFixed(1) + ' A' + rb.toFixed(1) + ' ' + rb.toFixed(1) + ' 0 0 ' + (lado > 0 ? 1 : 0) + ' ' + xr.toFixed(1) + ' ' + (sy + tz).toFixed(1) + (dh && lado > 0 ? ' L' + x.toFixed(1) + ' ' + (sy + tz).toFixed(1) + ' L' + x.toFixed(1) + ' ' + yB.toFixed(1) : ''), g: 'M' + xr.toFixed(1) + ' ' + sy.toFixed(1) + ' A' + rb.toFixed(1) + ' ' + rb.toFixed(1) + ' 0 0 ' + (lado > 0 ? 1 : 0) + ' ' + xr.toFixed(1) + ' ' + (sy + tz).toFixed(1) };
+      };
+      var pd = ponta(1), pe = ponta(-1), xE = sx, xD = sx + sw2;
+      var path = 'M' + (fimE && tp !== 'reto' ? (tp === 'chanfrado' ? xE + cf : xE + rb) : xE).toFixed(1) + ' ' + sy.toFixed(1) + ' ' + pd.d
+        + (dh ? ' L' + (xD - tz).toFixed(1) + ' ' + (sy + tz + dh).toFixed(1) + ' L' + (xD - tz).toFixed(1) + ' ' + (sy + tz).toFixed(1) : '') + ' L' + (fimE && tp === 'boleado' ? xE + rb : xE).toFixed(1) + ' ' + (sy + tz).toFixed(1)
+        + (fimE && tp === 'boleado' ? ' A' + rb.toFixed(1) + ' ' + rb.toFixed(1) + ' 0 0 1 ' + (xE + rb).toFixed(1) + ' ' + sy.toFixed(1) : fimE && tp === 'chanfrado' ? ' L' + xE.toFixed(1) + ' ' + (sy + cf).toFixed(1) : '') + ' Z';
+      h += R(cx0, cy0, cw, ch2, 'rx="10" fill="#fbfaf6" stroke="#e3e0d8" stroke-width="1.2"');
+      h += '<text x="' + (cx0 + 14).toFixed(1) + '" y="' + (cy0 + 22).toFixed(1) + '" font-size="11.5" font-weight="800" fill="#8b877e" letter-spacing="1.6">PERFIL · CORTE A</text>';
+      h += '<path d="' + path + '" fill="url(#' + idT + ')"/><path d="' + path + '" fill="url(#' + idH + ')" stroke="' + TOM.line + '" stroke-width="1.3" stroke-linejoin="round"/>';
+      var gold = function (pp, lado) { var x = lado > 0 ? xD : xE, yB = sy + tz + (lado > 0 ? dh : 0); return '<path d="' + (pp.g || ('M' + x.toFixed(1) + ' ' + sy.toFixed(1) + ' L' + x.toFixed(1) + ' ' + yB.toFixed(1))) + (pp.g && lado > 0 && dh ? ' L' + x.toFixed(1) + ' ' + yB.toFixed(1) : '') + '" fill="none" stroke="' + OURO + '" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>'; };
+      if (fimD) h += gold(pd, 1); if (fimE) h += gold(pe, -1);
+      h += cotaSeta([sx, sy + tz + dh], [xD, sy + tz + dh], [0, 1], 10, f1(P), 15, null);
+      h += cotaSeta([xE, sy], [xE, sy + tz], [-1, 0], 9, '2', 14, null);
+      if (dh) h += cotaSeta([xD, sy + tz], [xD, sy + tz + dh], [1, 0], 8, f1(num(pc.saiaAlt)), 13, null);
+      if (fimD || fimE) h += '<text x="' + (fimD ? xD : xE).toFixed(1) + '" y="' + (sy - 9).toFixed(1) + '" font-size="12.5" font-weight="800" fill="' + OURO2 + '" text-anchor="' + (fimD ? 'end' : 'start') + '">' + esc(acabNome(pc)) + '</text>';
+      h += '<text x="' + (fimD ? xD : xE).toFixed(1) + '" y="' + (sy + tz + dh + 46).toFixed(1) + '" font-size="11" fill="#8b877e" text-anchor="' + (fimD ? 'end' : 'start') + '">' + (fimE && !fimD ? 'fundo' : 'frente') + ' ▸</text>';
+    }
+    if (it) h += '</g>';
+    return h;
+  }
   function nOut(pc) { var m = num(pc.mold, 0); return m > 0 ? m : 2; } // v33: medidas de DENTRO A DENTRO (como no orçamento): a moldura fica em volta do vão; sem moldura, aparece a caixa de 2 cm
   function frenteSvg(pc, s, x0, y0, idx) { // nicho e placas: vista de frente
     var it = INTER && idx >= 0, A = Math.max(5, num(pc.A)), H = Math.max(5, num(pc.H)), sw = MINI ? 4 : Math.max(2.6, Math.min(4.6, s * 0.95)), h = '', stF = 'fill="' + TOM.top + '" stroke="' + TOM.line + '" stroke-width="' + sw + '"';
@@ -659,6 +751,7 @@
       var nTo = R.filter(function (r) { return r.t === 'furo'; }).length; if (nTo && !(cb && cb.apoio)) n.push(nTo + (nTo > 1 ? ' furos' : ' furo') + ' de torneira atrás da cuba'); else if (nTo > 1) n.push(nTo + ' furos de torneira');
       if (num(pc.emX) > 0) n.push('Emenda a ' + f1(num(pc.emX)) + ' do canto esquerdo');
       if (ck) n.push('Cooktop ' + f1(ck.x1 - ck.x0) + 'x' + f1(ck.y1 - ck.y0) + ', centro a ' + f1(ck.cx) + ' do canto esquerdo');
+      if (ehSoleira(pc)) { var la = ladosAcab(pc); n.push(la.length ? 'Acabamento ' + acabNome(pc) + ': ' + ladosTxt(la) : 'Sem lateral com acabamento'); }
       if (pc.saia === 'slim') n.push('Acabamento slim (2 cm, só a espessura da pedra)');
       if (temSaia(pc)) n.push('Sainha ' + ({ reta: 'reta', slim: 'slim', '45': 'em 45°', boleada: 'boleada' }[pc.saia]) + ' de ' + f1(num(pc.saiaAlt)) + 'cm');
       if (num(pc.fr) > 0 && (pc.frF || pc.frE || pc.frD) && pc.tipo !== 'prateleira') n.push('Frontão de ' + f1(num(pc.fr)) + 'cm');
@@ -676,7 +769,7 @@
   function layout(ps, x0, y0, W, H) {
     var bbs = ps.map(bboxPeca), best = null;
     [1, 2, 3].forEach(function (cols) {
-      if (cols > ps.length) return;
+      if (cols > ps.length) return; if (cols > 1 && ps.length <= 4 && ps.some(ehSoleira)) return; // v559: soleira ocupa a linha toda (perfil ao lado)
       var rows = []; for (var i = 0; i < ps.length; i += cols) rows.push(bbs.slice(i, i + cols).map(function (b, k) { return i + k; }));
       var sH = H - rows.reduce(function (t, r) { return t + Math.max.apply(0, r.map(function (i) { return bbs[i].mT + bbs[i].mB; })) + 16; }, 0), hcm = rows.reduce(function (t, r) { return t + Math.max.apply(0, r.map(function (i) { return bbs[i].h; })); }, 0);
       var s = sH / Math.max(1, hcm);
@@ -779,12 +872,12 @@
       LC.slice(0, 24).forEach(function (x, i) { var col = i < lcRows ? 0 : 1, row = col ? i - lcRows : i, xx = M + 18 + col * (W / 2), yy = yl + 56 + row * 25;
         h += T(xx, yy, x.q + '×', 16, 'start', OURO, ' font-weight="800"') + T(xx + 36, yy, String(x.nome).replace(/^Nicho – /, '').slice(0, 34), 16, 'start', ESC) + T(xx + W / 2 - 40, yy, f1(x.c) + ' × ' + f1(x.l), 16, 'end', ESC, ' font-weight="700"'); }); }
     // desenho
-    var ps = (d.pecas || []).filter(function (pc) { return pc; });
+    var ps = (d.pecas || []).filter(function (pc) { return pc; }); ps.forEach(solNorm);
     if (ps.length) {
       var ay = y0 + 14, aH = (lcH ? yl - 10 : OS ? yTopo - 10 : notH ? yn - 10 : yf - 14) - ay, Lay = layout(ps, M + 10, ay, W - 20, aH);
       ps.forEach(function (pc, i) {
-        var o = Lay[i], b = bboxPeca(pc); h += '<g filter="url(#sombra)">' + (oblq(pc) ? pecaSvg(pc, o.s, o.x, o.y, i) : frenteSvg(pc, o.s, o.x, o.y, i)) + '</g>';
-        if (!MINI) { var cx = o.x + b.w * o.s / 2, ty = o.y + b.h * o.s + b.mB - 12, tt = nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : ''), tw = tt.length * 10.5 + (varias ? 56 : 30);
+        var o = Lay[i], b = bboxPeca(pc); h += ehSoleira(pc) ? '<g>' + soleiraSvg(pc, o.s, o.x, o.y, i, { n: i + 1, varias: varias, t: nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : '') }) + '</g>' : '<g filter="url(#sombra)">' + (oblq(pc) ? pecaSvg(pc, o.s, o.x, o.y, i) : frenteSvg(pc, o.s, o.x, o.y, i)) + '</g>';
+        if (!MINI && !ehSoleira(pc)) { var cx = o.x + b.w * o.s / 2, ty = o.y + b.h * o.s + b.mB - 12, tt = nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : ''), tw = tt.length * 10.5 + (varias ? 56 : 30);
           h += '<rect x="' + (cx - tw / 2).toFixed(1) + '" y="' + (ty - 21).toFixed(1) + '" width="' + tw.toFixed(1) + '" height="30" rx="15" fill="' + ESC + '"/>';
           if (varias) h += '<circle cx="' + (cx - tw / 2 + 15).toFixed(1) + '" cy="' + (ty - 6).toFixed(1) + '" r="10" fill="' + OURO + '"/>' + T(cx - tw / 2 + 15, ty - 1.5, String(i + 1), 13, 'middle', ESC, ' font-weight="800"');
           h += T(cx + (varias ? 12 : 0), ty, tt, 16.5, 'middle', '#f4efe2', ' font-weight="700" letter-spacing=".5"'); }
@@ -952,7 +1045,7 @@
       if (obs.length) pc.obs = obs.join(', ');
       out.push(pc);
     });
-    out.forEach(function (pc) { if (pc._resto) { pc.obs = (pc.obs ? pc.obs + ', ' : '') + pc._resto.join(', '); delete pc._resto; } });
+    out.forEach(function (pc) { if (pc._resto) { pc.obs = (pc.obs ? pc.obs + ', ' : '') + pc._resto.join(', '); delete pc._resto; } solNorm(pc); });
     return out;
   }
   function entendi(pc) {
@@ -1059,7 +1152,7 @@
       var lav = /lavat|banheir|lavabo/.test(t) || sv.indexOf('cuba_lav') >= 0;
       var tampos = pcs.filter(function (p) { return (p.tipo === 'bancada' || p.tipo === 'tampo' || !p.tipo) && Math.min(p.comp, p.larg) >= 25; }).sort(function (a, b) { return b.comp * b.larg - a.comp * a.larg; });
       var fr = pcs.filter(function (p) { return p.tipo === 'frontao'; })[0], temSaiaP = pcs.some(function (p) { return p.tipo === 'saia'; });
-      if (/soleira|peitoril|filete|rodape|degrau/.test(t) || !tampos.length) { pcs.forEach(function (p) { var q = novaPeca('prateleira'); q.nome = /soleira/.test(t) ? 'Soleira' : /peitoril/.test(t) ? 'Peitoril' : (p.rot || 'Peça'); q.A = Math.max(p.comp, p.larg); q.p = Math.min(p.comp, p.larg); q.qtd = p.qtd; q.saia = 'nenhuma'; out.push(q); }); return; }
+      if (/soleira|peitoril|filete|rodape|degrau/.test(t) || !tampos.length) { pcs.forEach(function (p) { var q = novaPeca('prateleira'); q.nome = /soleira/.test(t) ? 'Soleira' : /peitoril/.test(t) ? 'Peitoril' : (p.rot || 'Peça'); q.A = Math.max(p.comp, p.larg); q.p = Math.min(p.comp, p.larg); q.qtd = p.qtd; q.saia = 'nenhuma'; if (/soleira|peitoril|filete/.test(t)) q.amb = 'soleira'; try { if (p.bordas) q.polido = ['fr', 'fd', 'esq', 'dir'].filter(function (k) { var b = p.bordas[k]; return b && (b === 'acabamento' || b.tipo === 'acabamento'); }); if (p.acab) q.acabTipo = /bole/.test(semAc(p.acab)) ? 'boleado' : /chanf/.test(semAc(p.acab)) ? 'chanfrado' : 'reto'; } catch (e) {} out.push(q); }); return; }
       var m = tampos[0], L = !lav && tampos.length >= 2 && /cozinha|pia|bancada|gourmet/.test(t), pc = novaPeca(lav ? 'lavatorio' : L ? 'L' : 'bancada');
       pc.A = Math.max(m.comp, m.larg); pc.p = Math.min(m.comp, m.larg); pc.qtd = m.qtd || 1;
       if (L) { var b = tampos[1]; pc.B = Math.max(b.comp, b.larg); pc.pB = Math.min(b.comp, b.larg); pc.Bv = 2; }
@@ -1166,10 +1259,15 @@
     if (oblq(pc)) {
       if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>' + chips('perna', pc.perna, [['esq', '⌙ Perna à esquerda'], ['dir', '⌐ Perna à direita']]);
       else h += '<div class="des-g">' + campo('A', 'Comprimento', pc.A, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>';
+      if (ehSoleira(pc)) { var la2 = ladosAcab(pc);
+        h += '<span class="des-l" style="margin-top:10px">Acabamento da lateral</span>' + chips('acabTipo', pc.acabTipo || 'reto', ACABS);
+        h += '<span class="des-l" style="margin-top:8px">Quais laterais têm acabamento</span><div class="des-ch">' + [['fr', 'Frente (comprida)'], ['fd', 'Fundo (comprida)'], ['esq', 'Cabeça esq.'], ['dir', 'Cabeça dir.']].map(function (o) { var on = la2.indexOf(o[0]) >= 0; return '<button type="button" data-acl="' + o[0] + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + o[1] + '</button>'; }).join('') + '</div>';
+        if (ehPeitoril(pc)) h += '<span class="des-l" style="margin-top:10px">Sainha / pingadeira na frente</span>' + chips('saia', pc.saia, SAIAS);
+      } else
       h += '<span class="des-l" style="margin-top:10px">Acabamento</span>' + chips('saia', pc.saia, SAIAS);
-      if (pc.saia === 'slim') h += '<div class="des-dica">Slim: só a espessura da pedra (2 cm), sem sainha.</div>';
+      if (ehSoleira(pc) && !ehPeitoril(pc)) {} else if (pc.saia === 'slim') h += '<div class="des-dica">Slim: só a espessura da pedra (2 cm), sem sainha.</div>';
       else if (pc.saia !== 'nenhuma') h += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('saiaAlt', 'Altura da sainha', pc.saiaAlt, true) + '<div class="des-dica" style="align-self:end">' + (pc.saia === '45' ? 'Padrão da 45°: 6 cm' : 'Pode mudar a altura') + '</div></div>';
-      if (pc.saia !== 'nenhuma' && pc.saia !== 'slim') h += '<span class="des-l" style="margin-top:8px">Sainha em quais bordas</span><div class="des-ch">' + ['F', 'E', 'D'].map(function (l) { var on = ladoSaia(pc, l); return '<button type="button" data-lado="' + l + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + { F: 'Frente', E: 'Lado esquerdo', D: 'Lado direito' }[l] + '</button>'; }).join('') + '</div>';
+      if ((!ehSoleira(pc) || ehPeitoril(pc)) && pc.saia !== 'nenhuma' && pc.saia !== 'slim') h += '<span class="des-l" style="margin-top:8px">Sainha em quais bordas</span><div class="des-ch">' + ['F', 'E', 'D'].map(function (l) { var on = ladoSaia(pc, l); return '<button type="button" data-lado="' + l + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + { F: 'Frente', E: 'Lado esquerdo', D: 'Lado direito' }[l] + '</button>'; }).join('') + '</div>';
       if (pc.tipo !== 'prateleira') {
         var c = pc.cuba || {}, tem = c.tipo && c.tipo !== 'nenhuma', am = ambDe(pc);
         h += '<span class="des-l" style="margin-top:10px">Ambiente</span>' + chips('amb', am, pc.tipo === 'L' ? [['cozinha', '🍳 Cozinha']] : [['cozinha', '🍳 Pia de cozinha'], ['balcao', 'Balcão / ilha'], ['banheiro', '🚿 Lavatório']]);
@@ -1419,6 +1517,7 @@
     el.addEventListener('input', function (e) { var t = e.target.closest('[data-f]'); if (!t || st.tela !== 'editor') return; lerCampo(t); if (t.getAttribute('data-f') === 'texto' && !pcDe(t)) { var np = interpretar(t.value); if (np.length || !t.value.trim()) st.d.pecas = np; var en = document.getElementById('desEnt'); if (en) en.innerHTML = entendiHtml(); desenharCv(); return; } desenharCv(); clearTimeout(st.tm); st.tm = setTimeout(function () { var pc = pcDe(t), sel = t.closest('.des-selpc'); if (pc && sel) { sel.querySelectorAll('.des-av').forEach(function (x) { x.remove(); }); avisos(pc).forEach(function (x) { var dv = document.createElement('div'); dv.className = 'des-av'; dv.textContent = '⚠️ ' + x; sel.appendChild(dv); }); var tb = sel.querySelector('.des-tabs .on'); if (tb) tb.textContent = (st.d.pecas.indexOf(pc) + 1) + '. ' + nomePeca(pc); return; } if (pc) { var hd = document.querySelector('[data-pc="' + st.d.pecas.indexOf(pc) + '"] .des-pc-h[data-abrepc]'); if (hd) { var tmp = document.createElement('div'); tmp.innerHTML = painelPeca(pc, st.d.pecas.indexOf(pc)); var nh = tmp.querySelector('.des-pc-h'); hd.innerHTML = nh.innerHTML; var sec = hd.parentNode; sec.querySelectorAll('.des-av').forEach(function (a) { a.remove(); }); var rb2 = sec.querySelector('[data-dup]'); if (!rb2) return; var ref = rb2.parentNode; tmp.querySelectorAll('.des-av').forEach(function (a) { sec.insertBefore(a, ref); }); } } }, 500); });
     el.addEventListener('click', function (e) {
       var d = st.d, a = e.target.closest('[data-acao]'), ch = e.target.closest('[data-ch]'), tg = e.target.closest('[data-tg]'), ad = e.target.closest('[data-addpc]'), rm = e.target.closest('[data-rmpc]'), dp = e.target.closest('[data-dup]'), ap = e.target.closest('[data-abrepc]'), ab = e.target.closest('[data-abre]');
+      var acl = e.target.closest('[data-acl]'); if (acl) { var pa = pcDe(acl), ka = acl.getAttribute('data-acl'), La = ladosAcab(pa).slice(), ia = La.indexOf(ka); if (ia >= 0) La.splice(ia, 1); else La.push(ka); pa.acabLados = La; desenharCv(); atualizarPainel(); return; }
       var ld = e.target.closest('[data-lado]'); if (ld) { var pl0 = pcDe(ld), lk = ld.getAttribute('data-lado'); pl0['b' + lk] = !ladoSaia(pl0, lk); desenharCv(); atualizarPainel(); return; }
       var vf = e.target.closest('[data-vistaf]'); if (vf) { st.d.vista = vf.getAttribute('data-vistaf'); desenharCv(); atualizarPainel(); return; }
       var gp = e.target.closest('[data-grp]'); if (gp) { st.grp = gp.getAttribute('data-grp'); atualizarPainel(); return; }
