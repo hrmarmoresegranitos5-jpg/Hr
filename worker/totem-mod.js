@@ -28,7 +28,7 @@ async function totemComandoDono(env, from, msg) {
   if (!(/\btotem\b/.test(n) || /\bcontrole d[ae] (tv|televisao)\b/.test(n)) || n.length > 80) return false;
   if (/\b(novo|trocar|troca|outro) link\b/.test(n)) { await enviar(env, from, `Link novo do controle da TV (o antigo parou de funcionar):\n${await totemLink(env, true)}\n\nAbra no tablet, no Chrome, e toque em ⋮ → "Adicionar à tela inicial" → Instalar.`); return true; }
   if (/\b(link|abrir|abre|endereco|status|ligado|como esta)\b/.test(n)) {
-    await enviar(env, from, `📺 *Tablet do balcão*\nApp no modo balcão (orçamento, histórico e controle da TV): https://hrmarmoresegranitos5-jpg.github.io/Hr/?balcao=1\nEntre com a conta Google da HR para sincronizar.\n\nSó o controle da TV:\n${await totemLink(env)}\n\n${await totemStatusTxt(env)}\n\nNo tablet: abra o link no Chrome → ⋮ → "Adicionar à tela inicial" → Instalar, e abra pelo ícone. Para trocar o link: "novo link do totem".`);
+    await enviar(env, from, `📺 *Tablet do balcão*\nApp no modo balcão (orçamento, histórico e controle da TV): https://app.hrmarmoresegranitos.com.br/?balcao=1\nEntre com a conta Google da HR para sincronizar.\n\nSó o controle da TV:\n${await totemLink(env)}\n\n${await totemStatusTxt(env)}\n\nNo tablet: abra o link no Chrome → ⋮ → "Adicionar à tela inicial" → Instalar, e abra pelo ícone. Para trocar o link: "novo link do totem".`);
     return true;
   }
   return false;
@@ -201,7 +201,7 @@ async function totemArquivo(env, req) {
 async function telaVidServir(req, env, url) {
   const nome = url.pathname.slice('/tela/vid/'.length).replace(/[^a-z0-9\-.]/gi, '');
   if (!/^[a-z0-9-]+\.mp4$/i.test(nome)) return new Response('Vídeo inválido', { status: 404 });
-  const base = String(env.VIDEOS_URL || 'https://raw.githubusercontent.com/hrmarmoresegranitos5-jpg/Hr/main/videos/').replace(/\/?$/, '/');
+  const base = String(env.VIDEOS_URL || 'https://app.hrmarmoresegranitos.com.br/videos/').replace(/\/?$/, '/');
   const h = {}; const rg = req.headers.get('range'); if (rg) h.Range = rg;
   const r = await fetch(base + nome, { headers: h, cf: { cacheTtl: 86400, cacheEverything: true } });
   if (!r.ok && r.status !== 206) return new Response('Vídeo não encontrado', { status: 404 });

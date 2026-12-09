@@ -15701,8 +15701,8 @@ function _catalogoUrl(){
   var repo=_ghRepoPath();
   if(!repo) return '';
   var parts=repo.split('/');
-  var owner=parts[0], name=parts[1]||'';
-  return 'https://'+owner+'.github.io/'+name+'/catalogo.html';
+  // v553: o repositório ficou privado; o catálogo público agora sai pelo Cloudflare Pages
+  return 'https://app.hrmarmoresegranitos.com.br/catalogo.html';
 }
 function copiarLinkCatalogo(){
   var url=_catalogoUrl();
