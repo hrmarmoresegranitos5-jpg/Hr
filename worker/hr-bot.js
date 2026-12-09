@@ -1032,11 +1032,12 @@ const orcRotulo = o => [o.orcNum, [o.projeto, o.material].filter(Boolean).join('
 
 // ── v118: biblioteca de PDFs dos orçamentos (cada PDF gerado no app chega aqui sozinho) ──
 const orcPdfChave = (orcNum, qId) => orcNumNorm(orcNum) ? 'orcpdf:' + orcNumNorm(orcNum) : (qId ? 'orcpdf:id' + String(qId).slice(0, 30) : '');
-async function orcPdfLer(env, orcNum, qId) {
-  for (const k of [orcPdfChave(orcNum, null), qId ? 'orcpdf:id' + String(qId).slice(0, 30) : ''].filter(Boolean)) {
-    try { const r = JSON.parse((await env.HR_KV.get(k)) || 'null'); if (r) return r; } catch (_) {}
-  }
-  if (qId) { try { const on = await env.HR_KV.get('orcpdf:qid:' + String(qId).slice(0, 30)); if (on) return JSON.parse((await env.HR_KV.get('orcpdf:' + on)) || 'null'); } catch (_) {} }
+async function orcPdfLer(env, orcNum, qId) { // v566: o id do orçamento vem PRIMEIRO — o número pode ter sido reaproveitado (o Moisés recebeu as soleiras do ORC-0617 de outro cliente)
+  const q = qId ? String(qId).slice(0, 30) : '';
+  if (q) { try { const on = await env.HR_KV.get('orcpdf:qid:' + q); if (on) { const r = JSON.parse((await env.HR_KV.get('orcpdf:' + on)) || 'null'); if (r && (!r.qId || r.qId === q)) return r; } } catch (_) {}
+    try { const r = JSON.parse((await env.HR_KV.get('orcpdf:id' + q)) || 'null'); if (r) return r; } catch (_) {} }
+  const k = orcPdfChave(orcNum, null);
+  if (k) { try { const r = JSON.parse((await env.HR_KV.get(k)) || 'null'); if (r && (!q || !r.qId || r.qId === q)) return r; } catch (_) {} } // de outro orçamento com o mesmo número: não serve
   return null;
 }
 function resumoLimpo(rs) { // v134: pedra e peças do orçamento do app (para a ficha de corte)
@@ -11258,6 +11259,8 @@ async function onbPdfPronto(env, r) {
   const ks = [r.qId ? 'onb:pdf:id' + r.qId : '', r.orcNum ? 'onb:pdf:' + r.orcNum : ''].filter(Boolean);
   let num = null; for (const k of ks) if (!num) num = await env.HR_KV.get(k); if (!num) return;
   const o = await onbLer(env, num); if (!o || o.etapa !== 'pdf') return;
+  if (!(await travaEnvio(env, 'onbpdf:' + num))) return; // v566: o app manda o PDF duas vezes ao mesmo tempo — antes saíam 2 PDFs e 2 contratos
+  if (r.qId && o.orc && String(o.orc.qId || '') === String(r.qId) && r.orcNum && r.orcNum !== o.orc.orcNum) { o.orc.orcNum = r.orcNum; await onbSalvar(env, o); } // o app renumerou o orçamento
   for (const k of ks) await env.HR_KV.delete(k);
   if (o.orc) { if (o.orc.orcNum) await env.HR_KV.delete('onb:pdf:' + o.orc.orcNum); if (o.orc.qId) await env.HR_KV.delete('onb:pdf:id' + o.orc.qId); }
   const mid = await orcPdfMedia(env, r).catch(() => null);
@@ -11400,6 +11403,7 @@ async function contratoPdf(env, o) {
 async function onbContrato(env, o) {
   o = await onbLer(env, o.num) || o;
   if (['contrato', 'fluxo', 'fim'].includes(o.etapa)) return;
+  if (!(await travaEnvio(env, 'onbct:' + o.num))) return; // v566: um contrato só, mesmo se dois gatilhos chegarem juntos
   try {
     const c = await contratoPdf(env, o), up = await subirPdfMeta(env, c.bytes, c.nome);
     const pn = nomeDeTratamento(o.dados.nome || o.nome);
@@ -11540,6 +11544,8 @@ function bolPrimeiroVenc(dia, agora) {
 // cria o carnê (ou 1 boleto), guarda o registro e devolve { b, pdf }
 async function bolCriarCarne(env, ped) {
   const bo = ped.boleto; if (!bo || bo.ref && (await bolLer(env, bo.ref))) return null;
+  if (!(await travaEnvio(env, 'bolcarne:' + ped.id))) return null; // v566: dois gatilhos ao mesmo tempo criavam DOIS carnês no Asaas (Moisés)
+  { const ja = await asaasApi(env, '/payments?externalReference=B' + String(ped.id).slice(-8) + '&limit=20').catch(() => null); if (ja && (ja.data || []).some(x => !x.deleted)) { console.log('[ASAAS] carnê já existe para', ped.id); return null; } }
   const ref = 'B' + String(ped.id).slice(-8);
   const customer = await asaasCliente(env, { nome: bo.nome || ped.nome, cpf: bo.cpf, num: ped.numero, end: bo.end, cidade: bo.cidade, cep: bo.cep });
   const v1 = bolPrimeiroVenc(bo.dia);
@@ -17370,6 +17376,7 @@ async function processarPagamentoMP(env, idPag, opc = {}) {
     await notificarDono(env, Date.now(), `*Pix de R$ ${reais(Number(pg.transaction_amount) || 0)} aprovado, mas não achei o pedido ${idPed}.* Pagador no banco: ${pagadorMP(pg) || 'não informado'}. Id do Mercado Pago: ${pg.id}. Confira no painel.`).catch(e => falhou(env, 'processarPagamentoMP: pedido ausente', e));
     return;
   }
+  if (pg.status === 'approved' && !(await travaEnvio(env, 'mppg:' + pg.id))) return; // v566: o mesmo Pix chegava 2x (aviso e boletos em dobro)
   if (ped.pago) {
     if (String(ped.mpPagamentoId || '') === String(pg.id)) return; // o mesmo pagamento de novo
     const extra = Number(pg.transaction_amount) || 0; // outro Pix para um pedido já pago (ex.: o cliente pagou o código antigo)
@@ -29375,6 +29382,26 @@ async function fix561Ig(env) { // v561: as obras vindas do Instagram passam a gu
   }
   const ids = Object.keys(upd); if (!ids.length) return;
   await alterarPortfolio(env, async x => { for (const i of x) if (upd[i.id]) Object.assign(i, upd[i.id]); }, x => x.filter(i => upd[i.id]).every(i => i.igCap != null));
+}
+async function fix566Moises(env) { // v566: o pedido do Moisés saiu com as peças do ORC-0617 (soleiras em Cinza Andorinha de outro cliente); o certo é o orçamento dele pelo id
+  const num = '5574999211090', id = await pedidoIdDoCliente(env, num), ped = id ? await lerPedido(env, id) : null; if (!ped) return;
+  const o = await onbLer(env, num), qId = ped.qId || (o && o.orc && o.orc.qId) || '';
+  const pdf = qId ? await orcPdfLer(env, '', qId).catch(() => null) : null;
+  if (!pdf || !pdf.resumo || (pdf.cliente && !/^moises/.test(normaliza(pdf.cliente))) || /soleir/i.test(JSON.stringify(pdf.resumo))) { await pontoAvisarDono(env, `⚠️ Pedido do Moisés: não achei o orçamento certo pelo id${qId ? ' (' + qId + ')' : ''}. Confira no app antes de mandar a ficha ao Fabrício.`).catch(() => {}); return; }
+  ped.resumoApp = pdf.resumo; ped.pecas = pecasDoResumo(pdf.resumo); ped.cor = pdf.resumo.pedra || ped.cor; if (pdf.orcNum) ped.orcNum = pdf.orcNum; if (pdf.projeto) ped.projetoApp = pdf.projeto; ped.corrigido566 = Date.now();
+  await salvarPedido(env, ped);
+  if (o && o.orc && pdf.orcNum) { o.orc.orcNum = pdf.orcNum; await onbSalvar(env, o).catch(() => {}); }
+  const pc = pecasTxt({ resumoApp: pdf.resumo }).replace(/\*/g, '');
+  await pontoAvisarDono(env, `✅ Corrigi o pedido do Moisés: ${pdf.orcNum || ''} · ${pdf.projeto || ped.projetoApp || ''} em ${pdf.resumo.pedra || ''}\n${pc}\nA ficha do Fabrício sai com isso.`).catch(() => {});
+  // o Sr. Hangel preferiu não mandar a correção ao cliente
+}
+async function fix566CarneDup(env) { // v566: o Moisés ganhou DOIS carnês no Asaas (o Pix da entrada foi processado 2x). Fica o carnê que foi mandado a ele; o outro é cancelado.
+  const num = '5574999211090', id = await pedidoIdDoCliente(env, num), ped = id ? await lerPedido(env, id) : null; if (!ped || !ped.boleto) return;
+  const ref = 'B' + String(ped.id).slice(-8), b = ped.boleto.ref ? await bolLer(env, ped.boleto.ref).catch(() => null) : null, fica = b && b.inst;
+  const l = await asaasApi(env, '/payments?externalReference=' + ref + '&limit=40').catch(() => null); if (!l || !fica) { await pontoAvisarDono(env, '⚠️ Não consegui conferir os boletos duplicados do Moisés no Asaas. Confira lá: devem existir só 5 boletos de R$ 975,70.').catch(() => {}); return; }
+  const outros = [...new Set((l.data || []).filter(x => !x.deleted && x.installment && x.installment !== fica && x.status === 'PENDING').map(x => x.installment))];
+  for (const inst of outros) await asaasApi(env, '/installments/' + inst, { method: 'DELETE' }).catch(e => console.log('[FIX566] apagar carnê:', e.message));
+  await pontoAvisarDono(env, outros.length ? `✅ Boletos do Moisés: havia ${outros.length + 1} carnês no Asaas. Cancelei ${outros.length === 1 ? 'o repetido' : 'os repetidos'} e ficou só o que foi mandado a ele (5 boletos de R$ 975,70).` : '✅ Boletos do Moisés conferidos no Asaas: só existe um carnê, nada repetido.').catch(() => {});
 }
 async function fix374Site(env) { // v374: tira do site os prints (orçamento da Zenilda em "Detalhes") e as fotos de outras empresas (@ de Instagram)
   if (await env.HR_KV.get('fix:v374site') || !(await travaEnvio(env, 'fix374site'))) return; await env.HR_KV.put('fix:v374site', '1', { expirationTtl: 60 * 86400 });
@@ -42439,6 +42466,8 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__det399) { globalThis.__det399 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det399') || !(await travaEnvio(env, 'det399'))) return; await env.HR_KV.put('fix:det399', '1', { expirationTtl: 30 * 86400 }); await env.HR_KV.delete('det:pede'); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET399]', e.message))); } // v399: dono pediu para a Helena pedir as fotos de cada acabamento agora
     if (ctx && ctx.waitUntil && !globalThis.__det359) { globalThis.__det359 = 1; ctx.waitUntil((async () => { if (await env.HR_KV.get('fix:det359') || !(await travaEnvio(env, 'det359'))) return; await env.HR_KV.put('fix:det359', '1', { expirationTtl: 30 * 86400 }); await siteDetPedir(env, numeroDono(env), []); })().catch(e => console.log('[DET359]', e.message))); } // v359: começa a pedir as fotos ao Sr. Hangel agora
     if (ctx && ctx.waitUntil && !globalThis.__gar455) { globalThis.__gar455 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:gar510', 30)) await garSoleiraCancelar(env); })().catch(e => console.log('[GAR455]', e.message))); } // v455
+    if (ctx && ctx.waitUntil && !globalThis.__fix566b) { globalThis.__fix566b = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:carne566', 30)) await fix566CarneDup(env); })().catch(e => console.log('[FIX566B]', e.message))); } // v566
+    if (ctx && ctx.waitUntil && !globalThis.__fix566) { globalThis.__fix566 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:moises566', 30)) await fix566Moises(env); })().catch(e => console.log('[FIX566]', e.message))); } // v566
     if (ctx && ctx.waitUntil && !globalThis.__fix561) { globalThis.__fix561 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:ig561', 30)) await fix561Ig(env); })().catch(e => console.log('[FIX561]', e.message))); } // v561
     if (ctx && ctx.waitUntil && !globalThis.__fix374) { globalThis.__fix374 = 1; ctx.waitUntil(fix374Site(env).catch(e => console.log('[FIX374]', e.message))); } // v374
     if (ctx && ctx.waitUntil && globalThis.__fix365 !== 6) { globalThis.__fix365 = 6; ctx.waitUntil((async () => { // v365: as correções de hoje rodam já (não esperam a rotina)
