@@ -1238,9 +1238,10 @@
     var o = document.createElement('div'); o.className = 'des-num';
     o.innerHTML = '<div class="cx"><div class="t">' + esc(rot) + ' (cm)</div><input type="text" inputmode="decimal" value="' + esc(v) + '"><div class="b"><button type="button" data-n="0">Cancelar</button><button type="button" data-n="1" class="ok">OK</button></div></div>';
     document.body.appendChild(o);
+    var t0 = Date.now(); // v556: o toque que abriu a caixinha não pode fechá-la (no tablet o "click" do mesmo toque caía no fundo e fechava na hora)
     var inp = o.querySelector('input'), fim = function (ok) { var x = num(inp.value, NaN); o.remove(); if (ok && isFinite(x) && x > 0) cb(Math.round(x * 10) / 10); };
     setTimeout(function () { inp.focus(); inp.select(); }, 30);
-    o.addEventListener('click', function (e) { var b = e.target.closest('[data-n]'); if (b) fim(b.getAttribute('data-n') === '1'); else if (e.target === o) fim(false); });
+    o.addEventListener('click', function (e) { var b = e.target.closest('[data-n]'); if (b) fim(b.getAttribute('data-n') === '1'); else if (e.target === o && Date.now() - t0 > 450) fim(false); });
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') fim(true); if (e.key === 'Escape') fim(false); });
   }
   function tocarDim(key) {
@@ -1384,9 +1385,10 @@
     };
     var pos = function (e) { var r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
     var comecar = function () { o.querySelector('#iaVazio').style.display = 'none'; temImg = true; tam(); des(); o.querySelector('#iaPasso').textContent = '2. Rabisque as peças e toque em 123 para escrever as medidas'; };
-    cv.addEventListener('pointerdown', function (e) { if (!temImg) return; e.preventDefault(); if (modo === 'medida') { var q = pos(e); pedirNum('Medida neste ponto', '', function (v) { tx.push({ x: q[0], y: q[1], t: f1(v) }); hist.push('t'); des(); }); return; } at = [pos(e)]; tr.push(at); hist.push('s'); try { cv.setPointerCapture(e.pointerId); } catch (er) {} });
+    cv.addEventListener('pointerdown', function (e) { if (!temImg) return; e.preventDefault(); if (modo === 'medida') { mq = pos(e); return; } /* v556: a caixinha da medida abre ao soltar o dedo (pointerup), não ao encostar */ at = [pos(e)]; tr.push(at); hist.push('s'); try { cv.setPointerCapture(e.pointerId); } catch (er) {} });
     cv.addEventListener('pointermove', function (e) { if (!at) return; e.preventDefault(); at.push(pos(e)); des(); });
-    var fim = function () { at = null; }; cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
+    var mq = null;
+    var fim = function () { at = null; }; cv.addEventListener('pointerup', function (e) { fim(); if (modo === 'medida' && mq) { var q = mq; mq = null; e.preventDefault(); setTimeout(function () { pedirNum('Medida neste ponto', '', function (v) { tx.push({ x: q[0], y: q[1], t: f1(v) }); hist.push('t'); des(); }); }, 60); } }); cv.addEventListener('pointercancel', function () { fim(); mq = null; });
     o.querySelector('#iaArq').addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; if (!f) return; var u = URL.createObjectURL(f), im = new Image(); im.onload = function () { bg = im; tr = []; tx = []; hist = []; comecar(); }; im.src = u; });
     o.addEventListener('click', function (e) {
       var b = e.target.closest('[data-ia]'); if (!b) return; var a = b.getAttribute('data-ia');

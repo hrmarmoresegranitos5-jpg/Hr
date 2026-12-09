@@ -77,7 +77,7 @@
   var _toast=toast; toast=function(t){ if(/Configure o bot/i.test(String(t))){ abrirLigar(); return; } _toast(t); };
 </script>
 <style>
-  #ligBtn{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:9995;display:none;align-items:center;gap:8px;background:#0f2a3a;border:1.5px solid #c9a84c;color:#f0d78c;border-radius:999px;padding:12px 18px;font:700 15px Outfit,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  #ligBtn{position:fixed;right:16px;top:calc(14px + env(safe-area-inset-top));z-index:9993;display:none;align-items:center;gap:8px;background:#0f2a3a;border:1.5px solid #c9a84c;color:#f0d78c;border-radius:999px;padding:12px 18px;font:700 15px Outfit,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.5)}
   #ligarMd{position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;padding:20px}
   #ligarMd .cx{background:#121010;border:1.5px solid #c9a84c;border-radius:18px;max-width:440px;width:100%;padding:22px;color:#efe9dc;font-family:Outfit,sans-serif}
   #ligarMd h3{margin:0 0 10px;font-family:"Cormorant Garamond",serif;font-size:26px;color:#f0d78c}
@@ -89,7 +89,7 @@
   #ligOk{background:#c9a84c;color:#1a1408}
   #ligNao{background:transparent;color:#9a917e;border:1px solid #3a3226!important}
 </style>
-<script src="../app-desenho.js?v=554"></script>
+<script src="../app-desenho.js?v=556"></script>
 <script>
   (function(){
     var c=document.getElementById('carregando');
