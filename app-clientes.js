@@ -505,11 +505,20 @@ function _cliAutoSave(nome,tel,cidade,end){
     return;
   }
   setTimeout(function(){
+    // v558: a pergunta some sozinha em 25 s ou quando começa outro orçamento (antes ficava "Salvar Aurélio Miguel?"
+    // em cima do cliente novo, e ao sumir a tela pulava enquanto ele digitava)
+    window._cliSalvarPend=nome;
     showCB('Salvar "'+nome+'" no banco de clientes?',
-      function(){ CLDB.add({nome:nome,tel:tel||'',cidade:cidade||'',end:end||'',obs:''}); hideCB(); toast('✓ '+nome+' salvo!'); },
-      function(){ hideCB(); }
+      function(){ window._cliSalvarPend=null; CLDB.add({nome:nome,tel:tel||'',cidade:cidade||'',end:end||'',obs:''}); hideCB(); toast('✓ '+nome+' salvo!'); },
+      function(){ window._cliSalvarPend=null; hideCB(); }
     );
+    clearTimeout(window._cliSalvarT);
+    window._cliSalvarT=setTimeout(function(){ if(window._cliSalvarPend===nome){ window._cliSalvarPend=null; hideCB(); } },25000);
   },1200);
+}
+function _cliSalvarFecharSeOutro(v){
+  var p=window._cliSalvarPend; if(!p) return;
+  if(String(v||'').trim().toLowerCase()!==String(p).trim().toLowerCase()){ window._cliSalvarPend=null; if(typeof hideCB==='function') hideCB(); }
 }
 
 // ── Autocomplete ──
@@ -517,7 +526,9 @@ function _cliAutoSave(nome,tel,cidade,end){
   function init(){
     var inp=document.getElementById('oCliente'); if(!inp) return;
     var timer=null;
+    inp.addEventListener('focus',function(){ _cliSalvarFecharSeOutro(inp.value); });
     inp.addEventListener('input',function(){
+      _cliSalvarFecharSeOutro(inp.value);
       clearTimeout(timer);
       timer=setTimeout(function(){ _cliACRender(inp.value.trim()); },180);
     });
