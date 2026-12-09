@@ -162,6 +162,8 @@ async function consultarCuba(cuba) {
     titulo: it.title || '',
     desc,
     descHash,
+    fotos: (it.pictures || []).map((f) => String(f.secure_url || f.url || '').replace(/^http:/, 'https:')).filter(Boolean).slice(0, 6), // v563: o app troca as fotos quando o anúncio muda
+    fotosSig: (it.pictures || []).map((f) => f.id || '').join(',').slice(0, 300),
     checkedAt: Date.now()
   };
 }
@@ -179,7 +181,7 @@ async function main() {
     const reg = dados[codigo] || {};
     const cfg = reg.cfg || {};
     const cubas = []
-      .concat(Object.values(cfg.coz || {}), Object.values(cfg.lav || {}))
+      .concat(Object.values(cfg.coz || {}), Object.values(cfg.lav || {}), Object.values(cfg.ac || {})) // v563: acessórios também
       .filter((c) => c && c.id && (c._ml_url || c._ml_id));
     if (!cubas.length) { console.log('Código ' + codigo + ': nenhuma cuba com link do ML.'); continue; }
 
