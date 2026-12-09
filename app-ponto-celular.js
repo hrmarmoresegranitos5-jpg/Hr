@@ -607,7 +607,7 @@
     var pend = lista.filter(function (b) { return b.status === 'pendente'; }).length;
     var por = function (t) { return ok.filter(function (b) { return b.tipo === t; }); };
     var e = por('entrada'), s = por('saida'), aI = por('saida_almoco'), aF = por('volta_almoco');
-    return { ent: e.length ? e[0].hora : '', sai: s.length ? s[s.length - 1].hora : '', aI: aI.length ? aI[0].hora : '', aF: aF.length ? aF[aF.length - 1].hora : '', pend: pend, n: ok.length };
+    return { ent: e.length ? e[0].hora : '', sai: s.length ? s[s.length - 1].hora : '', aI: aI.length ? aI[0].hora : '', aF: aF.length ? aF[aF.length - 1].hora : '', pend: pend, semAlm: lista.some(function (b) { return b.semAlmoco; }), n: ok.length };
   }
   function lerJ(k) { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }
   // v38: manda para o bot o período de pagamento (decêndio/quinzena), as horas esperadas de cada dia e os
@@ -804,7 +804,7 @@
           var agora = new Date().toISOString();
           var reg = existe || { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), funcionarioId: fid, data: d, destinoExtra: 'pagar', producao: '', instalacao: '', ieo: '', origem: 'ponto-celular', loteId: 'pontocel_' + d, criadoEm: agora };
           reg.entrada = x.ent; reg.saida = x.sai; reg.saidaAlmoco = x.aI; reg.voltaAlmoco = x.aF;
-          reg.semAlmocoConfirmado = !!reg.semAlmocoConfirmado;
+          reg.semAlmocoConfirmado = !!reg.semAlmocoConfirmado || (!!x.semAlm && !x.aI); // v569: o dono disse no WhatsApp que almoçou na empresa
           reg.horas = parseFloat((c.trab / 60).toFixed(4)); reg.extra = parseFloat((c.extra / 60).toFixed(4)); reg.tipoExtra = tipo;
           reg.foraMin = fora; reg.foraAbonadoMin = foraAb;
           reg.observacao = 'Ponto pelo celular' + (x.aI ? '' : ' · sem batida de almoço') + (fora ? ' · saída no expediente: ' + fora + ' min descontados' : '') + (foraAb ? ' · saída com atestado: ' + foraAb + ' min (não desconta)' : '') + (existe ? ' · atualizado' : '');

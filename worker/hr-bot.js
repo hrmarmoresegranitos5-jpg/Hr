@@ -3228,6 +3228,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^plx\|/.test(id)) return prodLixoBotao(env, from, id); // v349
   if (/^cor_(env|no)\|/.test(id)) return corridaBotao(env, from, id); // v355
   if (id === 'apv_ver') { await enviar(env, from, 'No app: 🏭 Produção → ✅ Aprovar produção. Lá dá para aprovar um por um ou recusar o que estiver errado.'); return true; }
+  if (/^pdc\|/.test(id)) return pdcBotao(env, from, id); // v569
   if (/^relc[spo]?\|/.test(id)) return relCorrBotao(env, from, id); // v238
   if (id === 'relt_all') { await enviar(env, from, await relMandarTodos(env)); return true; } // v244
   if (id.startsWith('fchj|')) { const pd = await lerPedido(env, id.slice(5)).catch(() => null); if (!pd) { await enviar(env, from, 'Não achei esse pedido.'); return true; } await enviar(env, from, (await fechFicha(env, pd)) ? `✂️ Ficha de ${pd.nome} enviada ao ${nomeFabrica(env)}.` : 'A ficha não foi: veja o aviso acima.'); return true; }
@@ -20648,31 +20649,33 @@ async function painelMP(env, dias) {
 
 
 // v238: o dono corrige o ponto pelo próprio cartão do relatório (WhatsApp): usar sugestão, perguntar ao funcionário ou digitar o horário
-function pontoAnalisarDia(l, dt, cst) {
+function pontoAnalisarDia(l, dt, cst, fim) { // fim: o expediente do dia já acabou (aviso das 18h30)
   const mn = h => { const m = /^(\d{1,2}):(\d{2})/.exec(h || ''); return m ? +m[1] * 60 + +m[2] : NaN; }, hh = x => { x = Math.max(0, Math.min(1439, Math.round(x))); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
   const v = l.filter(b => b.status !== 'recusada').sort((a, b) => mn(a.hora) - mn(b.hora)); if (!v.length) return null;
-  const por = t => v.find(b => b.tipo === t), e = por('entrada'), ai = por('saida_almoco'), af = por('volta_almoco'), sa = por('saida'), dow = new Date(dt + 'T12:00:00Z').getUTCDay(), passado = dt < dataBahia();
+  const por = t => v.find(b => b.tipo === t), e = por('entrada'), ai = por('saida_almoco'), af = por('volta_almoco'), sa = por('saida'), dow = new Date(dt + 'T12:00:00Z').getUTCDay(), passado = fim || dt < dataBahia();
   const curto = dow === 6 || (sa && e && mn(sa.hora) - mn(e.hora) <= 330 && !ai && !af);
   if (e && !ai && !af && mn(e.hora) >= 735 && mn(e.hora) <= 885 && dow !== 6) return { txt: `esqueceu a manhã (${e.hora} é a volta do almoço)`, sug: [{ tipo: 'entrada', hora: hh(cst.e) }, { tipo: 'saida_almoco', hora: hh(Math.min(cst.ai, mn(e.hora) - 30)) }], troca: { [e.id]: 'volta_almoco' } };
   if (af && !e && !ai) return { txt: 'sem entrada e sem saída do almoço', sug: [{ tipo: 'entrada', hora: hh(cst.e) }, { tipo: 'saida_almoco', hora: hh(Math.min(cst.ai, mn(af.hora) - 30)) }], troca: {} };
   if (e && !sa && passado) { if (ai && !af) return { txt: `só entrada e saída do almoço (foi embora às ${ai.hora}?)`, sug: [], troca: { [ai.id]: 'saida' } }; return { txt: 'entrada sem saída', sug: [{ tipo: 'saida', hora: hh(cst.s) }], troca: {} }; }
   if (ai && !af && sa) return { txt: 'sem volta do almoço', sug: [{ tipo: 'volta_almoco', hora: hh(mn(ai.hora) + (cst.af - cst.ai)) }], troca: {} };
   if (af && !ai && e) return { txt: 'sem saída para o almoço', sug: [{ tipo: 'saida_almoco', hora: hh(mn(af.hora) - (cst.af - cst.ai)) }], troca: {} };
-  if (e && sa && !ai && !af && !curto) return { txt: 'sem batida do almoço', sug: [{ tipo: 'saida_almoco', hora: hh(cst.ai) }, { tipo: 'volta_almoco', hora: hh(cst.af) }], troca: {} };
+  if (ai && af && mn(af.hora) > mn(ai.hora) && mn(af.hora) - mn(ai.hora) < 30 && dow !== 6) return { txt: `almoço de só ${mn(af.hora) - mn(ai.hora)} min (saiu ${ai.hora}, voltou ${af.hora})`, sug: [{ tipo: 'volta_almoco', hora: hh(mn(ai.hora) + (cst.af - cst.ai)) }], troca: {}, curto: af.id }; // v569
+  if (e && sa && !ai && !af && !curto && !v.some(b => b.semAlmoco)) return { txt: 'sem batida do almoço', sug: [{ tipo: 'saida_almoco', hora: hh(cst.ai) }, { tipo: 'volta_almoco', hora: hh(cst.af) }], troca: {} };
   return null;
 }
-async function pontoProblemasPeriodo(env, fid, di, df) {
+async function pontoProblemasPeriodo(env, fid, di, df, fim) {
   const dias = []; let d = di, n = 0; while (d <= df && d <= dataBahia() && n++ < 20) { dias.push(d); d = somaDias(d, 1); }
   const lst = {}; for (const x of dias) lst[x] = await pontoDia(env, x, fid);
   const col = { e: [], ai: [], af: [], s: [] }, mn = h => { const m = /^(\d{1,2}):(\d{2})/.exec(h || ''); return m ? +m[1] * 60 + +m[2] : NaN; };
   for (const x of dias) for (const b of lst[x].filter(b => b.status === 'ok')) { const m = mn(b.hora); if (b.tipo === 'entrada' && m < 600) col.e.push(m); else if (b.tipo === 'saida_almoco' && m >= 600 && m <= 810) col.ai.push(m); else if (b.tipo === 'volta_almoco' && m >= 660 && m <= 900) col.af.push(m); else if (b.tipo === 'saida' && m >= 900) col.s.push(m); }
   const med = (a, p) => { if (a.length < 2) return p; a.sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
   const cst = { e: med(col.e, 420), ai: med(col.ai, 720), af: med(col.af, 800), s: med(col.s, 1020) }, out = [];
-  for (const x of dias) { const r = pontoAnalisarDia(lst[x], x, cst); if (r) out.push({ ...r, data: x }); }
+  for (const x of dias) { const r = pontoAnalisarDia(lst[x], x, cst, fim && x === df); if (r) out.push({ ...r, data: x }); }
   return out;
 }
 async function pontoAplicarCorrecao(env, fid, p, itens, motivo) { // itens [{tipo,hora}]; p.troca {id: tipo}
   const k = `ponto:d:${p.data}:${fid}`, l = await pontoDia(env, p.data, fid);
+  if (p.curto && itens.length) { const x = l.find(y => y.id === p.curto); if (x) { const [h, m] = itens[0].hora.split(':').map(Number); if (!x.horaOriginal) x.horaOriginal = x.hora; x.ts = Date.parse(p.data + 'T00:00:00-03:00') + (h * 60 + m) * 60000; x.hora = itens[0].hora; if (x.status === 'pendente') x.status = 'ok'; x.ajuste = true; x.motivo = (x.motivo ? x.motivo + ' · ' : '') + `corrigida de ${x.horaOriginal}: ` + (motivo || 'almoço curto').slice(0, 100); l.sort((a, c) => a.ts - c.ts); await env.HR_KV.put(k, JSON.stringify(l), { expirationTtl: PONTO_TTL }); return; } } // v569: almoço curto = a volta está errada
   for (const [id, t] of Object.entries(p.troca || {})) { const x = l.find(y => y.id === id); if (x && PONTO_TIPOS[t]) { if (!x.tipoOriginal) x.tipoOriginal = x.tipo; x.tipo = t; x.ajuste = true; x.motivo = (x.motivo ? x.motivo + ' · ' : '') + 'tipo corrigido pelo Sr. Hangel'; } }
   for (const it of itens) { const [h, m] = it.hora.split(':').map(Number), ts = Date.parse(p.data + 'T00:00:00-03:00') + (h * 60 + m) * 60000; l.push({ id: ts.toString(36) + pontoHex(3), tipo: it.tipo, ts, hora: it.hora, status: 'ok', ajuste: true, motivo: motivo.slice(0, 120), criadoEm: Date.now(), autor: 'dono' }); }
   l.sort((a, c) => a.ts - c.ts); await env.HR_KV.put(k, JSON.stringify(l), { expirationTtl: PONTO_TTL });
@@ -20713,6 +20716,73 @@ async function relCorrBotao(env, from, id) { // relc|k · relcs|k|i · relcp|k|i
   await pontoMarcarRegerar(env, fid, df);
   const falta = probs.filter(x => !x.feito).length;
   await enviar(env, from, `Corrigido ${pontoDataBR(p.data)} de ${nm}.${falta ? ` Falta${falta > 1 ? 'm' : ''} ${falta}.` : ' Quando o app abrir, ele refaz o relatório e eu mando de novo para o senhor aprovar.'}`);
+  return true;
+}
+// v569: AVISO DIÁRIO DE PONTO COM BOTÕES — às 18h30 o dono recebe, por funcionário, o que ficou faltando no ponto do dia
+//   e corrige ali mesmo no WhatsApp (sem abrir o app): almoçou aqui / usar o horário de costume / perguntar a ele / outro horário.
+const PDC_ALMOCO = /almoço/;
+async function pontoErrosDiaRotina(env, cfg) {
+  const ag = agoraBahia(), hoje = dataBahia(); if (ag.min < 18 * 60 + 30 || ag.min > 22 * 60) return;
+  if (!cfg || !cfg.funcs || !cfg.funcs.length || semExpediente(env, cfg, hoje)) return;
+  if (!(await umaVez(env, 'pdc:' + hoje, 2))) return;
+  for (const f of cfg.funcs) {
+    const l = await pontoDia(env, hoje, f.id).catch(() => []); if (!l.some(b => b.status !== 'recusada')) continue;
+    const probs = (await pontoProblemasPeriodo(env, f.id, somaDias(hoje, -14), hoje, true).catch(() => [])).filter(p => p.data === hoje);
+    for (const p of probs.slice(0, 2)) await pdcAvisar(env, cfg, f, p).catch(e => console.log('[PDC]', e.message));
+  }
+}
+function pdcBotoes(p, base) {
+  const TN = t => ({ entrada: 'Entrada', saida_almoco: 'Saiu almoço', volta_almoco: 'Voltou', saida: 'Saída' })[t] || t, um = p.sug.length === 1;
+  const usar = { id: base + 's', titulo: (um ? `⏰ ${TN(p.sug[0].tipo)} ${p.sug[0].hora}` : (p.sug.length ? '⏰ Usar o costume' : '✅ Confirmar')).slice(0, 20) };
+  if (p.curto) return [usar, { id: base + 'a', titulo: '🍽 Almoçou aqui' }, { id: base + 'o', titulo: '✏️ Outro horário' }];
+  if (PDC_ALMOCO.test(p.txt) && !/manhã|entrada/.test(p.txt)) return [{ id: base + 'a', titulo: '🍽 Almoçou aqui' }, usar, { id: base + 'p', titulo: '📱 Perguntar a ele' }];
+  return [usar, { id: base + 'p', titulo: '📱 Perguntar a ele' }, ...(p.sug.length ? [{ id: base + 'o', titulo: '✏️ Outro horário' }] : [])];
+}
+async function pdcAvisar(env, cfg, f, p) {
+  const nm = apelidoFunc(cfg, f) || f.nome, l = (await pontoDia(env, p.data, f.id)).filter(b => b.status !== 'recusada').sort((a, b) => a.ts - b.ts);
+  const bateu = l.map(b => `${(PONTO_TIPOS[b.tipo] || b.tipo).toLowerCase()} ${b.hora}`).join(', ');
+  const k = `ponto:pdc:${f.id}:${p.data}`; let lista = []; try { lista = JSON.parse((await env.HR_KV.get(k)) || '[]'); } catch (_) {}
+  lista.push(p); await env.HR_KV.put(k, JSON.stringify(lista), { expirationTtl: 7 * 86400 }); const i = lista.length - 1;
+  const almoco = PDC_ALMOCO.test(p.txt) && !p.curto && !/manhã|entrada/.test(p.txt);
+  const texto = `🕐 *Ponto de ${nm}* · ${pontoDataBR(p.data)}\n${p.txt[0].toUpperCase() + p.txt.slice(1)}.\nEle bateu: ${bateu || 'nada'}.` + (almoco ? `\n\nAlmoçou na empresa e continuou o serviço, ou saiu e esqueceu de bater?${p.sug.length ? ` (costume dele: ${p.sug.map(x => (PONTO_TIPOS[x.tipo] || x.tipo).toLowerCase() + ' ' + x.hora).join(', ')})` : ''}` : p.sug.length && p.sug.length > 1 ? `\n\nPelo costume dele: ${p.sug.map(x => (PONTO_TIPOS[x.tipo] || x.tipo).toLowerCase() + ' ' + x.hora).join(', ')}.` : '');
+  await enviarComBotoes(env, numeroDono(env), texto, pdcBotoes(p, `pdc|${f.id}|${p.data}|${i}|`));
+}
+async function pdcBotao(env, from, id) { // pdc|fid|data|i|acao
+  const [, fid, data, iS, ac] = id.split('|'), k = `ponto:pdc:${fid}:${data}`;
+  const cfg = await pontoCfg(env), f = cfg.funcs.find(x => String(x.id) === fid); if (!f) { await enviar(env, from, 'Não achei o funcionário.'); return true; }
+  let lista = []; try { lista = JSON.parse((await env.HR_KV.get(k)) || '[]'); } catch (_) {}
+  const p = lista[+iS], nm = apelidoFunc(cfg, f) || f.nome, TN = t => (PONTO_TIPOS[t] || t).toLowerCase();
+  if (!p) { await enviar(env, from, 'Esse aviso expirou. Corrija pelo app, em RH → Ponto → Corrigir horários.'); return true; }
+  if (p.feito) { await enviar(env, from, `Esse dia de ${nm} já foi resolvido.`); return true; }
+  if (!(await travaEnvio(env, 'pdc:' + k + ':' + iS))) return true;
+  const salvar = async st => { p.feito = st; await env.HR_KV.put(k, JSON.stringify(lista), { expirationTtl: 7 * 86400 }); };
+  if (ac === 's') { await pontoAplicarCorrecao(env, fid, p, p.sug, 'Corrigido pelo Sr. Hangel no WhatsApp (horário de costume)'); await salvar('ok'); await enviar(env, from, `✅ ${nm} · ${pontoDataBR(data)}: ${p.sug.length ? 'lancei ' + p.sug.map(x => TN(x.tipo) + ' ' + x.hora).join(', ') : 'corrigido'}.`); return true; }
+  if (ac === 'a') {
+    const kd = `ponto:d:${data}:${fid}`, l = await pontoDia(env, data, fid);
+    for (const b of l) if (b.status !== 'recusada' && (b.tipo === 'saida_almoco' || b.tipo === 'volta_almoco')) { b.status = 'recusada'; b.decididoEm = Date.now(); b.motivo = (b.motivo ? b.motivo + ' · ' : '') + 'almoçou na empresa e continuou o serviço (Sr. Hangel)'; }
+    const e = l.find(b => b.tipo === 'entrada' && b.status !== 'recusada') || l.find(b => b.status !== 'recusada'); if (e) e.semAlmoco = true;
+    await env.HR_KV.put(kd, JSON.stringify(l), { expirationTtl: PONTO_TTL }); await salvar('ok');
+    await enviar(env, from, `✅ ${nm} · ${pontoDataBR(data)}: almoçou na empresa, o dia conta direto da entrada à saída.`); return true;
+  }
+  if (ac === 'p') {
+    if (Object.keys(p.troca || {}).length) await pontoAplicarCorrecao(env, fid, { data, troca: p.troca }, [], '');
+    await env.HR_KV.put('ponto:perg:' + fid, JSON.stringify({ data, batida: p.sug.map(x => x.tipo).join(' e '), caso: p.sug.some(x => x.tipo === 'entrada') ? 'manha' : '', bid: Object.keys(p.troca || {})[0] || '' }), { expirationTtl: 3 * 86400 });
+    await falarComFuncionario(env, f, `${nm}, no dia ${pontoDataBR(data)} ficou faltando no seu ponto: *${p.sug.map(x => TN(x.tipo)).join(' e ') || 'uma batida'}*. Me diga o horário (ex.: _voltei do almoço 13h_). Se almoçou aqui na empresa e continuou o serviço, escreva _almocei aqui_. Eu passo para o Sr. Hangel aprovar.`);
+    await salvar('perguntado'); await enviar(env, from, `📱 Perguntei a ${nm}. Quando ele responder, chega para o senhor aprovar.`); return true;
+  }
+  if (ac === 'o') { await env.HR_KV.put('dono:pdcpend', JSON.stringify({ k, i: +iS }), { expirationTtl: 1800 }); await enviar(env, from, `Escreva o horário certo de ${nm} em ${pontoDataBR(data)}: ${p.sug.map(x => TN(x.tipo)).join(', ')} (ex.: ${p.sug.map(x => x.hora.replace(':00', 'h')).join(' e ')}).`); return true; }
+  return true;
+}
+async function pdcTexto(env, from, bruto) { // resposta ao "Outro horário" do aviso diário
+  let pend = null; try { pend = JSON.parse((await env.HR_KV.get('dono:pdcpend')) || 'null'); } catch (_) {} if (!pend) return false;
+  const hs = [...normaliza(bruto).matchAll(/\b(\d{1,2})(?:[:h](\d{2})?|\s*horas?)?\b/g)].map(m => +m[1] <= 23 ? String(+m[1]).padStart(2, '0') + ':' + (m[2] || '00') : null).filter(Boolean);
+  let lista = []; try { lista = JSON.parse((await env.HR_KV.get(pend.k)) || '[]'); } catch (_) {}
+  const p = lista[pend.i]; if (!p || hs.length < Math.max(1, p.sug.length)) return false;
+  await env.HR_KV.delete('dono:pdcpend');
+  const [, , fid, data] = pend.k.split(':'), itens = p.sug.map((x, i) => ({ tipo: x.tipo, hora: hs[i] }));
+  await pontoAplicarCorrecao(env, fid, p, itens, 'Corrigido pelo Sr. Hangel no WhatsApp');
+  p.feito = 'ok'; await env.HR_KV.put(pend.k, JSON.stringify(lista), { expirationTtl: 7 * 86400 });
+  await enviar(env, from, `✅ Lancei ${itens.map(x => (PONTO_TIPOS[x.tipo] || x.tipo).toLowerCase() + ' ' + x.hora).join(', ')} em ${pontoDataBR(data)}.`);
   return true;
 }
 async function relCorrTexto(env, from, bruto) { // resposta ao "Outro horário"
@@ -25842,6 +25912,7 @@ async function tratarMensagemBase(env, m, ctx) {
       if (await eqContatoPendTexto(env, from, bruto).catch(() => false)) return; // v225
       if (/^(gastos? )?a identificar\??$|^(quais|ver|mostra) (os )?gastos? a identificar\??$/.test(normaliza(bruto))) { const n = await aidPerguntar(env, true); if (!n) await enviar(env, from, 'Não tem gasto "A identificar" nos últimos 45 dias.'); return; } // v249
       if (/^(?:quais (?:sao )?(?:os )?)?(?:contatos|numeros|telefones|whatsapps?|zaps?)(?: salvos)? da equipe\??$|^(?:lista|mostra|ver)(?: os)? (?:contatos|numeros|telefones) da equipe\??$/.test(normaliza(bruto))) { await enviar(env, from, await eqContatosTexto(env)); return; } // v246
+      if (await pdcTexto(env, from, bruto).catch(e => { console.log('[PDC] texto:', e.message); return false; })) return; // v569
       if (await relCorrTexto(env, from, bruto).catch(e => { console.log('[REL] corr texto:', e.message); return false; })) return; // v238
       { const mc = normaliza(bruto).match(/^(?:desconsider\w*|cancel\w*|anul\w*|desfaz\w*)(?: o)? relatorio(?: (?:de ponto|do ponto))?(?: (?:de|do|da|pro|pra))? ?(.*?)[.!? ]*$/); if (mc) { await enviar(env, from, await relCancelar(env, mc[1] || '')); return; } } // v241
       { const nb = normaliza(bruto), mr = nb.match(/^(?:(?:pode |me )?(?:mand[ae]r?|envi[ae]r?|reenvi[ae]r?|mostr[ae]r?|ver|quero(?: ver)?|ger[ae]r?|faz|faca)(?: o| de novo o| me)? )?relatorio(?: (?:de ponto|do ponto))?(?: (?:de|do|da|pro|pra|para o|para a))? ?(.*?)[.!? ]*$/);
@@ -36665,7 +36736,7 @@ function pontoProximoHora(lista, curto, minAgora) {
   if (v.length === 2 && v[1].tipo === 'saida_almoco' && minAgora >= 930 && minAgora - hm(v[1].hora) >= 180) return { tipo: 'saida', caso: 'volta' };
   return { tipo: seq, caso: '' };
 }
-function pontoPublico(b) { return { id: b.id, tipo: b.tipo, rotulo: PONTO_TIPOS[b.tipo] || b.tipo, hora: b.hora, horaOriginal: b.horaOriginal || '', status: b.status, externo: !!b.externo, ajuste: !!b.ajuste, motivo: b.motivo || '', dist: b.dist ?? null, rosto: b.rosto ?? null, rostoRot: pontoRostoRotulo(b.rosto ?? null), vivo: b.vivo ?? null }; }
+function pontoPublico(b) { return { id: b.id, tipo: b.tipo, rotulo: PONTO_TIPOS[b.tipo] || b.tipo, hora: b.hora, horaOriginal: b.horaOriginal || '', status: b.status, externo: !!b.externo, ajuste: !!b.ajuste, semAlmoco: !!b.semAlmoco, motivo: b.motivo || '', dist: b.dist ?? null, rosto: b.rosto ?? null, rostoRot: pontoRostoRotulo(b.rosto ?? null), vivo: b.vivo ?? null }; }
 // ══════════════════════════════════════════════════════════════════════
 // v36 · ROSTO NO PONTO — cadastro com prova de vida (frente, aproximar, afastar, virar para os dois lados)
 // e conferência em toda batida (virar o rosto + olhar de frente). O celular calcula a "assinatura" do rosto
@@ -37295,6 +37366,14 @@ async function pontoCorrecaoTexto(env, cfg, f, from, texto, nome) {
     await env.HR_KV.delete('ponto:perg:' + f.id);
     await enviar(env, from, `Certo, ${nome}. Hoje ficou: entrada às ${b ? b.hora : '?'} (só à tarde).`);
     await pontoAvisarDono(env, `${f.nome} disse que só veio à tarde em ${pontoDataBR(perg.data)}: entrada às ${b ? b.hora : '?'}.`).catch(() => {});
+    return true;
+  }
+  if (perg && /\b(almocei (aqui|na empresa|na oficina|no servico|no trabalho)|nao sai (pra|para) almocar|nao parei|almocei e (continuei|voltei pro servico))\b/.test(n)) { // v569: almoçou na empresa → o dono confirma num toque
+    await env.HR_KV.delete('ponto:perg:' + f.id);
+    const k = `ponto:pdc:${f.id}:${perg.data}`; let lista = []; try { lista = JSON.parse((await env.HR_KV.get(k)) || '[]'); } catch (_) {}
+    lista.push({ txt: 'disse que almoçou na empresa', sug: [], troca: {}, data: perg.data }); await env.HR_KV.put(k, JSON.stringify(lista), { expirationTtl: 7 * 86400 });
+    await enviar(env, from, `Certo, ${nome}. Passei para o Sr. Hangel.`);
+    await enviarComBotoes(env, numeroDono(env), `🕐 *${f.nome}* disse que almoçou na empresa e continuou o serviço em ${pontoDataBR(perg.data)}: "${texto.slice(0, 160)}"`, [{ id: `pdc|${f.id}|${perg.data}|${lista.length - 1}|a`, titulo: '✅ Confirmar' }]);
     return true;
   }
   if (!/\d{1,2}\s*(:|h|hs|horas?)\s*\d{0,2}|\b\d{1,2}\s*(e meia|da manha|da tarde)\b/.test(n)) return false;
@@ -38718,6 +38797,7 @@ async function pontoRotina(env) {
   await donoJuntarEnviar(env).catch(e => console.log('caixa dono', e && e.message));
   const cfg = await pontoCfg(env);
   await pontoLembretes(env, cfg).catch(e => console.log('lembrete ponto', e && e.message)); // v35
+  await pontoErrosDiaRotina(env, cfg).catch(e => console.log('ponto erros dia', e && e.message)); // v569
   await pontoRelatorios(env, cfg).catch(e => console.log('relatório ponto', e && e.message)); // v40
   await eqFichaRotina(env).catch(e => console.log('ficha equipe', e && e.message)); // v223
   { const agR = agoraBahia(); if (agR.dia !== 0 && agR.min >= 8 * 60 && agR.min < 18 * 60 && await umaVez(env, 'relautlemb:' + dataBahia(), 1)) { // v232: relatório esperando o dono há 2 dias
