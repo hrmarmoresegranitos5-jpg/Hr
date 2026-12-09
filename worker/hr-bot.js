@@ -12113,6 +12113,23 @@ async function bolComandoDono(env, from, bruto, msg) {
       return true;
     }
   }
+  { const md = msg.match(/\bdia\s*(\d{1,2})\b/); // v570: "mude a data dos boletos do Moisés pro dia 10" → muda no Asaas e no sistema
+    if (md && /\bboletos?\b|\bcarne\b/.test(msg) && /\b(vencimento|vence|vencer|data)\b/.test(msg) && +md[1] >= 1 && +md[1] <= 28) {
+      const dia = +md[1], l = await env.HR_KV.list({ prefix: BOL, limit: 1000 }).catch(() => ({ keys: [] })), cand = [];
+      for (const k of l.keys) { const b = await bolLer(env, k.name.slice(BOL.length)).catch(() => null); if (!b || b.teste || !b.parcelas.some(x => !['paga', 'cancelada', 'estornada'].includes(x.st))) continue;
+        const ps = normaliza(b.nome || '').split(' ').filter(w => w.length >= 3); if (ps.some(w => new RegExp('\\b' + w + '\\b').test(msg))) cand.push(b); }
+      if (cand.length !== 1) { await enviar(env, from, cand.length ? `Achei boletos de: ${cand.map(b => b.nome).join(', ')}. De qual? (ex.: _boletos do ${String(cand[0].nome).split(' ')[0]} pro dia ${dia}_)` : `Não achei boleto em aberto com esse nome. Diga assim: _mude os boletos do Moisés pro dia ${dia}_.`); return true; }
+      const b = cand[0], hoje = dataBahia(), feitos = [], erros = [];
+      for (const x of b.parcelas) { if (['paga', 'cancelada', 'estornada'].includes(x.st)) continue;
+        const [y, mo] = x.venc.split('-').map(Number); let nv = `${y}-${String(mo).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+        if (nv < hoje) { const d2 = new Date(Date.UTC(y, mo, dia)); nv = d2.toISOString().slice(0, 10); }
+        if (nv === x.venc) { feitos.push(x); continue; }
+        try { await asaasApi(env, '/payments/' + x.id, { method: 'PUT', body: { dueDate: nv } }); x.venc = nv; if (x.st === 'atrasada') x.st = 'aberta'; await env.HR_KV.delete('bol:pix:' + x.id + ':' + hoje).catch(() => {}); feitos.push(x); }
+        catch (e) { erros.push(`${x.n}º: ${String(e.message).slice(0, 80)}`); } }
+      await bolSalvar(env, b);
+      await enviar(env, from, `Boletos de *${b.nome}* agora vencem todo dia ${dia}:\n${feitos.map(x => `• ${x.n}º boleto: R$ ${reais(x.valor)}, vence ${dataBR(x.venc)}`).join('\n')}${erros.length ? `\n\n⚠️ O Asaas não deixou mudar: ${erros.join('; ')}` : ''}\n\nOs lembretes e a página do boleto já seguem a data nova. O cliente não foi avisado.`);
+      return true;
+    } }
   if (/^(apagar|cancelar|excluir) (o )?(teste (d[eo]s? )?boletos?|boletos? (de )?teste)$/.test(msg)) {
     const l = await env.HR_KV.list({ prefix: BOL, limit: 1000 }).catch(() => ({ keys: [] })); let n = 0;
     for (const k of l.keys) { const b = await bolLer(env, k.name.slice(BOL.length)); if (!b || !b.teste) continue;
