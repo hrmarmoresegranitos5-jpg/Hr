@@ -85,7 +85,7 @@
         + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><b style="font-size:.88rem;">' + esc(f.nome) + '</b><span style="font-size:.7rem;color:' + (at ? '#4ade80' : '#f59e0b') + ';text-align:right;">' + (at ? '📱 celular ativo' + ((estado.push || {})[f.id] ? '<br>🔔 lembretes ligados' : '<br><span style="color:#f59e0b;">🔕 lembretes desligados</span>') + (estado.facial ? ((estado.rostos || {})[f.id] ? '<br>🙂 rosto cadastrado' : '<br><span style="color:#f59e0b;">rosto não cadastrado</span>') : '') : 'celular não ativado') + '</span></div>'
         + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">' + btn(at ? '🔄 Trocar celular' : '🔑 Gerar código', "HRPonto.codigo('" + f.id + "')", GOLD)
         + (at && !(estado.push || {})[f.id] ? btn('📲 Pedir para ligar lembretes', "HRPonto.pedirLemb('" + f.id + "')", GOLD) : '')
-        + btn('✏️ Corrigir horários', "HRPonto.corrigir('" + f.id + "')") + btn('🚚 Obra externa hoje', "HRPonto.externo('" + f.id + "')") + ((estado.rostos || {})[f.id] ? btn('♻️ Refazer rosto', "HRPonto.refazerRosto('" + f.id + "')") : '') + (at ? btn('🔔 Testar lembrete', "HRPonto.testar('" + f.id + "')") + btn('Desativar', "HRPonto.desativar('" + f.id + "')", '#f87171') : '') + '</div>'
+        + btn('✅ Conferir ponto', "HRPonto.conferir()") + btn('✏️ Editar batidas', "HRPonto.corrigir('" + f.id + "')") + btn('🚚 Obra externa hoje', "HRPonto.externo('" + f.id + "')") + ((estado.rostos || {})[f.id] ? btn('♻️ Refazer rosto', "HRPonto.refazerRosto('" + f.id + "')") : '') + (at ? btn('🔔 Testar lembrete', "HRPonto.testar('" + f.id + "')") + btn('Desativar', "HRPonto.desativar('" + f.id + "')", '#f87171') : '') + '</div>'
         + '<div id="hpCod_' + f.id + '"></div></div>';
     });
     if (!estado.funcs.length) h += '<div style="color:' + T3 + ';font-size:.8rem;">Nenhum funcionário ativo no RH.</div>';
@@ -111,7 +111,7 @@
     h += sec('📝 Pedidos dos funcionários');
     h += '<div style="font-size:.74rem;color:' + T3 + ';line-height:1.5;">No app do ponto, o funcionário pode pedir <b>"Esqueci de bater"</b> ou <b>"Justificar falta"</b> (com foto do atestado). O senhor aprova aqui ou pelos botões no WhatsApp. Falta abonada entra no RH sem desconto.</div><div id="hpPeds" style="font-size:.8rem;">Carregando…</div>';
     setTimeout(listarPedidos, 0);
-    h += '<button onclick="HRPonto.corrigir()" style="width:100%;margin-top:6px;padding:11px;border-radius:10px;border:1px dashed ' + GOLD + ';background:none;color:' + GOLD + ';font-weight:700;cursor:pointer;font-family:Outfit,sans-serif;">⚠️ Erros de ponto da equipe · corrigir</button>';
+    h += '<button onclick="HRPonto.conferir()" style="width:100%;margin-top:6px;padding:11px;border-radius:10px;border:1px dashed ' + GOLD + ';background:none;color:' + GOLD + ';font-weight:700;cursor:pointer;font-family:Outfit,sans-serif;">✅ Conferir ponto da equipe</button>';
     // levar ao RH
     // relatórios de horas
     h += sec('4. Relatório de horas para o funcionário');
@@ -846,8 +846,127 @@
     if (!bot()) return '<div id="hrPontoCard" onclick="HRPonto.abrir()" style="margin:12px 16px 0;padding:13px 14px;border:1.5px dashed rgba(201,168,76,.4);border-radius:13px;cursor:pointer;font-size:.8rem;color:' + T2 + ';">📱 <b style="color:' + GOLD + ';">Ponto pelo celular</b><br><span style="color:' + T3 + ';">Configure o WhatsApp Bot (Configurações) para ligar o ponto pelo celular.</span></div>';
     return '<div id="hrPontoCard" style="margin:12px 16px 0;padding:13px 14px;background:rgba(201,168,76,.06);border:1.5px solid rgba(201,168,76,.3);border-radius:13px;">'
       + '<div style="display:flex;align-items:center;gap:8px;"><span style="font-size:1.1rem;">📱</span><b style="flex:1;color:' + GOLD + ';font-size:.86rem;">Ponto de hoje</b>'
-      + '<button onclick="HRPonto.abrir()" style="padding:7px 11px;border-radius:9px;border:1px solid rgba(201,168,76,.45);background:none;color:' + GOLD + ';font-size:.72rem;font-weight:700;cursor:pointer;font-family:Outfit,sans-serif;">⚙️ Ponto e ajustes</button></div>'
+      + '<button onclick="HRPonto.abrir()" style="padding:7px 11px;border-radius:9px;border:1px solid ' + BD + ';background:none;color:' + T2 + ';font-size:.7rem;font-weight:600;cursor:pointer;font-family:Outfit,sans-serif;">⚙️ Ajustes</button></div>'
+      + '<button onclick="HRPonto.conferir()" style="display:block;width:100%;margin-top:10px;padding:13px;border-radius:12px;border:none;background:' + GOLD + ';color:#000;font-weight:800;font-size:.9rem;cursor:pointer;font-family:Outfit,sans-serif;">✅ Conferir ponto da equipe</button>'
       + '<div id="hrPontoCardCorpo" style="font-size:.78rem;color:' + T3 + ';margin-top:8px;">Carregando…</div></div>';
+  }
+  // ═══ v571: CONFERIR PONTO — uma tela só, uma pergunta por dia, botões grandes. Substitui o "Corrigir horários" no dia a dia. ═══
+  function conferir() {
+    var old = document.getElementById('hpConf'); if (old) old.remove();
+    var d = document.createElement('div'); d.id = 'hpConf';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9996;background:#0b0b11;overflow:auto;font-family:Outfit,sans-serif;color:#fff;';
+    d.innerHTML = '<div style="max-width:520px;margin:0 auto;padding:16px 14px 40px;">'
+      + '<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;"><button id="cfX" style="width:40px;height:40px;border-radius:12px;border:1px solid ' + BD + ';background:none;color:#fff;font-size:1.1rem;">←</button><b style="font-size:1.15rem;flex:1;">Conferir ponto</b></div>'
+      + '<div style="font-size:.8rem;color:' + T3 + ';margin:0 0 14px 50px;">Responda cada pergunta com um toque. O pagamento já sai certo.</div>'
+      + '<div id="cfL" style="font-size:.85rem;color:' + T3 + ';">Conferindo…</div></div>';
+    document.body.appendChild(d);
+    d.querySelector('#cfX').onclick = function () { d.remove(); try { recarregar(); } catch (e) {} };
+    var mn = function (h) { var m = /^(\d{1,2}):(\d{2})/.exec(h || ''); return m ? (+m[1]) * 60 + (+m[2]) : NaN; };
+    var hh = function (x) { x = Math.max(0, Math.min(1439, Math.round(x))); return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); };
+    var DS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+    var dtTxt = function (x) { return DS[new Date(x + 'T12:00:00').getDay()] + ', ' + x.slice(8) + '/' + x.slice(5, 7); };
+    var fs = funcsRH(), regs = {}, itens = [];
+    function regsLer() { try { regs = (window.HR_FUNC && HR_FUNC.getRegistros) ? HR_FUNC.getRegistros() : lerJ('hr_registros'); } catch (e) { regs = lerJ('hr_registros'); } regs = regs || {}; }
+    function regDe(fid, dt) { var r = null; Object.keys(regs).some(function (k) { var g = regs[k]; if (g && String(g.funcionarioId) === String(fid) && g.data === dt) { r = g; return true; } }); return r; }
+    function esp(dt, fid) { try { return (typeof HR_IMPORT !== 'undefined' && HR_IMPORT._jornadaEsperada) ? (HR_IMPORT._jornadaEsperada(dt, fid) || 0) : (new Date(dt + 'T12:00:00').getDay() === 0 ? 0 : new Date(dt + 'T12:00:00').getDay() === 6 ? 240 : 480); } catch (e) { return 0; } }
+    function costume(fid) { // horário de costume pelo próprio relatório dele
+      var c = { e: [], ai: [], af: [], s: [] }; Object.keys(regs).forEach(function (k) { var g = regs[k]; if (!g || String(g.funcionarioId) !== String(fid)) return; var e = mn(g.entrada), ai = mn(g.saidaAlmoco), af = mn(g.voltaAlmoco), s = mn(g.saida); if (e < 600) c.e.push(e); if (ai >= 600 && ai <= 810 && af - ai >= 30) { c.ai.push(ai); c.af.push(af); } if (s >= 900) c.s.push(s); });
+      var med = function (a, p) { if (a.length < 2) return p; a.sort(function (x, y) { return x - y; }); return a[Math.floor(a.length / 2)]; };
+      return { e: med(c.e, 420), ai: med(c.ai, 720), af: med(c.af, 800), s: med(c.s, 1020) };
+    }
+    function gravar(fid, dt, t, obs) { // t = [entrada, saídaAlm, voltaAlm, saída] em minutos
+      var ex = regDe(fid, dt), e = t[0], ai = t[1], af = t[2], sa = t[3], alm = (ai >= 0 && af > ai) ? af - ai : 0;
+      if (!(e >= 0) || !(sa > e)) return 'Horário inválido';
+      var c = (typeof HR_IMPORT !== 'undefined' && HR_IMPORT._calcDia) ? HR_IMPORT._calcDia(e, sa, dt, alm, fid) : { trab: sa - e - alm, extra: 0 };
+      var cls = (typeof HR_IMPORT !== 'undefined' && HR_IMPORT._classificarHE) ? HR_IMPORT._classificarHE({ data: dt, extra: c.extra, funcId: fid, entrada: hh(e), saida: hh(sa) }) : { extra50: 1, extra200: 0 };
+      var reg = ex || { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), funcionarioId: fid, data: dt, destinoExtra: 'pagar', producao: '', instalacao: '', ieo: '', loteId: 'conf_' + dt, criadoEm: new Date().toISOString() };
+      reg.entrada = hh(e); reg.saida = hh(sa); reg.saidaAlmoco = alm ? hh(ai) : ''; reg.voltaAlmoco = alm ? hh(af) : ''; reg.semAlmocoConfirmado = !alm;
+      reg.horas = +(c.trab / 60).toFixed(4); reg.extra = +((c.extra || 0) / 60).toFixed(4); reg.tipo = (reg.tipo === 'falta' || reg.tipo === 'abonado' || !reg.tipo) ? 'normal' : reg.tipo; reg.tipoExtra = (cls.extra200 > 0 && cls.extra50 === 0) ? 'especial' : 'normal';
+      reg.origem = 'manual'; reg.observacao = obs; reg.atualizadoEm = new Date().toISOString();
+      var all = lerJ('hr_registros'); all[reg.id] = reg; try { localStorage.setItem('hr_registros', JSON.stringify(all)); if (typeof DB !== 'undefined' && DB.sv) DB.sv(); } catch (er) { return er.message; }
+      return '';
+    }
+    function falta(fid, dt) {
+      var ex = regDe(fid, dt), reg = ex || { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), funcionarioId: fid, data: dt, destinoExtra: 'pagar', loteId: 'conf_' + dt, criadoEm: new Date().toISOString() };
+      reg.tipo = 'falta'; reg.entrada = ''; reg.saida = ''; reg.saidaAlmoco = ''; reg.voltaAlmoco = ''; reg.horas = 0; reg.extra = 0; reg.origem = 'manual'; reg.observacao = 'Falta (conferir ponto)'; reg.atualizadoEm = new Date().toISOString();
+      var all = lerJ('hr_registros'); all[reg.id] = reg; try { localStorage.setItem('hr_registros', JSON.stringify(all)); if (typeof DB !== 'undefined' && DB.sv) DB.sv(); } catch (e) {}
+    }
+    // o que está errado num dia → pergunta simples + botões
+    function analisar(f, dt, cel) {
+      var r = regDe(f.id, dt), c = costume(f.id), es = esp(dt, f.id), dow = new Date(dt + 'T12:00:00').getDay(), nome = String(f.nome).split(' ')[0];
+      var pend = (cel || []).filter(function (b) { return b.status === 'pendente'; });
+      if (pend.length) return { tipo: 'pend', pend: pend, q: nome + ' bateu ponto e ficou esperando o senhor confirmar', det: pend.map(function (b) { return (TIPOS[b.tipo] || b.tipo) + ' ' + b.hora + (b.motivo ? ' (' + b.motivo + ')' : ''); }).join(' · ') };
+      if (r && (r.tipo === 'falta' || r.tipo === 'abonado' || r.tipo === 'feriado' || r.tipo === 'folga_banco' || r.tipo === 'acordo')) return null;
+      var e = mn(r && r.entrada), ai = mn(r && r.saidaAlmoco), af = mn(r && r.voltaAlmoco), sa = mn(r && r.saida);
+      var bateu = [r && r.entrada, r && r.saidaAlmoco, r && r.voltaAlmoco, r && r.saida].filter(Boolean).join(' · ');
+      if (!(e >= 0) && !(sa >= 0)) return es > 0 ? { tipo: 'vazio', q: nome + ' não tem ponto nesse dia', det: 'Ele trabalhou?', e: c.e, s: es >= 420 ? c.s : c.e + es, ai: es >= 420 ? c.ai : NaN, af: es >= 420 ? c.af : NaN } : null;
+      if (e >= 0 && !(sa >= 0)) return { tipo: 'saida', q: nome + ' não bateu a saída', det: 'Bateu: ' + bateu, e: e, ai: ai, af: af, s: c.s };
+      if (!(e >= 0) && sa >= 0) return { tipo: 'entrada', q: nome + ' não bateu a entrada', det: 'Bateu: ' + bateu, e: c.e, ai: ai, af: af, s: sa };
+      if (ai >= 0 && !(af >= 0)) return { tipo: 'almoco', q: nome + ' não bateu a volta do almoço', det: 'Bateu: ' + bateu, e: e, ai: ai, af: ai + (c.af - c.ai), s: sa };
+      if (af >= 0 && !(ai >= 0)) return { tipo: 'almoco', q: nome + ' não bateu a saída para o almoço', det: 'Bateu: ' + bateu, e: e, ai: af - (c.af - c.ai), af: af, s: sa };
+      if (ai >= 0 && af > ai && af - ai < 30 && es >= 420 && dow !== 6) return { tipo: 'almoco', q: nome + ' ficou só ' + (af - ai) + ' min no almoço', det: 'Bateu: ' + bateu + '. Pode ter batido a volta sem querer.', e: e, ai: ai, af: ai + (c.af - c.ai), s: sa };
+      if (!(ai >= 0) && !r.semAlmocoConfirmado && es >= 420 && sa - e > 330 && dow !== 6) return { tipo: 'almoco', q: nome + ' não bateu o almoço', det: 'Bateu: ' + bateu, e: e, ai: c.ai, af: c.af, s: sa };
+      return null;
+    }
+    var B = function (txt, sub, acao, cor) { return '<button data-a="' + acao + '" style="display:block;width:100%;text-align:left;padding:13px 14px;margin-top:8px;border-radius:12px;border:1.5px solid ' + cor + ';background:rgba(255,255,255,.03);color:' + cor + ';font-family:Outfit,sans-serif;font-size:.92rem;font-weight:800;">' + txt + (sub ? '<div style="font-size:.74rem;font-weight:500;color:' + T3 + ';margin-top:2px;">' + sub + '</div>' : '') + '</button>'; };
+    function botoes(p) {
+      var G = '#4ade80', O = GOLD, C = 'rgba(255,255,255,.55)';
+      if (p.tipo === 'pend') return B('✅ Confirmar', 'ele estava trabalhando', 'pok', G) + B('❌ Recusar', 'não vale essa batida', 'pno', '#f87171');
+      if (p.tipo === 'almoco') return B('🍽 Almoçou aqui e continuou o serviço', 'conta direto ' + hh(p.e) + ' até ' + hh(p.s) + ', sem pausa', 'aqui', G) + B('⏰ Saiu para almoçar e esqueceu de bater', 'almoço ' + hh(p.ai) + ' até ' + hh(p.af) + ' (costume dele)', 'cost', O) + B('✏️ Outro horário', '', 'outro', C);
+      if (p.tipo === 'vazio') return B('✓ Trabalhou normal', hh(p.e) + ' até ' + hh(p.s) + (p.ai >= 0 ? ' com almoço' : ''), 'cost', G) + B('✗ Faltou', 'desconta o dia', 'falta', '#f87171') + B('📱 Não sei: a Helena pergunta a ele', '', 'perg', C);
+      if (p.tipo === 'saida') return B('⏰ Saiu no horário de sempre', 'saída ' + hh(p.s), 'cost', G) + B('✏️ Outro horário', '', 'outro', O) + B('📱 Não sei: a Helena pergunta a ele', '', 'perg', C);
+      return B('⏰ Chegou no horário de sempre', 'entrada ' + hh(p.e), 'cost', G) + B('✏️ Outro horário', '', 'outro', O) + B('📱 Não sei: a Helena pergunta a ele', '', 'perg', C);
+    }
+    function desenhar() {
+      var L = d.querySelector('#cfL'), vivos = itens.filter(function (x) { return !x.feito; });
+      if (!vivos.length) { L.innerHTML = '<div style="text-align:center;padding:50px 10px;"><div style="font-size:3rem;">✅</div><div style="font-size:1.05rem;font-weight:800;color:#4ade80;margin-top:8px;">Tudo certo no ponto</div><div style="font-size:.8rem;color:' + T3 + ';margin-top:6px;">Quando faltar alguma batida, a Helena também avisa no WhatsApp às 18h30.</div></div>'; return; }
+      L.innerHTML = '<div style="font-size:.8rem;color:#fbbf24;margin-bottom:10px;">' + vivos.length + ' para conferir</div>' + itens.map(function (x, i) {
+        if (x.feito) return '';
+        return '<div data-i="' + i + '" style="padding:14px;border:1px solid ' + BD + ';border-radius:16px;margin-bottom:12px;background:#12121a;">'
+          + '<div style="font-size:.72rem;color:' + GOLD + ';font-weight:700;text-transform:uppercase;letter-spacing:.06em;">' + dtTxt(x.dt) + '</div>'
+          + '<div style="font-size:1.02rem;font-weight:800;margin-top:4px;color:#fff;">' + esc(x.p.q) + '</div>'
+          + '<div style="font-size:.78rem;color:' + T2 + ';margin-top:3px;">' + esc(x.p.det || '') + '</div>'
+          + botoes(x.p) + '<div class="cfOut"></div></div>';
+      }).join('');
+    }
+    function feito(i, msg) { itens[i].feito = 1; toastP('✓ ' + msg); regsLer(); desenhar(); try { cacheHoje = null; cartao(); } catch (e) {} }
+    function confirmarPend(x, ok) { return x.p.pend.reduce(function (q, b) { return q.then(function () { return api('/bot/ponto/ajuste', { funcId: x.f.id, data: x.dt, id: b.id, acao: ok ? 'ok' : 'recusar', motivo: ok ? 'Conferido pelo responsável' : 'Recusada pelo responsável' }); }); }, Promise.resolve()); }
+    d.querySelector('#cfL').onclick = function (ev) {
+      var bt = ev.target.closest('[data-a]'), card = ev.target.closest('[data-i]'); if (!bt || !card) return;
+      var i = +card.getAttribute('data-i'), x = itens[i], p = x.p, a = bt.getAttribute('data-a'), er = '';
+      if (a === 'pok' || a === 'pno') { bt.disabled = true; confirmarPend(x, a === 'pok').then(function () { return sincronizarAuto(false); }).then(function () { carregar(); }).catch(function (e) { bt.disabled = false; toastP(e.message); }); return; }
+      if (a === 'aqui') er = gravar(x.f.id, x.dt, [p.e, NaN, NaN, p.s], 'Almoçou na empresa e continuou o serviço');
+      else if (a === 'cost') er = gravar(x.f.id, x.dt, [p.e, p.ai, p.af, p.s], p.tipo === 'vazio' ? 'Trabalhou normal (conferido pelo responsável)' : 'Esqueceu de bater: horário de costume');
+      else if (a === 'falta') { if (!confirm('Marcar falta de ' + String(x.f.nome).split(' ')[0] + ' em ' + x.dt.slice(8) + '/' + x.dt.slice(5, 7) + '? Desconta o dia.')) return; falta(x.f.id, x.dt); return feito(i, 'Falta marcada'); }
+      else if (a === 'perg') { var fl = p.tipo === 'vazio' ? ['entrada', 'saida_almoco', 'volta_almoco', 'saida'] : p.tipo === 'saida' ? ['saida'] : ['entrada']; bt.disabled = true; api('/bot/ponto/perguntar', { funcId: x.f.id, data: x.dt, falta: fl, troca: {}, txt: p.q }).then(function (j) { if (j.ok) feito(i, 'A Helena perguntou a ' + String(x.f.nome).split(' ')[0]); else { bt.disabled = false; toastP(j.error || 'Não consegui'); } }).catch(function (e) { bt.disabled = false; toastP(e.message); }); return; }
+      else if (a === 'outro') {
+        var out = card.querySelector('.cfOut'), inp = 'flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid ' + BD + ';background:#1a1a24;color:#fff;font-size:.95rem;';
+        var campo = function (k, rot, v) { return '<label style="flex:1;font-size:.7rem;color:' + T3 + ';">' + rot + '<input data-k="' + k + '" type="time" value="' + (v >= 0 ? hh(v) : '') + '" style="' + inp + 'width:100%;margin-top:3px;"></label>'; };
+        out.innerHTML = '<div style="margin-top:10px;padding:12px;border-radius:12px;background:#1a1a24;"><div style="display:flex;gap:8px;">' + campo('e', 'Entrada', p.e) + campo('s', 'Saída', p.s) + '</div><div style="display:flex;gap:8px;margin-top:8px;">' + campo('ai', 'Saiu almoço', p.ai) + campo('af', 'Voltou', p.af) + '</div><div style="font-size:.7rem;color:' + T3 + ';margin-top:6px;">Sem almoço: apague os dois horários do almoço.</div><button data-a="salvar" style="width:100%;margin-top:10px;padding:13px;border-radius:12px;border:none;background:' + GOLD + ';color:#000;font-weight:800;font-size:.95rem;font-family:Outfit,sans-serif;">Salvar</button></div>';
+        return;
+      }
+      else if (a === 'salvar') { var g = function (k) { return mn(card.querySelector('[data-k=' + k + ']').value); }; er = gravar(x.f.id, x.dt, [g('e'), g('ai'), g('af'), g('s')], 'Horário informado pelo responsável'); }
+      if (er) { toastP(er); return; }
+      if (p.pend) confirmarPend(x, true).catch(function () {});
+      feito(i, String(x.f.nome).split(' ')[0] + ' · ' + x.dt.slice(8) + '/' + x.dt.slice(5, 7) + ' certo');
+    };
+    function carregar() {
+      regsLer(); itens = [];
+      var ate = new Date().getHours() >= 18 ? hoje() : diaMenos(1), de = diaMenos(14), dias = [], x = de;
+      while (x <= ate) { dias.push(x); var y = new Date(x + 'T12:00:00Z'); y.setUTCDate(y.getUTCDate() + 1); x = y.toISOString().slice(0, 10); }
+      var cel = {};
+      var pega = bot() ? Promise.all(fs.map(function (f) { return api('/bot/ponto/registros?leve=1&de=' + de + '&ate=' + hoje() + '&funcId=' + encodeURIComponent(f.id)).then(function (j) { Object.keys(j.dias || {}).forEach(function (dt) { cel[f.id + '|' + dt] = (j.dias[dt] || {})[f.id] || []; }); }).catch(function () {}); })) : Promise.resolve();
+      pega.then(function () {
+        fs.forEach(function (f) { dias.concat(dias.indexOf(hoje()) < 0 ? [hoje()] : []).forEach(function (dt) {
+          var l = cel[f.id + '|' + dt] || [];
+          if (dt === hoje() && dias.indexOf(dt) < 0) { if (l.some(function (b) { return b.status === 'pendente'; })) itens.push({ f: f, dt: dt, p: analisar(f, dt, l) }); return; }
+          var p = analisar(f, dt, l); if (p) itens.push({ f: f, dt: dt, p: p });
+        }); });
+        itens.sort(function (a, b) { return a.dt < b.dt ? -1 : a.dt > b.dt ? 1 : 0; });
+        desenhar();
+      });
+    }
+    carregar();
   }
   var cacheHoje = null;
   function cartao() {
@@ -863,7 +982,7 @@
       var avisos = [];
       if (st && st.pendentes) avisos.push('⏳ ' + st.pendentes + ' batida(s) aguardando o senhor confirmar');
       (st && st.incompletos || []).slice(0, 4).forEach(function (t) { avisos.push('⚠️ ' + esc(t)); });
-      if (avisos.length) h += '<div style="margin-top:8px;padding:8px 10px;border-radius:9px;background:rgba(245,158,11,.08);color:#fbbf24;font-size:.72rem;line-height:1.5;">' + avisos.join('<br>') + '<br><span style="color:' + T3 + ';">Resolva em ⚙️ Ponto e ajustes → os dias entram no RH sozinhos.</span></div>';
+      if (avisos.length) h += '<div style="margin-top:8px;padding:8px 10px;border-radius:9px;background:rgba(245,158,11,.08);color:#fbbf24;font-size:.72rem;line-height:1.5;">' + avisos.join('<br>') + '<br><span style="color:' + T3 + ';">Toque em ✅ Conferir ponto da equipe.</span></div>';
       if (st && st.em) h += '<div style="margin-top:6px;font-size:.66rem;color:' + T3 + ';">✓ Lançamento automático no RH · última conferência ' + new Date(st.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</div>';
       el.innerHTML = h;
     };
@@ -909,7 +1028,7 @@
     if (peds.length) h += '<div style="margin-top:10px;font-size:.66rem;letter-spacing:.1em;text-transform:uppercase;color:#f59e0b;font-weight:800;">📝 Pedidos esperando o senhor (' + peds.length + ')</div>' + pedidosHtml(peds, true);
     var st = estado.ultimoSync || lerJ('hr_ponto_sync'), avisos = [];
     (st && st.incompletos || []).slice(0, 4).forEach(function (t) { avisos.push('⚠️ ' + esc(t)); });
-    if (avisos.length) h += '<div style="margin-top:8px;padding:8px 10px;border-radius:9px;background:rgba(245,158,11,.08);color:#fbbf24;font-size:.72rem;line-height:1.5;">' + avisos.join('<br>') + '<br><span style="color:' + T3 + ';">Resolva em ⚙️ Ponto e ajustes → os dias entram no RH sozinhos.</span></div>';
+    if (avisos.length) h += '<div style="margin-top:8px;padding:8px 10px;border-radius:9px;background:rgba(245,158,11,.08);color:#fbbf24;font-size:.72rem;line-height:1.5;">' + avisos.join('<br>') + '<br><span style="color:' + T3 + ';">Toque em ✅ Conferir ponto da equipe.</span></div>';
     h += '<div style="margin-top:6px;font-size:.64rem;color:' + T3 + ';">Atualiza sozinho a cada minuto' + (st && st.em ? ' · RH conferido ' + new Date(st.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '') + '</div>';
     el.innerHTML = h;
   }
@@ -974,5 +1093,5 @@
   setTimeout(checarRegerar, 25000);
   setInterval(function () { if (!document.hidden) checarRegerar(); }, 2 * 60000);
 
-  window.HRPonto = { enviarPdfsBot: function (o) { return enviarResumo(true).then(function () { return enviarPdfs(o); }); }, pedirLemb: pedirLemb, corrigir: corrigir, pedDecidir: pedDecidir, pedFoto: pedFoto, sincronizarAuto: sincronizarAuto, cardRH: cardRH, aoAbrirRH: aoAbrirRH, abrir: abrir, salvarLemb: salvarLemb, testar: testar, refazerRosto: refazerRosto, salvarFacial: salvarFacial, enviarRel: enviarRel, salvarRelAuto: salvarRelAuto, cadastrarOficina: cadastrarOficina, salvarAviso: salvarAviso, codigo: codigo, externo: externo, desativar: desativar, tabletAtivar: tabletAtivar, tabletDesativar: tabletDesativar, foto: foto, decidir: decidir, ajuste: ajuste, importar: importar };
+  window.HRPonto = { conferir: conferir, enviarPdfsBot: function (o) { return enviarResumo(true).then(function () { return enviarPdfs(o); }); }, pedirLemb: pedirLemb, corrigir: corrigir, pedDecidir: pedDecidir, pedFoto: pedFoto, sincronizarAuto: sincronizarAuto, cardRH: cardRH, aoAbrirRH: aoAbrirRH, abrir: abrir, salvarLemb: salvarLemb, testar: testar, refazerRosto: refazerRosto, salvarFacial: salvarFacial, enviarRel: enviarRel, salvarRelAuto: salvarRelAuto, cadastrarOficina: cadastrarOficina, salvarAviso: salvarAviso, codigo: codigo, externo: externo, desativar: desativar, tabletAtivar: tabletAtivar, tabletDesativar: tabletDesativar, foto: foto, decidir: decidir, ajuste: ajuste, importar: importar };
 })();
