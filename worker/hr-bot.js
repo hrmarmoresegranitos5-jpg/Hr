@@ -11135,6 +11135,11 @@ async function onbBolMsg(env, from, m) { // v442: CEP + documento + comprovante 
 async function onbClienteMsg(env, from, m) {
   const num = normalizarBR(from), o = await onbLer(env, num); if (!o || ['fluxo', 'fim'].includes(o.etapa)) return false;
   const btn = m.type === 'interactive' ? (m.interactive?.button_reply?.id || '') : '';
+  { // v564: "blz", "ok", 👍 enquanto a HR está preparando algo (aprovação, PDF, contrato): não responde — antes a IA mandava 2 mensagens repetindo o que o sistema já tinha dito
+    const so = m.type === 'text' ? String(m.text?.body || '').trim() : '', t = normaliza(so).replace(/[.!,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const ack = !!so && (RE_ACK.test(t) || (!t && /^[\p{Extended_Pictographic}\s\u200d\ufe0f]+$/u.test(so) && so.length <= 12));
+    if (ack && ['bol_aprov', 'pdf', 'dados_ok'].includes(o.etapa) && !/\b(obrigad|brigad|valeu|vlw)/.test(t)) return true;
+  }
   if (btn.startsWith('onb_ct_ok|')) return onbContratoAceito(env, o, from);
   if (btn.startsWith('onb_ct_dv|')) { await enviar(env, from, 'Claro! Qual é a sua dúvida sobre o contrato? Pode escrever ou mandar áudio.'); return true; }
   if (o.formaPag === 'boleto' && m.type === 'text') { // v536: "quero pagar os boletos dia 10"
@@ -11241,7 +11246,7 @@ async function onbAvancar(env, o) {
       return; } }
   o.etapa = 'pdf'; await onbSalvar(env, o);
   if (o.orc.qId || o.orc.orcNum) {
-    { const pn = nomeDeTratamento(o.dados.nome || o.nome); await enviar(env, o.num, `Perfeito${pn ? ', ' + pn : ''}! Estou preparando o seu orçamento com os seus dados e o contrato. Em poucos minutos te mando por aqui. 📄`).catch(() => {}); } // v547: antes ficava em silêncio
+    if (!(o.bolAprov && Date.now() - o.bolAprov < 3 * 60000)) { const pn = nomeDeTratamento(o.dados.nome || o.nome); await enviar(env, o.num, `Perfeito${pn ? ', ' + pn : ''}! Estou preparando o seu orçamento com os seus dados e o contrato. Em poucos minutos te mando por aqui. 📄`).catch(() => {}); } // v564: a aprovação dos boletos já avisou isso // v547: antes ficava em silêncio
     await confEnfileirar(env, { tipo: 'orc_completar', orcId: o.orc.qId, orcNum: o.orc.orcNum, cliente: o.dados.nome || o.nome, tel: o.num.replace(/^55/, ''), cpf: o.dados.cpf ? cpfFmt(o.dados.cpf) : '', end: o.dados.end || '', cidade: o.dados.cidade || '', formaPag: o.formaPag === 'prazo' ? 'parcelado' : 'vista' });
     for (const kk of [o.orc.orcNum, o.orc.qId ? 'id' + o.orc.qId : ''].filter(Boolean)) await env.HR_KV.put('onb:pdf:' + kk, o.num, { expirationTtl: 2 * 86400 });
     o.pdfPedidoEm = Date.now(); await onbSalvar(env, o);
@@ -26079,13 +26084,13 @@ async function comTrava(env, from, fn, m) {
 //   juntando tudo (áudios são ouvidos e entram como texto). Frase cortada ("oi", "queria saber", termina em vírgula/"e") espera mais.
 //   ESPERA_CLIENTE=0 desliga. Equipe e dono não esperam.
 function esperaRajadaMs(m, txt, r) {
-  if (Date.now() - r.ini > 15000) return 1500; // v425: já esperou muito: responde (o segundo plano só tem 30 s)
+  if (Date.now() - r.ini > 20000) return 1500; // v564: o Sr. Hangel prefere demorar um pouco mais e responder tudo junto, certo · v425: já esperou muito: responde (o segundo plano só tem 30 s)
   if (m._rajInterno) { const n0 = normaliza(txt).trim(), raw0 = String(txt || '').trim(); if (m.type === 'audio') return 5000; if (/[,:;]$/.test(raw0) || /\b(e|mas|que|de|da|do|para|pra|com)$/.test(n0) || (n0.length < 12 && !/[?.!]$/.test(raw0))) return 7000; return 4000; } // v419: dono/equipe: espera curta
-  if (m.type === 'audio') return 7000; // v358e: espera mais (o cliente costuma mandar 2-3 mensagens seguidas)
+  if (m.type === 'audio') return 9000; // v358e: espera mais (o cliente costuma mandar 2-3 mensagens seguidas)
   const n = normaliza(txt).trim(), raw = String(txt || '').trim();
-  if (/^(oi+e?|ola|opa|oie|bom dia|boa tarde|boa noite|e ai|tudo bem|oi tudo bem|ola tudo bem|boa|ops|opa|corrigindo|na verdade|perai|pera|espera|calma)\W*$/.test(n)) return 8000;
-  if (/[,:;]$/.test(raw) || /\b(e|mas|tipo|que|porque|pq|entao|ai|com|de|da|do|para|pra|tambem|queria|gostaria|preciso|sobre)$/.test(n) || (n.length < 25 && !/[?.!]$/.test(raw))) return 8000;
-  return 5500;
+  if (/^(oi+e?|ola|opa|oie|bom dia|boa tarde|boa noite|e ai|tudo bem|oi tudo bem|ola tudo bem|boa|ops|opa|corrigindo|na verdade|perai|pera|espera|calma)\W*$/.test(n)) return 10000;
+  if (/[,:;]$/.test(raw) || /\b(e|mas|tipo|que|porque|pq|entao|ai|com|de|da|do|para|pra|tambem|queria|gostaria|preciso|sobre)$/.test(n) || (n.length < 25 && !/[?.!]$/.test(raw))) return 10000;
+  return 8000;
 }
 // v500: depois de responder (comando, fluxo ou IA), as mensagens da rajada ficam marcadas como respondidas
 //   (antes só a IA do cliente marcava: as mensagens do dono voltavam a ser juntadas nas seguintes por 3 minutos)
@@ -26191,7 +26196,7 @@ async function tratarPayload(env, payload) {
         if (await esperarRajada(env, m).catch(e => { console.log('[RAJ]', e.message); return false; })) { await filaOk(env, m.id); continue; } // v272: veio mensagem mais nova: ela responde por todas
         const t0m = Date.now(); globalThis.__logBuf = [];
         const u8m = ultimos8(m.from); (env._resp = env._resp || {})[u8m] = 0; // v424: "só um instante" se demorar + registro de lentidão
-        const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Só um instante, chefe, já te respondo… ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, 18000) : null;
+        const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Só um instante, chefe, já te respondo… ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, 24000) : null;
         try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); await rajMarcarResp(env); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} sentryEnviar(env, 'warning', 'Helena lenta: ' + Math.round(ms / 1000) + ' s', { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' }, ms }); lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
         catch (e) {
           console.log('[BOT] erro ao tratar mensagem:', e.message); sentryEnviar(env, 'error', 'Erro ao tratar mensagem: ' + String(e.message).slice(0, 150), { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' } }, e);
