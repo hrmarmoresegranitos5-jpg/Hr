@@ -11032,6 +11032,10 @@ async function onbClienteMsg(env, from, m) {
   if (o.etapa === 'dados_conf' && m.type === 'text') { const t = normaliza(String(m.text?.body || ''));
     if (/^(sim|isso|ok|certo|esta certo|ta certo|tudo certo|correto|esta correto|confirmo|pode seguir|pode)\b/.test(t) && t.split(' ').length <= 5) return onbDadosConfirmados(env, o, from);
     o.etapa = 'dados'; await onbSalvar(env, o); } // mandou correção: volta a ler os dados
+  if (btn.startsWith('onb_fv|')) return onbFormaVista(env, o, from, btn.split('|')[2]); // v547
+  if (o.etapa === 'forma_vista' && m.type === 'text') { const t = normaliza(String(m.text?.body || '')); // v547: respondeu escrevendo
+    const esc = /dinheiro|especie|em maos|cash/.test(t) ? 'din' : /\b(agora|hoje|ja|já)\b/.test(t) && o.vistaPix ? 'pixagora' : /entrega|depois|instala/.test(t) && o.vistaPix ? 'pixent' : /\bpix\b/.test(t) ? (/\b(agora|hoje)\b/.test(t) ? 'pixagora' : /entrega|depois/.test(t) ? 'pixent' : 'pix') : '';
+    if (esc) return onbFormaVista(env, o, from, esc); }
   if (btn.startsWith('onb_cf|')) { o.formaPag = btn.split('|')[2]; await onbSalvar(env, o); await enviar(env, from, `Anotado: ${ONB_FP_TXT[o.formaPag]}. 👍`); await onbAvancar(env, o); return true; }
   if (!['dados', 'forma_cli'].includes(o.etapa)) return false;
   let texto = m.type === 'text' ? String(m.text?.body || '') : (m._texto || '');
@@ -11071,11 +11075,33 @@ async function onbDadosConfirmados(env, o, from) {
   return true;
 }
 // decide o próximo passo
+// v547: à vista → "dinheiro ou Pix?". Dinheiro: paga na entrega (o Sr. Hangel confia). Pix: "agora ou na entrega?".
+async function onbPerguntarVista(env, o, pixJa) {
+  const pn = nomeDeTratamento(o.dados.nome || o.nome);
+  if (!pixJa) { o.etapa = 'forma_vista'; await onbSalvar(env, o);
+    return enviarComBotoes(env, o.num, `${pn ? pn + ', v' : 'V'}ai pagar os R$ ${reais(o.orc.valor)} em *dinheiro* ou no *Pix*?`, [{ id: 'onb_fv|' + o.num + '|din', titulo: 'Dinheiro' }, { id: 'onb_fv|' + o.num + '|pix', titulo: 'Pix' }]); }
+  o.etapa = 'forma_vista'; o.vistaPix = 1; await onbSalvar(env, o);
+  return enviarComBotoes(env, o.num, 'Quer fazer o Pix *agora* ou *na entrega*?', [{ id: 'onb_fv|' + o.num + '|pixagora', titulo: 'Pix agora' }, { id: 'onb_fv|' + o.num + '|pixent', titulo: 'Pix na entrega' }]);
+}
+async function onbFormaVista(env, o, from, esc) {
+  if (o.etapa !== 'forma_vista') { await enviar(env, from, 'Já está anotado, obrigada! 😊'); return true; }
+  if (esc === 'pix') { await onbPerguntarVista(env, o, true); return true; }
+  const txt = { din: 'dinheiro na entrega', pixagora: 'Pix agora', pixent: 'Pix na entrega' }[esc]; if (!txt) return false;
+  const depois = !!o.depoisContrato;
+  o.fechForma = esc === 'pixagora' ? 'pix' : 'ent'; o.pagNota = txt; o.etapa = 'forma_cli'; delete o.vistaPix; await onbSalvar(env, o);
+  await enviar(env, from, esc === 'pixagora' ? `Combinado: Pix agora. 👍 ${depois ? 'Já te mando a chave.' : 'Te mando a chave junto com o contrato.'}` : `Combinado: ${txt}. 👍`);
+  await pontoAvisarDono(env, `💵 ${o.dados.nome || o.nome} vai pagar os R$ ${reais(o.orc.valor)} à vista: *${txt}*.`).catch(() => {});
+  await anotarNoHistorico(env, o.num, `[Forma de pagamento combinada: à vista, ${txt}.]`).catch(() => {});
+  if (depois) { await onbFechar(env, o); return true; }
+  await onbAvancar(env, o);
+  return true;
+}
 async function onbAvancar(env, o) {
   o = await onbLer(env, o.num) || o;
   if (!['dados_ok', 'forma_cli'].includes(o.etapa)) return;
   if (!o.orc || !o.orc.valor) return; // espera o dono dizer o orçamento/valor
   if (!o.formaPag) return; // espera o dono
+  if (o.formaPag === 'vista' && !o.fechForma && !o.pix) return onbPerguntarVista(env, o); // v547
   if (o.formaPag === '?') {
     if (o.etapa === 'forma_cli') return;
     o.etapa = 'forma_cli'; await onbSalvar(env, o);
@@ -11092,10 +11118,11 @@ async function onbAvancar(env, o) {
       return; } }
   o.etapa = 'pdf'; await onbSalvar(env, o);
   if (o.orc.qId || o.orc.orcNum) {
+    { const pn = nomeDeTratamento(o.dados.nome || o.nome); await enviar(env, o.num, `Perfeito${pn ? ', ' + pn : ''}! Estou preparando o seu orçamento com os seus dados e o contrato. Em poucos minutos te mando por aqui. 📄`).catch(() => {}); } // v547: antes ficava em silêncio
     await confEnfileirar(env, { tipo: 'orc_completar', orcId: o.orc.qId, orcNum: o.orc.orcNum, cliente: o.dados.nome || o.nome, tel: o.num.replace(/^55/, ''), cpf: o.dados.cpf ? cpfFmt(o.dados.cpf) : '', end: o.dados.end || '', cidade: o.dados.cidade || '', formaPag: o.formaPag === 'prazo' ? 'parcelado' : 'vista' });
     for (const kk of [o.orc.orcNum, o.orc.qId ? 'id' + o.orc.qId : ''].filter(Boolean)) await env.HR_KV.put('onb:pdf:' + kk, o.num, { expirationTtl: 2 * 86400 });
     o.pdfPedidoEm = Date.now(); await onbSalvar(env, o);
-    if (!(await confAppAberto(env))) await pontoAvisarDono(env, `📄 Para refazer o PDF de *${o.dados.nome || o.nome}* com os dados completos, *abra o app* (ele faz sozinho). Se não abrir em 20 min, eu mando o contrato e sigo assim mesmo.`).catch(() => {});
+    if (!(await confAppAberto(env))) await pontoAvisarDono(env, `📄 Para refazer o PDF de *${o.dados.nome || o.nome}* com os dados completos, *abra o app* (ele faz sozinho). Se não abrir em 8 min, eu mando o contrato e sigo assim mesmo.`).catch(() => {});
   } else await onbContrato(env, o);
 }
 // o app refez o PDF (orcpdf/guardar) → manda ao cliente e segue
@@ -11133,7 +11160,7 @@ async function onbRotina(env) {
       await enviar(env, o.num, txt).catch(() => {});
       continue;
     }
-    if (o && o.etapa === 'pdf' && o.pdfPedidoEm && Date.now() - o.pdfPedidoEm > 20 * 60000 && await travaLonga(env, 'onbpdf:' + ultimos8(o.num) + ':' + o.pdfPedidoEm, 6 * 3600000)) { /* v541: contrato uma vez só */ if (o.orc.orcNum) await env.HR_KV.delete('onb:pdf:' + o.orc.orcNum); if (o.orc.qId) await env.HR_KV.delete('onb:pdf:id' + o.orc.qId); await onbContrato(env, o); await pontoAvisarDono(env, `📄 O app não refez o PDF de ${o.nome} (fechado?). Mandei o contrato e segui.`).catch(() => {}); }
+    if (o && o.etapa === 'pdf' && o.pdfPedidoEm && Date.now() - o.pdfPedidoEm > 8 * 60000 && await travaLonga(env, 'onbpdf:' + ultimos8(o.num) + ':' + o.pdfPedidoEm, 6 * 3600000)) { /* v541: contrato uma vez só */ if (o.orc.orcNum) await env.HR_KV.delete('onb:pdf:' + o.orc.orcNum); if (o.orc.qId) await env.HR_KV.delete('onb:pdf:id' + o.orc.qId); await onbContrato(env, o); await pontoAvisarDono(env, `📄 O app não refez o PDF de ${o.nome} (fechado?). Mandei o contrato e segui.`).catch(() => {}); }
     if (o && o.etapa === 'dados' && o.pediuEm && Date.now() - o.pediuEm > 24 * 3600000 && !o.lembrou) { o.lembrou = 1; await onbSalvar(env, o); if (await travaLonga(env, 'onb24:' + ultimos8(o.num), 3 * 86400000) && await janela24h(env, o.num)) await enviar(env, o.num, `${nomeDeTratamento(o.nome) ? nomeDeTratamento(o.nome) + ', p' : 'P'}assando para lembrar: ${ONB_PEDE.charAt(0).toLowerCase() + ONB_PEDE.slice(1)}`).catch(() => {}); }
   }
 }
@@ -11263,7 +11290,12 @@ async function onbContratoAceito(env, o, from) {
   const pn = nomeDeTratamento(o.dados.nome || o.nome);
   await enviar(env, from, `Contrato aceito, obrigada${pn ? ', ' + pn : ''}! ✅ Fica registrado em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' })}.`);
   await pontoAvisarDono(env, `✍️ *${o.dados.nome || o.nome}* aceitou o contrato ${ct.n || ''} pelo WhatsApp.`).catch(() => {});
-  o.etapa = 'fluxo'; await onbSalvar(env, o);
+  if (o.formaPag === 'vista' && !o.fechForma && !o.pix) { o.depoisContrato = 1; await onbSalvar(env, o); await onbPerguntarVista(env, o); return true; } // v547: falta saber dinheiro/Pix
+  return onbFechar(env, o);
+}
+async function onbFechar(env, o) {
+  o.etapa = 'fluxo'; delete o.depoisContrato; await onbSalvar(env, o);
+  let ct = {}; try { ct = JSON.parse((await env.HR_KV.get('contrato:' + o.num)) || '{}'); } catch (_) {}
   // segue o fechamento: pagamento, entrega/retirada, ficha ao Fabrício, Gibson…
   const c = { fonte: 'app', qId: o.orc.qId || '', orcNum: o.orc.orcNum || '', nome: o.dados.nome || o.nome, valor: o.orc.valor || 0, tel: o.num, projeto: o.orc.projeto || '', material: o.orc.material || '' };
   const forma = o.formaPag === 'boleto' ? (o.entradaPaga ? 'din' : 'pix') : o.fechForma || (o.pix || o.formaPag === 'vista' ? 'pix' : 'ent');
