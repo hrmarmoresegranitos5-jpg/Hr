@@ -10750,8 +10750,23 @@ async function onbDoFech(env, from, st) {
 ${fechTemInstalacao(c) ? 'Como tem instalação' : 'Como é um pedido maior'}, eu assumo: já falei com ele (áudio de apresentação), vou pegar *nome completo, CPF e endereço da obra*, refazer o PDF com esses dados, mandar o *contrato* para ele aceitar e depois sigo com ${st.forma === 'pix' ? 'a chave Pix' : st.forma === 'din' ? 'o pagamento já recebido em dinheiro' : 'o pagamento na entrega'}, a ficha ao ${nomeFabrica(env)} e a entrega. Te aviso em cada etapa.`);
   return true;
 }
-async function onbLer(env, num) { try { return JSON.parse((await env.HR_KV.get(ONB_C + num)) || 'null'); } catch (_) { return null; } }
-const onbSalvar = (env, o) => env.HR_KV.put(ONB_C + o.num, JSON.stringify({ ...o, at: Date.now() }), { expirationTtl: 30 * 86400 });
+// v549: o KV da Cloudflare pode devolver uma cópia de até 60 s atrás. Com dois toques seguidos da cliente ("Está certo" e "À vista"),
+// o 2º lia o estado velho (dados_conf) e gravava por cima: o atendimento voltava uma etapa e travava (caso Edna, 09/12).
+// Agora o estado mora no D1 (leitura sempre atual) e o KV fica como cópia de segurança.
+async function onbD1(env) {
+  if (!env.HR_DB) return false;
+  if (globalThis.__onbTab) return true;
+  try { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS onb_estado (num TEXT PRIMARY KEY, dados TEXT, at INTEGER)').run(); return (globalThis.__onbTab = true); } catch (e) { console.log('[ONB] D1:', e.message); return false; }
+}
+async function onbLer(env, num) {
+  if (await onbD1(env)) { try { const r = await env.HR_DB.prepare('SELECT dados, at FROM onb_estado WHERE num = ?').bind(num).first(); if (r && r.dados) { const o = JSON.parse(r.dados); if (o && (!o.expira || o.expira > Date.now())) return o; } } catch (e) { console.log('[ONB] ler D1:', e.message); } }
+  try { return JSON.parse((await env.HR_KV.get(ONB_C + num)) || 'null'); } catch (_) { return null; }
+}
+async function onbSalvar(env, o) {
+  const at = Date.now(), j = JSON.stringify({ ...o, at, expira: at + 30 * 86400000 });
+  if (await onbD1(env)) { try { await env.HR_DB.prepare('INSERT INTO onb_estado (num, dados, at) VALUES (?, ?, ?) ON CONFLICT(num) DO UPDATE SET dados = excluded.dados, at = excluded.at').bind(o.num, j, at).run(); } catch (e) { console.log('[ONB] salvar D1:', e.message); } }
+  return env.HR_KV.put(ONB_C + o.num, j, { expirationTtl: 30 * 86400 });
+}
 const ONB_FP_TXT = { vista: 'à vista', prazo: 'parcelado no cartão', boleto: 'entrada de 50% + boletos', '?': 'a combinar' };
 // ── dono ──
 async function onbComandoDono(env, from, bruto, msg) {
@@ -11036,7 +11051,8 @@ async function onbClienteMsg(env, from, m) {
   if (o.etapa === 'forma_vista' && m.type === 'text') { const t = normaliza(String(m.text?.body || '')); // v547: respondeu escrevendo
     const esc = /dinheiro|especie|em maos|cash/.test(t) ? 'din' : /\b(agora|hoje|ja|já)\b/.test(t) && o.vistaPix ? 'pixagora' : /entrega|depois|instala/.test(t) && o.vistaPix ? 'pixent' : /\bpix\b/.test(t) ? (/\b(agora|hoje)\b/.test(t) ? 'pixagora' : /entrega|depois/.test(t) ? 'pixent' : 'pix') : '';
     if (esc) return onbFormaVista(env, o, from, esc); }
-  if (btn.startsWith('onb_cf|')) { o.formaPag = btn.split('|')[2]; await onbSalvar(env, o); await enviar(env, from, `Anotado: ${ONB_FP_TXT[o.formaPag]}. 👍`); await onbAvancar(env, o); return true; }
+  if (btn.startsWith('onb_cf|')) { if (['dados', 'dados_conf'].includes(o.etapa) && o.dados && o.dados.nome && o.dados.cpf) o.etapa = 'forma_cli'; // v549: tocou na forma = já confirmou os dados
+    o.formaPag = btn.split('|')[2]; await onbSalvar(env, o); await enviar(env, from, `Anotado: ${ONB_FP_TXT[o.formaPag]}. 👍`); await onbAvancar(env, o); return true; }
   if (!['dados', 'forma_cli'].includes(o.etapa)) return false;
   let texto = m.type === 'text' ? String(m.text?.body || '') : (m._texto || '');
   if (!texto && m.type === 'audio') { texto = (await ouvirAudio(env, from, m, false).catch(() => '')) || ''; m._texto = texto; if (env._ctx) env._ctx.voz = true; }
@@ -11098,6 +11114,7 @@ async function onbFormaVista(env, o, from, esc) {
 }
 async function onbAvancar(env, o) {
   o = await onbLer(env, o.num) || o;
+  if (o.etapa === 'dados_conf' && o.formaPag && o.formaPag !== '?' && o.dados && o.dados.nome && o.dados.cpf) { o.etapa = 'forma_cli'; await onbSalvar(env, o); } // v549: forma já escolhida = dados já confirmados
   if (!['dados_ok', 'forma_cli'].includes(o.etapa)) return;
   if (!o.orc || !o.orc.valor) return; // espera o dono dizer o orçamento/valor
   if (!o.formaPag) return; // espera o dono
@@ -11308,6 +11325,7 @@ async function onbRetomar(env, nome) {
   if (o.etapa === 'forma_cli' || o.etapa === 'dados_ok') { if (o.formaPag && o.formaPag !== '?') { o.etapa = 'forma_cli'; await onbSalvar(env, o); await onbAvancar(env, o); return `Segui o atendimento de ${nm} (forma: ${ONB_FP_TXT[o.formaPag] || o.formaPag}).`; }
     o.etapa = 'dados_ok'; await onbSalvar(env, o); await onbAvancar(env, o); return `Perguntei de novo a ${nm} como ela prefere pagar.`; }
   if (o.etapa === 'contrato') { o.etapa = 'pdf'; await onbSalvar(env, o); await onbContrato(env, o); return `Mandei o contrato de novo a ${nm}; falta ela tocar em *Li e concordo*.`; }
+  if (o.etapa === 'dados_conf' && o.formaPag && o.formaPag !== '?' && o.dados && o.dados.nome && o.dados.cpf) { o.etapa = 'forma_cli'; await onbSalvar(env, o); await onbAvancar(env, o); return `${nm} já tinha confirmado os dados e escolhido ${ONB_FP_TXT[o.formaPag] || o.formaPag}; o atendimento tinha voltado uma etapa por engano. Segui de onde ela parou.`; }
   if (o.etapa === 'dados_conf') { await enviar(env, o.num, `Oi${pn ? ', ' + pn : ''}! Ficou faltando só você confirmar se os seus dados estão certos: é só responder *sim* ou me dizer o que corrigir. 😊`); return `Lembrei ${nm} de confirmar os dados.`; }
   if (o.etapa === 'dados') { await enviar(env, o.num, `Oi${pn ? ', ' + pn : ''}! Para eu seguir com o seu pedido, me mande o seu nome completo, CPF e o endereço da obra. 😊`); return `Pedi de novo os dados a ${nm}.`; }
   return `${nm} está na etapa "${o.etapa}"; essa eu não consigo destravar por aqui.`;
