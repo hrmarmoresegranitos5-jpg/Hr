@@ -32290,6 +32290,23 @@ async function rotaBotInterna(req, env, url) {
     const quentes = []; for (const q of d.quentes) { let nome = ''; try { nome = (await lerNomeSalvo(env, q.num)) || ''; } catch (_) {} quentes.push({ ...q, nome }); }
     return jsonR({ ok: true, ...d, quentes, painel: t ? `${await urlPublica(env)}/painel?k=${t}` : '' });
   }
+  if (p === '/bot/uso') { // v577: quais botões do app são usados (para esconder os que ninguém usa)
+    if (req.method === 'POST') {
+      const body = await req.json().catch(() => null); if (!body || !body.dev) return jsonR({ ok: false });
+      const dev = String(body.dev).replace(/[^a-z0-9]/gi, '').slice(0, 20), it = {};
+      for (const [k, v] of Object.entries(body.itens || {}).slice(0, 1500)) if (k.length <= 80 && v) it[k.slice(0, 80)] = { n: Math.max(0, Math.min(1e6, +v.n || 0)), u: +v.u || 0, v: +v.v || 0, t: String(v.t || '').slice(0, 50), s: String(v.s || '').slice(0, 30) };
+      await env.HR_KV.put('uso:d:' + dev, JSON.stringify({ desde: +body.desde || Date.now(), em: Date.now(), it }), { expirationTtl: 180 * 86400 });
+    }
+    const l = await env.HR_KV.list({ prefix: 'uso:d:', limit: 50 }).catch(() => ({ keys: [] })), tot = {}; let desde = Date.now();
+    for (const k of l.keys) { let d = null; try { d = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {} if (!d) continue; desde = Math.min(desde, d.desde || Date.now());
+      for (const [key, v] of Object.entries(d.it || {})) { const x = tot[key] || (tot[key] = { n: 0, u: 0, v: 0, t: v.t, s: v.s }); x.n += v.n; x.u = Math.max(x.u, v.u); x.v = Math.max(x.v, v.v); } }
+    let ocultos = []; try { ocultos = JSON.parse((await env.HR_KV.get('uso:ocultos')) || '[]'); } catch (_) {}
+    return jsonR({ ok: true, desde, itens: tot, ocultos });
+  }
+  if (p === '/bot/uso/ocultar' && req.method === 'POST') {
+    const body = await req.json().catch(() => null); const o = Array.isArray(body && body.ocultos) ? body.ocultos.map(x => String(x).slice(0, 80)).slice(0, 500) : null; if (!o) return jsonR({ ok: false });
+    await env.HR_KV.put('uso:ocultos', JSON.stringify(o)); return jsonR({ ok: true, ocultos: o });
+  }
   if (p === '/bot/orcpdf/guardar' && req.method === 'POST') { // v118: cada PDF gerado no app fica guardado para o bot mandar depois
     const body = await req.json().catch(() => null); if (!body) return jsonR({ ok: false, erro: 'JSON inválido' });
     if (typeof body.pdf !== 'string' || body.pdf.length > PDF_MAX_BYTES * 1.4) return jsonR({ ok: false, erro: 'PDF ausente ou grande demais.' });
