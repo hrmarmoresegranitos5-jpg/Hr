@@ -1418,6 +1418,16 @@
     ['E', 'D'].forEach(function (k) { pc['fr' + k] = l[k] === 'parede'; pc['b' + k] = l[k] === 'livre'; });
     pc.bF = l.F !== 'parede'; if (pc.bF && (!pc.saia || pc.saia === 'nenhuma')) pc.saia = 'reta';
   }
+  function suportesPeca(pc) { // v582: em coordenadas da peça; cada um vai da parede até 5 cm antes da frente
+    var g = geo(pc), R = recortes(pc, g), out = [], MAXV = 60;
+    var pos = function (a0, a1, furos) { var c = [a0 + 8, a1 - 8]; furos.forEach(function (f) { if (f[1] > a0 && f[0] < a1) { c.push(f[0] - 5, f[1] + 5); } }); c = c.filter(function (v) { return v >= a0 + 6 && v <= a1 - 6 && !furos.some(function (f) { return v > f[0] - 3 && v < f[1] + 3; }); }).sort(function (x, y) { return x - y; });
+      var r = []; c.forEach(function (v) { if (!r.length || v - r[r.length - 1] > 12) r.push(v); }); for (var k = 0; k < r.length - 1; k++) { var gap = r[k + 1] - r[k]; if (gap > MAXV) { var n = Math.ceil(gap / MAXV); for (var j = 1; j < n; j++) r.splice(k + j, 0, r[k] + gap * j / n); k += n - 1; } } return r; };
+    var m = g.main, pb = g.boxes.filter(function (b) { return b.k === 'perna'; })[0], dir = pc.perna !== 'esq';
+    var mx0 = pc.tipo === 'L' ? (dir ? 0 : (pb ? pb.x1 : 0)) : 0, mx1 = pc.tipo === 'L' ? (dir ? (pb ? pb.x0 : g.A) : g.A) : g.A;
+    pos(mx0, mx1, R.filter(function (r) { return r.t !== 'furo' && !r.perna && r.t !== 'reb'; }).map(function (r) { return [r.x0, r.x1]; })).forEach(function (x) { out.push({ ax: 'y', c: x, a0: m.y0 + 5, a1: g.Ymax }); });
+    if (pb) { pos(pb.y0, m.y1, R.filter(function (r) { return r.perna; }).map(function (r) { return [r.y0, r.y1]; })).forEach(function (y) { out.push({ ax: 'x', c: y, a0: dir ? pb.x0 + 5 : 0, a1: dir ? g.A : pb.x1 - 5 }); }); }
+    return out;
+  }
   function telaAmbiente() {
     var d = st.d, D0 = ambDados(d); if (!D0.ps.length) { aviso('Coloque uma pia ou bancada primeiro'); return; } D0.novos.forEach(function (pc) { ambAutoBordas(d, pc); }); // v581
     var v = document.getElementById('ambTela'); if (v) v.remove();
@@ -1475,6 +1485,7 @@
           if (r.t === 'cuba' && (r.f === 'redonda' || r.f === 'oval')) { var cc = P.apply(null, T(r.cx, r.cy)); h += '<ellipse cx="' + cc[0] + '" cy="' + cc[1] + '" rx="' + ((r.x1 - r.x0) / 2 * esc0) + '" ry="' + ((r.y1 - r.y0) / 2 * esc0) + '" fill="#9aa1a7" stroke="#6b7177"/>'; }
           else h += '<polygon points="' + pts(q) + '" fill="' + (r.t === 'cook' ? '#1b1b1e' : r.t === 'reb' ? 'rgba(120,110,90,.18)' : '#9aa1a7') + '" stroke="' + (r.t === 'reb' ? '#8a7f6a' : '#555') + '" stroke-dasharray="' + (r.t === 'reb' ? '5 4' : '') + '"/>';
           if (r.t === 'cook') { var cc2 = P.apply(null, T(r.cx, r.cy != null ? r.cy : (r.y0 + r.y1) / 2)), rr = Math.min(r.x1 - r.x0, r.y1 - r.y0) * esc0 / 6; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (k) { h += '<circle cx="' + (cc2[0] + k[0] * rr * 1.4) + '" cy="' + (cc2[1] + k[1] * rr * 1.2) + '" r="' + rr + '" fill="none" stroke="#777" stroke-width="1.5"/>'; }); } });
+        suportesPeca(pc).forEach(function (sp) { var p0 = sp.ax === 'y' ? T(sp.c, sp.a0) : T(sp.a0, sp.c), p1 = sp.ax === 'y' ? T(sp.c, sp.a1) : T(sp.a1, sp.c), q0 = P.apply(null, p0), q1 = P.apply(null, p1); h += '<line x1="' + q0[0] + '" y1="' + q0[1] + '" x2="' + q1[0] + '" y2="' + q1[1] + '" stroke="#5a6068" stroke-width="' + (d.amb.sup === 'perfil' ? 4 : 3) + '" stroke-dasharray="6 4" opacity=".75" style="pointer-events:none"/>'; }); // v582
         var ld = function (k, pA, pB) { var fr = k === 'T' ? pc.frF : k === 'F' ? false : pc['fr' + k], sa = k === 'T' ? false : ladoSaia(pc, k) && pc.saia !== 'nenhuma', q1 = P.apply(null, pA), q2 = P.apply(null, pB), dx = q2[0] - q1[0], dy = q2[1] - q1[1], L0 = Math.hypot(dx, dy) || 1, nx = -dy / L0 * 9, ny = dx / L0 * 9;
           if (fr) h += '<line x1="' + q1[0] + '" y1="' + q1[1] + '" x2="' + q2[0] + '" y2="' + q2[1] + '" stroke="#c9a84c" stroke-width="7" stroke-linecap="round" style="pointer-events:none"/>';
           if (sa) h += '<line x1="' + q1[0] + '" y1="' + q1[1] + '" x2="' + q2[0] + '" y2="' + q2[1] + '" stroke="#f08a3c" stroke-width="5" stroke-dasharray="9 6" style="pointer-events:none"/>';
@@ -1502,23 +1513,25 @@
         var F = [[[4, 5, 6, 7], [0, 0, 1], 1], [[0, 1, 2, 3], [0, 0, -1], .5], [[0, 1, 5, 4], [0, -1, 0], .78], [[2, 3, 7, 6], [0, 1, 0], .86], [[0, 3, 7, 4], [-1, 0, 0], .7], [[1, 2, 6, 5], [1, 0, 0], .74]];
         F.forEach(function (f) { var n = f[1], nx = cy * n[0] - sy * n[1], ny = sy * n[0] + cy * n[1], vis = ny * cp + n[2] * sp; if (vis <= 0.001) return; var q = f[0].map(function (k) { return vs[k]; }), dz = q.reduce(function (t, p) { return t + p[2]; }, 0) / 4; faces.push({ q: q, z: dz + (b.prio || 0), cor: cor, l: f[2] * (0.75 + 0.25 * vis), op: op, top: f[1][2] === 1, b: b }); });
       };
-      var E = 10, AH = 250; // paredes: só as do fundo em relação a quem olha
+      var E = 10, AH = 210; // paredes: só as do fundo em relação a quem olha
       var wl = [{ x0: -E, x1: a.W + E, y0: -E, y1: 0, n: [0, 1] }, { x0: -E, x1: 0, y0: 0, y1: a.D, n: [1, 0] }, { x0: a.W, x1: a.W + E, y0: 0, y1: a.D, n: [-1, 0] }, { x0: -E, x1: a.W + E, y0: a.D, y1: a.D + E, n: [0, -1] }];
-      wl.forEach(function (w) { var nx = sy * w.n[0] + cy * w.n[1]; if (nx > 0.05) caixa3({ x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1, z0: 0, z1: AH, prio: -1e5 }, [214, 208, 196], 1); });
-      caixa3({ x0: 0, x1: a.W, y0: 0, y1: a.D, z0: -2, z1: 0, prio: -2e5 }, [70, 66, 72], 1);
+      wl.forEach(function (w) { var nx = sy * w.n[0] + cy * w.n[1]; if (nx > 0.05) caixa3({ x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1, z0: 0, z1: AH, prio: -1e5 }, [196, 190, 180], 1); });
+      caixa3({ x0: 0, x1: a.W, y0: 0, y1: a.D, z0: -2, z1: 0, prio: -2e5 }, [92, 86, 80], 1);
       D1.ps.forEach(function (pc) {
         var ps0 = a.pos[pc.id], T = ambT(pc, ps0), g = geo(pc), i = d.pecas.indexOf(pc);
-        // móvel embaixo (como no Promob: a pedra em cima de um armário)
-        g.boxes.forEach(function (b) { if (b.g !== 'slab' || b.k === 'rebF') return; var p0 = T(b.x0, b.y0), p1 = T(b.x1, b.y1), bx = { x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), y0: Math.min(p0[1], p1[1]), y1: Math.max(p0[1], p1[1]) };
-          if (pc.tipo !== 'lavatorio' || true) caixa3({ x0: bx.x0 + 3, x1: bx.x1 - 3, y0: bx.y0 + 2, y1: bx.y1 - 6, z0: 10, z1: ALT_BANC - g.T, i: i }, [120, 92, 60], 1); });
+        var zb = ALT_BANC - g.T, sup = a.sup === 'perfil' ? { w: 5, h: 4, cor: [110, 112, 118] } : { w: 3, h: 3, cor: [64, 66, 72] }; // v582: só a bancada, com tubos ou perfis U por baixo
+        suportesPeca(pc).forEach(function (sp) { var q0, q1; if (sp.ax === 'y') { q0 = T(sp.c - sup.w / 2, sp.a0); q1 = T(sp.c + sup.w / 2, sp.a1); } else { q0 = T(sp.a0, sp.c - sup.w / 2); q1 = T(sp.a1, sp.c + sup.w / 2); }
+          caixa3({ x0: Math.min(q0[0], q1[0]), x1: Math.max(q0[0], q1[0]), y0: Math.min(q0[1], q1[1]), y1: Math.max(q0[1], q1[1]), z0: zb - sup.h, z1: zb - 0.2, i: i, prio: -400 }, sup.cor, 1); }); // embaixo da pedra: desenha antes dela
         g.boxes.forEach(function (b) { if (b.g !== 'slab' && b.g !== 'fr' && b.g !== 'pe') return; var p0 = T(b.x0, b.y0), p1 = T(b.x1, b.y1);
           if (b.g === 'slab' && b.k === 'main' && pc.tipo !== 'L' && ladoSaia(pc, 'F') && pc.saia !== 'nenhuma') { var sh = Math.max(3, num(pc.saiaAlt, 4)), f0 = T(b.x0, b.y0 - 2), f1 = T(b.x1, b.y0); caixa3({ x0: Math.min(f0[0], f1[0]), x1: Math.max(f0[0], f1[0]), y0: Math.min(f0[1], f1[1]), y1: Math.max(f0[1], f1[1]), z0: ALT_BANC - sh, z1: ALT_BANC, i: i }, [224, 218, 206], 1); }
-          caixa3({ x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), y0: Math.min(p0[1], p1[1]), y1: Math.max(p0[1], p1[1]), z0: ALT_BANC - g.T + b.z0, z1: ALT_BANC - g.T + b.z1, i: i, rec: b.g === 'slab' ? { pc: pc, T: T, z: ALT_BANC - g.T + b.z1 } : null }, b.g === 'fr' ? [200, 192, 178] : [233, 228, 218], 1); });
+          caixa3({ x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), y0: Math.min(p0[1], p1[1]), y1: Math.max(p0[1], p1[1]), z0: ALT_BANC - g.T + b.z0, z1: ALT_BANC - g.T + b.z1, i: i, rec: b.g === 'slab' ? { pc: pc, T: T, z: ALT_BANC - g.T + b.z1 } : null }, b.g === 'fr' ? [214, 208, 196] : [238, 234, 226], 1); });
       });
       faces.sort(function (x, y) { return x.z - y.z; });
-      var s = Math.min(W / (a.W * 1.35), H / (a.D * 1.1 + 260)) * AMB.zoom, X0 = W / 2, Y0 = H / 2 + 40 * s, h = '<svg id="ambSvg" width="' + W + '" height="' + H + '" style="display:block;touch-action:none;background:radial-gradient(circle at 50% 30%,#26232b,#0f0e12)">';
+      var mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9; faces.forEach(function (f) { if (f.b.prio && f.b.prio < -1000) return; f.q.forEach(function (p) { mnx = Math.min(mnx, p[0]); mxx = Math.max(mxx, p[0]); mny = Math.min(mny, p[1]); mxy = Math.max(mxy, p[1]); }); }); // enquadra as pedras
+      if (mnx > mxx) { mnx = -a.W / 2; mxx = a.W / 2; mny = -a.D / 2; mxy = a.D / 2; }
+      var s = Math.min(W * 0.78 / Math.max(60, mxx - mnx), H * 0.72 / Math.max(60, mxy - mny)) * AMB.zoom, X0 = W / 2 - (mnx + mxx) / 2 * s, Y0 = H / 2 - (mny + mxy) / 2 * s, h = '<svg id="ambSvg" width="' + W + '" height="' + H + '" style="display:block;touch-action:none;background:radial-gradient(circle at 50% 30%,#26232b,#0f0e12)">';
       var Q = function (p) { return (X0 + p[0] * s).toFixed(1) + ',' + (Y0 + p[1] * s).toFixed(1); };
-      faces.forEach(function (f) { var c = f.cor.map(function (k) { return Math.round(k * f.l); }); h += '<polygon points="' + f.q.map(Q).join(' ') + '" fill="rgb(' + c.join(',') + ')" stroke="rgba(0,0,0,.25)" stroke-width="1"' + (f.b.i != null ? ' data-ampc="' + f.b.i + '"' : '') + '/>';
+      faces.forEach(function (f) { var c = f.cor.map(function (k) { return Math.round(k * f.l); }); h += '<polygon points="' + f.q.map(Q).join(' ') + '" fill="rgb(' + c.join(',') + ')" stroke="' + (f.b.prio ? 'rgba(0,0,0,.12)' : 'rgba(40,32,20,.55)') + '" stroke-width="' + (f.b.prio ? 1 : 1.3) + '" stroke-linejoin="round"' + (f.b.i != null ? ' data-ampc="' + f.b.i + '"' : '') + '/>';
         if (f.top && f.b.rec) recortes(f.b.rec.pc, geo(f.b.rec.pc)).forEach(function (r) { var z = f.b.rec.z + 0.3, T = f.b.rec.T, bx = f.b;
           var q = [T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)]; if (!q.every(function (p) { return p[0] >= bx.x0 - 0.5 && p[0] <= bx.x1 + 0.5 && p[1] >= bx.y0 - 0.5 && p[1] <= bx.y1 + 0.5; })) return;
           h += '<polygon points="' + q.map(function (p) { return Q(pr(p[0], p[1], z)); }).join(' ') + '" fill="' + (r.t === 'cook' ? '#151518' : r.t === 'reb' ? 'rgba(90,80,60,.25)' : r.t === 'furo' ? '#444' : '#8f969c') + '" stroke="#555" stroke-width=".8"/>'; }); });
@@ -1528,11 +1541,12 @@
     function desenhar() { v.querySelectorAll('.amT').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-am') === AMB.modo); }); bib.style.display = AMB.modo === 'planta' ? 'flex' : 'none'; if (AMB.modo === '3d') desenhar3d(); else desenharPlanta(); painelLado(); }
     function painelLado() {
       var pc = d.pecas[AMB.sel], h = '';
-      if (!pc || !d.amb.pos[pc.id]) h = '<div style="font-size:.85rem;color:#a99f8a;line-height:1.5"><b style="color:#efe9dc">Toque numa pedra</b> para escolher.<br><br>• Arraste a pedra: ela <b>gruda</b> na parede e nas outras peças.<br>• Puxe a bolinha da parede para mudar o tamanho da sala.<br>• Toque no número da sala para digitar.<br>• No 3D, arraste para girar.</div><button class="amL" data-am="zoomM">➖ Afastar</button><button class="amL" data-am="zoomP">➕ Aproximar</button>';
+      var supH = '<div style="margin-top:12px;font-size:.78rem;color:#a99f8a">Por baixo da pedra</div><div style="display:flex;gap:6px;margin-top:6px"><button class="amL' + (d.amb.sup !== 'perfil' ? ' ou' : '') + '" data-am="sup:tubo" style="margin:0;flex:1">Tubo de ferro</button><button class="amL' + (d.amb.sup === 'perfil' ? ' ou' : '') + '" data-am="sup:perfil" style="margin:0;flex:1">Perfil U</button></div><div style="font-size:.72rem;color:#8a8170;margin-top:4px">Nas pontas, dos lados da cuba e do cooktop e no máximo a cada 60 cm.</div>';
+      if (!pc || !d.amb.pos[pc.id]) h = '<div style="font-size:.85rem;color:#a99f8a;line-height:1.5"><b style="color:#efe9dc">Toque numa pedra</b> para escolher.<br><br>• Arraste a pedra: ela <b>gruda</b> na parede e nas outras peças.<br>• Puxe a bolinha da parede para mudar o tamanho da sala.<br>• Toque no número da sala para digitar.<br>• No 3D, arraste para girar.</div><button class="amL" data-am="zoomM">➖ Afastar</button><button class="amL" data-am="zoomP">➕ Aproximar</button>' + supH;
       else { var g = geo(pc); h = '<div style="font-weight:800;color:#e8c96a;font-size:1rem">' + esc(nomePeca(pc)) + '</div><div style="font-size:.82rem;color:#a99f8a;margin-top:3px">' + f1(g.A) + ' × ' + f1(pc.tipo === 'L' ? g.Ymax : g.p) + ' cm</div>'
         + '<div style="margin-top:10px;padding:10px;border-radius:11px;background:#0f0e12;border:1px solid #2a2620;font-size:.78rem;line-height:1.6"><div><span style="display:inline-block;width:22px;height:6px;background:#c9a84c;border-radius:3px;vertical-align:middle"></span> Frontão (encosta na parede)</div><div><span style="display:inline-block;width:22px;height:0;border-top:5px dashed #f08a3c;vertical-align:middle"></span> Sainha (lado livre)</div><div style="color:#8a8170;margin-top:4px">Toque num lado da pedra para trocar.</div></div>'
         + '<button class="amL' + (pc.bordaManual ? '' : ' ou') + '" data-am="auto">' + (pc.bordaManual ? '✋ Bordas à mão · tocar p/ automático' : '🤖 Bordas automáticas (pela parede)') + '</button>'
-        + '<button class="amL ou" data-am="girar">↻ Girar 90°</button><button class="amL" data-am="parede">⇱ Encostar no canto</button><button class="amL" data-am="editar">✏️ Editar medidas</button><button class="amL" data-am="dup">⧉ Duplicar</button><button class="amL" data-am="apagar" style="color:#f87171;border-color:#5a2a2a">🗑 Tirar da sala</button>'; }
+        + '<button class="amL ou" data-am="girar">↻ Girar 90°</button><button class="amL" data-am="parede">⇱ Encostar no canto</button><button class="amL" data-am="editar">✏️ Editar medidas</button><button class="amL" data-am="dup">⧉ Duplicar</button><button class="amL" data-am="apagar" style="color:#f87171;border-color:#5a2a2a">🗑 Tirar da sala</button>' + supH; }
       lado.innerHTML = h;
     }
     // encaixe: paredes e bordas das outras peças
@@ -1585,7 +1599,7 @@
     });
     cv.addEventListener('pointermove', function (e) {
       if (!arrA) return; var dx = e.clientX - arrA.x, dy = e.clientY - arrA.y; if (!arrA.mov && Math.hypot(dx, dy) < 4) return; arrA.mov = true;
-      if (arrA.t === 'orb') { AMB.yaw = arrA.yaw + dx * 0.008; AMB.pit = Math.max(0.15, Math.min(1.35, arrA.pit + dy * 0.006)); }
+      if (arrA.t === 'orb') { AMB.yaw = arrA.yaw - dx * 0.008; AMB.pit = Math.max(0.15, Math.min(1.35, arrA.pit + dy * 0.006)); }
       else if (arrA.t === 'wall') { var a = d.amb, k = arrA.k === 'R' ? 'W' : 'D', min = 0; ambDados(d).ps.forEach(function (pc) { var p0 = a.pos[pc.id], bb = ambTam(pc, p0.r || 0); min = Math.max(min, k === 'W' ? p0.x + bb.w : p0.y + bb.h); }); a[k] = Math.round(Math.max(min, Math.max(100, arrA.ini + (k === 'W' ? dx : dy) / arrA.s))); }
       else if (arrA.t === 'pc') { var pc = d.pecas[arrA.i]; encaixar(pc, d.amb.pos[pc.id], arrA.X + dx / esc0, arrA.Y + dy / esc0); }
       if (!arrA.raf) arrA.raf = requestAnimationFrame(function () { if (arrA) arrA.raf = 0; if (AMB.modo === '3d') desenhar3d(); else { if (arrA && arrA.t === 'wall') { var z = AMB.zoom; desenharPlanta(); } else desenharPlanta(); } });
@@ -1597,6 +1611,7 @@
       var b = e.target.closest('[data-am]'); if (!b) return; var k = b.getAttribute('data-am'), pc = d.pecas[AMB.sel];
       if (k === 'sair') { salvar(); v.remove(); desenharCv(); atualizarPainel(); return; }
       if (k === 'planta' || k === '3d') { AMB.modo = k; desenhar(); return; }
+      if (k === 'sup:tubo' || k === 'sup:perfil') { d.amb.sup = k.slice(4); salvar(); desenhar(); return; } // v582
       if (k === 'zoomP' || k === 'zoomM') { AMB.zoom = Math.max(0.4, Math.min(3, AMB.zoom * (k === 'zoomP' ? 1.2 : 0.83))); desenhar(); return; }
       if (!pc) return; var ps0 = d.amb.pos[pc.id];
       if (k === 'auto') { pc.bordaManual = !pc.bordaManual; if (!pc.bordaManual) ambAutoBordas(d, pc); salvar(); desenhar(); aviso(pc.bordaManual ? 'Bordas à mão: toque nos lados da pedra' : 'Bordas automáticas: frontão na parede, sainha no lado livre'); return; }
