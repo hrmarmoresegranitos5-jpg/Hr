@@ -9381,7 +9381,9 @@ function gerarPDF(){
       var pd=window._pdfPrazoData;
       window._pdfClearPrazo&&window._pdfClearPrazo();
       var agendaInfo='';
-      if(pd.isUrgent){
+      if(+pd.dias===0){
+        agendaInfo='<div style="font-size:9.5px;color:#4a8a4a;margin-top:6px;">🚚 Entrega no dia'+(pd.hora?' às '+String(pd.hora).replace(':','h'):'')+', fora da fila da agenda.</div>';
+      } else if(pd.isUrgent){
         agendaInfo='<div style="display:flex;align-items:center;gap:6px;margin-top:8px;">'
           +'<span style="font-size:9.5px;color:#ff9060;font-weight:700;">🚨 Atendimento prioritário — entra na frente da fila. Início imediato após assinatura.</span></div>';
       } else if(pd.lastEnd&&pd.lastEnd>pd.hoje){
@@ -9399,8 +9401,8 @@ function gerarPDF(){
               +'<span style="font-size:9.5px;letter-spacing:1.5px;text-transform:uppercase;color:#6abf6a;font-weight:900;">✅ SE FECHAR HOJE</span>'
             +'</div>'
             +'<div style="background:#f4fbf4;padding:13px 18px;">'
-              +'<div style="font-size:28px;font-weight:900;color:#1e5a1e;line-height:1;margin-bottom:3px;">'+fd(pd.dataEst)+'</div>'
-              +'<div style="font-size:11px;color:#4a8a4a;font-weight:700;">'+pd.dias+' dias úteis de produção</div>'
+              +'<div style="font-size:28px;font-weight:900;color:#1e5a1e;line-height:1;margin-bottom:3px;">'+fd(pd.dataEst)+(pd.hora?' <span style="font-size:20px;">às '+String(pd.hora).replace(':','h')+'</span>':'')+'</div>'
+              +'<div style="font-size:11px;color:#4a8a4a;font-weight:700;">'+(+pd.dias===0?'Entrega no mesmo dia':pd.dias+' dias úteis de produção')+'</div>'
               +agendaInfo
             +'</div>'
           +'</div>'
@@ -9450,7 +9452,7 @@ function gerarPDF(){
         +_cx('À vista (Pix ou dinheiro)'+(_pdfPctVista>0?' · '+_pctTxt((q.parc-q.vista)/q.parc*100)+'% off':''),'R$ '+fm(q.vista),
              _valorBaixo?'Pode pagar na hora ou no dia da entrega.':'Metade ao assinar (R$ '+fm(q.ent)+') e metade na entrega.');
     }
-    var _prz=_pdS&&_pdS.dataEst?'<div style="margin-top:10px;font-size:13.5px;color:#1e5a1e;background:#f4fbf4;border:1px solid #9fcf9f;border-radius:8px;padding:8px 12px;"><b>Prazo:</b> '+_pdS.dias+' dias úteis &middot; entrega prevista <b>'+fd(_pdS.dataEst)+'</b> se fechar hoje</div>':'';
+    var _prz=_pdS&&_pdS.dataEst?'<div style="margin-top:10px;font-size:13.5px;color:#1e5a1e;background:#f4fbf4;border:1px solid #9fcf9f;border-radius:8px;padding:8px 12px;"><b>Prazo:</b> '+(+_pdS.dias===0?'entrega hoje':_pdS.dias+' dias úteis &middot; entrega prevista')+' <b>'+fd(_pdS.dataEst)+(_pdS.hora?' às '+String(_pdS.hora).replace(':','h'):'')+'</b>'+(+_pdS.dias===0?'':' se fechar hoje')+'</div>':'';
     var _cmp=function(h){return h.replace(/padding:13px 14px 8px/g,'padding:6px 14px').replace(/padding:13px 14px/g,'padding:6px 14px').replace(/padding:11px 14px/g,'padding:6px 14px').replace(/padding:3px 14px 10px/g,'padding:2px 14px 6px');};
     recHtml=''
     +'<div id="pdfReceipt" style="width:700px;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1a1a1a;">'
