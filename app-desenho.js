@@ -521,6 +521,7 @@
     }
     if ((pc.pe === 'dir' || pc.pe === 'esq') && !MINI && !PLANTA) { var dirP = pc.pe === 'dir', xpz = dirP ? g.A : 0, ypz = dirP ? g.yAt.d : g.yAt.e, pa = Math.max(10, num(pc.peAlt, 90)); h += cota(S(xpz, ypz, g.T - pa), S(xpz, ypz, g.T), [dirP ? 1 : -1, 0], (dirP === sentido(pc) > 0 ? KC * g.p * s : 0) + 28, f1(pa), fs2, it && idx + '|peAlt'); }
     if (frH && !MINI && !PLANTA) { var xf = sentido(pc) > 0 ? g.A : 0, h1 = S(xf, g.Ymax, g.T), h2 = S(xf, g.Ymax, zTop); h += cota(h1, h2, [sentido(pc) > 0 ? 1 : -1, 0], 26, f1(frH), 24, it && idx + '|fr'); }
+    if (it && pc.tipo === 'L' && !MINI) { var pB1 = g.boxes.filter(function (b) { return b.k === 'perna'; })[0], T1 = g.T; if (pB1) h += '<g data-rc="' + idx + '|perna" style="cursor:pointer">' + poly([S(pB1.x0, pB1.y0, T1), S(pB1.x1, pB1.y0, T1), S(pB1.x1, pB1.y1, T1), S(pB1.x0, pB1.y1, T1)], 'fill="#e8c96a" fill-opacity=".001" stroke="none"') + '</g>'; } // v579: tocar na perna vira o L
     if (it) { // áreas de arrastar: cuba, rebaixo e cooktop
       R.forEach(function (r) {
         if (r.t === 'furo') return;
@@ -531,6 +532,17 @@
         else { var cb0 = R.filter(function (o) { return o.t === 'cuba'; })[0], gx = cb0.x0 - r.x0 > r.x1 - cb0.x1 ? (r.x0 + cb0.x0) / 2 : (cb0.x1 + r.x1) / 2, hp = S(gx, (r.y0 + r.y1) / 2, zz); h += '<circle cx="' + hp[0].toFixed(1) + '" cy="' + hp[1].toFixed(1) + '" r="22" fill="#c9a84c" fill-opacity=".92"/><text x="' + hp[0].toFixed(1) + '" y="' + (hp[1] + 9).toFixed(1) + '" font-size="26" text-anchor="middle" fill="#1a1408" font-weight="700">⇔</text>'; }
         h += '</g>';
       });
+      if (oblq(pc) && pc.tipo !== 'prateleira' && !MINI) { // v579: mexer no desenho com o dedo
+      var mB = g.main, pB0 = g.boxes.filter(function (b) { return b.k === 'perna'; })[0], T0 = g.T, ga = function (k, pts, dir, op) { return '<g data-rc="' + idx + '|' + k + '"' + (dir ? ' data-dir="' + dir + '"' : '') + ' style="cursor:pointer">' + poly(pts, 'fill="#e8c96a" fill-opacity="' + (op || '.001') + '" stroke="none"') + '</g>'; };
+      var faixa = function (x0, y0, x1, y1, e) { return [S(x0, y0 - e, T0), S(x1, y1 - e, T0), S(x1, y1 + e, T0), S(x0, y0 + e, T0)]; }, faixaV = function (x, y0, y1, e) { return [S(x - e, y0, T0), S(x + e, y0, T0), S(x + e, y1, T0), S(x - e, y1, T0)]; };
+      var yF = pc.tipo === 'L' ? mB.y0 : 0, yT = g.Ymax, eL = pc.tipo === 'L' && pc.perna !== 'esq' ? null : 0, eR = pc.tipo === 'L' && pc.perna === 'esq' ? null : g.A;
+      h += ga('eF', faixa(mB.x0 + 8, yF, mB.x1 - 8, yF, 5)) + ga('eT', faixa(8, yT, g.A - 8, yT, 5));
+      if (eL != null) h += ga('eE', faixaV(0, yF + 6, yT - 6, 5)); if (eR != null) h += ga('eD', faixaV(g.A, yF + 6, yT - 6, 5));
+      var alca = function (k, p0, dir) { return '<g data-rc="' + idx + '|' + k + '"' + (dir ? ' data-dir="' + dir + '"' : '') + ' style="cursor:ew-resize"><circle cx="' + p0[0].toFixed(1) + '" cy="' + p0[1].toFixed(1) + '" r="22" fill="#1a1408" stroke="#c9a84c" stroke-width="4"/><text x="' + p0[0].toFixed(1) + '" y="' + (p0[1] + 9).toFixed(1) + '" font-size="26" text-anchor="middle" fill="#e8c96a" font-weight="900">⟷</text></g>'; };
+      var xFree = pc.tipo === 'L' ? (pc.perna === 'esq' ? g.A : 0) : g.A, d0 = S(0, 0, T0), d1 = S(1, 0, T0);
+      h += alca('hA', S(xFree, (yF + yT) / 2, T0), ((d1[0] - d0[0])).toFixed(4) + ',' + ((d1[1] - d0[1])).toFixed(4));
+      if (pB0) { var e0 = S((pB0.x0 + pB0.x1) / 2, 0, T0), e1 = S((pB0.x0 + pB0.x1) / 2, 1, T0); h += alca('hB', S((pB0.x0 + pB0.x1) / 2, pB0.y0, T0), (e1[0] - e0[0]).toFixed(4) + ',' + (e1[1] - e0[1]).toFixed(4)); }
+    }
       h += '</g>';
     }
     return h;
@@ -1323,11 +1335,11 @@
     return h;
   }
   function barraPeca(pc, i) { // a peça escolhida: medidas, acabamento e detalhes, tudo curto
-    var ps = st.d.pecas, t = TIPOS[pc.tipo] || {}, h = '<div class="des-sec des-selpc" data-pc="' + i + '">';
+    var ps = st.d.pecas, t = TIPOS[pc.tipo] || {}, h = '<div class="des-sec des-selpc" data-pc="' + i + '">', mais = ''; // v579: o que é pouco usado fica em "Mais opções"
     if (ps.length > 1) h += '<div class="des-tabs">' + ps.map(function (q, j) { return '<button type="button" data-selpc="' + j + '" class="' + (j === i ? 'on' : '') + '">' + (j + 1) + '. ' + esc(nomePeca(q)) + '</button>'; }).join('') + '</div>';
     h += '<div class="des-pc-h" style="cursor:default"><span style="font-size:1.1rem">' + (t.ic || '▬') + '</span><b>' + esc(nomePeca(pc)) + '</b><button class="des-x" data-dup="' + i + '" style="border-color:rgba(201,168,76,.35);color:#e8c96a">⧉ Duplicar</button><button class="des-x" data-rmpc="' + i + '">🗑</button></div>';
     if (oblq(pc)) {
-      if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>' + chips('perna', pc.perna, [['esq', '⌙ Perna à esquerda'], ['dir', '⌐ Perna à direita']]) + cantoLHtml(pc); // v578
+      if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>' + chips('perna', pc.perna, [['esq', '⌙ Perna à esquerda'], ['dir', '⌐ Perna à direita']]); if (pc.tipo === 'L') mais += cantoLHtml(pc); // v578
       else h += '<div class="des-g">' + campo('A', 'Comprimento', pc.A, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>';
       if (ehSoleira(pc)) { var la2 = ladosAcab(pc);
         h += '<span class="des-l" style="margin-top:10px">Acabamento da lateral</span>' + chips('acabTipo', pc.acabTipo || 'reto', ACABS);
@@ -1337,33 +1349,33 @@
           h += '<span class="des-l" style="margin-top:10px">Sainha / pingadeira na frente</span>' + chips('saia', pc.saia, SAIAS); }
       } else
       h += '<span class="des-l" style="margin-top:10px">Acabamento</span>' + chips('saia', pc.saia, SAIAS);
-      if (ehSoleira(pc) && !ehPeitoril(pc)) {} else if (pc.saia === 'slim') h += '<div class="des-dica">Slim: só a espessura da pedra (2 cm), sem sainha.</div>';
-      else if (pc.saia !== 'nenhuma') h += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('saiaAlt', 'Altura da sainha', pc.saiaAlt, true) + '<div class="des-dica" style="align-self:end">' + (pc.saia === '45' ? 'Padrão da 45°: 6 cm' : 'Pode mudar a altura') + '</div></div>';
-      if ((!ehSoleira(pc) || ehPeitoril(pc)) && pc.saia !== 'nenhuma' && pc.saia !== 'slim') h += '<span class="des-l" style="margin-top:8px">Sainha em quais bordas</span><div class="des-ch">' + ['F', 'E', 'D'].map(function (l) { var on = ladoSaia(pc, l); return '<button type="button" data-lado="' + l + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + { F: 'Frente', E: 'Lado esquerdo', D: 'Lado direito' }[l] + '</button>'; }).join('') + '</div>';
+      if (ehSoleira(pc) && !ehPeitoril(pc)) {} else if (pc.saia === 'slim') mais += '<div class="des-dica">Slim: só a espessura da pedra (2 cm), sem sainha.</div>';
+      else if (pc.saia !== 'nenhuma') mais += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('saiaAlt', 'Altura da sainha', pc.saiaAlt, true) + '<div class="des-dica" style="align-self:end">' + (pc.saia === '45' ? 'Padrão da 45°: 6 cm' : 'Pode mudar a altura') + '</div></div>';
+      if ((!ehSoleira(pc) || ehPeitoril(pc)) && pc.saia !== 'nenhuma' && pc.saia !== 'slim') mais += '<span class="des-l" style="margin-top:8px">Sainha em quais bordas</span><div class="des-ch">' + ['F', 'E', 'D'].map(function (l) { var on = ladoSaia(pc, l); return '<button type="button" data-lado="' + l + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + { F: 'Frente', E: 'Lado esquerdo', D: 'Lado direito' }[l] + '</button>'; }).join('') + '</div>';
       if (pc.tipo !== 'prateleira') {
         var c = pc.cuba || {}, tem = c.tipo && c.tipo !== 'nenhuma', am = ambDe(pc);
-        h += '<span class="des-l" style="margin-top:10px">Ambiente</span>' + chips('amb', am, pc.tipo === 'L' ? [['cozinha', '🍳 Cozinha']] : [['cozinha', '🍳 Pia de cozinha'], ['balcao', 'Balcão / ilha'], ['banheiro', '🚿 Lavatório']]);
+        mais += '<span class="des-l" style="margin-top:10px">Ambiente</span>' + chips('amb', am, pc.tipo === 'L' ? [['cozinha', '🍳 Cozinha']] : [['cozinha', '🍳 Pia de cozinha'], ['balcao', 'Balcão / ilha'], ['banheiro', '🚿 Lavatório']]);
         if (am !== 'balcao') {
           h += '<span class="des-l" style="margin-top:10px">Detalhes</span><div class="des-ch">' + '<button type="button" data-cubaon="1" class="' + (tem ? 'on' : '') + '">' + (tem ? '✓ ' : '') + 'Cuba</button>' + (am === 'cozinha' ? lig('reb.on', pc.reb && pc.reb.on, 'Rebaixo') + lig('cook.on', pc.cook && pc.cook.on, 'Cooktop') : '') + '</div>';
           if (tem) {
-            h += chips('cuba.tipo', c.tipo, am === 'banheiro' ? CUBAS.slice(1) : [['retangular', 'Inox retangular'], ['redonda', 'Inox redonda'], ['esculpida', 'Esculpida']]);
-            if (!/esculp|rampada/.test(c.tipo)) h += chips('cuba.inst', c.inst, am === 'banheiro' ? [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor']] : [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor'], ['flush', 'Flush']]);
-            if (am === 'banheiro' && c.inst === 'sobrepor' && !/esculp|rampada/.test(c.tipo)) h += '<div class="des-dica">De sobrepor: só furo do ralo e furo da torneira.</div>';
-            h += '<span class="des-l" style="margin-top:8px">Furos de torneira (atrás da cuba)</span>' + chips('torn', torneiras(pc), [[0, 'Nenhum'], [1, '1 furo'], [2, '2 furos'], [3, '3 furos']]);
+            mais += '<span class="des-l" style="margin-top:10px">Cuba</span>' + chips('cuba.tipo', c.tipo, am === 'banheiro' ? CUBAS.slice(1) : [['retangular', 'Inox retangular'], ['redonda', 'Inox redonda'], ['esculpida', 'Esculpida']]);
+            if (!/esculp|rampada/.test(c.tipo)) mais += chips('cuba.inst', c.inst, am === 'banheiro' ? [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor']] : [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor'], ['flush', 'Flush']]);
+            if (am === 'banheiro' && c.inst === 'sobrepor' && !/esculp|rampada/.test(c.tipo)) mais += '<div class="des-dica">De sobrepor: só furo do ralo e furo da torneira.</div>';
+            mais += '<span class="des-l" style="margin-top:8px">Furos de torneira (atrás da cuba)</span>' + chips('torn', torneiras(pc), [[0, 'Nenhum'], [1, '1 furo'], [2, '2 furos'], [3, '3 furos']]);
           }
-          if (am === 'cozinha') h += rebHtml(pc) + cookHtml(pc);
+          if (am === 'cozinha') mais += rebHtml(pc) + cookHtml(pc);
         }
-        h += '<span class="des-l" style="margin-top:10px">Frontão</span><div class="des-ch">' + lig('frF', pc.frF, 'Fundo') + lig('frE', pc.frE, 'Esquerdo') + lig('frD', pc.frD, 'Direito') + '</div>';
-        if (pc.frF || pc.frE || pc.frD) h += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('fr', 'Altura do frontão', pc.fr, true) + '<div></div></div>';
-        if (am !== 'banheiro' || pc.pe !== 'nenhum') h += '<span class="des-l" style="margin-top:10px">Pé estrutural</span>' + chips('pe', pc.pe, [['nenhum', 'Sem pé'], ['esq', 'Esquerdo'], ['dir', 'Direito']]);
-        if (pc.pe !== 'nenhum') h += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('peAlt', 'Altura do pé', pc.peAlt, true) + '<div></div></div>';
-        if ((pc.cuba && pc.cuba.tipo !== 'nenhuma') || (pc.reb && pc.reb.on) || (pc.cook && pc.cook.on)) h += '<div class="des-dica">👆 <b>Arraste</b> a cuba, o rebaixo e o cooktop no desenho (bolinha ⇔). Toque num <b>número</b> para mudar a medida.</div>';
-        else h += '<div class="des-dica">👆 Toque num <b>número</b> do desenho para mudar a medida.</div>';
+        mais += '<span class="des-l" style="margin-top:10px">Frontão</span><div class="des-ch">' + lig('frF', pc.frF, 'Fundo') + lig('frE', pc.frE, 'Esquerdo') + lig('frD', pc.frD, 'Direito') + '</div>';
+        if (pc.frF || pc.frE || pc.frD) mais += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('fr', 'Altura do frontão', pc.fr, true) + '<div></div></div>';
+        if (am !== 'banheiro' || pc.pe !== 'nenhum') mais += '<span class="des-l" style="margin-top:10px">Pé estrutural</span>' + chips('pe', pc.pe, [['nenhum', 'Sem pé'], ['esq', 'Esquerdo'], ['dir', 'Direito']]);
+        if (pc.pe !== 'nenhum') mais += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('peAlt', 'Altura do pé', pc.peAlt, true) + '<div></div></div>';
+        h += '<div class="des-dica">👆 No desenho: <b>arraste</b> a cuba, o rebaixo e o cooktop · puxe a <b>⟷</b> da ponta para esticar · toque na <b>borda</b> para pôr ou tirar frontão e sainha' + (pc.tipo === 'L' ? ' · toque na <b>perna</b> para virar o L' : '') + ' · toque num <b>número</b> para digitar a medida.</div>';
       } else h += '<div class="des-dica">👆 Toque num <b>número</b> do desenho para mudar a medida.</div>';
     } else {
       h += '<div class="des-g">' + campo('A', 'Largura', pc.A, true) + campo('H', 'Altura', pc.H, true) + (pc.tipo === 'nicho' ? campo('prof', 'Profund.', pc.prof, true) : campo('qtd', 'Qtd.', pc.qtd, true)) + '</div>';
     }
-    if (oblq(pc)) h += '<div class="des-g" style="grid-template-columns:1fr 1fr;margin-top:10px">' + campo('emX', 'Emenda a (cm do canto esq.)', pc.emX, true, 'sem emenda') + '<div class="des-dica" style="align-self:end">Chapa ' + chapa().c + '×' + chapa().l + '</div></div>';
+    if (oblq(pc)) mais += '<div class="des-g" style="grid-template-columns:1fr 1fr;margin-top:10px">' + campo('emX', 'Emenda a (cm do canto esq.)', pc.emX, true, 'sem emenda') + '<div class="des-dica" style="align-self:end">Chapa ' + chapa().c + '×' + chapa().l + '</div></div>';
+    if (mais) h += '<details class="des-mais"' + (window.__desMais ? ' open' : '') + ' ontoggle="window.__desMais=this.open"><summary style="margin-top:12px;padding:12px;border-radius:12px;border:1px solid rgba(201,168,76,.35);color:#e8c96a;font-weight:800;cursor:pointer;list-style:none;text-align:center">⚙️ Mais opções (frontão, cuba, canto do L…)</summary>' + mais + '</details>';
     h += avisos(pc).map(function (a) { return '<div class="des-av">⚠️ ' + esc(a) + '</div>'; }).join('');
     return h + '</div>';
   }
@@ -1433,11 +1445,24 @@
   function dicaArr(t) { var d = document.getElementById('desTip'); if (!d) return; d.textContent = t || ''; d.style.display = t ? 'block' : 'none'; }
   function moverRecorte(a, dx) {
     var pc = st.d.pecas[a.i], g = geo(pc), m = g.main, c = pc.cuba || {}, cl = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }, v = a.ini + dx, t;
+    if (a.t === 'hA') { var sg = pc.tipo === 'L' && pc.perna !== 'esq' ? -1 : 1; v = Math.round(Math.max(30, Math.min(600, a.ini + sg * dx))); pc.A = v; return (pc.tipo === 'L' ? 'Fundo: ' : 'Comprimento: ') + f1(v) + ' cm'; } // v579: esticar
+    if (a.t === 'hB') { v = Math.round(Math.max(20, Math.min(500, a.ini - dx))); pc.B = v; return 'Perna: ' + f1(v) + ' cm'; }
     if (a.t === 'cuba') { var w2 = num(c.w, 40) / 2; v = Math.round(cl(v, m.x0 + 3 + w2, m.x1 - 3 - w2)); c.ref = 'esq'; c.x = v; t = 'Cuba: centro a ' + f1(v) + ' cm do canto esquerdo'; }
     else if (a.t === 'reb') { var rc = Math.max(10, num(pc.reb.c, 120)), mg = rebNormal(pc) ? 0 : 3; v = Math.round(cl(v, m.x0 + mg, m.x1 - mg - rc)); if (mg === 0) { if (v - m.x0 < 3) v = m.x0; if (m.x1 - v - rc < 3) v = m.x1 - rc; } pc.reb.x = v; if (a.cIni != null) { c.ref = 'esq'; c.x = Math.round(a.cIni + (v - a.ini)); } t = 'Rebaixo: começa a ' + f1(v) + ' cm do canto esquerdo'; }
     else if (pc.cook.lado === 'perna' && pc.tipo === 'L') { var pb = pernaBox(pc, g.A, g.p), k3 = Math.max(10, num(pc.cook.w, 56)) / 2; v = Math.round(cl(v, pb.y0 + 3 + k3, pb.y1 - 3 - k3)); pc.cook.y = v - pb.y0; t = 'Cooktop: centro a ' + f1(v - pb.y0) + ' cm da ponta da perna'; }
     else { var k2 = Math.max(10, num(pc.cook.w, 56)) / 2; v = Math.round(cl(v, m.x0 + 3 + k2, m.x1 - 3 - k2)); pc.cook.x = v; t = 'Cooktop: centro a ' + f1(v) + ' cm do canto esquerdo'; }
     return t;
+  }
+  function tocarPeca(a) { // v579: tocar na perna vira o L; tocar na borda liga/desliga frontão e sainha
+    var pc = st.d.pecas[a.i]; if (!pc) return; var t = a.t, msg = '';
+    if (t === 'perna') { pc.perna = pc.perna === 'esq' ? 'dir' : 'esq'; var fe = pc.frE; pc.frE = pc.frD; pc.frD = fe; var be = pc.bE; pc.bE = pc.bD; pc.bD = be; if (pc.cuba && pc.cuba.ref) pc.cuba.ref = pc.cuba.ref === 'dir' ? 'esq' : 'dir'; msg = 'Perna virada para a ' + (pc.perna === 'esq' ? 'esquerda' : 'direita'); }
+    else if (t === 'eF') { pc.bF = !ladoSaia(pc, 'F'); if (pc.bF && (pc.saia === 'nenhuma' || !pc.saia)) pc.saia = 'reta'; msg = pc.bF ? 'Sainha na frente: sim' : 'Sainha na frente: não'; }
+    else if (t === 'eT') { pc.frF = !pc.frF; if (pc.frF && !(num(pc.fr) > 0)) pc.fr = 10; msg = pc.frF ? 'Frontão no fundo: sim' : 'Frontão no fundo: não'; }
+    else { var l = t === 'eE' ? 'E' : 'D', fk = 'fr' + l, temFr = !!pc[fk], temSa = ladoSaia(pc, l);
+      if (!temFr && !temSa) { pc[fk] = true; pc['b' + l] = false; if (!(num(pc.fr) > 0)) pc.fr = 10; msg = 'Lado ' + (l === 'E' ? 'esquerdo' : 'direito') + ': frontão'; }
+      else if (temFr) { pc[fk] = false; pc['b' + l] = true; msg = 'Lado ' + (l === 'E' ? 'esquerdo' : 'direito') + ': sainha'; }
+      else { pc[fk] = false; pc['b' + l] = false; msg = 'Lado ' + (l === 'E' ? 'esquerdo' : 'direito') + ': sem nada (encosta na parede)'; } }
+    st.sel = a.i; desenharCv(); atualizarPainel(); dicaArr(msg); clearTimeout(st.tmTip); st.tmTip = setTimeout(function () { dicaArr(''); }, 1800);
   }
   function ligarDesenho(cv) {
     if (cv.__lig) return; cv.__lig = 1;
@@ -1445,6 +1470,7 @@
     cv.addEventListener('pointerdown', function (e) {
       var hit = e.target.closest('[data-rc]'); if (!hit) return;
       var pr = hit.getAttribute('data-rc').split('|'), i = +pr[0], t = pr[1], pc = st.d.pecas[i], sv = cv.querySelector('svg'), L = st.lay[i]; if (!pc || !sv || !L) return;
+      if (/^(hA|hB|perna|eF|eT|eE|eD)$/.test(t)) { e.preventDefault(); var dA0 = hit.getAttribute('data-dir'); arr = { i: i, t: t, id: e.pointerId, x0: e.clientX, y0: e.clientY, dir: dA0 ? dA0.split(',').map(Number) : null, k: sv.getBoundingClientRect().width / FW, s: L.s, ini: t === 'hA' ? num(pc.A) : t === 'hB' ? num(pc.B) : 0, mov: false, toque: !/^h/.test(t) }; try { cv.setPointerCapture(e.pointerId); } catch (er) {} return; } // v579
       var R = recortes(pc, geo(pc)), r = R.filter(function (x) { return x.t === t; })[0], cb = R.filter(function (x) { return x.t === 'cuba'; })[0]; if (!r) return;
       e.preventDefault();
       var dA = hit.getAttribute('data-dir'), dv = dA ? dA.split(',').map(Number) : null;
@@ -1453,12 +1479,13 @@
     });
     cv.addEventListener('pointermove', function (e) {
       if (!arr || e.pointerId !== arr.id) return; var dpx = e.clientX - arr.x0, dpy = e.clientY - arr.y0;
-      if (!arr.mov && Math.abs(dpx) < 5 && Math.abs(dpy) < 5) return; arr.mov = true; e.preventDefault();
-      var tx = arr.dir ? moverRecorte(arr, (dpx * arr.dir[0] + dpy * arr.dir[1]) / ((arr.dir[0] * arr.dir[0] + arr.dir[1] * arr.dir[1]) || 1) / (arr.k * arr.s)) : moverRecorte(arr, dpx / (arr.k * arr.s)); // v578: na perna, arrasta ao longo dela
+      if (!arr.mov && Math.abs(dpx) < 5 && Math.abs(dpy) < 5) return; if (arr.toque) { if (Math.abs(dpx) > 12 || Math.abs(dpy) > 12) arr.cancel = true; return; } arr.mov = true; e.preventDefault();
+      var tx = arr.dir ? moverRecorte(arr, (dpx * arr.dir[0] + dpy * arr.dir[1]) / ((arr.dir[0] * arr.dir[0] + arr.dir[1] * arr.dir[1]) || 1) / arr.k) : moverRecorte(arr, dpx / (arr.k * arr.s)); // v578: na perna, arrasta ao longo dela
       if (!arrRaf) arrRaf = requestAnimationFrame(function () { arrRaf = 0; desenharCv(); dicaArr(arr ? tx : ''); });
     });
     var solta = function (e) {
       if (!arr || e.pointerId !== arr.id) return; var a = arr; arr = null;
+      if (a.toque) { if (!a.cancel) tocarPeca(a); return; } // v579
       if (!a.mov) { st.sel = a.i; desenharCv(); atualizarPainel(); dicaArr(a.t === 'cuba' ? 'Arraste para os lados para mudar a cuba de lugar' : a.t === 'reb' ? 'Arraste para os lados para mudar o rebaixo de lugar' : 'Arraste para os lados para mudar o cooktop de lugar'); }
       else { if (st.sel !== a.i) st.sel = a.i; desenharCv(); atualizarPainel(); var tp = document.getElementById('desTip'); dicaArr(tp && tp.textContent); }
       clearTimeout(st.tmTip); st.tmTip = setTimeout(function () { dicaArr(''); }, 1800);
