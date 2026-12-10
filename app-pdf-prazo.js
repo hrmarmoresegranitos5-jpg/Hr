@@ -75,7 +75,7 @@
           dias: pendQ.prazoDias, base: _base, dataEst: _fim,
           lastEnd: (_base > _hoje ? _base : null),
           emProd: (DB.j || []).filter(function (j) { return !j.done; }).length,
-          hoje: _hoje, isUrgent: !!pendQ.prazoUrgente
+          hoje: _hoje, isUrgent: !!pendQ.prazoUrgente, hora: pendQ.prazoHora || ''
         };
         _originalGerarPDF();
         return;

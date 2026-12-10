@@ -81,7 +81,7 @@
         job: j ? { etapa: txt(j.stage, 20), ini: dia(j.start), fim: dia(j.end), valor: num(j.value), pago: num(j.pago), feito: j.done ? 1 : 0, instala: j.instala ? 1 : 0, desc: txt(j.desc, 90) } : undefined,
         contrato: c ? txt(c.status || 'gerado', 20) : undefined,
         id: txt(q.id, 30), orcNum: txt(q.orcNum, 30), projNum: txt(q.projNum, 30), cliente: txt(q.cli, 60), projeto: txt(q.tipo, 70), material: txt(q.mat, 50),
-        m2: num(q.m2), valor: num(q.vista), prazo: num(q.parc), entrada: num(q.ent), status: txt(q.status, 15), prazoDias: num(q.prazoDias), custo: num(q.custoPedra), stDt: dia(q._statusDate || ''),
+        m2: num(q.m2), valor: num(q.vista), prazo: num(q.parc), entrada: num(q.ent), status: txt(q.status, 15), prazoDias: num(q.prazoDias), prazoEntrega: dia(q.prazoEntrega || ''), prazoHora: txt(q.prazoHora, 5), custo: num(q.custoPedra), stDt: dia(q._statusDate || ''),
         data: dia(q.date || q.createdAt), arquivado: q._arquivado ? 1 : 0
       });
     });
