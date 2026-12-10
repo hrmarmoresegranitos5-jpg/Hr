@@ -1386,8 +1386,8 @@
     var a = d.amb || (d.amb = { W: 0, D: 0, pos: {} }); a.pos = a.pos || {};
     var ps = (d.pecas || []).filter(function (pc) { return oblq(pc) && pc.tipo !== 'prateleira'; });
     if (!(a.W > 0)) { var soma = 0, fundo = 0; ps.forEach(function (pc) { var g = geo(pc); soma += g.A; fundo = Math.max(fundo, g.Ymax); }); a.W = Math.max(300, Math.ceil((soma + 60) / 10) * 10); a.D = Math.max(280, Math.ceil((fundo + 180) / 10) * 10); }
-    var x = 0; ps.forEach(function (pc) { if (!pc.id) pc.id = uid(); if (!a.pos[pc.id]) { var g = geo(pc); a.pos[pc.id] = { x: Math.min(x, Math.max(0, a.W - g.A)), y: 0, r: 0 }; x += g.A + 10; } });
-    return { a: a, ps: ps };
+    var x = 0, novos = []; ps.forEach(function (pc) { if (!pc.id) pc.id = uid(); if (!a.pos[pc.id]) { var g = geo(pc); a.pos[pc.id] = { x: Math.min(x, Math.max(0, a.W - g.A)), y: 0, r: 0 }; x += g.A + 10; novos.push(pc); } });
+    return { a: a, ps: ps, novos: novos };
   }
   function ambTam(pc, r) { var g = geo(pc); return r % 2 ? { w: g.Ymax, h: g.A } : { w: g.A, h: g.Ymax }; }
   function ambT(pc, ps0) { // local (x, y) da peça → sala (X, Y); fundo da peça encostado na parede de cima quando r = 0
@@ -1399,8 +1399,27 @@
     return [u, H - v];
   }
   function ambDentro(pc, x, y) { return geo(pc).boxes.some(function (b) { return b.g === 'slab' && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1; }); }
+  // v581: frontão onde encosta na parede, sainha no lado que fica livre — calculado pela posição na sala (o senhor pode mudar à mão)
+  function ambLados(d, pc) { // para cada lado da peça: 'parede' | 'peca' | 'livre'
+    var a = d.amb, ps0 = a.pos[pc.id]; if (!ps0) return null; var g = geo(pc), T = ambT(pc, ps0), tol = 3, out = {};
+    var outros = ambDados(d).ps.filter(function (o) { return o !== pc; }).map(function (o) { var p2 = a.pos[o.id], b2 = ambTam(o, p2.r || 0); return { x0: p2.x, x1: p2.x + b2.w, y0: p2.y, y1: p2.y + b2.h }; });
+    var tipo = function (pA, pB) { var m = [(pA[0] + pB[0]) / 2, (pA[1] + pB[1]) / 2], vert = Math.abs(pA[0] - pB[0]) < 0.5;
+      if (vert && (Math.abs(m[0]) < tol || Math.abs(m[0] - a.W) < tol)) return 'parede'; if (!vert && (Math.abs(m[1]) < tol || Math.abs(m[1] - a.D) < tol)) return 'parede';
+      return outros.some(function (b) { return m[0] >= b.x0 - tol && m[0] <= b.x1 + tol && m[1] >= b.y0 - tol && m[1] <= b.y1 + tol; }) ? 'peca' : 'livre'; };
+    out.T = tipo(T(0, g.Ymax), T(g.A, g.Ymax));
+    out.E = tipo(T(0, g.yAt.e), T(0, g.Ymax)); out.D = tipo(T(g.A, g.yAt.d), T(g.A, g.Ymax));
+    var m = g.main; out.F = pc.tipo === 'L' ? 'livre' : tipo(T(m.x0, m.y0), T(m.x1, m.y0));
+    return out;
+  }
+  function ambAutoBordas(d, pc) {
+    if (pc.bordaManual || !oblq(pc) || pc.tipo === 'prateleira') return; var l = ambLados(d, pc); if (!l) return;
+    if (!(num(pc.fr) > 0)) pc.fr = 10;
+    pc.frF = l.T === 'parede';
+    ['E', 'D'].forEach(function (k) { pc['fr' + k] = l[k] === 'parede'; pc['b' + k] = l[k] === 'livre'; });
+    pc.bF = l.F !== 'parede'; if (pc.bF && (!pc.saia || pc.saia === 'nenhuma')) pc.saia = 'reta';
+  }
   function telaAmbiente() {
-    var d = st.d, D0 = ambDados(d); if (!D0.ps.length) { aviso('Coloque uma pia ou bancada primeiro'); return; }
+    var d = st.d, D0 = ambDados(d); if (!D0.ps.length) { aviso('Coloque uma pia ou bancada primeiro'); return; } D0.novos.forEach(function (pc) { ambAutoBordas(d, pc); }); // v581
     var v = document.getElementById('ambTela'); if (v) v.remove();
     v = document.createElement('div'); v.id = 'ambTela';
     v.style.cssText = 'position:fixed;inset:0;z-index:99980;background:#101014;display:flex;flex-direction:column;font-family:Outfit,sans-serif;color:#efe9dc;touch-action:none;user-select:none;-webkit-user-select:none';
@@ -1450,12 +1469,18 @@
         var i = d.pecas.indexOf(pc), ps0 = a.pos[pc.id], T = ambT(pc, ps0), g = geo(pc), sel = AMB.sel === i;
         h += '<g data-ampc="' + i + '" style="cursor:move">';
         g.boxes.forEach(function (b) { if (b.g !== 'slab' && b.g !== 'fr') return; var q = [T(b.x0, b.y0), T(b.x1, b.y0), T(b.x1, b.y1), T(b.x0, b.y1)].map(function (p) { return P(p[0], p[1]); });
-          h += '<polygon points="' + pts(q) + '" fill="' + (b.g === 'fr' ? '#b8ad98' : '#e9e4da') + '" stroke="' + (sel ? '#c9a84c' : '#8a7f6a') + '" stroke-width="' + (sel ? 3 : 1.5) + '"/>'; });
+          h += '<polygon points="' + pts(q) + '" fill="' + (b.g === 'fr' ? '#b8ad98' : '#e9e4da') + '" stroke="' + (sel ? '#4aa3ff' : '#8a7f6a') + '" stroke-width="' + (sel ? 3 : 1.5) + '"/>'; });
         recortes(pc, g).forEach(function (r) { if (r.t === 'furo') { var c = P.apply(null, T(r.cx, r.cy)); h += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="' + Math.max(2.5, 2 * esc0) + '" fill="#555"/>'; return; }
           var q = [T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)].map(function (p) { return P(p[0], p[1]); });
           if (r.t === 'cuba' && (r.f === 'redonda' || r.f === 'oval')) { var cc = P.apply(null, T(r.cx, r.cy)); h += '<ellipse cx="' + cc[0] + '" cy="' + cc[1] + '" rx="' + ((r.x1 - r.x0) / 2 * esc0) + '" ry="' + ((r.y1 - r.y0) / 2 * esc0) + '" fill="#9aa1a7" stroke="#6b7177"/>'; }
           else h += '<polygon points="' + pts(q) + '" fill="' + (r.t === 'cook' ? '#1b1b1e' : r.t === 'reb' ? 'rgba(120,110,90,.18)' : '#9aa1a7') + '" stroke="' + (r.t === 'reb' ? '#8a7f6a' : '#555') + '" stroke-dasharray="' + (r.t === 'reb' ? '5 4' : '') + '"/>';
           if (r.t === 'cook') { var cc2 = P.apply(null, T(r.cx, r.cy != null ? r.cy : (r.y0 + r.y1) / 2)), rr = Math.min(r.x1 - r.x0, r.y1 - r.y0) * esc0 / 6; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (k) { h += '<circle cx="' + (cc2[0] + k[0] * rr * 1.4) + '" cy="' + (cc2[1] + k[1] * rr * 1.2) + '" r="' + rr + '" fill="none" stroke="#777" stroke-width="1.5"/>'; }); } });
+        var ld = function (k, pA, pB) { var fr = k === 'T' ? pc.frF : k === 'F' ? false : pc['fr' + k], sa = k === 'T' ? false : ladoSaia(pc, k) && pc.saia !== 'nenhuma', q1 = P.apply(null, pA), q2 = P.apply(null, pB), dx = q2[0] - q1[0], dy = q2[1] - q1[1], L0 = Math.hypot(dx, dy) || 1, nx = -dy / L0 * 9, ny = dx / L0 * 9;
+          if (fr) h += '<line x1="' + q1[0] + '" y1="' + q1[1] + '" x2="' + q2[0] + '" y2="' + q2[1] + '" stroke="#c9a84c" stroke-width="7" stroke-linecap="round" style="pointer-events:none"/>';
+          if (sa) h += '<line x1="' + q1[0] + '" y1="' + q1[1] + '" x2="' + q2[0] + '" y2="' + q2[1] + '" stroke="#f08a3c" stroke-width="5" stroke-dasharray="9 6" style="pointer-events:none"/>';
+          h += '<polygon data-amed="' + i + '|' + k + '" points="' + pts([[q1[0] - nx, q1[1] - ny], [q2[0] - nx, q2[1] - ny], [q2[0] + nx, q2[1] + ny], [q1[0] + nx, q1[1] + ny]]) + '" fill="#fff" fill-opacity=".001" style="cursor:pointer"/>'; };
+        var m0 = g.main; ld('T', T(0, g.Ymax), T(g.A, g.Ymax)); ld('E', T(0, g.yAt.e), T(0, g.Ymax)); ld('D', T(g.A, g.yAt.d), T(g.A, g.Ymax)); if (pc.tipo !== 'L') ld('F', T(m0.x0, m0.y0), T(m0.x1, m0.y0));
+        else { var pbL = g.boxes.filter(function (b) { return b.k === 'perna'; })[0]; if (pbL) { var dirL = pc.perna !== 'esq'; h += ''; ld('F', T(dirL ? m0.x0 : m0.x1, m0.y0), T(dirL ? pbL.x0 : pbL.x1, m0.y0)); ld('F', T(pbL.x0, 0), T(pbL.x1, 0)); } }
         var bb = ambTam(pc, ps0.r || 0), cc3 = P(ps0.x + bb.w / 2, ps0.y + bb.h / 2);
         h += '<text x="' + cc3[0] + '" y="' + (cc3[1] + 5) + '" font-size="13" font-weight="800" fill="#4a4030" text-anchor="middle" style="pointer-events:none">' + esc(nomePeca(pc)) + '</text></g>';
         if (sel) { // cotas até as paredes
@@ -1487,6 +1512,7 @@
         g.boxes.forEach(function (b) { if (b.g !== 'slab' || b.k === 'rebF') return; var p0 = T(b.x0, b.y0), p1 = T(b.x1, b.y1), bx = { x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), y0: Math.min(p0[1], p1[1]), y1: Math.max(p0[1], p1[1]) };
           if (pc.tipo !== 'lavatorio' || true) caixa3({ x0: bx.x0 + 3, x1: bx.x1 - 3, y0: bx.y0 + 2, y1: bx.y1 - 6, z0: 10, z1: ALT_BANC - g.T, i: i }, [120, 92, 60], 1); });
         g.boxes.forEach(function (b) { if (b.g !== 'slab' && b.g !== 'fr' && b.g !== 'pe') return; var p0 = T(b.x0, b.y0), p1 = T(b.x1, b.y1);
+          if (b.g === 'slab' && b.k === 'main' && pc.tipo !== 'L' && ladoSaia(pc, 'F') && pc.saia !== 'nenhuma') { var sh = Math.max(3, num(pc.saiaAlt, 4)), f0 = T(b.x0, b.y0 - 2), f1 = T(b.x1, b.y0); caixa3({ x0: Math.min(f0[0], f1[0]), x1: Math.max(f0[0], f1[0]), y0: Math.min(f0[1], f1[1]), y1: Math.max(f0[1], f1[1]), z0: ALT_BANC - sh, z1: ALT_BANC, i: i }, [224, 218, 206], 1); }
           caixa3({ x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), y0: Math.min(p0[1], p1[1]), y1: Math.max(p0[1], p1[1]), z0: ALT_BANC - g.T + b.z0, z1: ALT_BANC - g.T + b.z1, i: i, rec: b.g === 'slab' ? { pc: pc, T: T, z: ALT_BANC - g.T + b.z1 } : null }, b.g === 'fr' ? [200, 192, 178] : [233, 228, 218], 1); });
       });
       faces.sort(function (x, y) { return x.z - y.z; });
@@ -1504,6 +1530,8 @@
       var pc = d.pecas[AMB.sel], h = '';
       if (!pc || !d.amb.pos[pc.id]) h = '<div style="font-size:.85rem;color:#a99f8a;line-height:1.5"><b style="color:#efe9dc">Toque numa pedra</b> para escolher.<br><br>• Arraste a pedra: ela <b>gruda</b> na parede e nas outras peças.<br>• Puxe a bolinha da parede para mudar o tamanho da sala.<br>• Toque no número da sala para digitar.<br>• No 3D, arraste para girar.</div><button class="amL" data-am="zoomM">➖ Afastar</button><button class="amL" data-am="zoomP">➕ Aproximar</button>';
       else { var g = geo(pc); h = '<div style="font-weight:800;color:#e8c96a;font-size:1rem">' + esc(nomePeca(pc)) + '</div><div style="font-size:.82rem;color:#a99f8a;margin-top:3px">' + f1(g.A) + ' × ' + f1(pc.tipo === 'L' ? g.Ymax : g.p) + ' cm</div>'
+        + '<div style="margin-top:10px;padding:10px;border-radius:11px;background:#0f0e12;border:1px solid #2a2620;font-size:.78rem;line-height:1.6"><div><span style="display:inline-block;width:22px;height:6px;background:#c9a84c;border-radius:3px;vertical-align:middle"></span> Frontão (encosta na parede)</div><div><span style="display:inline-block;width:22px;height:0;border-top:5px dashed #f08a3c;vertical-align:middle"></span> Sainha (lado livre)</div><div style="color:#8a8170;margin-top:4px">Toque num lado da pedra para trocar.</div></div>'
+        + '<button class="amL' + (pc.bordaManual ? '' : ' ou') + '" data-am="auto">' + (pc.bordaManual ? '✋ Bordas à mão · tocar p/ automático' : '🤖 Bordas automáticas (pela parede)') + '</button>'
         + '<button class="amL ou" data-am="girar">↻ Girar 90°</button><button class="amL" data-am="parede">⇱ Encostar no canto</button><button class="amL" data-am="editar">✏️ Editar medidas</button><button class="amL" data-am="dup">⧉ Duplicar</button><button class="amL" data-am="apagar" style="color:#f87171;border-color:#5a2a2a">🗑 Tirar da sala</button>'; }
       lado.innerHTML = h;
     }
@@ -1522,7 +1550,7 @@
     function aplicarBib(k, ev) { // solta um item da biblioteca na sala
       var p = sala(ev), D1 = ambDados(d);
       if (/^m:/.test(k)) { var t = k.slice(2), m = MODS.filter(function (x) { return x.f && (t === 'L' ? /em L \(perna direita\)/.test(x.n) : t === 'lavatorio' ? /Lavatório cuba de embutir/.test(x.n) : /^Pia com cooktop$|^Pia reta/.test(x.n)); })[0], pc = m ? m.f() : novaPeca(t); if (t === 'bancada' && pc.cook) pc.cook.on = false;
-        if (!pc.id) pc.id = uid(); d.pecas.push(pc); var bb = ambTam(pc, 0); d.amb.pos[pc.id] = { x: 0, y: 0, r: 0 }; encaixar(pc, d.amb.pos[pc.id], p[0] - bb.w / 2, p[1] - bb.h / 2); AMB.sel = d.pecas.length - 1; salvar(); desenhar(); aviso('Peça nova na sala'); return; }
+        if (!pc.id) pc.id = uid(); d.pecas.push(pc); var bb = ambTam(pc, 0); d.amb.pos[pc.id] = { x: 0, y: 0, r: 0 }; encaixar(pc, d.amb.pos[pc.id], p[0] - bb.w / 2, p[1] - bb.h / 2); AMB.sel = d.pecas.length - 1; ambDados(d).ps.forEach(function (o) { ambAutoBordas(d, o); }); salvar(); desenhar(); aviso('Peça nova na sala'); return; }
       var alvo = null; D1.ps.slice().reverse().forEach(function (pc) { if (alvo) return; var L = ambTinv(pc, d.amb.pos[pc.id], p[0], p[1]); if (ambDentro(pc, L[0], L[1])) alvo = { pc: pc, x: L[0], y: L[1] }; });
       if (!alvo) { aviso('Solte em cima de uma pedra'); return; }
       var pc = alvo.pc, g = geo(pc);
@@ -1547,6 +1575,8 @@
       try { cv.setPointerCapture(e.pointerId); } catch (er) {}
       if (AMB.modo === '3d') { arrA = { t: 'orb', x: e.clientX, y: e.clientY, yaw: AMB.yaw, pit: AMB.pit, mov: false }; return; }
       if (AMB.ferr) { var k = AMB.ferr; AMB.ferr = null; bib.querySelectorAll('.amB').forEach(function (x) { x.classList.remove('on'); }); aplicarBib(k, e); return; }
+      var ed = e.target.closest('[data-amed]'); if (ed) { var pr0 = ed.getAttribute('data-amed').split('|'), i0 = +pr0[0], k0 = pr0[1], pc0 = d.pecas[i0]; AMB.sel = i0; pc0.bordaManual = true; // v581
+        tocarPeca({ i: i0, t: k0 === 'T' ? 'eT' : k0 === 'F' ? 'eF' : 'e' + k0 }); salvar(); desenhar(); return; }
       var cw = e.target.closest('[data-amwall]'), pcG = e.target.closest('[data-ampc]'), ct = e.target.closest('[data-amcota]');
       if (ct) { var kk = ct.getAttribute('data-amcota'), vv = prompt(kk === 'W' ? 'Largura da sala (cm)' : 'Profundidade da sala (cm)', d.amb[kk]); if (vv && +String(vv).replace(',', '.') > 50) { d.amb[kk] = Math.round(+String(vv).replace(',', '.')); salvar(); desenhar(); } return; }
       if (cw) { arrA = { t: 'wall', k: cw.getAttribute('data-amwall'), x: e.clientX, y: e.clientY, ini: d.amb[cw.getAttribute('data-amwall') === 'R' ? 'W' : 'D'], s: esc0 }; return; }
@@ -1560,7 +1590,7 @@
       else if (arrA.t === 'pc') { var pc = d.pecas[arrA.i]; encaixar(pc, d.amb.pos[pc.id], arrA.X + dx / esc0, arrA.Y + dy / esc0); }
       if (!arrA.raf) arrA.raf = requestAnimationFrame(function () { if (arrA) arrA.raf = 0; if (AMB.modo === '3d') desenhar3d(); else { if (arrA && arrA.t === 'wall') { var z = AMB.zoom; desenharPlanta(); } else desenharPlanta(); } });
     });
-    var fim = function () { if (!arrA) return; var t = arrA; arrA = null; if (t.t !== 'orb') salvar(); desenhar(); };
+    var fim = function () { if (!arrA) return; var t = arrA; arrA = null; if (t.t !== 'orb') { ambDados(d).ps.forEach(function (pc) { ambAutoBordas(d, pc); }); salvar(); } desenhar(); };
     cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
     cv.addEventListener('wheel', function (e) { e.preventDefault(); AMB.zoom = Math.max(0.4, Math.min(3, AMB.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); desenhar(); }, { passive: false });
     v.addEventListener('click', function (e) {
@@ -1569,12 +1599,13 @@
       if (k === 'planta' || k === '3d') { AMB.modo = k; desenhar(); return; }
       if (k === 'zoomP' || k === 'zoomM') { AMB.zoom = Math.max(0.4, Math.min(3, AMB.zoom * (k === 'zoomP' ? 1.2 : 0.83))); desenhar(); return; }
       if (!pc) return; var ps0 = d.amb.pos[pc.id];
+      if (k === 'auto') { pc.bordaManual = !pc.bordaManual; if (!pc.bordaManual) ambAutoBordas(d, pc); salvar(); desenhar(); aviso(pc.bordaManual ? 'Bordas à mão: toque nos lados da pedra' : 'Bordas automáticas: frontão na parede, sainha no lado livre'); return; }
       if (k === 'girar') { var bb0 = ambTam(pc, ps0.r || 0), cx0 = ps0.x + bb0.w / 2, cy0 = ps0.y + bb0.h / 2; ps0.r = ((ps0.r || 0) + 1) % 4; var bb1 = ambTam(pc, ps0.r); encaixar(pc, ps0, cx0 - bb1.w / 2, cy0 - bb1.h / 2); }
       else if (k === 'parede') { var bb2 = ambTam(pc, ps0.r || 0), a = d.amb, cand = [[0, 0], [a.W - bb2.w, 0], [0, a.D - bb2.h], [a.W - bb2.w, a.D - bb2.h]], best = cand.sort(function (p, q) { return Math.hypot(p[0] - ps0.x, p[1] - ps0.y) - Math.hypot(q[0] - ps0.x, q[1] - ps0.y); })[0]; ps0.x = best[0]; ps0.y = best[1]; }
       else if (k === 'editar') { salvar(); v.remove(); st.sel = AMB.sel; desenharCv(); atualizarPainel(); return; }
       else if (k === 'dup') { var c = JSON.parse(JSON.stringify(pc)); c.id = uid(); d.pecas.push(c); var bb3 = ambTam(c, ps0.r || 0); d.amb.pos[c.id] = { x: ps0.x, y: ps0.y, r: ps0.r || 0 }; encaixar(c, d.amb.pos[c.id], ps0.x + bb3.w, ps0.y); AMB.sel = d.pecas.length - 1; }
       else if (k === 'apagar') { if (!confirm('Tirar ' + nomePeca(pc) + ' do projeto?')) return; delete d.amb.pos[pc.id]; d.pecas.splice(AMB.sel, 1); AMB.sel = -1; }
-      salvar(); desenhar();
+      ambDados(d).ps.forEach(function (o) { ambAutoBordas(d, o); }); salvar(); desenhar();
     });
     var rz = function () { if (document.getElementById('ambTela')) desenhar(); else window.removeEventListener('resize', rz); }; window.addEventListener('resize', rz);
     AMB.sel = -1; setTimeout(desenhar, 30);
@@ -1654,7 +1685,7 @@
     return t;
   }
   function tocarPeca(a) { // v579: tocar na perna vira o L; tocar na borda liga/desliga frontão e sainha
-    var pc = st.d.pecas[a.i]; if (!pc) return; var t = a.t, msg = '';
+    var pc = st.d.pecas[a.i]; if (!pc) return; var t = a.t, msg = ''; if (/^e/.test(t)) pc.bordaManual = true;
     if (t === 'perna') { pc.perna = pc.perna === 'esq' ? 'dir' : 'esq'; var fe = pc.frE; pc.frE = pc.frD; pc.frD = fe; var be = pc.bE; pc.bE = pc.bD; pc.bD = be; if (pc.cuba && pc.cuba.ref) pc.cuba.ref = pc.cuba.ref === 'dir' ? 'esq' : 'dir'; msg = 'Perna virada para a ' + (pc.perna === 'esq' ? 'esquerda' : 'direita'); }
     else if (t === 'eF') { pc.bF = !ladoSaia(pc, 'F'); if (pc.bF && (pc.saia === 'nenhuma' || !pc.saia)) pc.saia = 'reta'; msg = pc.bF ? 'Sainha na frente: sim' : 'Sainha na frente: não'; }
     else if (t === 'eT') { pc.frF = !pc.frF; if (pc.frF && !(num(pc.fr) > 0)) pc.fr = 10; msg = pc.frF ? 'Frontão no fundo: sim' : 'Frontão no fundo: não'; }
