@@ -19072,6 +19072,33 @@ async function responderAgente(env, from, bruto, F, voz) {
       if (mf && mp) { const hh = (nb.match(/\b(\d{1,2})\s*(?:h|horas?)\b(?:\s*(\d{2}))?/) || []), rec = (String(bruto).match(/\b(?:avis[ae]|diga|fala|fale)\s+(?:a ele |pra ele |ele )?que\s+(.+)$/i) || [])[1] || '';
         const r = await fichaTecnicaTool(env, from, { cliente: mf[1].trim(), projeto: (mf[2] || '').trim(), pedra: (mf[3] || '').trim(), para_funcionario: mp[1], entrega_hora: hh[1] ? hh[1] + 'h' + (hh[2] || '') : '', modo: /retir/.test(nb) ? 'retirada' : /entreg/.test(nb) ? 'entrega' : '', entrega_data: /\bhoje\b/.test(nb) || hh[1] ? dataBahia() : '', recado: rec ? rec.charAt(0).toUpperCase() + rec.slice(1) : '' }).catch(e => ({ texto: 'erro: ' + e.message }));
         const ok = /JÁ ENVIADA/.test(r.texto || ''); await enviar(env, from, ok ? `Ficha de ${mf[1].trim()} enviada para ${mp[1].charAt(0).toUpperCase() + mp[1].slice(1)}${hh[1] ? ', com entrega às ' + hh[1] + 'h' : ''}${rec ? ' e o recado junto' : ''}.` : String(r.texto || 'Não consegui mandar a ficha.').replace(/Confirme.*$/, '').trim()); return; } }
+    { // v575: logo depois de mandar uma ficha, "entrega hoje às 16h" / "manda pra Fabrício" vão para a MESMA ficha
+      const nb = normaliza(String(bruto || '')); let uf = null; try { uf = JSON.parse((await env.HR_KV.get('dono:ultficha')) || 'null'); } catch (_) {}
+      if (!cit && uf && Date.now() - uf.t < 30 * 60000 && nb.split(' ').length <= 14) {
+        const hh = nb.match(/\b(\d{1,2})\s*(?:h|horas?|:)\s*(\d{2})?\b|\bas\s+(\d{1,2})\b/), quando = /\b(entreg|retir|pront|busca|levar|cortar)/.test(nb), mp = nb.match(/\b(?:mand[ae]|envi[ae]|passa|repassa|encaminh[ae])\b.*?\b(?:pra|para|pro|ao|a)\s+(?:o |a )?([a-z]{3,})/);
+        const meia = /\be meia\b/.test(nb), h = hh ? (hh[1] || hh[3]) : '';
+        if ((quando && h) || (mp && !/\b(cliente|ele|ela)\b/.test(mp[1]))) {
+          const para = mp ? mp[1] : (uf.a.para_funcionario || ''), hora = h ? String(+h).padStart(2, '0') + 'h' + (hh[2] || (meia ? '30' : '')) : (uf.a.entrega_hora || '');
+          const dia = /\bamanha\b/.test(nb) ? somaDias(dataBahia(), 1) : (h || /\bhoje\b/.test(nb)) ? dataBahia() : (uf.a.entrega_data || '');
+          const a2 = { ...uf.a, para_funcionario: para, entrega_hora: hora, entrega_data: dia, modo: /retir|busca/.test(nb) ? 'retirada' : /entreg|levar/.test(nb) ? 'entrega' : (uf.a.modo || '') };
+          const r = await fichaTecnicaTool(env, from, a2);
+          const ok = /JÁ ENVIADA/.test(r.texto || ''), quem = para ? para.charAt(0).toUpperCase() + para.slice(1) : 'o senhor';
+          await enviar(env, from, ok ? `Ficha de ${uf.a.cliente} enviada para ${quem}${hora ? `, com ${a2.modo === 'retirada' ? 'retirada' : 'entrega'} ${dia === dataBahia() ? 'hoje' : dia ? 'em ' + dataBR(dia) : ''} às ${hora}` : ''}.` : String(r.texto || 'Não consegui mandar a ficha.').replace(/Confirme.*$/, '').trim());
+          return;
+        }
+      }
+      // v575: "quero o valor à vista" / "quanto fica à vista" → o número do último orçamento, direto
+      if (/\b(a vista|avista)\b/.test(nb) && /\b(valor|preco|quanto|quero|qual)\b/.test(nb) && nb.split(' ').length <= 10 && !/\bcliente\b.*\bpagar\b/.test(nb)) {
+        let idx = []; try { idx = JSON.parse((await env.HR_KV.get('orcpdf:idx')) || '[]'); } catch (_) {}
+        const ult = idx.find(x => Date.now() - (x.em || 0) < 6 * 3600000) || null, nomeU = uf && Date.now() - uf.t < 3 * 3600000 ? uf.a.cliente : ult && ult.cliente;
+        if (nomeU) {
+          const h = await lerHistorico(env), tk = appToks(nomeU), os = h ? h.orcamentos.filter(o => !o.arquivado && appCasaTexto({ cliente: o.cliente }, tk)).sort((x, y) => String(y.data || '').localeCompare(String(x.data || '')) || String(y.id || '').localeCompare(String(x.id || ''))) : [];
+          const o = os[0]; let r = null; if (!o && ult) { try { r = JSON.parse((await env.HR_KV.get(ult.k)) || 'null'); } catch (_) {} }
+          const v = o ? o.valor : r && r.valor;
+          if (v > 0) { await enviar(env, from, `${o ? o.cliente : r.cliente}${o && o.orcNum ? ' · ' + o.orcNum : ''}${o && o.projeto ? ' · ' + o.projeto : ''}${o && o.material ? ' em ' + o.material : ''}:\n*À vista: R$ ${reais(v)}*${o && o.prazo > 0 ? `\nA prazo: R$ ${reais(o.prazo)}` : ''}`); return; }
+        }
+      }
+    }
     if (cit) bruto = `[O Sr. Hangel respondeu em cima desta mensagem do bot: "${cit.slice(0, 500)}"]\n${bruto}`;
     else if (/\b(desse|deste|dessa|desta|nesse|neste|nessa|esse|este|essa|esta|esses|essas|desses|dessas|nesses)\s+(projeto|servi[cç]o|cliente|pedido|or[cç]amento|foto|trabalho|balc[aã]o|ficha|lavat[oó]rios?|pe[cç]as?|pedras?|soleiras?|peitoris?|peitoril|bancadas?|cozinhas?|nichos?|item|itens)\b|\b(dele|dela)\b/i.test(bruto)) { // v338: "quero a ficha técnica desse projeto" logo depois da foto do Hugo
       try { const ul = JSON.parse((await env.HR_KV.get('dono:ultbot')) || '[]').filter(x => Date.now() - x.t < 20 * 60000); if (ul.length) bruto = `[Avisos que o bot acabou de mandar ao Sr. Hangel (o "desse/dele" provavelmente é o cliente do ÚLTIMO): ${ul.map(x => '"' + x.r + '"').join(' · ')}]\n${bruto}`; } catch (_) {} }
@@ -21257,7 +21284,12 @@ function appPecasDoAmb(amb) {
   }).filter(x => x && x.pecas.length);
 }
 async function fichaLog(env, tipo, qid, info) { try { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS ficha_log (ts INTEGER, tipo TEXT, qid TEXT, info TEXT)').run(); await env.HR_DB.prepare('INSERT INTO ficha_log VALUES (?,?,?,?)').bind(Date.now(), tipo, qid, String(info || '').slice(0, 300)).run(); await env.HR_DB.prepare('DELETE FROM ficha_log WHERE ts < ?').bind(Date.now() - 7 * 86400000).run(); } catch (_) {} }
-async function fichaTecnicaTool(env, from, a) {
+async function fichaTecnicaTool(env, from, a) { // v575: guarda a última ficha mandada, para "entrega hoje às 16h" / "manda pra Fabrício" logo depois
+  const r = await fichaTecnicaTool0(env, from, a);
+  if (/JÁ ENVIADA/.test((r && r.texto) || '')) await env.HR_KV.put('dono:ultficha', JSON.stringify({ a, t: Date.now() }), { expirationTtl: 3600 }).catch(() => {});
+  return r;
+}
+async function fichaTecnicaTool0(env, from, a) {
   const h = await lerHistorico(env); if (!h) return { texto: 'O app ainda não mandou o histórico. Peça ao Sr. Hangel para abrir o app uma vez (ele envia sozinho em 1 minuto) e tente de novo.' };
   let l = []; const on = a.orc ? orcNumNorm(a.orc) : '';
   if (on) l = h.orcamentos.filter(o => orcNumNorm(o.orcNum || '') === on);
