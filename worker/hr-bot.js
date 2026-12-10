@@ -32130,7 +32130,8 @@ async function rotaBotInterna(req, env, url) {
   // v63q: IA DO APP PELO BOT — o app manda o pedido no formato do Gemini (o que ele já usa); o bot responde com o Claude no mesmo formato.
   //   Usado quando a cota grátis do Gemini acaba (20/dia). IA_APP=0 desliga. Modelo: AI_MODEL_APP (padrão claude-haiku-5-5).
   if (p === '/bot/ia' && req.method === 'POST') {
-    if (String(env.IA_APP || '1') === '0' || String(env.AI_PROVIDER || '').toLowerCase() !== 'anthropic' || !env.AI_KEY) return jsonR({ error: { code: 503, message: 'IA do bot desligada' } }, 503);
+    const provIA = String(env.AI_PROVIDER || 'openai').toLowerCase(); // v585: o app também usa a IA do bot quando o provedor é a OpenAI (antes dava 503 sempre)
+    if (String(env.IA_APP || '1') === '0' || !env.AI_KEY) { if (env.HR_DB) await env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('ia_app_503', JSON.stringify({ em: Date.now(), iaApp: String(env.IA_APP || ''), prov: provIA, chave: !!env.AI_KEY })).run().catch(() => {}); return jsonR({ error: { code: 503, message: 'IA do bot desligada' } }, 503); }
     let g = {}; try { g = await req.json(); } catch (_) { return jsonR({ error: { code: 400, message: 'JSON inválido' } }, 400); }
     const dia = dataBahia(), cont = Number(await env.HR_KV.get('ia:app:' + dia)) || 0, lim = Number(env.IA_APP_LIMITE) || 300;
     if (cont >= lim) return jsonR({ error: { code: 429, message: `Limite diário da IA do app pelo bot (${lim}) atingido.` } }, 429);
@@ -32149,6 +32150,19 @@ async function rotaBotInterna(req, env, url) {
       if (msgs.length && msgs[msgs.length - 1].role === role) msgs[msgs.length - 1].content.push(...content); else msgs.push({ role, content });
     }
     if (!msgs.length || msgs[0].role !== 'user') return jsonR({ error: { code: 400, message: 'pedido sem conteúdo' } }, 400);
+    if (provIA !== 'anthropic') {
+      const om = [{ role: 'system', content: sys.filter(Boolean).join('\n\n') || 'Você ajuda o app da HR Mármores.' }];
+      for (const m of msgs) om.push({ role: m.role, content: m.content.map(c => c.type === 'text' ? { type: 'text', text: c.text } : c.type === 'image' ? { type: 'image_url', image_url: { url: `data:${c.source.media_type};base64,${c.source.data}` } } : { type: 'file', file: { filename: 'doc.pdf', file_data: `data:application/pdf;base64,${c.source.data}` } }) });
+      const ob = { model: modeloOpenAI(env.AI_MODEL_APP || env.AI_MODEL), max_tokens: Math.min(Math.max(Number(gc.maxOutputTokens || gc.max_output_tokens) || 2048, 256), 8000), messages: om };
+      if (gc.temperature != null) ob.temperature = Math.min(1, Math.max(0, Number(gc.temperature) || 0));
+      if (/json/i.test(gc.responseMimeType || gc.response_mime_type || '')) ob.response_format = { type: 'json_object' };
+      const r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'Authorization': `Bearer ${env.AI_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(ob) });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) return jsonR({ error: { code: r.status, message: 'IA do bot: ' + String((j && j.error && j.error.message) || r.status).slice(0, 200) } }, r.status === 429 ? 429 : 502);
+      await env.HR_KV.put('ia:app:' + dia, String(cont + 1), { expirationTtl: 3 * 86400 }).catch(() => {});
+      const ch = (j.choices || [])[0] || {};
+      return jsonR({ candidates: [{ content: { role: 'model', parts: [{ text: String((ch.message && ch.message.content) || '') }] }, finishReason: ch.finish_reason === 'length' ? 'MAX_TOKENS' : 'STOP' }], viaBot: true });
+    }
     const corpo = { model: modeloClaude(env.AI_MODEL_APP, 'claude-haiku-5-5'), max_tokens: Math.min(Math.max(Number(gc.maxOutputTokens || gc.max_output_tokens) || 2048, 256), 8000), messages: msgs };
     if (sys.join('').trim()) corpo.system = sys.filter(Boolean).join('\n\n');
     if (gc.temperature != null) corpo.temperature = Math.min(1, Math.max(0, Number(gc.temperature) || 0));
