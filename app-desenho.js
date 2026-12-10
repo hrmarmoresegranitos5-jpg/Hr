@@ -114,6 +114,10 @@
     return { A: A, p: p, T: T, Ymax: Ymax, boxes: bx, main: main, yAt: yAt, rebZ: rebZ };
   }
   // posições dos recortes no tampo principal
+  function pernaBox(pc, A, p) { // v578: caixa da perna do L (para o cooktop ir na perna)
+    var B = Math.max(5, num(pc.B, 100)) + p, pB = Math.min(A - 5, Math.max(5, num(pc.pB, p))), dir = pc.perna !== 'esq', prn = pc.emenda === 'perna';
+    return dir ? { x0: A - pB, x1: A, y0: 0, y1: prn ? B : B - p } : { x0: 0, x1: pB, y0: 0, y1: prn ? B : B - p };
+  }
   function recortes(pc, g) {
     var m = g.main, L = [], A = g.A, p = g.p, am0 = ambDe(pc), c = am0 === 'balcao' ? {} : pc.cuba || {}, rb = am0 === 'cozinha' ? pc.reb || {} : {}, ck = am0 === 'cozinha' ? pc.cook || {} : {};
     var xRef = function (v, ref) { return ref === 'dir' ? A - v : v; };
@@ -137,8 +141,15 @@
     var cbF = L.filter(function (r) { return r.t === 'cuba'; })[0], nT = torneiras(pc);
     if (cbF && nT > 0) { var yt = Math.min(cbF.y1 + 6, m.y1 - 4); for (var ti = 0; ti < nT; ti++) { var xt = cbF.cx + (ti - (nT - 1) / 2) * 12; L.push({ t: 'furo', x0: xt - 1.8, x1: xt + 1.8, y0: yt - 1.8, y1: yt + 1.8, cx: xt, cy: yt }); } }
     if (ck.on && pc.tipo !== 'prateleira') {
-      var kw = Math.max(10, num(ck.w, 56)), kh = Math.max(10, num(ck.h, 49)), kx = !vazio(ck.x) ? num(ck.x) : m.x0 + 20 + kw / 2;
-      L.push({ t: 'cook', x0: kx - kw / 2, x1: kx + kw / 2, y0: (m.y0 + m.y1) / 2 - kh / 2, y1: (m.y0 + m.y1) / 2 + kh / 2, cx: kx });
+      var kw = Math.max(10, num(ck.w, 56)), kh = Math.max(10, num(ck.h, 49));
+      if (ck.lado === 'perna' && pc.tipo === 'L') { // v578: cooktop na perna do L (girado: o comprimento vai ao longo da perna)
+        var pb = pernaBox(pc, A, p), pcx = (pb.x0 + pb.x1) / 2, ky = !vazio(ck.y) ? pb.y0 + num(ck.y) : pb.y0 + 20 + kw / 2;
+        ky = Math.max(pb.y0 + 3 + kw / 2, Math.min(ky, pb.y1 - 3 - kw / 2));
+        L.push({ t: 'cook', perna: true, x0: pcx - kh / 2, x1: pcx + kh / 2, y0: ky - kw / 2, y1: ky + kw / 2, cx: pcx, cy: ky, pb: pb });
+      } else {
+        var kx = !vazio(ck.x) ? num(ck.x) : m.x0 + 20 + kw / 2;
+        L.push({ t: 'cook', x0: kx - kw / 2, x1: kx + kw / 2, y0: (m.y0 + m.y1) / 2 - kh / 2, y1: (m.y0 + m.y1) / 2 + kh / 2, cx: kx });
+      }
     }
     return L;
   }
@@ -336,7 +347,7 @@
     if (!oblq(pc)) return avG;
     var g = geo(pc), R = recortes(pc, g), m = g.main, out = [], nm = { reb: 'O rebaixo', cuba: 'A cuba', cook: 'O cooktop' };
     R.forEach(function (r) {
-      if (r.n || r.t === 'furo') return;
+      if (r.n || r.t === 'furo' || r.perna) return;
       if (r.x0 < 3 || r.x1 > g.A - 3 || r.y0 < m.y0 + 2 || r.y1 > m.y1 - 1) out.push(nm[r.t] + ' passa da borda da pedra — confira a medida.');
       else if (pc.emenda !== 'inteira' && (r.x0 < m.x0 + 3 || r.x1 > m.x1 - 3)) out.push(nm[r.t] + ' passa pela emenda do L — em "Quem fica com o canto", troque para ' + (pc.emenda === 'perna' ? 'Fundo' : 'Perna') + ' ou mude a posição.');
     });
@@ -514,7 +525,8 @@
       R.forEach(function (r) {
         if (r.t === 'furo') return;
         var e = r.n ? 0 : 3, zz = r.n ? g.rebZ : zR(r), q = [S(r.x0 - e, r.y0 - e, zz), S(r.x1 + e, r.y0 - e, zz), S(r.x1 + e, r.y1 + e, zz), S(r.x0 - e, r.y1 + e, zz)], cx = (q[0][0] + q[2][0]) / 2, cy = (q[0][1] + q[2][1]) / 2;
-        h += '<g data-rc="' + idx + '|' + r.t + '" style="cursor:grab">' + poly(q, 'fill="#e8c96a" fill-opacity="' + (r.n ? '.01' : r.t === 'reb' ? '.06' : '.12') + '" stroke="none"');
+        var dirAttr = ''; if (r.perna) { var d0 = S(r.cx, r.y0, zz), d1 = S(r.cx, r.y1, zz), dl = Math.max(1, r.y1 - r.y0); dirAttr = ' data-dir="' + ((d1[0] - d0[0]) / dl).toFixed(4) + ',' + ((d1[1] - d0[1]) / dl).toFixed(4) + '"'; } // v578
+        h += '<g data-rc="' + idx + '|' + r.t + '"' + dirAttr + ' style="cursor:grab">' + poly(q, 'fill="#e8c96a" fill-opacity="' + (r.n ? '.01' : r.t === 'reb' ? '.06' : '.12') + '" stroke="none"');
         if (r.t !== 'reb' || !R.some(function (o) { return o.t === 'cuba'; })) h += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="26" fill="#c9a84c" fill-opacity=".92"/><text x="' + cx.toFixed(1) + '" y="' + (cy + 11).toFixed(1) + '" font-size="32" text-anchor="middle" fill="#1a1408" font-weight="700">⇔</text>';
         else { var cb0 = R.filter(function (o) { return o.t === 'cuba'; })[0], gx = cb0.x0 - r.x0 > r.x1 - cb0.x1 ? (r.x0 + cb0.x0) / 2 : (cb0.x1 + r.x1) / 2, hp = S(gx, (r.y0 + r.y1) / 2, zz); h += '<circle cx="' + hp[0].toFixed(1) + '" cy="' + hp[1].toFixed(1) + '" r="22" fill="#c9a84c" fill-opacity=".92"/><text x="' + hp[0].toFixed(1) + '" y="' + (hp[1] + 9).toFixed(1) + '" font-size="26" text-anchor="middle" fill="#1a1408" font-weight="700">⇔</text>'; }
         h += '</g>';
@@ -788,7 +800,7 @@
       }
       var nTo = R.filter(function (r) { return r.t === 'furo'; }).length; if (nTo && !(cb && cb.apoio)) n.push(nTo + (nTo > 1 ? ' furos' : ' furo') + ' de torneira atrás da cuba'); else if (nTo > 1) n.push(nTo + ' furos de torneira');
       if (num(pc.emX) > 0) n.push('Emenda a ' + f1(num(pc.emX)) + ' do canto esquerdo');
-      if (ck) n.push('Cooktop ' + f1(ck.x1 - ck.x0) + 'x' + f1(ck.y1 - ck.y0) + ', centro a ' + f1(ck.cx) + ' do canto esquerdo');
+      if (ck) n.push(ck.perna ? 'Cooktop ' + f1(ck.y1 - ck.y0) + 'x' + f1(ck.x1 - ck.x0) + ' na perna do L, centro a ' + f1(ck.cy - ck.pb.y0) + ' da ponta da perna' : 'Cooktop ' + f1(ck.x1 - ck.x0) + 'x' + f1(ck.y1 - ck.y0) + ', centro a ' + f1(ck.cx) + ' do canto esquerdo');
       if (ehSoleira(pc)) { var la = ladosAcab(pc); n.push(la.length ? 'Acabamento ' + acabNome(pc) + ': ' + ladosTxt(la, ehPeitoril(pc)) : 'Sem lateral com acabamento'); var rt2 = retDe(pc); if (rt2) n.push((rt2.alto === 'dentro' ? 'Retenção p/ janela de vidro' : 'Para portal de madeira') + ': 2 placas coladas em degrau — parte alta de ' + f1(rt2.w) + ' cm pra ' + rt2.alto + ', parte baixa de ' + f1(rt2.baixa) + ' cm pra ' + (rt2.alto === 'dentro' ? 'fora' : 'dentro') + ' (placa de baixo ' + f1(rt2.placaBaixo) + ' cm, encaixe de ' + f1(rt2.ov) + ' cm); face do degrau polida' + (rt2.nf ? '; ' + rt2.nf + ' furinhos pra água escorrer pra fora' : '')); }
       if (pc.saia === 'slim') n.push('Acabamento slim (2 cm, só a espessura da pedra)');
       if (temSaia(pc)) n.push('Sainha ' + ({ reta: 'reta', slim: 'slim', '45': 'em 45°', boleada: 'boleada' }[pc.saia]) + ' de ' + f1(num(pc.saiaAlt)) + 'cm');
@@ -1260,7 +1272,8 @@
       if (pc.tipo === 'L') {
         h += '<span class="des-l" style="margin-top:8px">Perna do L</span>' + chips('perna', pc.perna, [['esq', '⌙ Esquerda'], ['dir', '⌐ Direita']]);
         h += '<div class="des-g">' + campo('A', 'Comprimento (fundo)', pc.A, true) + campo('B', 'Perna (sem a largura da pia)', pc.B, true) + campo('p', 'Largura', pc.p, true) + '</div>';
-        h += '<div class="des-g2">' + campo('pB', 'Largura da perna', pc.pB, true) + '<div><span class="des-l">Quem fica com o canto</span>' + chips('emenda', pc.emenda, [['principal', 'Fundo'], ['perna', 'Perna'], ['inteira', 'Inteiriça']]) + '</div></div>';
+        h += '<div class="des-g2">' + campo('pB', 'Largura da perna', pc.pB, true) + '<div></div></div>';
+        h += cantoLHtml(pc);
       } else h += '<div class="des-g2">' + campo('A', 'Comprimento', pc.A, true) + campo('p', 'Largura', pc.p, true) + '</div>';
       h += '<span class="des-l" style="margin-top:9px">Sainha</span>' + chips('saia', pc.saia, SAIAS) + (pc.saia !== 'nenhuma' && pc.saia !== 'slim' ? '<div class="des-g2">' + campo('saiaAlt', 'Altura da sainha (cm)', pc.saiaAlt, true) + '<div></div></div>' : '');
       if (pc.tipo !== 'prateleira') {
@@ -1275,7 +1288,7 @@
         }
         var rb = pc.reb || {};
         h += '<div class="des-ch" style="margin-top:9px">' + lig('reb.on', rb.on, 'Rebaixo') + lig('cook.on', pc.cook && pc.cook.on, 'Cooktop') + '</div>' + rebHtml(pc);
-        if (pc.cook && pc.cook.on) h += '<div class="des-g">' + campo('cook.w', 'Cooktop: comp.', pc.cook.w, true) + campo('cook.h', 'Largura', pc.cook.h, true) + campo('cook.x', 'Centro a (do canto esq.)', pc.cook.x, true, 'à esquerda') + '</div>';
+        h += cookHtml(pc);
         h += '<span class="des-l" style="margin-top:9px">Pé estrutural</span>' + chips('pe', pc.pe, [['nenhum', 'Sem pé'], ['esq', 'No lado esquerdo'], ['dir', 'No lado direito']]);
         if (pc.pe !== 'nenhum') h += '<div class="des-g2">' + campo('peAlt', 'Altura do pé (cm)', pc.peAlt, true) + '<div></div></div>';
       }
@@ -1292,12 +1305,29 @@
     if (!ps.length) return '<div class="des-dica">Escreva acima e o desenho aparece sozinho.</div>';
     return ps.map(function (pc, i) { return '<div class="des-ent">✅ ' + esc(entendi(pc)) + '</div>' + avisos(pc).map(function (a) { return '<div class="des-av">⚠️ ' + esc(a) + '</div>'; }).join(''); }).join('');
   }
+  function cantoLHtml(pc) { // v578: qual parte do L vai até a parede, com desenhinho
+    var h = '';
+        var icL = function (m) { var dr = pc.perna !== 'esq', P = 'fill="#c9a84c" fill-opacity=".85" stroke="#1a1408" stroke-width="1.5"', W = 'stroke="#888" stroke-width="3"', s0 = '<svg width="54" height="44" viewBox="0 0 54 44" style="display:block;margin:0 auto 4px">' + '<line x1="2" y1="2" x2="52" y2="2" ' + W + '/>' + (dr ? '<line x1="52" y1="2" x2="52" y2="42" ' + W + '/>' : '<line x1="2" y1="2" x2="2" y2="42" ' + W + '/>');
+          var fx0 = dr ? 4 : (m === 'principal' ? 4 : 18), fx1 = dr ? (m === 'principal' ? 50 : 36) : 50, px0 = dr ? 36 : 4, px1 = dr ? 50 : 18, py0 = m === 'principal' ? 18 : 4;
+          if (m === 'inteira') return s0 + '<path d="' + (dr ? 'M4 4H50V42H36V18H4Z' : 'M4 4H50V18H18V42H4Z') + '" ' + P + '/></svg>';
+          return s0 + '<rect x="' + fx0 + '" y="4" width="' + (fx1 - fx0) + '" height="14" ' + P + '/><rect x="' + px0 + '" y="' + py0 + '" width="' + (px1 - px0) + '" height="' + (42 - py0) + '" ' + P + '/></svg>'; };
+    h += '<span class="des-l" style="margin-top:10px">Qual parte vai até a parede no canto?</span><div class="des-ch des-ch-ic">' + [['principal', 'O fundo vai até a parede'], ['perna', 'A perna vai até a parede'], ['inteira', 'Peça inteira (sem emenda)']].map(function (o) { return '<button type="button" data-ch="emenda" data-v="' + o[0] + '" class="' + (pc.emenda === o[0] ? 'on' : '') + '" style="flex:1;min-width:0;padding:8px 4px;font-size:.7rem;line-height:1.2">' + icL(o[0]) + o[1] + '</button>'; }).join('') + '</div>'
+          + '<div class="des-dica">' + (pc.emenda === 'perna' ? 'O fundo termina encostado na perna: fundo ' + f1(num(pc.A) - num(pc.pB, num(pc.p))) + ' cm + perna ' + f1(num(pc.B) + num(pc.p)) + ' cm.' : pc.emenda === 'inteira' ? 'Sai numa peça só, recortada em L.' : 'A perna termina encostada no fundo: fundo ' + f1(num(pc.A)) + ' cm + perna ' + f1(num(pc.B)) + ' cm.') + '</div>';
+    return h;
+  }
+  function cookHtml(pc) { // v578: cooktop no fundo ou na perna do L
+    var h = '';
+    if (pc.cook && pc.cook.on) { var naP = pc.tipo === 'L' && pc.cook.lado === 'perna';
+          if (pc.tipo === 'L') h += '<span class="des-l" style="margin-top:8px">Cooktop fica no</span>' + chips('cook.lado', naP ? 'perna' : 'fundo', [['fundo', 'Fundo (comprido)'], ['perna', 'Perna do L']]); // v578
+          h += '<div class="des-g">' + campo('cook.w', 'Cooktop: comp.', pc.cook.w, true) + campo('cook.h', 'Largura', pc.cook.h, true) + (naP ? campo('cook.y', 'Centro a (da ponta da perna)', pc.cook.y, true, 'na ponta') : campo('cook.x', 'Centro a (do canto esq.)', pc.cook.x, true, 'à esquerda')) + '</div>'; }
+    return h;
+  }
   function barraPeca(pc, i) { // a peça escolhida: medidas, acabamento e detalhes, tudo curto
     var ps = st.d.pecas, t = TIPOS[pc.tipo] || {}, h = '<div class="des-sec des-selpc" data-pc="' + i + '">';
     if (ps.length > 1) h += '<div class="des-tabs">' + ps.map(function (q, j) { return '<button type="button" data-selpc="' + j + '" class="' + (j === i ? 'on' : '') + '">' + (j + 1) + '. ' + esc(nomePeca(q)) + '</button>'; }).join('') + '</div>';
     h += '<div class="des-pc-h" style="cursor:default"><span style="font-size:1.1rem">' + (t.ic || '▬') + '</span><b>' + esc(nomePeca(pc)) + '</b><button class="des-x" data-dup="' + i + '" style="border-color:rgba(201,168,76,.35);color:#e8c96a">⧉ Duplicar</button><button class="des-x" data-rmpc="' + i + '">🗑</button></div>';
     if (oblq(pc)) {
-      if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>' + chips('perna', pc.perna, [['esq', '⌙ Perna à esquerda'], ['dir', '⌐ Perna à direita']]);
+      if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>' + chips('perna', pc.perna, [['esq', '⌙ Perna à esquerda'], ['dir', '⌐ Perna à direita']]) + cantoLHtml(pc); // v578
       else h += '<div class="des-g">' + campo('A', 'Comprimento', pc.A, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>';
       if (ehSoleira(pc)) { var la2 = ladosAcab(pc);
         h += '<span class="des-l" style="margin-top:10px">Acabamento da lateral</span>' + chips('acabTipo', pc.acabTipo || 'reto', ACABS);
@@ -1321,7 +1351,7 @@
             if (am === 'banheiro' && c.inst === 'sobrepor' && !/esculp|rampada/.test(c.tipo)) h += '<div class="des-dica">De sobrepor: só furo do ralo e furo da torneira.</div>';
             h += '<span class="des-l" style="margin-top:8px">Furos de torneira (atrás da cuba)</span>' + chips('torn', torneiras(pc), [[0, 'Nenhum'], [1, '1 furo'], [2, '2 furos'], [3, '3 furos']]);
           }
-          if (am === 'cozinha') h += rebHtml(pc);
+          if (am === 'cozinha') h += rebHtml(pc) + cookHtml(pc);
         }
         h += '<span class="des-l" style="margin-top:10px">Frontão</span><div class="des-ch">' + lig('frF', pc.frF, 'Fundo') + lig('frE', pc.frE, 'Esquerdo') + lig('frD', pc.frD, 'Direito') + '</div>';
         if (pc.frF || pc.frE || pc.frD) h += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('fr', 'Altura do frontão', pc.fr, true) + '<div></div></div>';
@@ -1405,6 +1435,7 @@
     var pc = st.d.pecas[a.i], g = geo(pc), m = g.main, c = pc.cuba || {}, cl = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }, v = a.ini + dx, t;
     if (a.t === 'cuba') { var w2 = num(c.w, 40) / 2; v = Math.round(cl(v, m.x0 + 3 + w2, m.x1 - 3 - w2)); c.ref = 'esq'; c.x = v; t = 'Cuba: centro a ' + f1(v) + ' cm do canto esquerdo'; }
     else if (a.t === 'reb') { var rc = Math.max(10, num(pc.reb.c, 120)), mg = rebNormal(pc) ? 0 : 3; v = Math.round(cl(v, m.x0 + mg, m.x1 - mg - rc)); if (mg === 0) { if (v - m.x0 < 3) v = m.x0; if (m.x1 - v - rc < 3) v = m.x1 - rc; } pc.reb.x = v; if (a.cIni != null) { c.ref = 'esq'; c.x = Math.round(a.cIni + (v - a.ini)); } t = 'Rebaixo: começa a ' + f1(v) + ' cm do canto esquerdo'; }
+    else if (pc.cook.lado === 'perna' && pc.tipo === 'L') { var pb = pernaBox(pc, g.A, g.p), k3 = Math.max(10, num(pc.cook.w, 56)) / 2; v = Math.round(cl(v, pb.y0 + 3 + k3, pb.y1 - 3 - k3)); pc.cook.y = v - pb.y0; t = 'Cooktop: centro a ' + f1(v - pb.y0) + ' cm da ponta da perna'; }
     else { var k2 = Math.max(10, num(pc.cook.w, 56)) / 2; v = Math.round(cl(v, m.x0 + 3 + k2, m.x1 - 3 - k2)); pc.cook.x = v; t = 'Cooktop: centro a ' + f1(v) + ' cm do canto esquerdo'; }
     return t;
   }
@@ -1416,13 +1447,14 @@
       var pr = hit.getAttribute('data-rc').split('|'), i = +pr[0], t = pr[1], pc = st.d.pecas[i], sv = cv.querySelector('svg'), L = st.lay[i]; if (!pc || !sv || !L) return;
       var R = recortes(pc, geo(pc)), r = R.filter(function (x) { return x.t === t; })[0], cb = R.filter(function (x) { return x.t === 'cuba'; })[0]; if (!r) return;
       e.preventDefault();
-      arr = { i: i, t: t, id: e.pointerId, x0: e.clientX, k: sv.getBoundingClientRect().width / FW, s: L.s, ini: t === 'reb' ? r.x0 : r.cx, mov: false, cIni: t === 'reb' && cb && !vazio((pc.cuba || {}).x) && cb.x0 >= r.x0 - 1 && cb.x1 <= r.x1 + 1 ? cb.cx : null };
+      var dA = hit.getAttribute('data-dir'), dv = dA ? dA.split(',').map(Number) : null;
+      arr = { i: i, t: t, id: e.pointerId, x0: e.clientX, y0: e.clientY, dir: dv, k: sv.getBoundingClientRect().width / FW, s: L.s, ini: t === 'reb' ? r.x0 : r.perna ? r.cy : r.cx, mov: false, cIni: t === 'reb' && cb && !vazio((pc.cuba || {}).x) && cb.x0 >= r.x0 - 1 && cb.x1 <= r.x1 + 1 ? cb.cx : null };
       try { cv.setPointerCapture(e.pointerId); } catch (er) {}
     });
     cv.addEventListener('pointermove', function (e) {
-      if (!arr || e.pointerId !== arr.id) return; var dpx = e.clientX - arr.x0;
-      if (!arr.mov && Math.abs(dpx) < 5) return; arr.mov = true; e.preventDefault();
-      var tx = moverRecorte(arr, dpx / (arr.k * arr.s));
+      if (!arr || e.pointerId !== arr.id) return; var dpx = e.clientX - arr.x0, dpy = e.clientY - arr.y0;
+      if (!arr.mov && Math.abs(dpx) < 5 && Math.abs(dpy) < 5) return; arr.mov = true; e.preventDefault();
+      var tx = arr.dir ? moverRecorte(arr, (dpx * arr.dir[0] + dpy * arr.dir[1]) / ((arr.dir[0] * arr.dir[0] + arr.dir[1] * arr.dir[1]) || 1) / (arr.k * arr.s)) : moverRecorte(arr, dpx / (arr.k * arr.s)); // v578: na perna, arrasta ao longo dela
       if (!arrRaf) arrRaf = requestAnimationFrame(function () { arrRaf = 0; desenharCv(); dicaArr(arr ? tx : ''); });
     });
     var solta = function (e) {
