@@ -1,6 +1,6 @@
 // HR Projeto 2D — funciona sem internet depois da primeira abertura.
-var CACHE = 'hr-des-v583';
-var ARQS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', '../app-desenho.js?v=583'];
+var CACHE = 'hr-des-v584';
+var ARQS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', '../app-desenho.js?v=584'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARQS); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('hr-des-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); })); });
 self.addEventListener('fetch', function (e) {
