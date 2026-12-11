@@ -10807,8 +10807,14 @@ async function onbApagar(env, num) { // v551: apaga dos dois lugares (senão o D
   if (await onbD1(env)) await env.HR_DB.prepare('DELETE FROM onb_estado WHERE num = ?').bind(num).run().catch(() => {});
   return env.HR_KV.delete(ONB_C + num);
 }
+const ONB_ORDEM = ['intro', 'modelo', 'dados', 'dados_conf', 'dados_ok', 'forma_cli', 'forma_vista', 'bol_docs', 'bol_aprov', 'localizacao', 'pdf', 'contrato', 'fluxo'];
 async function onbSalvar(env, o) {
-  const at = Date.now(), { dados, ...resto } = o;
+  if (o && o.num && o.at && !o._volta) { try { // v586: duas mensagens ao mesmo tempo — a cópia velha não pode voltar a etapa (Edna recebeu "confirme seus dados" depois de já ter confirmado)
+    const r = await env.HR_DB.prepare('SELECT dados FROM onb_estado WHERE num = ?').bind(o.num).first(); const a = r && r.dados ? JSON.parse(r.dados) : null;
+    if (a && (a.at || 0) > o.at && ONB_ORDEM.indexOf(a.etapa) > ONB_ORDEM.indexOf(o.etapa) && ONB_ORDEM.indexOf(o.etapa) >= 0) { o.etapa = a.etapa; for (const k of ['formaPag', 'fechForma', 'pagNota', 'confirmadoEm']) if (a[k] && !o[k]) o[k] = a[k]; }
+  } catch (_) {} }
+  delete o._volta;
+  const at = Date.now(), { dados, ...resto } = o; o.at = at;
   let dadosC = null; try { if (dados && Object.keys(dados).length) dadosC = await cadCifrar(env, dados); } catch (e) { console.log('[ONB] cifrar:', e.message); }
   const j = JSON.stringify({ ...resto, ...(dadosC ? { dadosC } : { dados: dados || {} }), at, expira: at + 30 * 86400000 }); // v551: nome, CPF e endereço vão cifrados
   if (await onbD1(env)) { try { await env.HR_DB.prepare('INSERT INTO onb_estado (num, dados, at) VALUES (?, ?, ?) ON CONFLICT(num) DO UPDATE SET dados = excluded.dados, at = excluded.at').bind(o.num, j, at).run(); } catch (e) { console.log('[ONB] salvar D1:', e.message); } }
@@ -11159,7 +11165,8 @@ async function onbClienteMsg(env, from, m) {
   if (btn.startsWith('onb_dc_no|') && o.etapa === 'dados_conf') { o.etapa = 'dados'; await onbSalvar(env, o); await enviar(env, from, 'Sem problema! Me mande só o que está errado, já com o dado certo (por exemplo: o CPF certo é 123.456.789-09).'); return true; }
   if (o.etapa === 'dados_conf' && m.type === 'text') { const t = normaliza(String(m.text?.body || ''));
     if (/^(sim|isso|ok|certo|esta certo|ta certo|tudo certo|correto|esta correto|confirmo|pode seguir|pode)\b/.test(t) && t.split(' ').length <= 5) return onbDadosConfirmados(env, o, from);
-    o.etapa = 'dados'; await onbSalvar(env, o); } // mandou correção: volta a ler os dados
+    if (/\b(pix|dinheiro|cartao|vista|boleto|parcel|entrega|retir|codigo|chave|quando|que horas|valor|desconto)\b/.test(t) && !/\d{5,}|corrig|errad/.test(t)) return false; // v586: "PIX" não é correção de cadastro
+    o.etapa = 'dados'; o._volta = 1; await onbSalvar(env, o); } // mandou correção: volta a ler os dados
   if (btn.startsWith('onb_fv|')) return onbFormaVista(env, o, from, btn.split('|')[2]); // v547
   if (o.etapa === 'forma_vista' && m.type === 'text') { const t = normaliza(String(m.text?.body || '')); // v547: respondeu escrevendo
     const esc = /dinheiro|especie|em maos|cash/.test(t) ? 'din' : /\b(agora|hoje|ja|já)\b/.test(t) && o.vistaPix ? 'pixagora' : /entrega|depois|instala/.test(t) && o.vistaPix ? 'pixent' : /\bpix\b/.test(t) ? (/\b(agora|hoje)\b/.test(t) ? 'pixagora' : /entrega|depois/.test(t) ? 'pixent' : 'pix') : '';
@@ -11173,7 +11180,7 @@ async function onbClienteMsg(env, from, m) {
   const x = await onbExtrair(env, texto); let novo = false;
   if (x.nome_completo && String(x.nome_completo).trim().split(/\s+/).length >= 2) { o.dados.nome = String(x.nome_completo).trim().slice(0, 80); novo = true; }
   if (x.cpf && cpfOk(x.cpf)) { o.dados.cpf = String(x.cpf).replace(/\D/g, ''); novo = true; } else if (x.cpf) o.cpfInvalido = 1;
-  if (x.endereco && String(x.endereco).length >= 6) { o.dados.end = String(x.endereco).slice(0, 160); novo = true; }
+  if (x.endereco && String(x.endereco).length >= 6 && !(o.confirmadoEm && o.dados.end && !/corrig|errad|endereco da obra|mudou|outro endereco/.test(normaliza(texto)))) { o.dados.end = String(x.endereco).slice(0, 160); novo = true; } // v586: o endereço já confirmado não vira o ponto de referência da entrega
   if (x.cidade) { o.dados.cidade = String(x.cidade).slice(0, 50); novo = true; }
   if (o.etapa === 'forma_cli' && asaasAtivo(env) && /\b(boletos?|carne)\b/.test(normaliza(texto))) x.forma = 'boleto'; // v442
   if (o.etapa === 'forma_cli' && (x.forma === 'vista' || x.forma === 'prazo' || x.forma === 'boleto')) { o.formaPag = x.forma; await onbSalvar(env, o); await enviar(env, from, `Anotado: ${ONB_FP_TXT[o.formaPag]}. 👍`); await onbAvancar(env, o); return true; }
@@ -11196,7 +11203,7 @@ async function onbPedirConfirmacao(env, o) {
 }
 async function onbDadosConfirmados(env, o, from) {
   const pn = nomeDeTratamento(o.dados.nome || o.nome);
-  o.etapa = 'dados_ok'; await onbSalvar(env, o);
+  o.etapa = 'dados_ok'; o.confirmadoEm = Date.now(); await onbSalvar(env, o);
   await cadSalvar(env, o.num, o.dados).catch(() => {}); // v539: fica guardado para sempre neste número
   await enviar(env, from, o.doCad ? `Obrigada${pn ? ', ' + pn : ''}! Seguimos com os mesmos dados. ✅` : `Obrigada${pn ? ', ' + pn : ''}! Dados confirmados. ✅`);
   await cadastrarClienteApp(env, o.dados.nome || o.nome, o.num, { cidade: o.dados.cidade || '', end: o.dados.end || '' }).catch(() => {});
@@ -11226,7 +11233,7 @@ async function onbFormaVista(env, o, from, esc) {
   return true;
 }
 async function onbAvancar(env, o) {
-  o = await onbLer(env, o.num) || o;
+  { const r = await onbLer(env, o.num); if (r && (r.at || 0) >= (o.at || 0)) o = r; } // v586: réplica atrasada do D1 não volta a etapa
   if (o.etapa === 'dados_conf' && o.formaPag && o.formaPag !== '?' && o.dados && o.dados.nome && o.dados.cpf) { o.etapa = 'forma_cli'; await onbSalvar(env, o); } // v549: forma já escolhida = dados já confirmados
   if (!['dados_ok', 'forma_cli'].includes(o.etapa)) return;
   if (!o.orc || !o.orc.valor) return; // espera o dono dizer o orçamento/valor
@@ -11281,6 +11288,7 @@ async function onbRotina(env) {
     if (o && o.dados && o.dados.nome && o.dados.cpf && !['intro', 'modelo', 'dados', 'dados_conf'].includes(o.etapa) && !o.cadOk) { await cadSalvar(env, o.num, { ...o.dados, docs: (o.docs || []).filter(x => x.k !== 'outro') }).catch(() => {}); o.cadOk = 1; await env.HR_KV.put(k.name, JSON.stringify(o), { expirationTtl: 30 * 86400 }).catch(() => {}); } // v539: quem já confirmou antes também fica guardado
     if (o && o.num && ['intro', 'modelo', 'dados'].includes(o.etapa) && await numeroDaCasa(env, o.num)) { await onbApagar(env, o.num).catch(() => {}); await env.HR_KV.delete('tplpend:' + o.num).catch(() => {}); continue; } // v534: atendimento aberto por engano num número da equipe
     if (o && ['dados', 'dados_conf', 'bol_docs', 'forma_cli'].includes(o.etapa) && o.lemb10 !== o.etapa && !(o.lembEm && Date.now() - o.lembEm < 60 * 60000) && !(o.etapa === 'dados_conf' && o.formaPag && o.formaPag !== '?') && o.at && Date.now() - o.at > 10 * 60000 && Date.now() - o.at < 20 * 3600000 && await janela24h(env, o.num)) { // v537: 10 min sem terminar o cadastro → a Helena chama
+      { const uc = env.HR_DB ? await env.HR_DB.prepare("SELECT MAX(ts) AS t FROM crm_msg WHERE num = ? AND q = 'c'").bind(normalizarBR(o.num)).first().catch(() => null) : null; if (uc && uc.t && Date.now() - uc.t < 10 * 60000) continue; } // v586: o cliente está conversando — não cobra cadastro no meio
       const pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), d = o.dados || {}, docs = o.docs || [];
       const falta = o.etapa === 'bol_docs' ? [!d.cep && 'o CEP', !docs.some(x => x.k === 'doc') && 'a foto do documento (RG ou CNH)', !docs.some(x => x.k === 'comp') && 'o comprovante de residência (foto ou PDF da conta de luz ou água)'].filter(Boolean).reduce((t, x, i, l) => t + (i === 0 ? '' : i === l.length - 1 ? ' e ' : ', ') + x, '')
         : o.etapa === 'dados' ? [!d.nome && 'nome completo', !d.cpf && 'CPF', !d.end && 'endereço da obra'].filter(Boolean).reduce((t, x, i, l) => t + (i === 0 ? '' : i === l.length - 1 ? ' e ' : ', ') + x, '') : '';
@@ -29692,6 +29700,13 @@ async function crmRotina(env) { // 8h (seg a sáb): só para o Sr. Hangel — re
   linhas.push('', '_Abra Conversas → Funil no app para ver e marcar._');
   await donoJuntar(env, linhas.join('\n')).catch(() => {}); // v434
 }
+async function fix586Onb(env) { // v586: cliente do ORC-0622 — o ponto de referência da entrega tinha trocado o endereço da obra no contrato; volta o endereço confirmado (nada é enviado ao cliente)
+  if (!env.HR_DB || await env.HR_KV.get('fix:586onb')) return; await env.HR_KV.put('fix:586onb', '1', { expirationTtl: 30 * 86400 });
+  const rs = ((await env.HR_DB.prepare("SELECT num FROM onb_estado WHERE json_extract(dados, '$.orc.orcNum') = 'ORC-0622'").all()).results || []); const out = [];
+  for (const r of rs) { const o = await onbLer(env, r.num); if (!o || !o.dados) continue; const c = await cadLer(env, r.num);
+    if (c && c.end && o.dados.end !== c.end) { o.refEntrega = o.dados.end; o.dados.end = c.end; o.confirmadoEm = o.confirmadoEm || Date.now(); o._volta = 1; await onbSalvar(env, o); out.push('end restaurado'); } else out.push(c ? 'cad sem end/igual' : 'sem cad'); }
+  await env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('586onb', JSON.stringify(out)).run();
+}
 async function diag585(env) { // v585: serviços abertos na produção (para conferir por que o Fabrício não acha o Moisés/Aurélio)
   if (!env.HR_DB || await env.HR_KV.get('diag:585')) return; await env.HR_KV.put('diag:585', '1', { expirationTtl: 2 * 86400 });
   const l = await pedidosProducao(env, p => !p.entregueEm && Date.now() - (p.criado || 0) < 30 * 86400000);
@@ -42709,6 +42724,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__fix358) { globalThis.__fix358 = 1; ctx.waitUntil(fix358Lav(env).catch(e => console.log('[FIX358]', e.message))); }
     if (ctx && ctx.waitUntil && !globalThis.__diag362) { globalThis.__diag362 = 1; ctx.waitUntil(diag362(env).catch(e => env.HR_DB && env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('362err', String(e && e.stack || e)).run())); }
     if (ctx && ctx.waitUntil && !globalThis.__diag362f) { globalThis.__diag362f = 1; ctx.waitUntil(diag362f(env).catch(e => env.HR_DB && env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('362ferr', String(e && e.stack || e)).run())); }
+    if (ctx && ctx.waitUntil && !globalThis.__fix586) { globalThis.__fix586 = 1; ctx.waitUntil(fix586Onb(env).catch(e => env.HR_DB && env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('586err', String(e && e.stack || e)).run())); }
     if (ctx && ctx.waitUntil && !globalThis.__diag585) { globalThis.__diag585 = 1; ctx.waitUntil(diag585(env).catch(e => env.HR_DB && env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('585err', String(e && e.stack || e)).run())); }
     if (ctx && ctx.waitUntil && !globalThis.__fix362vid) { globalThis.__fix362vid = 1; ctx.waitUntil(travaEnvio(env, 'fix362vid').then(ok => ok !== false && fix362Video(env)).catch(e => console.log('[FIX362vid]', e.message))); }
     if (ctx && ctx.waitUntil && !globalThis.__fix362f2) { globalThis.__fix362f2 = 1; ctx.waitUntil(travaEnvio(env, 'fix362f2').then(ok => ok !== false && fix362Fab2(env)).catch(() => {})); }
