@@ -1341,7 +1341,7 @@
     if (ps.length > 1) h += '<div class="des-tabs">' + ps.map(function (q, j) { return '<button type="button" data-selpc="' + j + '" class="' + (j === i ? 'on' : '') + '">' + (j + 1) + '. ' + esc(nomePeca(q)) + '</button>'; }).join('') + '</div>';
     h += '<div class="des-pc-h" style="cursor:default"><span style="font-size:1.1rem">' + (t.ic || '▬') + '</span><b>' + esc(nomePeca(pc)) + '</b><button class="des-x" data-dup="' + i + '" style="border-color:rgba(201,168,76,.35);color:#e8c96a">⧉ Duplicar</button><button class="des-x" data-rmpc="' + i + '">🗑</button></div>';
     if (oblq(pc)) {
-      if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>' + chips('perna', pc.perna, [['esq', '⌙ Perna à esquerda'], ['dir', '⌐ Perna à direita']]); if (pc.tipo === 'L') h += cantoLHtml(pc); // v578 (v587: à vista, fora de "Mais opções" — o Sr. Hangel não achava como encostar a perna na parede)
+      if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>'; if (pc.tipo === 'L') { h += cantoLHtml(pc); mais += '<span class="des-l" style="margin-top:8px">Lado da perna (ou toque na perna no desenho)</span>' + chips('perna', pc.perna, [['esq', '⌙ Esquerda'], ['dir', '⌐ Direita']]); } // v578 (v587: à vista, fora de "Mais opções" — o Sr. Hangel não achava como encostar a perna na parede)
       else h += '<div class="des-g">' + campo('A', 'Comprimento', pc.A, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>';
       if (ehSoleira(pc)) { var la2 = ladosAcab(pc);
         h += '<span class="des-l" style="margin-top:10px">Acabamento da lateral</span>' + chips('acabTipo', pc.acabTipo || 'reto', ACABS);
@@ -1795,7 +1795,7 @@
   }
   function ferramentasHtml() {
     var d = st.d, rs = resumo(d);
-    return '<div class="des-sec"><button class="des-bt" data-acao="ambiente" style="margin:0 0 10px;font-size:1rem">🏠 Montar no ambiente (planta, paredes e 3D)</button><h4>🛠️ Ferramentas</h4><span class="des-l">Vista da folha</span><div class="des-ch">' + [['3d', '🧊 3D'], ['planta', '📐 Planta (de cima)']].map(function (v) { var on = (d.vista || '3d') === v[0]; return '<button type="button" data-vistaf="' + v[0] + '" class="' + (on ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div>'
+    return '<div class="des-sec"><h4>🛠️ Ferramentas</h4><span class="des-l">Vista da folha</span><div class="des-ch">' + [['3d', '🧊 3D'], ['planta', '📐 Planta (de cima)']].map(function (v) { var on = (d.vista || '3d') === v[0]; return '<button type="button" data-vistaf="' + v[0] + '" class="' + (on ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div>'
       + '<div class="des-g" style="margin-top:9px"><div class="des-res"><b>' + f1(Math.round(rs.m2 * 100) / 100) + '</b><span>m² de pedra</span></div><div class="des-res"><b>' + f1(Math.round(rs.saia * 10) / 10) + '</b><span>m de sainha</span></div><div class="des-res"><b>' + f1(Math.round(rs.fr * 10) / 10) + '</b><span>m de frontão</span></div></div>'
       + '<button class="des-bt des-bt2" data-acao="planoc" style="margin-top:9px">🪚 Plano de corte nas chapas</button></div>';
   }
@@ -1810,7 +1810,7 @@
     if (st.sel >= ps.length) st.sel = ps.length - 1; if (st.sel < 0 && ps.length) st.sel = 0;
     if (!ps.length) h += '<div class="des-sec"><h4>🧩 Escolha um módulo</h4><button class="des-bt des-bt2" data-acao="ia" style="margin:0 0 10px">📷 Ou desenhe por foto ou rabisco</button>' + modsHtml(true) + '<div class="des-dica">Depois é só tocar no desenho: arrastar a cuba, o rebaixo e o cooktop, e tocar nos números para mudar as medidas.</div></div>';
     else {
-      h += barraPeca(ps[st.sel], st.sel) + ferramentasHtml();
+      h += barraPeca(ps[st.sel], st.sel); // v588: ferramentas (vista, m², plano de corte) ficam em "Todas as opções"
       h += '<div class="des-sec"><h4>＋ Adicionar módulo</h4>' + modsHtml(false) + '<button class="des-bt des-bt2" data-acao="ia" style="margin-top:10px">📷 Adicionar por foto ou rabisco</button></div>';
     }
     h += '<div class="des-sec"><div class="des-g2" style="margin-top:0">' + campo('cliente', 'Cliente', d.cliente) + campo('material', 'Material', d.material, false, 'ex.: preto São Gabriel') + '</div></div>';
@@ -1820,6 +1820,7 @@
       + '<details class="des-ex"><summary>Ver exemplos</summary>' + EXEMPLOS.map(function (x, i) { return '<div class="des-exi" data-ex="' + i + '">' + esc(x).replace(/\n/g, '<br>') + '</div>'; }).join('') + '</details></div>';
     h += '<button class="des-bt des-bt2" data-acao="det" style="margin:0 0 10px">' + (st.det ? '▾ Esconder' : '⚙️ Todas as opções e lista de corte') + '</button>';
     if (!st.det) return h;
+    if (ps.length) h += ferramentasHtml();
     h += '<div class="des-sec"><span class="des-l">Descrição na folha (vazio = escrevo sozinho)</span><textarea class="des-ta" data-f="desc" placeholder="' + esc(descAuto(d)) + '">' + esc(d.desc || '') + '</textarea></div>';
     h += ps.map(painelPeca).join('');
     h += '<div class="des-sec"><h4>Observações gerais</h4><textarea class="des-ta" data-f="obs" placeholder="Uma por linha. Ex.: Área molhada 130x48">' + esc(d.obs || '') + '</textarea></div>';
@@ -1906,9 +1907,19 @@
     };
     cv.addEventListener('pointerup', solta); cv.addEventListener('pointercancel', solta);
   }
+  function menuEnviar() { // v588: um botão só abre as opções de envio
+    var v = document.getElementById('desEnv'); if (v) { v.remove(); return; }
+    var o = document.createElement('div'); o.id = 'desEnv'; o.style.cssText = 'position:fixed;inset:0;z-index:9995;background:rgba(0,0,0,.55);display:flex;align-items:flex-end';
+    var it = [['func', '👷', 'Mandar ao funcionário', 'ficha técnica para cortar e fazer'], ['prod', '🏭', 'Mandar para a produção', 'cada peça vira uma tarefa'], ['cli', '📲', 'Mandar ao cliente', 'desenho limpo, sem lista de corte'], ['png', '🖼️', 'Salvar imagem', 'para mandar por onde quiser'], ['a4', '🖨️', 'Imprimir (A4)', '']];
+    o.innerHTML = '<div style="width:100%;background:#12100c;border-top:1px solid rgba(201,168,76,.35);border-radius:22px 22px 0 0;padding:10px 14px max(18px,env(safe-area-inset-bottom));font-family:Outfit,sans-serif"><div style="width:44px;height:5px;border-radius:3px;background:#4a3f28;margin:2px auto 12px"></div>'
+      + it.map(function (x) { return '<button data-env="' + x[0] + '" style="display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:rgba(255,255,255,.04);border:1px solid rgba(201,168,76,.18);border-radius:14px;padding:14px;margin-bottom:8px;color:#efe9dc;font-family:inherit;cursor:pointer"><span style="font-size:1.5rem">' + x[1] + '</span><span><b style="display:block;font-size:1rem">' + x[2] + '</b>' + (x[3] ? '<small style="color:#9a917e">' + x[3] + '</small>' : '') + '</span></button>'; }).join('') + '</div>';
+    o.onclick = function (e) { var b = e.target.closest('[data-env]'); o.remove(); if (!b) return; var t = document.querySelector('#hrDes [data-acao="' + b.getAttribute('data-env') + '"]'); if (!t) { t = document.createElement('button'); t.setAttribute('data-acao', b.getAttribute('data-env')); t.style.display = 'none'; document.getElementById('hrDes').appendChild(t); } t.click(); };
+    document.body.appendChild(o);
+  }
+  function autoSalvar() { if (st.tela !== 'editor' || !st.d) return; clearTimeout(st.tmSv); st.tmSv = setTimeout(function () { try { guardar(st.d); var e = document.getElementById('desSalvo'); if (e) { e.textContent = '✓ salvo'; clearTimeout(st.tmSv2); st.tmSv2 = setTimeout(function () { e.textContent = ''; }, 1800); } } catch (er) {} }, 900); } // v588: salva sozinho
   function telaEditor() {
     var m = document.getElementById('desMain'); if (!m) return;
-    m.innerHTML = '<div class="des-cv" id="desCv"></div><div class="des-pn" id="desPn">' + painel() + '</div><button data-acao="ambiente" style="position:fixed;left:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:60;padding:12px 16px;border-radius:14px;border:1.5px solid #c9a84c;background:#1a1408;color:#f0d78c;font-weight:800;font-size:.95rem;font-family:Outfit,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.5)">🏠 Ambiente 3D</button>'; // v580
+    m.innerHTML = '<div class="des-cv" id="desCv"></div><div class="des-pn" id="desPn">' + painel() + '</div>'; // v588: 3D vai na barra de baixo // v580
     var bar = document.getElementById('desBar'); if (bar) bar.style.display = 'flex';
     encaixarCv(); desenharCv();
   }
@@ -2027,8 +2038,9 @@
     css(); var v = document.getElementById('hrDes'); if (v) v.remove(); st.tela = 'lista';
     var el = document.createElement('div'); el.id = 'hrDes';
     el.innerHTML = '<div class="des-top"><button class="des-ic" data-acao="voltar">←</button><div style="flex:1;"><b>📐 Projeto 2D</b><div class="des-sub" id="desSub"></div></div></div><div class="des-main" id="desMain"></div>'
-      + '<div class="des-bar" id="desBar" style="display:none"><button class="des-bt des-bt2" data-acao="salvar">💾 Salvar</button><button class="des-bt des-bt2" data-acao="png">📤 Imagem</button><button class="des-bt des-bt2" data-acao="a4">🖨️ A4</button><button class="des-bt des-bt2" data-acao="func">👷 Fabrício</button><button class="des-bt des-bt2" data-acao="cli">📲 Cliente</button><button class="des-bt" data-acao="prod">🏭 Produção</button></div>';
+      + '<div class="des-bar" id="desBar" style="display:none"><button class="des-bt des-bt2" data-acao="ambiente" style="flex:0 0 30%;width:auto;min-width:0">🏠 3D</button><button class="des-bt" data-acao="enviar" style="flex:1 1 0;width:auto;min-width:0">📤 Enviar ou imprimir</button><span id="desSalvo" style="position:absolute;right:14px;top:-22px;font-size:.7rem;color:#8a8170;font-weight:600"></span></div>'; // v588: só 2 botões (salva sozinho; Fabrício, Produção, Cliente, Imagem e A4 ficam em Enviar)
     document.body.appendChild(el);
+    ['input', 'change', 'pointerup'].forEach(function (ev) { el.addEventListener(ev, function () { autoSalvar(); }); }); // v588
     el.addEventListener('input', function (e) { var t = e.target.closest('[data-f]'); if (!t || st.tela !== 'editor') return; lerCampo(t); if (t.getAttribute('data-f') === 'texto' && !pcDe(t)) { var np = interpretar(t.value); if (np.length || !t.value.trim()) st.d.pecas = np; var en = document.getElementById('desEnt'); if (en) en.innerHTML = entendiHtml(); desenharCv(); return; } desenharCv(); clearTimeout(st.tm); st.tm = setTimeout(function () { var pc = pcDe(t), sel = t.closest('.des-selpc'); if (pc && sel) { sel.querySelectorAll('.des-av').forEach(function (x) { x.remove(); }); avisos(pc).forEach(function (x) { var dv = document.createElement('div'); dv.className = 'des-av'; dv.textContent = '⚠️ ' + x; sel.appendChild(dv); }); var tb = sel.querySelector('.des-tabs .on'); if (tb) tb.textContent = (st.d.pecas.indexOf(pc) + 1) + '. ' + nomePeca(pc); return; } if (pc) { var hd = document.querySelector('[data-pc="' + st.d.pecas.indexOf(pc) + '"] .des-pc-h[data-abrepc]'); if (hd) { var tmp = document.createElement('div'); tmp.innerHTML = painelPeca(pc, st.d.pecas.indexOf(pc)); var nh = tmp.querySelector('.des-pc-h'); hd.innerHTML = nh.innerHTML; var sec = hd.parentNode; sec.querySelectorAll('.des-av').forEach(function (a) { a.remove(); }); var rb2 = sec.querySelector('[data-dup]'); if (!rb2) return; var ref = rb2.parentNode; tmp.querySelectorAll('.des-av').forEach(function (a) { sec.insertBefore(a, ref); }); } } }, 500); });
     el.addEventListener('click', function (e) {
       var d = st.d, a = e.target.closest('[data-acao]'), ch = e.target.closest('[data-ch]'), tg = e.target.closest('[data-tg]'), ad = e.target.closest('[data-addpc]'), rm = e.target.closest('[data-rmpc]'), dp = e.target.closest('[data-dup]'), ap = e.target.closest('[data-abrepc]'), ab = e.target.closest('[data-abre]');
@@ -2068,6 +2080,7 @@
       if (k3 === 'novo') { st.d = novo(); st.aberta = 0; st.sel = 0; st.det = false; st.esc = false; st.tela = 'editor'; render(); return; }
       if (k3 === 'apagar') { if (confirm('Apagar este desenho?')) { apagar(d.id); st.tela = 'lista'; render(); } return; }
       if (k3 === 'salvar') { guardar(d); aviso('💾 Projeto salvo'); return; }
+      if (k3 === 'enviar') { guardar(d); menuEnviar(); return; } // v588
       if (k3 === 'png') { guardar(d); pngDe(d).then(function (b) { var nome = 'Projeto ' + (d.cliente || 'HR') + '.png', f = new File([b], nome, { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function () {}); var u2 = URL.createObjectURL(b), l = document.createElement('a'); l.href = u2; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u2); }, 4000); }).catch(function (er) { aviso('⚠️ ' + er.message); }); return; }
       if (k3 === 'prod') { guardar(d); enviarProducao(); return; }
       if (k3 === 'cli') { guardar(d); enviarAoCliente(d); return; } // v42: ficha técnica LIMPA para o cliente
