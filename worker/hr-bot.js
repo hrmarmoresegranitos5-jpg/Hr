@@ -29701,9 +29701,10 @@ async function crmRotina(env) { // 8h (seg a sáb): só para o Sr. Hangel — re
   await donoJuntar(env, linhas.join('\n')).catch(() => {}); // v434
 }
 async function fix586Onb(env) { // v586: cliente do ORC-0622 — o ponto de referência da entrega tinha trocado o endereço da obra no contrato; volta o endereço confirmado (nada é enviado ao cliente)
-  if (!env.HR_DB || await env.HR_KV.get('fix:586onb')) return; await env.HR_KV.put('fix:586onb', '1', { expirationTtl: 30 * 86400 });
+  if (!env.HR_DB || await env.HR_KV.get('fix:586onb2')) return; await env.HR_KV.put('fix:586onb2', '1', { expirationTtl: 30 * 86400 });
   const rs = ((await env.HR_DB.prepare("SELECT num FROM onb_estado WHERE json_extract(dados, '$.orc.orcNum') = 'ORC-0622'").all()).results || []); const out = [];
   for (const r of rs) { const o = await onbLer(env, r.num); if (!o || !o.dados) continue; const c = await cadLer(env, r.num);
+    if (!(c && c.end)) { const m = await env.HR_DB.prepare("SELECT texto FROM crm_msg WHERE num = ? AND q = 'c' AND texto LIKE '%CPF%' ORDER BY ts DESC LIMIT 1").bind(normalizarBR(r.num)).first().catch(() => null); const e = m && String(m.texto).match(/\b(rua|av(?:enida)?|travessa|tv)\.?:?\s*([^\n]{4,120})/i); if (e) { const end = (e[1].replace(/^\w/, x => x.toUpperCase()) + ' ' + e[2]).trim(); if (o.dados.end !== end) { o.refEntrega = o.dados.end; o.dados.end = end; o._volta = 1; await onbSalvar(env, o); out.push('end restaurado da mensagem do cliente'); continue; } } }
     if (c && c.end && o.dados.end !== c.end) { o.refEntrega = o.dados.end; o.dados.end = c.end; o.confirmadoEm = o.confirmadoEm || Date.now(); o._volta = 1; await onbSalvar(env, o); out.push('end restaurado'); } else out.push(c ? 'cad sem end/igual' : 'sem cad'); }
   await env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('586onb', JSON.stringify(out)).run();
 }
