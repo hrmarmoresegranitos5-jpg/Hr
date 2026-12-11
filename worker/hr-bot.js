@@ -29692,6 +29692,12 @@ async function crmRotina(env) { // 8h (seg a sáb): só para o Sr. Hangel — re
   linhas.push('', '_Abra Conversas → Funil no app para ver e marcar._');
   await donoJuntar(env, linhas.join('\n')).catch(() => {}); // v434
 }
+async function diag585(env) { // v585: serviços abertos na produção (para conferir por que o Fabrício não acha o Moisés/Aurélio)
+  if (!env.HR_DB || await env.HR_KV.get('diag:585')) return; await env.HR_KV.put('diag:585', '1', { expirationTtl: 2 * 86400 });
+  const l = await pedidosProducao(env, p => !p.entregueEm && Date.now() - (p.criado || 0) < 30 * 86400000);
+  const v = l.map(p => ({ id: p.id, nome: p.nome, st: p.status, cancel: !!p.cancelado, ficha: p.fichaEnviadaEm || 0, corte: p.corteEm || 0, fab: p.fabProntoEm || 0, resp: [p.corteResp, p.fabResp, p.fab2Resp, p.acabResp].filter(Boolean), pec: resumoPecas(p).slice(0, 60), criado: p.criado }));
+  await env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('585peds', JSON.stringify(v)).run();
+}
 async function crmNomesEquipe(env) { const cfg = await pontoCfg(env), m = {}; for (const f of cfg.funcs || []) { const d = String(f.tel || '').replace(/\D/g, ''); if (d.length >= 8 && f.nome) m[d.slice(-8)] = f.nome; } return m; }
 async function eqMidiaListaFuncs(env) { const cfg = await pontoCfg(env); const out = []; for (const f of cfg.funcs || []) { if (f.inativo) continue; const tel = await respTel(env, f.id); if (tel) out.push({ id: f.id, nome: String(f.nome || '').split(' ')[0], tel }); } return out; }
 async function eqMidiaPerguntar(env, from, mi, leg) {
@@ -42703,6 +42709,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__fix358) { globalThis.__fix358 = 1; ctx.waitUntil(fix358Lav(env).catch(e => console.log('[FIX358]', e.message))); }
     if (ctx && ctx.waitUntil && !globalThis.__diag362) { globalThis.__diag362 = 1; ctx.waitUntil(diag362(env).catch(e => env.HR_DB && env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('362err', String(e && e.stack || e)).run())); }
     if (ctx && ctx.waitUntil && !globalThis.__diag362f) { globalThis.__diag362f = 1; ctx.waitUntil(diag362f(env).catch(e => env.HR_DB && env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('362ferr', String(e && e.stack || e)).run())); }
+    if (ctx && ctx.waitUntil && !globalThis.__diag585) { globalThis.__diag585 = 1; ctx.waitUntil(diag585(env).catch(e => env.HR_DB && env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('585err', String(e && e.stack || e)).run())); }
     if (ctx && ctx.waitUntil && !globalThis.__fix362vid) { globalThis.__fix362vid = 1; ctx.waitUntil(travaEnvio(env, 'fix362vid').then(ok => ok !== false && fix362Video(env)).catch(e => console.log('[FIX362vid]', e.message))); }
     if (ctx && ctx.waitUntil && !globalThis.__fix362f2) { globalThis.__fix362f2 = 1; ctx.waitUntil(travaEnvio(env, 'fix362f2').then(ok => ok !== false && fix362Fab2(env)).catch(() => {})); }
     if (ctx && ctx.waitUntil && !globalThis.__fix362f) { globalThis.__fix362f = 1; ctx.waitUntil(travaEnvio(env, 'fix362f').then(ok => ok !== false && fix362Fab(env)).catch(e => env.HR_DB && env.HR_DB.prepare('INSERT OR REPLACE INTO tmp_diag (k, v) VALUES (?, ?)').bind('362faberr', String(e && e.stack || e)).run())); }
