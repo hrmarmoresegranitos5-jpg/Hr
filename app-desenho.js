@@ -882,29 +882,31 @@
     h += cartao(M, y0, W, dh) + lbl(M + 18, y0 + 26, 'Descrição'); dl.forEach(function (l, i) { h += T(M + 18, y0 + 52 + i * 27, l, 20, 'start', ESC); });
     y0 += dh + 10;
     if (OS) { // telefone · obra · orçamento · entrega
-      var c4 = [['Telefone', OS.tel || '—'], ['Endereço da obra', OS.end || '—'], ['Orçamento', OS.num || '—'], ['Entrega prevista', OS.entrega || 'a combinar']], w4 = (W - 3 * 10) / 4;
-      c4.forEach(function (c, i) { var x = M + i * (w4 + 10); h += cartao(x, y0, w4, 62) + lbl(x + 14, y0 + 23, c[0]) + T(x + 14, y0 + 48, String(c[1]).slice(0, i === 1 ? 30 : 22), i === 1 ? 15 : 17, 'start', ESC, ' font-weight="700"'); });
-      y0 += 72;
+      var c4 = [['Telefone', OS.tel], ['Endereço da obra', OS.end], ['Entrega', OS.entrega && !/a combinar/i.test(OS.entrega) ? OS.entrega : '']].filter(function (c) { return c[1] && String(c[1]).trim() && String(c[1]).trim() !== '—'; }); // v587: só o que o funcionário usa (sem campos vazios nem nº do orçamento)
+      if (c4.length) { var w4 = (W - (c4.length - 1) * 10) / c4.length, lim = Math.floor(w4 / 9.5);
+        c4.forEach(function (c, i) { var x = M + i * (w4 + 10); h += cartao(x, y0, w4, 62) + lbl(x + 14, y0 + 23, c[0]) + T(x + 14, y0 + 48, String(c[1]).slice(0, lim), 17, 'start', ESC, ' font-weight="700"'); });
+        y0 += 72; }
     }
     // rodapé
     var yf = FH - M - 30; h += hl(yf, null, null, LIN, 1.2);
     h += T(M, yf + 22, CLI ? 'Projeto ilustrativo · medidas em centímetros · conferidas na medição final' : 'Medidas em centímetros · conferir no local antes do corte', 14, 'start', CIN);
     h += T(M + W, yf + 22, 'HR Mármores e Granitos', 14, 'end', OURO, ' font-weight="700" letter-spacing="1"');
     // observações
-    var NP = notasPorPeca(d).filter(function (o) { return o.itens.length; }), gerais = vazio(d.obs) ? [] : String(d.obs).split(/\n+/).filter(function (x) { return x.trim(); });
+    var NP = notasPorPeca(d).map(function (o) { return OS ? { n: o.n, nome: o.nome, itens: o.itens.filter(function (t) { return !/^acabamento\b/i.test(t); }) } : o; }).filter(function (o) { return o.itens.length; }), gerais = vazio(d.obs) ? [] : String(d.obs).split(/\n+/).filter(function (x) { return x.trim(); });
+    if (OS) gerais = gerais.filter(function (g) { g = g.trim(); return !/^Servi[cç]os do or[cç]amento:/i.test(g) && !/^(Instala[cç][aã]o|Fixa[cç][aã]o):/i.test(g) && !/^(peitoril|soleira|peitoris|soleiras)[^:]*: sem (sainha|front)/i.test(g); }); // v587: o acabamento já aparece no desenho; peitoril sem sainha é o normal
     var varias = (d.pecas || []).length > 1, blocos = [];
     NP.forEach(function (o) { blocos.push({ n: varias ? String(o.n) : '•', tit: varias ? o.nome : '', ls: quebra(o.itens.join(' · '), 88) }); });
     gerais.forEach(function (g) { blocos.push({ n: '•', tit: '', ls: quebra(g.trim(), 88) }); });
     var nl = 0, lhn = 24, bl2 = []; blocos.forEach(function (b) { if (nl >= 10) return; var ls = b.ls.slice(0, 10 - nl); nl += ls.length; bl2.push({ n: b.n, tit: b.tit, ls: ls }); });
     var sigH = OS ? 112 : 0, ySig = yf - 14 - sigH, base = OS ? ySig : yf;
     if (OS) { // assinaturas da produção
-      var sg = ['Cortado por', 'Acabamento por', 'Conferido por', 'Data / Hora'], ws = (W - 3 * 10) / 4;
+      var sg = ['Cortado por', 'Acabamento por', 'Data / Hora'], ws = (W - 2 * 10) / 3;
       h += lbl(M + 4, ySig + 2, 'Controle de produção'); ySig += 8;
       sg.forEach(function (t, i) { var x = M + i * (ws + 10); h += cartao(x, ySig + 8, ws, sigH - 8) + lbl(x + 14, ySig + 32, t) + hl(ySig + sigH - 24, x + 14, x + ws - 14, '#b9b3a5', 1.2); });
     }
     var notH = bl2.length ? 46 + nl * lhn + 14 : 0, yn = base - 14 - notH;
     if (notH) {
-      var rs0 = resumo(d); h += cartao(M, yn, W, notH) + lbl(M + 18, yn + 28, 'Observações') + (CLI ? '' : T(M + W - 18, yn + 28, f1(Math.round(rs0.m2 * 100) / 100) + ' m² de pedra' + (rs0.saia ? ' · ' + f1(Math.round(rs0.saia * 10) / 10) + ' m de sainha' : '') + (rs0.fr ? ' · ' + f1(Math.round(rs0.fr * 10) / 10) + ' m de frontão' : ''), 14, 'end', CIN, ' font-weight="600"'));
+      var rs0 = resumo(d); h += cartao(M, yn, W, notH) + lbl(M + 18, yn + 28, 'Observações') + (CLI || OS ? '' : T(M + W - 18, yn + 28, f1(Math.round(rs0.m2 * 100) / 100) + ' m² de pedra' + (rs0.saia ? ' · ' + f1(Math.round(rs0.saia * 10) / 10) + ' m de sainha' : '') + (rs0.fr ? ' · ' + f1(Math.round(rs0.fr * 10) / 10) + ' m de frontão' : ''), 14, 'end', CIN, ' font-weight="600"'));
       var yy = yn + 56; bl2.forEach(function (b) { h += '<circle cx="' + (M + 30) + '" cy="' + (yy - 6) + '" r="11" fill="' + (b.n === '•' ? OURO : ESC) + '"/>' + T(M + 30, yy - 1.5, b.n === '•' ? '' : b.n, 13, 'middle', '#fff', ' font-weight="700"');
         b.ls.forEach(function (l, k) { h += T(M + 52, yy, (k === 0 && b.tit ? b.tit + ' — ' : '') + l, 18.5, 'start', ESC); yy += lhn; }); });
     }
@@ -912,21 +914,21 @@
     var agr = {}, ordem = []; (d.pecas || []).forEach(function (pc) { if (!pc) return; try { corte(pc).forEach(function (c) { var k = c.nome + '|' + c.c + '|' + c.l; if (!agr[k]) { agr[k] = { nome: c.nome, c: c.c, l: c.l, q: 0 }; ordem.push(k); } agr[k].q += c.qtd; }); } catch (e) {} });
     var yTopo = notH ? yn : base;
     if (OS) { // instalação e fixação em destaque (a fábrica precisa saber)
-      var wf = (W - 10) / 2, yI = yTopo - 14 - 70;
-      h += cartao(M, yI, wf, 70) + lbl(M + 14, yI + 24, 'Instalação') + T(M + 14, yI + 52, String(OS.inst || '—').slice(0, 44), 18, 'start', ESC, ' font-weight="700"');
-      h += cartao(M + wf + 10, yI, wf, 70) + lbl(M + wf + 24, yI + 24, 'Fixação') + T(M + wf + 24, yI + 52, String(OS.fix || '—').slice(0, 44), 18, 'start', ESC, ' font-weight="700"');
+      var temFix = OS.fix && String(OS.fix).trim() && String(OS.fix).trim() !== '—', wf = temFix ? (W - 10) / 2 : W, yI = yTopo - 14 - 70;
+      h += cartao(M, yI, wf, 70) + lbl(M + 14, yI + 24, 'Instalação') + T(M + 14, yI + 52, String(OS.inst || '—').slice(0, temFix ? 44 : 90), 18, 'start', ESC, ' font-weight="700"');
+      if (temFix) h += cartao(M + wf + 10, yI, wf, 70) + lbl(M + wf + 24, yI + 24, 'Fixação') + T(M + wf + 24, yI + 52, String(OS.fix).slice(0, 44), 18, 'start', ESC, ' font-weight="700"');
       yTopo = yI;
     }
     var LC = CLI ? [] : ordem.map(function (k) { return agr[k]; }), lcRows = OS ? Math.min(LC.length, 14) : Math.ceil(Math.min(LC.length, 24) / 2), lcH = LC.length ? (OS ? 50 + 26 + lcRows * 26 + 8 : 50 + lcRows * 25 + 10) : 0, yl = yTopo - 14 - lcH;
     if (OS && lcH) { // tabela de peças: nº, peça, comprimento, largura, qtd, m², espessura
       var pt = LC.reduce(function (t, x) { return t + x.q; }, 0), m2t = 0;
       h += cartao(M, yl, W, lcH) + lbl(M + 18, yl + 28, 'Peças para corte') + T(M + W - 18, yl + 28, pt + ' peça' + (pt > 1 ? 's' : '') + ' · espessura 2 cm', 14, 'end', CIN, ' font-weight="600"');
-      var cx = [M + 18, M + 70, M + 560, M + 690, M + 800, M + 900], cab = ['Nº', 'Peça', 'Comp. (cm)', 'Larg. (cm)', 'Qtd', 'm²'];
+      var cx = [M + 18, M + 70, M + 600, M + 760, M + 900], cab = ['Nº', 'Peça', 'Comp. (cm)', 'Larg. (cm)', 'Qtd']; // v587: sem m² (o funcionário não usa)
       var yh = yl + 58; h += '<rect x="' + (M + 8) + '" y="' + (yh - 19) + '" width="' + (W - 16) + '" height="26" rx="5" fill="#efeadf"/>';
       cab.forEach(function (t, i) { h += T(cx[i], yh, t, 13.5, i >= 2 ? 'start' : 'start', '#6b6457', ' font-weight="800" letter-spacing="1"'); });
       LC.slice(0, lcRows).forEach(function (x, i) { var yy = yh + 26 * (i + 1), m2 = x.c * x.l * x.q / 1e4; m2t += m2;
         if (i % 2) h += '<rect x="' + (M + 8) + '" y="' + (yy - 18) + '" width="' + (W - 16) + '" height="26" fill="#faf8f3"/>';
-        h += T(cx[0], yy, String(i + 1), 16, 'start', OURO, ' font-weight="800"') + T(cx[1], yy, String(x.nome).replace(/^Nicho – /, '').slice(0, 44), 16, 'start', ESC, ' font-weight="600"') + T(cx[2], yy, f1(x.c), 16, 'start', ESC) + T(cx[3], yy, f1(x.l), 16, 'start', ESC) + T(cx[4], yy, String(x.q), 16, 'start', ESC, ' font-weight="700"') + T(cx[5], yy, (Math.round(m2 * 1000) / 1000).toString().replace('.', ','), 16, 'start', ESC); });
+        h += T(cx[0], yy, String(i + 1), 16, 'start', OURO, ' font-weight="800"') + T(cx[1], yy, String(x.nome).replace(/^Nicho – /, '').slice(0, 44), 16, 'start', ESC, ' font-weight="600"') + T(cx[2], yy, f1(x.c), 16, 'start', ESC) + T(cx[3], yy, f1(x.l), 16, 'start', ESC) + T(cx[4], yy, String(x.q), 16, 'start', ESC, ' font-weight="700"'); });
       LC = [];
     }
     if (lcH && !OS) { var pecasTot = LC.reduce(function (t, x) { return t + x.q; }, 0);
@@ -1339,7 +1341,7 @@
     if (ps.length > 1) h += '<div class="des-tabs">' + ps.map(function (q, j) { return '<button type="button" data-selpc="' + j + '" class="' + (j === i ? 'on' : '') + '">' + (j + 1) + '. ' + esc(nomePeca(q)) + '</button>'; }).join('') + '</div>';
     h += '<div class="des-pc-h" style="cursor:default"><span style="font-size:1.1rem">' + (t.ic || '▬') + '</span><b>' + esc(nomePeca(pc)) + '</b><button class="des-x" data-dup="' + i + '" style="border-color:rgba(201,168,76,.35);color:#e8c96a">⧉ Duplicar</button><button class="des-x" data-rmpc="' + i + '">🗑</button></div>';
     if (oblq(pc)) {
-      if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>' + chips('perna', pc.perna, [['esq', '⌙ Perna à esquerda'], ['dir', '⌐ Perna à direita']]); if (pc.tipo === 'L') mais += cantoLHtml(pc); // v578
+      if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>' + chips('perna', pc.perna, [['esq', '⌙ Perna à esquerda'], ['dir', '⌐ Perna à direita']]); if (pc.tipo === 'L') h += cantoLHtml(pc); // v578 (v587: à vista, fora de "Mais opções" — o Sr. Hangel não achava como encostar a perna na parede)
       else h += '<div class="des-g">' + campo('A', 'Comprimento', pc.A, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>';
       if (ehSoleira(pc)) { var la2 = ladosAcab(pc);
         h += '<span class="des-l" style="margin-top:10px">Acabamento da lateral</span>' + chips('acabTipo', pc.acabTipo || 'reto', ACABS);
