@@ -41774,6 +41774,7 @@ async function helenaRota(req, env, url) {
     const buf = await req.arrayBuffer(); if (buf.byteLength > 15 * 1024 * 1024) return J({ erro: 'Áudio grande demais.' }, 413);
     const tr = await sttCloudflare(env, buf, await vocabVoz(env).catch(() => ''), false);
     ouvi = texto = String((tr && tr.texto) || '').trim(); if (!texto) return J({ erro: 'Não consegui entender o áudio. Tente de novo mais perto do microfone.' }, 422);
+    if (url.searchParams.get('so') === 'ouvir') return J({ ok: true, ouvi }); // v589: app Helena (Android) — só transcreve; o app decide se é ação do celular ou pergunta
   } else { const b = await req.json().catch(() => ({})); texto = String(b.texto || '').trim().slice(0, 1500); voz = b.voz !== false; }
   if (!texto) return J({ erro: 'Fale ou escreva o pedido.' }, 400);
   await env.HR_KV.put('helena:ping', JSON.stringify({ em: Date.now() }), { expirationTtl: 30 * 86400 }).catch(() => {});
