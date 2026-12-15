@@ -36,9 +36,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+          cache-read-only: false
 
       - name: Compilar
-        run: gradle -p helena-connect assembleDebug --no-daemon
+        run: |
+          for t in 1 2 3; do gradle -p helena-connect assembleDebug --no-daemon && exit 0; echo "tentativa $t falhou, esperando…"; sleep 40; done; exit 1
 
       - name: Publicar o APK no link fixo
         env:
