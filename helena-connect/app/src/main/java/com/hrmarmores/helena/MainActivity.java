@@ -21,7 +21,8 @@ import java.util.List;
 /** Tela de configuração e diagnóstico da Helena Connect. */
 public class MainActivity extends Activity {
 
-    private TextView tChecagem, tRegistro;
+    private TextView tChecagem, tRegistro, tVersao;
+    private long ultimaBusca;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -30,6 +31,8 @@ public class MainActivity extends Activity {
         col.addView(Ui.texto(this, "Helena Connect", 28, Ui.TEXTO, true));
         col.addView(Ui.texto(this, "Versão de teste: acionar a Helena pelo botão de voz do relógio.", 14, Ui.CINZA, false));
 
+        tVersao = Ui.texto(this, "", 13, Ui.OURO, false);
+        col.addView(tVersao);
         tChecagem = Ui.texto(this, "", 16, Ui.TEXTO, false);
         col.addView(tChecagem);
 
@@ -41,6 +44,7 @@ public class MainActivity extends Activity {
                 v -> startActivity(new Intent(this, AssistActivity.class).setAction(Intent.ACTION_MAIN))));
         col.addView(Ui.texto(this, "4. Depois aperte o botão de voz do relógio e fale. Volte aqui para ver o registro.", 13, Ui.CINZA, false));
 
+        col.addView(Ui.botao(this, "Procurar atualização agora", false, v -> buscarAtualizacao(true)));
         col.addView(Ui.texto(this, "Registro dos acionamentos", 16, Ui.OURO, true));
         col.addView(Ui.botao(this, "Limpar registro", false, v -> { Registro.limpar(this); atualizar(); }));
         tRegistro = Ui.texto(this, "", 13, Ui.CINZA, false);
@@ -57,6 +61,28 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         atualizar();
+        Atualizador.agendar(this);
+        if (System.currentTimeMillis() - ultimaBusca > 10 * 60 * 1000L) buscarAtualizacao(false);
+    }
+
+    /** Confere se há versão nova no GitHub e instala por cima. */
+    private void buscarAtualizacao(boolean manual) {
+        ultimaBusca = System.currentTimeMillis();
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            tVersao.setText("Versão " + Atualizador.nomeVersao(this) + " · ⚠️ permita \"Instalar apps desconhecidos\" para atualizar sozinho");
+            if (manual || !getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("pediuInstalar", false)) {
+                getSharedPreferences("cfg", MODE_PRIVATE).edit().putBoolean("pediuInstalar", true).apply();
+                Toast.makeText(this, "Ative \"Permitir desta fonte\" para a Helena se atualizar sozinha", Toast.LENGTH_LONG).show();
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            android.net.Uri.parse("package:" + getPackageName())));
+                } catch (RuntimeException ignored) {}
+            }
+            return;
+        }
+        tVersao.setText("Versão " + Atualizador.nomeVersao(this) + " · procurando atualização…");
+        new Thread(() -> Atualizador.verificar(getApplicationContext(),
+                m -> runOnUiThread(() -> tVersao.setText("Versão " + Atualizador.nomeVersao(this) + " · " + m)))).start();
     }
 
     private void atualizar() {

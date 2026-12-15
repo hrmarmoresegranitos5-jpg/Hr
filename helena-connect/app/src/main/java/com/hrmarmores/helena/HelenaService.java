@@ -8,5 +8,6 @@ public class HelenaService extends VoiceInteractionService {
     public void onReady() {
         super.onReady();
         Registro.add(this, "Helena ativa como assistente padrão");
+        Atualizador.agendar(this);
     }
 }
