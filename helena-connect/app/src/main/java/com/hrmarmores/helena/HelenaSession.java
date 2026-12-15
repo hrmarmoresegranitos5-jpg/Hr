@@ -6,7 +6,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.service.voice.VoiceInteractionSession;
 
-/** Chamada pelo sistema quando o assistente é acionado (botão, gesto, relógio). Abre a tela da Helena. */
+/** Chamada pelo Android quando o assistente é acionado (botão de voz do relógio, gesto, botão). Abre a Helena já ouvindo. */
 public class HelenaSession extends VoiceInteractionSession {
 
     HelenaSession(Context c) { super(c); }
@@ -14,9 +14,9 @@ public class HelenaSession extends VoiceInteractionSession {
     @Override
     public void onShow(Bundle args, int showFlags) {
         super.onShow(args, showFlags);
-        String origem = "assistente do sistema (flags " + showFlags + ")";
-        Registro.add(getContext(), "Acionada: " + origem);
-        Intent i = new Intent(getContext(), AssistActivity.class).putExtra(AssistActivity.EXTRA_ORIGEM, origem);
+        Intent i = new Intent(getContext(), ConversaActivity.class)
+                .putExtra(ConversaActivity.EXTRA_OUVIR, true)
+                .putExtra(ConversaActivity.EXTRA_ORIGEM, "assistente do celular/relógio");
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 startAssistantActivity(i);
@@ -25,7 +25,7 @@ public class HelenaSession extends VoiceInteractionSession {
                 getContext().startActivity(i);
             }
         } catch (RuntimeException e) {
-            Registro.add(getContext(), "Erro ao abrir a tela: " + e.getMessage());
+            Registro.add(getContext(), "Erro ao abrir a Helena: " + e.getMessage());
         }
         hide();
     }

@@ -8,7 +8,7 @@ android {
         minSdk 26
         targetSdk 34
         versionCode Integer.parseInt(System.getenv('VERSAO') ?: '1')
-        versionName '0.1-teste.' + (System.getenv('VERSAO') ?: '1')
+        versionName '1.' + (System.getenv('VERSAO') ?: '1')
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

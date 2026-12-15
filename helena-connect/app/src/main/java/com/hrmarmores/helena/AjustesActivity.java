@@ -1,0 +1,354 @@
+package com.hrmarmores.helena;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.role.RoleManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Ajustes: tudo que a Helena precisa para funcionar, com o botão para resolver cada item. */
+public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
+
+    static final String ACAO_ATUALIZAR = "com.hrmarmores.helena.ATUALIZAR";
+
+    private LinearLayout conteudo;
+    private HelenaMotor motor;
+    private TextView tAtualizacao, tTesteRelogio, tConexao;
+    private String nomeRelogio;
+    private boolean baixando;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(Ui.FUNDO);
+        getWindow().setNavigationBarColor(Ui.FUNDO);
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(Ui.FUNDO);
+        sv.setFitsSystemWindows(true);
+        conteudo = Ui.coluna(this);
+        int p = Ui.dp(this, 16);
+        conteudo.setPadding(p, Ui.dp(this, 14), p, Ui.dp(this, 30));
+        sv.addView(conteudo);
+        setContentView(sv);
+        motor = new HelenaMotor(this, this);
+        if (ACAO_ATUALIZAR.equals(getIntent().getAction())) conteudo.post(this::atualizarAgora);
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (ACAO_ATUALIZAR.equals(i.getAction())) atualizarAgora();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        motor.relogioConectado(n -> runOnUiThread(() -> { nomeRelogio = n; construir(); }));
+        construir();
+    }
+
+    @Override
+    protected void onDestroy() {
+        motor.liberar();
+        super.onDestroy();
+    }
+
+    private boolean tem(String perm) { return checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED; }
+
+    private static boolean xiaomi() {
+        String m = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase();
+        return m.contains("xiaomi") || m.contains("poco") || m.contains("redmi");
+    }
+
+    // ================================================================ tela
+
+    private void construir() {
+        conteudo.removeAllViews();
+        LinearLayout topo = Ui.linha(this);
+        TextView voltar = Ui.texto(this, "←", 26, Ui.TEXTO, false);
+        voltar.setPadding(0, 0, Ui.dp(this, 14), 0);
+        voltar.setOnClickListener(v -> finish());
+        topo.addView(voltar);
+        topo.addView(Ui.texto(this, "Ajustes da Helena", 24, Ui.TEXTO, true));
+        conteudo.addView(topo);
+
+        int pendencias = 0;
+
+        // ---- 1. Ligação com a Helena
+        LinearLayout c1 = Ui.cartao(this, "1. Ligação com a Helena");
+        boolean ligada = Config.ligada(this);
+        if (!ligada) pendencias++;
+        c1.addView(Ui.checagem(this, ligada, ligada ? "App ligado à Helena" : "App ainda não ligado à Helena",
+                ligada ? Config.base(this).replace("https://", "")
+                        : "No WhatsApp da Helena mande \"link da Helena\". Segure o link que ela responder, toque em Copiar e depois no botão abaixo.",
+                ligada ? "Colar outro link" : "Colar o link da Helena", v -> colarLink()));
+        if (ligada) {
+            c1.addView(Ui.botao(this, "Testar conexão", false, v -> testarConexao()));
+            tConexao = Ui.texto(this, "", 13, Ui.CINZA, false);
+            c1.addView(tConexao);
+        }
+        conteudo.addView(c1);
+
+        // ---- 2. Assistente do Android
+        LinearLayout c2 = Ui.cartao(this, "2. Assistente do celular");
+        boolean padrao = assistentePadrao();
+        if (!padrao) pendencias++;
+        c2.addView(Ui.checagem(this, padrao, padrao ? "Helena é o assistente do celular" : "O assistente ainda é outro (Google/Gemini)",
+                "É isso que faz o botão de voz do relógio chamar a Helena. Em Apps padrão → App de assistente digital → Helena Connect.",
+                padrao ? null : "Escolher Helena como assistente", v -> abrirAssistentePadrao()));
+        conteudo.addView(c2);
+
+        // ---- 3. Permissões
+        LinearLayout c3 = Ui.cartao(this, "3. Permissões");
+        boolean mic = tem(Manifest.permission.RECORD_AUDIO);
+        boolean bt = Build.VERSION.SDK_INT < 31 || tem(Manifest.permission.BLUETOOTH_CONNECT);
+        boolean noti = Build.VERSION.SDK_INT < 33 || tem(Manifest.permission.POST_NOTIFICATIONS);
+        if (!mic) pendencias++;
+        if (!bt) pendencias++;
+        c3.addView(Ui.checagem(this, mic, "Microfone", "Para ouvir você pelo relógio ou pelo celular.", mic ? null : "Permitir", v -> pedirPermissoes()));
+        c3.addView(Ui.checagem(this, bt, "Bluetooth (relógio)", "Para usar o microfone e o alto-falante do relógio.", bt ? null : "Permitir", v -> pedirPermissoes()));
+        c3.addView(Ui.checagem(this, noti, "Notificações", "Para avisar quando houver atualização.", noti ? null : "Permitir", v -> pedirPermissoes()));
+        conteudo.addView(c3);
+
+        // ---- 4. Funcionar com a tela apagada
+        LinearLayout c4 = Ui.cartao(this, "4. Funcionar com a tela apagada");
+        PowerManager pm = getSystemService(PowerManager.class);
+        boolean bateria = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        if (!bateria) pendencias++;
+        c4.addView(Ui.checagem(this, bateria, "Bateria sem restrições",
+                "Sem isso o celular pode fechar a Helena quando a tela apaga.", bateria ? null : "Liberar bateria", v -> liberarBateria()));
+        if (xiaomi()) {
+            c4.addView(Ui.checagem(this, false, "Xiaomi/POCO: início automático",
+                    "Ligue o Helena Connect na lista de início automático (o celular não informa se já está ligado).",
+                    "Abrir início automático", v -> abrirXiaomiAutostart()));
+            c4.addView(Ui.checagem(this, false, "Xiaomi/POCO: abrir em segundo plano e na tela de bloqueio",
+                    "Em Outras permissões, permita \"Exibir janelas pop-up em segundo plano\" e \"Exibir na tela de bloqueio\".",
+                    "Abrir outras permissões", v -> abrirXiaomiPermissoes()));
+        }
+        conteudo.addView(c4);
+
+        // ---- 5. Relógio
+        LinearLayout c5 = Ui.cartao(this, "5. Relógio");
+        boolean relogioOk = nomeRelogio != null;
+        c5.addView(Ui.checagem(this, relogioOk, relogioOk ? "Conectado: " + nomeRelogio : "Nenhum relógio conectado como fone",
+                relogioOk ? "Microfone e alto-falante do relógio disponíveis."
+                        : "Ligue o Bluetooth e, no app do relógio (OFITPRO), ative as chamadas pelo relógio.",
+                relogioOk ? null : "Abrir Bluetooth", v -> startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
+        c5.addView(Ui.botao(this, "Teste do microfone (grava 3 s e repete)", false, v -> motor.testeMicrofone()));
+        tTesteRelogio = Ui.texto(this, "", 13, Ui.CINZA, false);
+        c5.addView(tTesteRelogio);
+        c5.addView(Ui.interruptor(this, "Responder no relógio", "A voz da Helena sai no relógio. Desligado: sai no celular.",
+                Config.respostaNoRelogio(this), (s, v) -> Config.respostaNoRelogio(this, v)));
+        c5.addView(Ui.interruptor(this, "Continuar a conversa", "Depois de responder, ouve de novo por 5 s — para \"mais uma\", \"pode confirmar\"…",
+                Config.continuarOuvindo(this), (s, v) -> Config.continuarOuvindo(this, v)));
+        c5.addView(Ui.interruptor(this, "Bip ao ouvir", "Bip quando começa e quando termina de ouvir.",
+                Config.bips(this), (s, v) -> Config.bips(this, v)));
+        c5.addView(Ui.interruptor(this, "Falar respostas de texto", "Quando você digita, a Helena também responde em voz.",
+                Config.vozLigada(this), (s, v) -> Config.vozLigada(this, v)));
+        conteudo.addView(c5);
+
+        // ---- 6. Atualizações
+        LinearLayout c6 = Ui.cartao(this, "6. Atualizações");
+        c6.addView(Ui.texto(this, "Versão instalada: " + Atualizador.nomeVersao(this), 15, Ui.TEXTO, true));
+        boolean podeInstalar = getPackageManager().canRequestPackageInstalls();
+        if (!podeInstalar) pendencias++;
+        c6.addView(Ui.checagem(this, podeInstalar, "Permissão para instalar atualizações",
+                "Ative \"Permitir desta fonte\" para o Helena Connect.", podeInstalar ? null : "Permitir", v -> pedirInstalar()));
+        c6.addView(Ui.botao(this, "Procurar e instalar atualização", true, v -> atualizarAgora()));
+        tAtualizacao = Ui.texto(this, "", 13, Ui.CINZA, false);
+        c6.addView(tAtualizacao);
+        c6.addView(Ui.interruptor(this, "Avisar quando sair versão nova", "Confere de hora em hora e manda uma notificação.",
+                Config.autoAtualizar(this), (s, v) -> { Config.autoAtualizar(this, v); Atualizador.agendar(this); }));
+        conteudo.addView(c6);
+
+        // ---- 7. Conversa e registro
+        LinearLayout c7 = Ui.cartao(this, "7. Conversa e diagnóstico");
+        c7.addView(Ui.botao(this, "Apagar a conversa deste celular", false, v -> { Conversa.limpar(this); toast("Conversa apagada"); }));
+        c7.addView(Ui.botao(this, "Copiar registro (para mandar ao suporte)", false, v -> copiar(Registro.ler(this))));
+        c7.addView(Ui.botao(this, "Limpar registro", false, v -> { Registro.limpar(this); construir(); }));
+        String reg = Registro.ler(this);
+        TextView tReg = Ui.texto(this, reg.isEmpty() ? "Registro vazio." : reg, 12, Ui.CINZA, false);
+        tReg.setTextIsSelectable(true);
+        tReg.setPadding(0, Ui.dp(this, 10), 0, 0);
+        c7.addView(tReg);
+        conteudo.addView(c7);
+
+        // resumo no topo
+        TextView resumo = Ui.texto(this, pendencias == 0 ? "✅ Tudo pronto. Aperte o botão de voz do relógio e fale."
+                : "⚠️ " + pendencias + (pendencias == 1 ? " item precisa" : " itens precisam") + " de atenção.", 15,
+                pendencias == 0 ? Ui.VERDE : 0xFFF2C94C, true);
+        resumo.setGravity(Gravity.START);
+        resumo.setPadding(0, Ui.dp(this, 10), 0, 0);
+        conteudo.addView(resumo, 1);
+    }
+
+    // ================================================================ ações
+
+    private void colarLink() {
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        String t = null;
+        if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+            CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            t = c == null ? null : c.toString();
+        }
+        if (Config.salvarLink(this, t)) {
+            Registro.add(this, "Ligada à Helena (" + Config.base(this).replace("https://", "") + ")");
+            toast("Pronto! Helena ligada.");
+            construir();
+            testarConexao();
+        } else {
+            toast("Não achei o link copiado. Copie o link que termina com /helena?k=… e toque de novo.");
+        }
+    }
+
+    private void testarConexao() {
+        if (tConexao == null) return;
+        tConexao.setText("Testando…");
+        new Thread(() -> {
+            String r;
+            try {
+                HttpURLConnection con = (HttpURLConnection) new URL(Config.pagina(this)).openConnection();
+                con.setConnectTimeout(10000);
+                con.setReadTimeout(15000);
+                int st = con.getResponseCode();
+                con.disconnect();
+                r = st == 200 ? "✅ A Helena respondeu. Tudo certo." : st == 403
+                        ? "⚠️ Link vencido. Peça \"link da Helena\" de novo no WhatsApp e cole aqui."
+                        : "⚠️ A Helena respondeu com erro " + st + ".";
+            } catch (Exception e) {
+                r = "⚠️ Sem conexão: " + e.getMessage();
+            }
+            final String fr = r;
+            runOnUiThread(() -> { if (tConexao != null) tConexao.setText(fr); });
+        }).start();
+    }
+
+    private boolean assistentePadrao() {
+        if (Build.VERSION.SDK_INT < 29) return false;
+        RoleManager rm = getSystemService(RoleManager.class);
+        return rm != null && rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && rm.isRoleHeld(RoleManager.ROLE_ASSISTANT);
+    }
+
+    private void abrirAssistentePadrao() {
+        if (!abrir(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) && !abrir(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)))
+            abrir(new Intent(Settings.ACTION_SETTINGS));
+        toast("Toque em \"App de assistente digital\" e escolha Helena Connect");
+    }
+
+    private void pedirPermissoes() {
+        List<String> p = new ArrayList<>();
+        p.add(Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT >= 31) p.add(Manifest.permission.BLUETOOTH_CONNECT);
+        if (Build.VERSION.SDK_INT >= 33) p.add(Manifest.permission.POST_NOTIFICATIONS);
+        requestPermissions(p.toArray(new String[0]), 2);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        boolean negouDeVez = false;
+        for (int i = 0; i < perms.length; i++)
+            if (res[i] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(perms[i])) negouDeVez = true;
+        if (negouDeVez) {
+            toast("Ative as permissões na tela do app");
+            abrirDetalhesApp();
+        }
+        construir();
+    }
+
+    private void liberarBateria() {
+        Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()));
+        if (!abrir(i)) abrir(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+    }
+
+    private void abrirXiaomiAutostart() {
+        Intent i = new Intent().setComponent(new ComponentName("com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity"));
+        if (!abrir(i)) abrirDetalhesApp();
+        else toast("Ative o Helena Connect na lista");
+    }
+
+    private void abrirXiaomiPermissoes() {
+        Intent i = new Intent("miui.intent.action.APP_PERM_EDITOR")
+                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                .putExtra("extra_pkgname", getPackageName());
+        if (!abrir(i)) abrirDetalhesApp();
+    }
+
+    private void abrirDetalhesApp() {
+        abrir(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+    }
+
+    private void pedirInstalar() {
+        abrir(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+        toast("Ative \"Permitir desta fonte\" e volte");
+    }
+
+    private boolean abrir(Intent i) {
+        try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); return true; }
+        catch (RuntimeException e) { return false; }
+    }
+
+    private void copiar(String s) {
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        if (cm != null) { cm.setPrimaryClip(ClipData.newPlainText("Registro Helena", s)); toast("Copiado"); }
+    }
+
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+
+    // ================================================================ atualização
+
+    private void msgAtualizacao(String s) { runOnUiThread(() -> { if (tAtualizacao != null) tAtualizacao.setText(s); }); }
+
+    private void atualizarAgora() {
+        if (baixando) return;
+        if (!getPackageManager().canRequestPackageInstalls()) { pedirInstalar(); return; }
+        baixando = true;
+        msgAtualizacao("Procurando versão nova…");
+        new Thread(() -> {
+            try {
+                Atualizador.Info info = Atualizador.buscar();
+                long atual = Atualizador.versaoAtual(this);
+                if (info.versao <= atual) { msgAtualizacao("✅ Você já está na versão mais nova (" + atual + ")."); return; }
+                msgAtualizacao("Baixando a versão " + info.versao + "…");
+                File apk = Atualizador.baixar(this, info, pct -> msgAtualizacao("Baixando a versão " + info.versao + "… " + pct + "%"));
+                msgAtualizacao("Abrindo o instalador… toque em Atualizar." + (info.notas.isEmpty() ? "" : "\n\nNovidades:\n" + info.notas));
+                runOnUiThread(() -> {
+                    if (!Atualizador.abrirInstalador(this, apk))
+                        msgAtualizacao("⚠️ Não consegui abrir o instalador. Baixe pelo link: " + info.url);
+                });
+            } catch (Exception e) {
+                msgAtualizacao("⚠️ Não consegui atualizar: " + e.getMessage());
+            } finally {
+                baixando = false;
+            }
+        }).start();
+    }
+
+    // ================================================================ motor (teste do microfone)
+
+    @Override public void fase(int f, String texto) { runOnUiThread(() -> { if (tTesteRelogio != null && texto != null && !texto.isEmpty()) tTesteRelogio.setText(texto); }); }
+    @Override public void log(String s) { Registro.add(this, s); }
+    @Override public void pergunta(String t) {}
+    @Override public void resposta(String t) {}
+    @Override public void aviso(String t) { runOnUiThread(() -> { if (tTesteRelogio != null) tTesteRelogio.setText(t); }); }
+}

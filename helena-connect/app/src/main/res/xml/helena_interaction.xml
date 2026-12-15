@@ -2,7 +2,7 @@
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="com.hrmarmores.helena.HelenaSessionService"
     android:recognitionService="com.hrmarmores.helena.HelenaRecognitionService"
-    android:settingsActivity="com.hrmarmores.helena.MainActivity"
+    android:settingsActivity="com.hrmarmores.helena.AjustesActivity"
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="true"
     android:supportsLocalInteraction="false" />

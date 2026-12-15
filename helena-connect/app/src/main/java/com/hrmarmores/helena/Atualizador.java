@@ -1,19 +1,26 @@
 package com.hrmarmores.helena;
 
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageInstaller;
+import android.net.Uri;
 import android.os.Build;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -22,17 +29,22 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Atualização automática: confere a versão publicada no GitHub e instala por cima.
- * Na 1ª vez o Android pede confirmação; depois disso (Android 12+) atualiza sem perguntar.
+ * Atualização do app: confere a versão publicada no GitHub, baixa o APK e abre o instalador do Android
+ * (funciona em Xiaomi/POCO). Em segundo plano só avisa por notificação.
  */
 final class Atualizador {
 
     private static final String API =
             "https://api.github.com/repos/hrmarmoresegranitos5-jpg/Hr/releases/tags/helena-connect-teste";
-    private static final int JOB_ID = 4242;
-    private static volatile boolean rodando;
+    private static final int JOB_ID = 4242, NOTI_ID = 77;
+    private static final String CANAL = "atualizacoes";
 
-    interface Aviso { void msg(String s); }
+    static final class Info {
+        long versao;
+        String url = "", notas = "";
+    }
+
+    interface Progresso { void pct(int p); }
 
     static long versaoAtual(Context c) {
         try {
@@ -46,64 +58,110 @@ final class Atualizador {
         catch (Exception e) { return "?"; }
     }
 
-    /** Agenda a conferência a cada ~1 hora com internet, mesmo com o app fechado. */
+    /** Agenda (ou cancela) a conferência de hora em hora, mesmo com o app fechado. */
     static void agendar(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
-        if (js == null || js.getPendingJob(JOB_ID) != null) return;
-        JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(c, AtualizacaoJob.class))
+        if (js == null) return;
+        if (!Config.autoAtualizar(c)) { js.cancel(JOB_ID); return; }
+        if (js.getPendingJob(JOB_ID) != null) return;
+        js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, AtualizacaoJob.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPeriodic(60 * 60 * 1000L)
                 .setPersisted(true)
-                .build();
-        js.schedule(job);
+                .build());
     }
 
-    /** Roda fora da tela (thread própria). aviso pode ser null. */
-    static void verificar(Context c, Aviso aviso) {
-        if (rodando) return;
-        rodando = true;
+    /** Ao abrir o app: confere no máximo a cada 20 min e avisa por notificação se houver versão nova. */
+    static void verificarEmSegundoPlano(Context c) {
+        SharedPreferences p = c.getSharedPreferences("att", Context.MODE_PRIVATE);
+        long agora = System.currentTimeMillis();
+        if (agora - p.getLong("ultima", 0) < 20 * 60 * 1000L) return;
+        p.edit().putLong("ultima", agora).apply();
+        Context app = c.getApplicationContext();
+        new Thread(() -> conferirEAvisar(app)).start();
+    }
+
+    /** Usado pela tarefa de hora em hora e ao abrir o app. */
+    static void conferirEAvisar(Context c) {
         try {
-            JSONObject rel = new JSONObject(baixarTexto(API));
-            Matcher m = Pattern.compile("teste (\\d+)").matcher(rel.optString("name"));
-            long nova = m.find() ? Long.parseLong(m.group(1)) : 0, atual = versaoAtual(c);
-            if (nova <= atual) { if (aviso != null) aviso.msg("App atualizado (versão " + atual + ")"); return; }
-            String url = null;
-            JSONArray as = rel.optJSONArray("assets");
-            for (int i = 0; as != null && i < as.length(); i++) {
-                JSONObject a = as.getJSONObject(i);
-                if (a.optString("name").endsWith(".apk")) { url = a.optString("browser_download_url"); break; }
+            Info i = buscar();
+            if (i.versao > versaoAtual(c)) notificar(c, i);
+        } catch (Exception ignored) {}
+    }
+
+    static Info buscar() throws Exception {
+        JSONObject rel = new JSONObject(texto(API));
+        Info i = new Info();
+        Matcher m = Pattern.compile("teste (\\d+)").matcher(rel.optString("name"));
+        i.versao = m.find() ? Long.parseLong(m.group(1)) : 0;
+        i.notas = rel.optString("body", "").trim();
+        JSONArray as = rel.optJSONArray("assets");
+        for (int k = 0; as != null && k < as.length(); k++) {
+            JSONObject a = as.getJSONObject(k);
+            if (a.optString("name").endsWith(".apk")) { i.url = a.optString("browser_download_url"); break; }
+        }
+        if (i.url.isEmpty()) throw new Exception("versão publicada sem APK");
+        return i;
+    }
+
+    /** Baixa o APK para a pasta interna do app (servida ao instalador pelo ApkProvider). */
+    static File baixar(Context c, Info i, Progresso pr) throws Exception {
+        File dir = new File(c.getCacheDir(), "atualizacao");
+        if (!dir.exists() && !dir.mkdirs()) throw new Exception("sem espaço");
+        File f = new File(dir, ApkProvider.ARQUIVO);
+        HttpURLConnection con = abrir(i.url);
+        try (InputStream in = con.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+            long total = con.getContentLengthLong(), lido = 0;
+            int ultimo = -1, n;
+            byte[] b = new byte[64 * 1024];
+            while ((n = in.read(b)) > 0) {
+                out.write(b, 0, n);
+                lido += n;
+                if (total > 0 && pr != null) {
+                    int pct = (int) (lido * 100 / total);
+                    if (pct != ultimo) { ultimo = pct; pr.pct(pct); }
+                }
             }
-            if (url == null) return;
-            if (aviso != null) aviso.msg("Baixando versão " + nova + "…");
-            instalar(c, url, nova);
-            if (aviso != null) aviso.msg("Instalando versão " + nova + "…");
-        } catch (Exception e) {
-            if (aviso != null) aviso.msg("Não consegui procurar atualização: " + e.getMessage());
-        } finally {
-            rodando = false;
+        } finally { con.disconnect(); }
+        if (f.length() < 10_000) throw new Exception("download incompleto");
+        return f;
+    }
+
+    /** Abre a tela "Deseja atualizar este app?" do Android. */
+    static boolean abrirInstalador(Activity a, File apk) {
+        Uri u = ApkProvider.uri(a);
+        Intent i = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(u, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { a.startActivity(i); return true; }
+        catch (RuntimeException e) {
+            try {
+                Intent j = new Intent(Intent.ACTION_INSTALL_PACKAGE).setData(u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                a.startActivity(j);
+                return true;
+            } catch (RuntimeException e2) { return false; }
         }
     }
 
-    private static void instalar(Context c, String url, long versao) throws Exception {
-        PackageInstaller pi = c.getPackageManager().getPackageInstaller();
-        PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        p.setAppPackageName(c.getPackageName());
-        if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-        int id = pi.createSession(p);
-        try (PackageInstaller.Session s = pi.openSession(id)) {
-            HttpURLConnection con = abrir(url);
-            try (InputStream in = con.getInputStream(); OutputStream out = s.openWrite("helena.apk", 0, -1)) {
-                byte[] b = new byte[64 * 1024];
-                int n;
-                while ((n = in.read(b)) > 0) out.write(b, 0, n);
-                s.fsync(out);
-            } finally { con.disconnect(); }
-            Intent i = new Intent(c, InstalacaoReceiver.class).putExtra("versao", versao);
-            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-            PendingIntent pend = PendingIntent.getBroadcast(c, id, i, fl);
-            s.commit(pend.getIntentSender());
-        }
-        Registro.add(c, "Atualização " + versao + " baixada, instalando");
+    private static void notificar(Context c, Info i) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        SharedPreferences p = c.getSharedPreferences("att", Context.MODE_PRIVATE);
+        if (p.getLong("avisada", 0) == i.versao) return; // já avisou desta versão
+        p.edit().putLong("avisada", i.versao).apply();
+        nm.createNotificationChannel(new NotificationChannel(CANAL, "Atualizações da Helena", NotificationManager.IMPORTANCE_DEFAULT));
+        Intent abrir = new Intent(c, AjustesActivity.class).setAction(AjustesActivity.ACAO_ATUALIZAR)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, 0, abrir, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(c, CANAL)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Nova versão da Helena (" + i.versao + ")")
+                .setContentText("Toque para atualizar")
+                .setStyle(new Notification.BigTextStyle().bigText(i.notas.isEmpty() ? "Toque para atualizar." : i.notas))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build();
+        try { nm.notify(NOTI_ID, n); } catch (SecurityException ignored) {}
     }
 
     private static HttpURLConnection abrir(String url) throws Exception {
@@ -113,10 +171,17 @@ final class Atualizador {
         con.setInstanceFollowRedirects(true);
         con.setRequestProperty("User-Agent", "HelenaConnect");
         con.setRequestProperty("Accept", url.startsWith("https://api.github.com") ? "application/vnd.github+json" : "*/*");
+        int st = con.getResponseCode();
+        if (st >= 300 && st < 400) { // redirecionamento entre domínios (GitHub → objetos)
+            String loc = con.getHeaderField("Location");
+            con.disconnect();
+            if (loc != null) return abrir(loc);
+        }
+        if (st >= 400) { con.disconnect(); throw new Exception("GitHub respondeu " + st); }
         return con;
     }
 
-    private static String baixarTexto(String url) throws Exception {
+    private static String texto(String url) throws Exception {
         HttpURLConnection con = abrir(url);
         try (InputStream in = con.getInputStream()) {
             ByteArrayOutputStream o = new ByteArrayOutputStream();

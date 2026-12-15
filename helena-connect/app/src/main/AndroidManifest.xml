@@ -6,34 +6,31 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
-        <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
 
     <application
-        android:label="Helena Connect"
+        android:label="Helena"
         android:icon="@drawable/ic_helena"
         android:roundIcon="@drawable/ic_helena"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
-        <activity android:name=".MainActivity" android:exported="true">
+        <!-- Tela principal: conversa. Também abre pelo botão de voz do relógio / assistente. -->
+        <activity android:name=".ConversaActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
-
-        <!-- Tela da Helena: abre pelo botão de assistente, comando de voz e Bluetooth (fone/relógio) -->
-        <activity android:name=".AssistActivity"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:taskAffinity="com.hrmarmores.helena.assist"
-            android:theme="@android:style/Theme.Material.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -52,10 +49,15 @@
             </intent-filter>
         </activity>
 
-        <!-- Serviço que deixa a Helena aparecer em "App de assistente digital" -->
+        <activity android:name=".AjustesActivity"
+            android:exported="true"
+            android:label="Ajustes da Helena"
+            android:launchMode="singleTop" />
+
+        <!-- Assistente digital do Android -->
         <service android:name=".HelenaService"
             android:exported="true"
-            android:label="Helena Connect"
+            android:label="Helena"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <meta-data android:name="android.voice_interaction" android:resource="@xml/helena_interaction" />
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
@@ -67,14 +69,19 @@
 
         <service android:name=".HelenaRecognitionService"
             android:exported="true"
-            android:label="Helena Connect">
+            android:label="Helena">
             <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
             <meta-data android:name="android.speech" android:resource="@xml/helena_recognition" />
         </service>
-        <!-- Atualização automática -->
-        <receiver android:name=".InstalacaoReceiver" android:exported="false" />
+
+        <!-- Atualizações -->
         <service android:name=".AtualizacaoJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <provider android:name=".ApkProvider"
+            android:authorities="com.hrmarmores.helena.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

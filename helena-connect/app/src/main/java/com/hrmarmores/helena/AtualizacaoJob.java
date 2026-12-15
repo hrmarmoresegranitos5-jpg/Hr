@@ -3,12 +3,12 @@ package com.hrmarmores.helena;
 import android.app.job.JobParameters;
 import android.app.job.JobService;
 
-/** Confere atualização em segundo plano (agendado pelo Atualizador). */
+/** Confere de hora em hora se saiu versão nova (e avisa por notificação). */
 public class AtualizacaoJob extends JobService {
     @Override
     public boolean onStartJob(JobParameters p) {
         new Thread(() -> {
-            Atualizador.verificar(getApplicationContext(), null);
+            Atualizador.conferirEAvisar(getApplicationContext());
             jobFinished(p, false);
         }).start();
         return true;

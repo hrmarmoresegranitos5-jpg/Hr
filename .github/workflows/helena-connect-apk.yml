@@ -50,7 +50,7 @@ jobs:
           gh release create helena-connect-teste HelenaConnect-teste.apk \
             --prerelease --target "${GITHUB_SHA}" \
             --title "Helena Connect — teste ${VERSAO}" \
-            --notes "APK de teste da Helena Connect (versão 0.1-teste.${VERSAO}). Instale no celular, abra o app e siga os passos 1 a 4."
+            --notes-file helena-connect/NOVIDADES.md
           echo "APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/helena-connect-teste/HelenaConnect-teste.apk"
 
       - uses: actions/upload-artifact@v4
