@@ -1,0 +1,59 @@
+name: Helena Connect — gerar APK de teste
+
+# Compila o app Android da Helena (pasta helena-connect) e deixa o APK num link fixo:
+# https://github.com/hrmarmoresegranitos5-jpg/Hr/releases/download/helena-connect-teste/HelenaConnect-teste.apk
+on:
+  push:
+    branches: [helena-connect]
+    paths: ['helena-connect/**', '.github/workflows/helena-connect-apk.yml']
+  workflow_dispatch:
+
+concurrency: helena-connect-apk
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      VERSAO: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # mesma chave de assinatura entre versões, para atualizar o app sem desinstalar
+      - name: Chave de assinatura de teste
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: helena-connect-chave-teste-v1
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compilar
+        run: gradle -p helena-connect assembleDebug --no-daemon
+
+      - name: Publicar o APK no link fixo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cp helena-connect/app/build/outputs/apk/debug/app-debug.apk HelenaConnect-teste.apk
+          gh release delete helena-connect-teste --yes --cleanup-tag || true
+          gh release create helena-connect-teste HelenaConnect-teste.apk \
+            --prerelease --target "${GITHUB_SHA}" \
+            --title "Helena Connect — teste ${VERSAO}" \
+            --notes "APK de teste da Helena Connect (versão 0.1-teste.${VERSAO}). Instale no celular, abra o app e siga os passos 1 a 4."
+          echo "APK: https://github.com/${GITHUB_REPOSITORY}/releases/download/helena-connect-teste/HelenaConnect-teste.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HelenaConnect-teste
+          path: HelenaConnect-teste.apk
