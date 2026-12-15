@@ -243,7 +243,7 @@ public class AssistActivity extends Activity {
                 linha("✅ Áudio do relógio conectado (microfone e alto-falante)");
                 Registro.add(AssistActivity.this, "Áudio do relógio conectado");
                 rotearComunicacao();
-                if (aguardandoSco != null) { Runnable r = aguardandoSco; aguardandoSco = null; h.postDelayed(r, 300); }
+                if (aguardandoSco != null) { Runnable r = aguardandoSco; aguardandoSco = null; h.postDelayed(r, 900); }
             } else if (st == BluetoothHeadset.STATE_AUDIO_DISCONNECTED) {
                 if (scoLigado) linha("Áudio do relógio fechado");
                 scoLigado = false;
@@ -252,6 +252,8 @@ public class AssistActivity extends Activity {
     };
 
     private void rotearComunicacao() {
+        try { am.setMode(AudioManager.MODE_IN_COMMUNICATION); } catch (RuntimeException ignored) {}
+        am.setBluetoothScoOn(true);
         if (Build.VERSION.SDK_INT >= 31) {
             for (AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
                 if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { am.setCommunicationDevice(d); break; }
@@ -399,6 +401,7 @@ public class AssistActivity extends Activity {
         try { if (headset != null && relogio != null) headset.stopVoiceRecognition(relogio); } catch (SecurityException ignored) {}
         try {
             am.stopBluetoothSco();
+            am.setBluetoothScoOn(false);
             if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
             am.setMode(AudioManager.MODE_NORMAL);
         } catch (RuntimeException ignored) {}
@@ -429,6 +432,9 @@ public class AssistActivity extends Activity {
             }
             runOnUiThread(() -> status("Fale agora (3 s)…"));
             ar.startRecording();
+            AudioDeviceInfo rota = ar.getRoutedDevice();
+            final String mic = rota == null ? "desconhecido" : (rota.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ? "Bluetooth do relógio" : "tipo " + rota.getType() + " (" + rota.getProductName() + ")");
+            runOnUiThread(() -> linha("Microfone em uso: " + mic));
             while (lidos < dados.length) {
                 int n = ar.read(dados, lidos, Math.min(1024, dados.length - lidos));
                 if (n <= 0) break;
