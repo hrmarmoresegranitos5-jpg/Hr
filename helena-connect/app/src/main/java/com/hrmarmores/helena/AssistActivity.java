@@ -59,7 +59,8 @@ public class AssistActivity extends Activity {
     private SpeechRecognizer rec;
     private BluetoothHeadset headset;
     private BluetoothDevice relogio;
-    private boolean scoLigado, receptorLigado, ocupado;
+    private boolean scoLigado, receptorLigado, ocupado, escutando;
+    private List<ComponentName> reconhecedores;
     private Runnable aguardandoSco;
 
     @Override
@@ -265,27 +266,35 @@ public class AssistActivity extends Activity {
 
     // ---------- reconhecimento de voz ----------
 
-    private ComponentName escolherReconhecedor() {
+    /** Reconhecedores de voz do celular, do mais confiável ao menos (o app Google primeiro). */
+    private List<ComponentName> listarReconhecedores() {
         List<ResolveInfo> l = getPackageManager().queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0);
-        ComponentName google = null, outro = null;
+        String[] ordem = {"com.google.android.googlequicksearchbox", "com.google.android.tts", "com.google.android.as"};
+        List<ComponentName> todos = new ArrayList<>(), saida = new ArrayList<>();
         for (ResolveInfo r : l) {
             if (r.serviceInfo == null || getPackageName().equals(r.serviceInfo.packageName)) continue;
-            ComponentName c = new ComponentName(r.serviceInfo.packageName, r.serviceInfo.name);
-            if (r.serviceInfo.packageName.equals("com.google.android.googlequicksearchbox")) google = c;
-            else if (outro == null) outro = c;
+            todos.add(new ComponentName(r.serviceInfo.packageName, r.serviceInfo.name));
         }
-        return google != null ? google : outro;
+        for (String pk : ordem) for (ComponentName c : todos) if (c.getPackageName().equals(pk)) saida.add(c);
+        for (ComponentName c : todos) if (!saida.contains(c)) saida.add(c);
+        StringBuilder s = new StringBuilder();
+        for (ComponentName c : saida) s.append(s.length() == 0 ? "" : ", ").append(c.getPackageName());
+        linha("Reconhecedores no celular: " + (s.length() == 0 ? "nenhum" : s));
+        return saida;
     }
 
-    private void ouvir() {
+    private void ouvir() { ouvir(0); }
+
+    private void ouvir(final int indice) {
         runOnUiThread(() -> {
-            ComponentName c = escolherReconhecedor();
-            if (c == null) {
-                linha("Nenhum reconhecedor de voz no celular (instale/atualize o app Google)");
-                falar("Não encontrei o reconhecedor de voz do celular.");
+            if (indice == 0 || reconhecedores == null) reconhecedores = listarReconhecedores();
+            if (indice >= reconhecedores.size()) {
+                linha("Nenhum reconhecedor conseguiu ouvir (instale/atualize o app Google)");
+                falar("Não consegui usar o reconhecedor de voz do celular.");
                 return;
             }
-            linha("Reconhecedor: " + c.getPackageName());
+            ComponentName c = reconhecedores.get(indice);
+            linha("Usando reconhecedor: " + c.getPackageName());
             if (rec != null) rec.destroy();
             rec = SpeechRecognizer.createSpeechRecognizer(this, c);
             rec.setRecognitionListener(new RecognitionListener() {
@@ -295,12 +304,23 @@ public class AssistActivity extends Activity {
                 @Override public void onBufferReceived(byte[] b) {}
                 @Override public void onEndOfSpeech() { status("Entendendo…"); }
                 @Override public void onError(int e) {
+                    if (!escutando) return;
+                    escutando = false;
                     String t = erroTexto(e);
+                    boolean trocar = e == SpeechRecognizer.ERROR_CLIENT || e == SpeechRecognizer.ERROR_SERVER
+                            || e == 11 || e == 12 || e == 13 || e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS;
+                    if (trocar && indice + 1 < reconhecedores.size()) {
+                        linha("Reconhecedor falhou (" + t + "), tentando o próximo");
+                        ouvir(indice + 1);
+                        return;
+                    }
                     linha("Reconhecimento falhou: " + t);
                     Registro.add(AssistActivity.this, "Erro ao ouvir: " + t);
                     falar("Não consegui entender. Toque em falar de novo.");
                 }
                 @Override public void onResults(Bundle b) {
+                    if (!escutando) return;
+                    escutando = false;
                     ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     String t = r != null && !r.isEmpty() ? r.get(0) : "";
                     tOuvi.setText(t.isEmpty() ? "" : "“" + t + "”");
@@ -319,6 +339,7 @@ public class AssistActivity extends Activity {
             ri.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             ri.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
             status("Ouvindo…");
+            escutando = true;
             rec.startListening(ri);
         });
     }
@@ -332,6 +353,10 @@ public class AssistActivity extends Activity {
             case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "sem permissão";
             case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "reconhecedor ocupado";
             case SpeechRecognizer.ERROR_CLIENT: return "erro do cliente";
+            case SpeechRecognizer.ERROR_SERVER: return "erro do serviço";
+            case 11: return "serviço de voz desconectou (11)";
+            case 12: return "português não suportado neste reconhecedor (12)";
+            case 13: return "pacote de português não baixado (13)";
             default: return "código " + e;
         }
     }
@@ -346,6 +371,8 @@ public class AssistActivity extends Activity {
     }
 
     private void falar(String s) {
+        escutando = false;
+        if (rec != null) { try { rec.cancel(); } catch (RuntimeException ignored) {} }
         status("Falando…");
         if (!ttsOk) { linha("Sem voz (TTS) para responder"); fim(); return; }
         AudioAttributes aa = new AudioAttributes.Builder()
@@ -394,7 +421,7 @@ public class AssistActivity extends Activity {
         int pico = 0, lidos = 0;
         try {
             int min = AudioRecord.getMinBufferSize(taxa, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            int fonte = scoLigado ? MediaRecorder.AudioSource.VOICE_COMMUNICATION : MediaRecorder.AudioSource.VOICE_RECOGNITION;
+            int fonte = scoLigado ? MediaRecorder.AudioSource.VOICE_COMMUNICATION : MediaRecorder.AudioSource.MIC;
             AudioRecord ar = new AudioRecord(fonte, taxa, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, taxa));
             if (scoLigado) {
                 for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS))
@@ -416,6 +443,10 @@ public class AssistActivity extends Activity {
             return;
         }
         final int pct = Math.round(pico * 100f / 32767f);
+        if (pico > 0 && pico < 16000) {
+            float g = Math.min(10f, 16000f / pico);
+            for (int i = 0; i < lidos; i++) dados[i] = (short) Math.max(-32768, Math.min(32767, Math.round(dados[i] * g)));
+        }
         final boolean doRelogio = scoLigado;
         runOnUiThread(() -> {
             linha("Gravei " + (doRelogio ? "do relógio" : "do celular") + ". Volume máximo: " + pct + "%" + (pct < 3 ? " (quase silêncio)" : ""));
