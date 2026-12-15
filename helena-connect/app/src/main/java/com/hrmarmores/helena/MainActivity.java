@@ -5,11 +5,9 @@ import android.app.Activity;
 import android.app.role.RoleManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.speech.RecognitionService;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -29,7 +27,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         LinearLayout col = Ui.coluna(this);
         col.addView(Ui.texto(this, "Helena Connect", 28, Ui.TEXTO, true));
-        col.addView(Ui.texto(this, "Versão de teste: acionar a Helena pelo botão de voz do relógio.", 14, Ui.CINZA, false));
+        col.addView(Ui.texto(this, "A Helena no botão de voz do relógio.", 14, Ui.CINZA, false));
 
         tVersao = Ui.texto(this, "", 13, Ui.OURO, false);
         col.addView(tVersao);
@@ -40,9 +38,12 @@ public class MainActivity extends Activity {
         col.addView(Ui.botao(this, "2. Escolher Helena como assistente", true, v -> abrirAssistentePadrao()));
         col.addView(Ui.texto(this, "Em Apps padrão → App de assistente digital → Helena Connect. "
                 + "Se aparecer \"Assistente do dispositivo\", escolha Helena Connect ali.", 13, Ui.CINZA, false));
-        col.addView(Ui.botao(this, "3. Testar agora pelo celular", false,
+        col.addView(Ui.botao(this, "3. Colar o link da Helena", true, v -> colarLink()));
+        col.addView(Ui.texto(this, "No WhatsApp da Helena mande \"link da Helena\", toque e segure o link que ela responder, "
+                + "copie e toque aqui. É só uma vez.", 13, Ui.CINZA, false));
+        col.addView(Ui.botao(this, "4. Testar agora pelo celular", false,
                 v -> startActivity(new Intent(this, AssistActivity.class).setAction(Intent.ACTION_MAIN))));
-        col.addView(Ui.texto(this, "4. Depois aperte o botão de voz do relógio e fale. Volte aqui para ver o registro.", 13, Ui.CINZA, false));
+        col.addView(Ui.texto(this, "Depois é só apertar o botão de voz do relógio e perguntar.", 13, Ui.CINZA, false));
 
         col.addView(Ui.botao(this, "Procurar atualização agora", false, v -> buscarAtualizacao(true)));
         col.addView(Ui.texto(this, "Registro dos acionamentos", 16, Ui.OURO, true));
@@ -95,13 +96,26 @@ public class MainActivity extends Activity {
         s.append(ok(Manifest.permission.RECORD_AUDIO) ? "✅ Microfone permitido\n" : "❌ Microfone não permitido\n");
         if (Build.VERSION.SDK_INT >= 31)
             s.append(ok(Manifest.permission.BLUETOOTH_CONNECT) ? "✅ Bluetooth permitido\n" : "❌ Bluetooth não permitido\n");
-        boolean temReconhecedor = false;
-        for (ResolveInfo r : getPackageManager().queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0))
-            if (r.serviceInfo != null && !getPackageName().equals(r.serviceInfo.packageName)) temReconhecedor = true;
-        s.append(temReconhecedor ? "✅ Reconhecedor de voz encontrado" : "❌ Sem reconhecedor de voz (instale o app Google)");
+        s.append(Config.ligada(this) ? "✅ Ligada à Helena" : "❌ Falta colar o link da Helena (passo 3)");
         tChecagem.setText(s.toString());
         String r = Registro.ler(this);
         tRegistro.setText(r.isEmpty() ? "Nada ainda." : r);
+    }
+
+    private void colarLink() {
+        android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+        String t = null;
+        if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+            CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            t = c == null ? null : c.toString();
+        }
+        if (Config.salvarLink(this, t)) {
+            Registro.add(this, "Ligada à Helena (" + Config.base(this).replace("https://", "") + ")");
+            Toast.makeText(this, "Pronto! Helena ligada.", Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(this, "Não achei o link da Helena copiado. Copie o link que começa com https:// e termina com /helena?k=…", Toast.LENGTH_LONG).show();
+        }
+        atualizar();
     }
 
     private boolean ok(String p) {

@@ -8,60 +8,69 @@ import android.bluetooth.BluetoothHeadset;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
+import android.media.MediaPlayer;
 import android.media.MediaRecorder;
+import android.media.ToneGenerator;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.speech.RecognitionListener;
-import android.speech.RecognitionService;
 import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.util.Base64;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Tela de teste da Helena Connect.
- * 1) registra por qual caminho foi aberta (assistente, VOICE_COMMAND, Bluetooth mãos-livres...)
- * 2) abre o áudio do relógio pelo Bluetooth (microfone + alto-falante)
- * 3) ouve a fala em português e responde em voz, de preferência no relógio.
+ * Tela da Helena (fase 2).
+ * Acionada pelo relógio/assistente: abre o áudio do relógio pelo Bluetooth, grava até você parar de falar,
+ * manda o áudio para a Helena do worker (transcreve, consulta o app e responde) e toca a resposta
+ * com a voz da Helena no alto-falante do relógio.
  */
 public class AssistActivity extends Activity {
 
     static final String EXTRA_ORIGEM = "helena_origem";
-    private static final int PEDIDO_PERMISSAO = 7;
+    private static final int PEDIDO_PERMISSAO = 7, TAXA = 16000;
 
     private final Handler h = new Handler(Looper.getMainLooper());
-    private TextView tStatus, tOuvi, tLog;
+    private TextView tStatus, tOuvi, tResposta, tLog;
     private AudioManager am;
     private TextToSpeech tts;
     private boolean ttsOk;
-    private SpeechRecognizer rec;
     private BluetoothHeadset headset;
     private BluetoothDevice relogio;
-    private boolean scoLigado, receptorLigado, ocupado, escutando;
-    private List<ComponentName> reconhecedores;
+    private boolean scoLigado, receptorLigado, ocupado;
     private Runnable aguardandoSco;
+    private MediaPlayer player;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -77,12 +86,15 @@ public class AssistActivity extends Activity {
 
         LinearLayout col = Ui.coluna(this);
         col.addView(Ui.texto(this, "Helena", 30, Ui.TEXTO, true));
-        col.addView(Ui.texto(this, "Helena Connect · teste de compatibilidade", 13, Ui.CINZA, false));
+        col.addView(Ui.texto(this, "HR Mármores e Granitos", 13, Ui.CINZA, false));
         tStatus = Ui.texto(this, "Preparando…", 20, Ui.OURO, true);
         col.addView(tStatus);
-        tOuvi = Ui.texto(this, "", 22, Ui.TEXTO, false);
+        tOuvi = Ui.texto(this, "", 17, Ui.CINZA, false);
         col.addView(tOuvi);
-        col.addView(Ui.botao(this, "🎤  Falar de novo", true, v -> iniciar()));
+        tResposta = Ui.texto(this, "", 20, Ui.TEXTO, false);
+        tResposta.setTextIsSelectable(true);
+        col.addView(tResposta);
+        col.addView(Ui.botao(this, "🎤  Falar com a Helena", true, v -> iniciar()));
         col.addView(Ui.botao(this, "Teste do microfone (grava 3 s e repete)", false, v -> testeEco()));
         col.addView(Ui.texto(this, "O que aconteceu:", 14, Ui.CINZA, true));
         tLog = Ui.texto(this, "", 13, Ui.CINZA, false);
@@ -97,7 +109,6 @@ public class AssistActivity extends Activity {
         tts = new TextToSpeech(this, st -> {
             ttsOk = st == TextToSpeech.SUCCESS;
             if (ttsOk) tts.setLanguage(new Locale("pt", "BR"));
-            else linha("Voz do celular (TTS) indisponível");
         });
 
         registrarOrigem(getIntent());
@@ -119,12 +130,6 @@ public class AssistActivity extends Activity {
         String origem = descreverOrigem(i);
         linha("Aberta por: " + origem);
         Registro.add(this, "Tela aberta por: " + origem);
-        Bundle ex = i.getExtras();
-        if (ex != null && !ex.isEmpty()) {
-            StringBuilder s = new StringBuilder();
-            for (String k : ex.keySet()) if (!EXTRA_ORIGEM.equals(k)) s.append(k).append(' ');
-            if (s.length() > 0) linha("Extras: " + s.toString().trim());
-        }
     }
 
     private static String descreverOrigem(Intent i) {
@@ -133,9 +138,9 @@ public class AssistActivity extends Activity {
         if (a == null) return "toque no app";
         switch (a) {
             case Intent.ACTION_ASSIST: return "botão de assistente (ASSIST)";
-            case Intent.ACTION_VOICE_COMMAND: return "comando de voz (VOICE_COMMAND) — típico do Bluetooth";
-            case RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE: return "mãos-livres (VOICE_SEARCH_HANDS_FREE) — fone/relógio Bluetooth";
-            case Intent.ACTION_SEARCH_LONG_PRESS: return "toque longo de busca (SEARCH_LONG_PRESS)";
+            case Intent.ACTION_VOICE_COMMAND: return "comando de voz (VOICE_COMMAND) — Bluetooth";
+            case RecognizerIntent.ACTION_VOICE_SEARCH_HANDS_FREE: return "mãos-livres — fone/relógio Bluetooth";
+            case Intent.ACTION_SEARCH_LONG_PRESS: return "toque longo de busca";
             case Intent.ACTION_MAIN: return "teste manual pelo app";
             default: return a;
         }
@@ -171,13 +176,252 @@ public class AssistActivity extends Activity {
 
     private void iniciar() {
         if (ocupado) return;
+        if (!Config.ligada(this)) {
+            status("Falta ligar o app à Helena");
+            tResposta.setText("Abra o app Helena Connect e cole o link da Helena (passo 3).");
+            falarLocal("Abra o app Helena Connect e cole o link da Helena.");
+            return;
+        }
         ocupado = true;
+        pararPlayer();
         tOuvi.setText("");
+        tResposta.setText("");
         status("Conectando ao relógio…");
-        conectarRelogio(this::ouvir);
+        conectarRelogio(() -> new Thread(this::gravarEPerguntar).start());
     }
 
-    /** Abre o áudio de voz (SCO) do relógio/fone Bluetooth; se não der, segue com o microfone do celular. */
+    private void gravarEPerguntar() {
+        bip(ToneGenerator.TONE_PROP_BEEP);
+        status("Pode falar…");
+        short[] voz = gravarAtePararDeFalar();
+        if (voz == null || voz.length < TAXA / 3) {
+            linha("Não ouvi fala");
+            runOnUiThread(() -> { tResposta.setText("Não ouvi nada. Aperte de novo e fale."); falarLocal("Não ouvi nada."); });
+            return;
+        }
+        bip(ToneGenerator.TONE_PROP_ACK);
+        status("Pensando…");
+        try {
+            JSONObject r = enviar(wav(voz));
+            String erro = r.optString("erro", "");
+            if (!erro.isEmpty()) {
+                linha("Helena: " + erro);
+                Registro.add(this, "Erro da Helena: " + erro);
+                runOnUiThread(() -> { tResposta.setText(erro); falarLocal(erro); });
+                return;
+            }
+            final String ouvi = r.optString("ouvi", "");
+            JSONArray rs = r.optJSONArray("respostas");
+            StringBuilder t = new StringBuilder();
+            for (int i = 0; rs != null && i < rs.length(); i++) t.append(i == 0 ? "" : "\n\n").append(rs.optString(i));
+            final String texto = t.toString().replace("*", "");
+            Registro.add(this, "Pergunta: " + ouvi);
+            runOnUiThread(() -> {
+                tOuvi.setText(ouvi.isEmpty() ? "" : "Você: “" + ouvi + "”");
+                tResposta.setText(texto.isEmpty() ? "(sem resposta)" : texto);
+            });
+            String audio = r.optString("audio", "");
+            if (!audio.isEmpty()) tocar(Base64.decode(audio, Base64.DEFAULT), r.optString("mime", "audio/ogg"));
+            else {
+                String fala = r.optString("fala", texto);
+                runOnUiThread(() -> falarLocal(fala.length() > 600 ? fala.substring(0, 600) : fala));
+            }
+        } catch (Exception e) {
+            final String m = e.getMessage() == null ? e.toString() : e.getMessage();
+            linha("Falha ao falar com a Helena: " + m);
+            Registro.add(this, "Falha de conexão: " + m);
+            runOnUiThread(() -> { tResposta.setText("Sem conexão com a Helena agora."); falarLocal("Estou sem conexão agora."); });
+        }
+    }
+
+    /** Grava do relógio (ou celular) até a pessoa parar de falar: espera até 7 s começar, para após 1,3 s de silêncio, máximo 20 s. */
+    private short[] gravarAtePararDeFalar() {
+        AudioRecord ar = null;
+        try {
+            ar = abrirGravador();
+            ar.startRecording();
+            final int quadro = TAXA / 50; // 20 ms
+            short[] buf = new short[quadro];
+            ByteArrayOutputStream tudo = new ByteArrayOutputStream();
+            double ruido = 0;
+            int n = 0, quadrosFala = 0, silencio = 0;
+            boolean falando = false;
+            long ini = System.currentTimeMillis();
+            while (true) {
+                int lidos = ar.read(buf, 0, quadro);
+                if (lidos <= 0) break;
+                double soma = 0;
+                for (int i = 0; i < lidos; i++) soma += (double) buf[i] * buf[i];
+                double rms = Math.sqrt(soma / lidos);
+                n++;
+                if (n <= 15) { ruido += rms / 15; continue; } // primeiros 300 ms: mede o ruído
+                double limiar = Math.max(ruido * 2.2, 60);
+                long dt = System.currentTimeMillis() - ini;
+                if (!falando) {
+                    if (rms > limiar) { if (++quadrosFala >= 3) falando = true; } else quadrosFala = 0;
+                    if (dt > 7000 && !falando) break;
+                }
+                if (falando || quadrosFala > 0) escrever(tudo, buf, lidos);
+                if (falando) {
+                    silencio = rms > limiar ? 0 : silencio + 1;
+                    if (silencio >= 65 || dt > 20000) break;
+                }
+            }
+            ar.stop();
+            if (!falando) return null;
+            byte[] bs = tudo.toByteArray();
+            short[] s = new short[bs.length / 2];
+            ByteBuffer.wrap(bs).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(s);
+            normalizar(s);
+            linha("Gravei " + String.format(Locale.US, "%.1f", s.length / (float) TAXA) + " s " + (scoLigado ? "do relógio" : "do celular"));
+            return s;
+        } catch (SecurityException | IllegalStateException e) {
+            linha("Gravação falhou: " + e.getMessage());
+            return null;
+        } finally {
+            if (ar != null) ar.release();
+        }
+    }
+
+    private AudioRecord abrirGravador() {
+        int min = AudioRecord.getMinBufferSize(TAXA, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        int fonte = scoLigado ? MediaRecorder.AudioSource.VOICE_COMMUNICATION : MediaRecorder.AudioSource.MIC;
+        AudioRecord ar = new AudioRecord(fonte, TAXA, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, TAXA));
+        if (scoLigado) {
+            for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS))
+                if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { ar.setPreferredDevice(d); break; }
+        }
+        return ar;
+    }
+
+    private static void escrever(ByteArrayOutputStream o, short[] b, int n) {
+        ByteBuffer bb = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = 0; i < n; i++) bb.putShort(b[i]);
+        o.write(bb.array(), 0, n * 2);
+    }
+
+    /** O microfone do relógio chega baixo: sobe o volume até ~90% sem estourar (máx. 25×). */
+    private static void normalizar(short[] s) {
+        int pico = 1;
+        for (short v : s) pico = Math.max(pico, Math.abs((int) v));
+        float g = Math.min(25f, 29500f / pico);
+        if (g <= 1.05f) return;
+        for (int i = 0; i < s.length; i++) s[i] = (short) Math.max(-32768, Math.min(32767, Math.round(s[i] * g)));
+    }
+
+    private static byte[] wav(short[] s) {
+        int dados = s.length * 2;
+        ByteBuffer b = ByteBuffer.allocate(44 + dados).order(ByteOrder.LITTLE_ENDIAN);
+        b.put("RIFF".getBytes()).putInt(36 + dados).put("WAVE".getBytes());
+        b.put("fmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) 1)
+                .putInt(TAXA).putInt(TAXA * 2).putShort((short) 2).putShort((short) 16);
+        b.put("data".getBytes()).putInt(dados);
+        for (short v : s) b.putShort(v);
+        return b.array();
+    }
+
+    private JSONObject enviar(byte[] corpo) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(Config.api(this)).openConnection();
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(90000);
+        con.setDoOutput(true);
+        con.setRequestMethod("POST");
+        con.setRequestProperty("Content-Type", "audio/wav");
+        con.setRequestProperty("User-Agent", "HelenaConnect");
+        con.setFixedLengthStreamingMode(corpo.length);
+        try (OutputStream o = con.getOutputStream()) { o.write(corpo); }
+        int st = con.getResponseCode();
+        InputStream in = st >= 400 ? con.getErrorStream() : con.getInputStream();
+        ByteArrayOutputStream r = new ByteArrayOutputStream();
+        if (in != null) {
+            byte[] b = new byte[16384];
+            int n;
+            while ((n = in.read(b)) > 0) r.write(b, 0, n);
+            in.close();
+        }
+        con.disconnect();
+        String txt = r.toString("UTF-8");
+        try { return new JSONObject(txt); }
+        catch (Exception e) { return new JSONObject().put("erro", "Resposta estranha do servidor (HTTP " + st + ")"); }
+    }
+
+    // ---------- tocar a resposta no relógio ----------
+
+    private void tocar(byte[] audio, String mime) {
+        try {
+            File f = new File(getCacheDir(), mime.contains("mpeg") || mime.contains("mp3") ? "resposta.mp3" : "resposta.ogg");
+            try (FileOutputStream o = new FileOutputStream(f)) { o.write(audio); }
+            runOnUiThread(() -> {
+                try {
+                    pararPlayer();
+                    status("Falando…");
+                    player = new MediaPlayer();
+                    player.setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(scoLigado ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                    player.setDataSource(f.getAbsolutePath());
+                    player.prepare();
+                    AudioDeviceInfo sco = saidaSco();
+                    if (sco != null && Build.VERSION.SDK_INT >= 28) player.setPreferredDevice(sco);
+                    linha("Respondendo " + (sco != null ? "no relógio" : "no celular") + " com a voz da Helena");
+                    player.setOnCompletionListener(mp -> fim());
+                    player.setOnErrorListener((mp, w, x) -> { fim(); return true; });
+                    player.start();
+                } catch (Exception e) {
+                    linha("Não consegui tocar a voz: " + e.getMessage());
+                    falarLocal(tResposta.getText().toString());
+                }
+            });
+        } catch (Exception e) {
+            linha("Não consegui salvar a voz: " + e.getMessage());
+            runOnUiThread(() -> falarLocal(tResposta.getText().toString()));
+        }
+    }
+
+    private AudioDeviceInfo saidaSco() {
+        if (!scoLigado) return null;
+        for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
+            if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return d;
+        return null;
+    }
+
+    /** Voz do próprio celular — só para avisos quando a Helena não manda áudio. */
+    private void falarLocal(String s) {
+        if (!ttsOk || s == null || s.isEmpty()) { fim(); return; }
+        status("Falando…");
+        tts.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(scoLigado ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_ASSISTANT)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String id) {}
+            @Override public void onDone(String id) { runOnUiThread(() -> fim()); }
+            @Override public void onError(String id) { runOnUiThread(() -> fim()); }
+        });
+        tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "r" + System.currentTimeMillis());
+    }
+
+    private void bip(int tom) {
+        try {
+            ToneGenerator tg = new ToneGenerator(scoLigado ? AudioManager.STREAM_VOICE_CALL : AudioManager.STREAM_MUSIC, 70);
+            tg.startTone(tom, 150);
+            Thread.sleep(200);
+            tg.release();
+        } catch (Exception ignored) {}
+    }
+
+    private void pararPlayer() {
+        if (player != null) { try { player.stop(); } catch (RuntimeException ignored) {} player.release(); player = null; }
+    }
+
+    private void fim() {
+        ocupado = false;
+        status("Pronta. Aperte o relógio ou toque em 🎤.");
+        soltarAudio();
+    }
+
+    // ---------- Bluetooth do relógio ----------
+
+    /** Abre o áudio de voz (SCO) do relógio; se não der, segue com o microfone do celular. */
     private void conectarRelogio(Runnable depois) {
         Runnable umaVez = new Runnable() {
             boolean feito;
@@ -185,8 +429,8 @@ public class AssistActivity extends Activity {
         };
         BluetoothManager bm = getSystemService(BluetoothManager.class);
         BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
-        if (ad == null || !ad.isEnabled()) { linha("Bluetooth desligado — usando o microfone do celular"); umaVez.run(); return; }
-        if (!podeBluetooth()) { linha("Sem permissão de Bluetooth — usando o microfone do celular"); umaVez.run(); return; }
+        if (ad == null || !ad.isEnabled()) { linha("Bluetooth desligado — microfone do celular"); umaVez.run(); return; }
+        if (!podeBluetooth()) { linha("Sem permissão de Bluetooth — microfone do celular"); umaVez.run(); return; }
         if (headset != null) { pedirSco(umaVez); return; }
         ad.getProfileProxy(this, new BluetoothProfile.ServiceListener() {
             @Override public void onServiceConnected(int perfil, BluetoothProfile proxy) {
@@ -195,21 +439,19 @@ public class AssistActivity extends Activity {
             }
             @Override public void onServiceDisconnected(int perfil) { headset = null; }
         }, BluetoothProfile.HEADSET);
-        h.postDelayed(() -> { if (headset == null) { linha("Perfil de fone Bluetooth não respondeu"); umaVez.run(); } }, 2500);
+        h.postDelayed(() -> { if (headset == null) { linha("Bluetooth não respondeu"); umaVez.run(); } }, 2500);
     }
 
     private void pedirSco(Runnable depois) {
         List<BluetoothDevice> ds;
         try { ds = headset.getConnectedDevices(); } catch (SecurityException e) { ds = new ArrayList<>(); }
-        if (ds.isEmpty()) { linha("Nenhum relógio/fone conectado como chamada (HFP) — microfone do celular"); depois.run(); return; }
+        if (ds.isEmpty()) { linha("Relógio não conectado como fone — microfone do celular"); depois.run(); return; }
         relogio = ds.get(0);
-        linha("Dispositivo de voz: " + nome(relogio));
         try {
             if (headset.isAudioConnected(relogio)) {
                 scoLigado = true;
-                linha("Áudio do relógio já estava aberto");
                 rotearComunicacao();
-                depois.run();
+                h.postDelayed(depois, 400);
                 return;
             }
         } catch (SecurityException ignored) {}
@@ -222,14 +464,13 @@ public class AssistActivity extends Activity {
         aguardandoSco = depois;
         boolean ok = false;
         try { ok = headset.startVoiceRecognition(relogio); } catch (SecurityException e) { linha("Bluetooth negou: " + e.getMessage()); }
-        linha("Abrir áudio de voz do relógio: " + (ok ? "pedido aceito" : "recusado, tentando modo chamada"));
         if (!ok) {
             am.setMode(AudioManager.MODE_IN_COMMUNICATION);
             am.startBluetoothSco();
         }
         h.postDelayed(() -> {
             if (aguardandoSco != null) {
-                linha("Áudio do relógio não abriu em 4 s — usando o microfone do celular");
+                linha("Áudio do relógio não abriu — microfone do celular");
                 Runnable r = aguardandoSco; aguardandoSco = null; r.run();
             }
         }, 4000);
@@ -240,12 +481,10 @@ public class AssistActivity extends Activity {
             int st = i.getIntExtra(BluetoothProfile.EXTRA_STATE, -1);
             if (st == BluetoothHeadset.STATE_AUDIO_CONNECTED) {
                 scoLigado = true;
-                linha("✅ Áudio do relógio conectado (microfone e alto-falante)");
-                Registro.add(AssistActivity.this, "Áudio do relógio conectado");
+                linha("✅ Relógio conectado (" + nome(relogio) + ")");
                 rotearComunicacao();
                 if (aguardandoSco != null) { Runnable r = aguardandoSco; aguardandoSco = null; h.postDelayed(r, 900); }
             } else if (st == BluetoothHeadset.STATE_AUDIO_DISCONNECTED) {
-                if (scoLigado) linha("Áudio do relógio fechado");
                 scoLigado = false;
             }
         }
@@ -262,139 +501,9 @@ public class AssistActivity extends Activity {
     }
 
     private String nome(BluetoothDevice d) {
+        if (d == null) return "Bluetooth";
         try { String n = d.getName(); return n == null ? d.getAddress() : n; }
         catch (SecurityException e) { return "Bluetooth"; }
-    }
-
-    // ---------- reconhecimento de voz ----------
-
-    /** Reconhecedores de voz do celular, do mais confiável ao menos (o app Google primeiro). */
-    private List<ComponentName> listarReconhecedores() {
-        List<ResolveInfo> l = getPackageManager().queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0);
-        String[] ordem = {"com.google.android.googlequicksearchbox", "com.google.android.tts", "com.google.android.as"};
-        List<ComponentName> todos = new ArrayList<>(), saida = new ArrayList<>();
-        for (ResolveInfo r : l) {
-            if (r.serviceInfo == null || getPackageName().equals(r.serviceInfo.packageName)) continue;
-            todos.add(new ComponentName(r.serviceInfo.packageName, r.serviceInfo.name));
-        }
-        for (String pk : ordem) for (ComponentName c : todos) if (c.getPackageName().equals(pk)) saida.add(c);
-        for (ComponentName c : todos) if (!saida.contains(c)) saida.add(c);
-        StringBuilder s = new StringBuilder();
-        for (ComponentName c : saida) s.append(s.length() == 0 ? "" : ", ").append(c.getPackageName());
-        linha("Reconhecedores no celular: " + (s.length() == 0 ? "nenhum" : s));
-        return saida;
-    }
-
-    private void ouvir() { ouvir(0); }
-
-    private void ouvir(final int indice) {
-        runOnUiThread(() -> {
-            if (indice == 0 || reconhecedores == null) reconhecedores = listarReconhecedores();
-            if (indice >= reconhecedores.size()) {
-                linha("Nenhum reconhecedor conseguiu ouvir (instale/atualize o app Google)");
-                falar("Não consegui usar o reconhecedor de voz do celular.");
-                return;
-            }
-            ComponentName c = reconhecedores.get(indice);
-            linha("Usando reconhecedor: " + c.getPackageName());
-            if (rec != null) rec.destroy();
-            rec = SpeechRecognizer.createSpeechRecognizer(this, c);
-            rec.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle p) { status("Pode falar…"); }
-                @Override public void onBeginningOfSpeech() { status("Ouvindo…"); }
-                @Override public void onRmsChanged(float v) {}
-                @Override public void onBufferReceived(byte[] b) {}
-                @Override public void onEndOfSpeech() { status("Entendendo…"); }
-                @Override public void onError(int e) {
-                    if (!escutando) return;
-                    escutando = false;
-                    String t = erroTexto(e);
-                    boolean trocar = e == SpeechRecognizer.ERROR_CLIENT || e == SpeechRecognizer.ERROR_SERVER
-                            || e == 11 || e == 12 || e == 13 || e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS;
-                    if (trocar && indice + 1 < reconhecedores.size()) {
-                        linha("Reconhecedor falhou (" + t + "), tentando o próximo");
-                        ouvir(indice + 1);
-                        return;
-                    }
-                    linha("Reconhecimento falhou: " + t);
-                    Registro.add(AssistActivity.this, "Erro ao ouvir: " + t);
-                    falar("Não consegui entender. Toque em falar de novo.");
-                }
-                @Override public void onResults(Bundle b) {
-                    if (!escutando) return;
-                    escutando = false;
-                    ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    String t = r != null && !r.isEmpty() ? r.get(0) : "";
-                    tOuvi.setText(t.isEmpty() ? "" : "“" + t + "”");
-                    Registro.add(AssistActivity.this, "Ouviu: " + t + (scoLigado ? " (mic do relógio)" : " (mic do celular)"));
-                    responder(t);
-                }
-                @Override public void onPartialResults(Bundle b) {
-                    ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (r != null && !r.isEmpty()) tOuvi.setText(r.get(0) + "…");
-                }
-                @Override public void onEvent(int t, Bundle p) {}
-            });
-            Intent ri = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            ri.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            ri.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
-            ri.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            ri.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
-            status("Ouvindo…");
-            escutando = true;
-            rec.startListening(ri);
-        });
-    }
-
-    private static String erroTexto(int e) {
-        switch (e) {
-            case SpeechRecognizer.ERROR_NO_MATCH: return "não entendi as palavras";
-            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "ninguém falou";
-            case SpeechRecognizer.ERROR_AUDIO: return "erro no áudio do microfone";
-            case SpeechRecognizer.ERROR_NETWORK: case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "sem internet";
-            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "sem permissão";
-            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "reconhecedor ocupado";
-            case SpeechRecognizer.ERROR_CLIENT: return "erro do cliente";
-            case SpeechRecognizer.ERROR_SERVER: return "erro do serviço";
-            case 11: return "serviço de voz desconectou (11)";
-            case 12: return "português não suportado neste reconhecedor (12)";
-            case 13: return "pacote de português não baixado (13)";
-            default: return "código " + e;
-        }
-    }
-
-    // ---------- resposta (será trocada pela inteligência da Helena) ----------
-
-    private void responder(String t) {
-        String r = t.isEmpty()
-                ? "Não ouvi nada. Toque em falar de novo."
-                : "Ouvi você dizer: " + t + ". A Helena Connect está funcionando.";
-        falar(r);
-    }
-
-    private void falar(String s) {
-        escutando = false;
-        if (rec != null) { try { rec.cancel(); } catch (RuntimeException ignored) {} }
-        status("Falando…");
-        if (!ttsOk) { linha("Sem voz (TTS) para responder"); fim(); return; }
-        AudioAttributes aa = new AudioAttributes.Builder()
-                .setUsage(scoLigado ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_ASSISTANT)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build();
-        tts.setAudioAttributes(aa);
-        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) {}
-            @Override public void onDone(String id) { runOnUiThread(() -> fim()); }
-            @Override public void onError(String id) { runOnUiThread(() -> fim()); }
-        });
-        linha("Respondendo " + (scoLigado ? "no alto-falante do relógio" : "no celular"));
-        tts.speak(s, TextToSpeech.QUEUE_FLUSH, null, "r" + System.currentTimeMillis());
-    }
-
-    private void fim() {
-        ocupado = false;
-        status("Pronta. Toque em 🎤 para falar de novo.");
-        soltarAudio();
     }
 
     private void soltarAudio() {
@@ -408,7 +517,7 @@ public class AssistActivity extends Activity {
         scoLigado = false;
     }
 
-    // ---------- teste de eco (prova que o microfone do relógio capta) ----------
+    // ---------- teste de eco ----------
 
     private void testeEco() {
         if (ocupado) return;
@@ -419,22 +528,15 @@ public class AssistActivity extends Activity {
     }
 
     private void gravarEco() {
-        final int taxa = 16000, seg = 3;
-        short[] dados = new short[taxa * seg];
+        short[] dados = new short[TAXA * 3];
         int pico = 0, lidos = 0;
+        String mic = "?";
         try {
-            int min = AudioRecord.getMinBufferSize(taxa, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            int fonte = scoLigado ? MediaRecorder.AudioSource.VOICE_COMMUNICATION : MediaRecorder.AudioSource.MIC;
-            AudioRecord ar = new AudioRecord(fonte, taxa, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, taxa));
-            if (scoLigado) {
-                for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS))
-                    if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) { ar.setPreferredDevice(d); break; }
-            }
-            runOnUiThread(() -> status("Fale agora (3 s)…"));
+            AudioRecord ar = abrirGravador();
+            status("Fale agora (3 s)…");
             ar.startRecording();
             AudioDeviceInfo rota = ar.getRoutedDevice();
-            final String mic = rota == null ? "desconhecido" : (rota.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ? "Bluetooth do relógio" : "tipo " + rota.getType() + " (" + rota.getProductName() + ")");
-            runOnUiThread(() -> linha("Microfone em uso: " + mic));
+            mic = rota == null ? "desconhecido" : (rota.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ? "Bluetooth do relógio" : "celular");
             while (lidos < dados.length) {
                 int n = ar.read(dados, lidos, Math.min(1024, dados.length - lidos));
                 if (n <= 0) break;
@@ -444,37 +546,32 @@ public class AssistActivity extends Activity {
             ar.release();
             for (int i = 0; i < lidos; i++) pico = Math.max(pico, Math.abs((int) dados[i]));
         } catch (SecurityException | IllegalStateException e) {
-            final String m = e.getMessage();
-            runOnUiThread(() -> { linha("Gravação falhou: " + m); fim(); });
+            linha("Gravação falhou: " + e.getMessage());
+            runOnUiThread(this::fim);
             return;
         }
-        final int pct = Math.round(pico * 100f / 32767f);
-        if (pico > 0 && pico < 16000) {
-            float g = Math.min(10f, 16000f / pico);
-            for (int i = 0; i < lidos; i++) dados[i] = (short) Math.max(-32768, Math.min(32767, Math.round(dados[i] * g)));
-        }
-        final boolean doRelogio = scoLigado;
-        runOnUiThread(() -> {
-            linha("Gravei " + (doRelogio ? "do relógio" : "do celular") + ". Volume máximo: " + pct + "%" + (pct < 3 ? " (quase silêncio)" : ""));
-            Registro.add(this, "Teste de microfone " + (doRelogio ? "do relógio" : "do celular") + ": " + pct + "%");
-            status("Repetindo o que gravei…");
-        });
+        linha("Microfone: " + mic + " · volume máximo " + Math.round(pico * 100f / 32767f) + "% (o app amplia)");
+        short[] s = new short[lidos];
+        System.arraycopy(dados, 0, s, 0, lidos);
+        normalizar(s);
+        status("Repetindo…");
         try {
             AudioAttributes aa = new AudioAttributes.Builder()
-                    .setUsage(doRelogio ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_MEDIA)
+                    .setUsage(scoLigado ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
-            AudioFormat af = new AudioFormat.Builder().setSampleRate(taxa)
+            AudioFormat af = new AudioFormat.Builder().setSampleRate(TAXA)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
             AudioTrack at = new AudioTrack.Builder().setAudioAttributes(aa).setAudioFormat(af)
                     .setBufferSizeInBytes(Math.max(lidos * 2, 4096)).setTransferMode(AudioTrack.MODE_STATIC).build();
-            at.write(dados, 0, lidos);
+            at.write(s, 0, lidos);
+            AudioDeviceInfo sco = saidaSco();
+            if (sco != null) at.setPreferredDevice(sco);
             at.play();
-            Thread.sleep(lidos * 1000L / taxa + 300);
+            Thread.sleep(lidos * 1000L / TAXA + 300);
             at.stop();
             at.release();
         } catch (Exception e) {
-            final String m = e.getMessage();
-            runOnUiThread(() -> linha("Não consegui tocar: " + m));
+            linha("Não consegui tocar: " + e.getMessage());
         }
         runOnUiThread(this::fim);
     }
@@ -493,7 +590,7 @@ public class AssistActivity extends Activity {
     @Override
     protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
-        if (rec != null) rec.destroy();
+        pararPlayer();
         if (tts != null) tts.shutdown();
         if (receptorLigado) { try { unregisterReceiver(scoRx); } catch (RuntimeException ignored) {} }
         soltarAudio();
