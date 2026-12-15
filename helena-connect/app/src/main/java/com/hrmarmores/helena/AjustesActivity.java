@@ -166,8 +166,40 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
                 Config.vozLigada(this), (s, v) -> Config.vozLigada(this, v)));
         conteudo.addView(c5);
 
-        // ---- 6. Atualizações
-        LinearLayout c6 = Ui.cartao(this, "6. Atualizações");
+        // ---- Ações no celular
+        LinearLayout ca = Ui.cartao(this, "6. Ações no celular");
+        ca.addView(Ui.interruptor(this, "Comandos do celular", "Ligar, mapa, alarme, timer, lanterna, abrir apps, volume, horas — resolvidos na hora, sem ir à Helena.",
+                Config.comandosLocais(this), (sw, v) -> Config.comandosLocais(this, v)));
+        boolean contatos = tem(Manifest.permission.READ_CONTACTS);
+        ca.addView(Ui.checagem(this, contatos, "Contatos", "Para \"liga pro Hugo\" achar o número na sua agenda.",
+                contatos ? null : "Permitir contatos", v -> requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, 3)));
+        boolean telefone = tem(Manifest.permission.CALL_PHONE);
+        ca.addView(Ui.interruptor(this, "Ligar direto", "Liga sem abrir o discador para confirmar.",
+                Config.ligarDireto(this), (sw, v) -> {
+                    Config.ligarDireto(this, v);
+                    if (v && !tem(Manifest.permission.CALL_PHONE)) requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, 4);
+                }));
+        if (Config.ligarDireto(this) && !telefone)
+            ca.addView(Ui.checagem(this, false, "Permissão de ligar", "Sem ela, o celular abre o discador.", "Permitir ligações",
+                    v -> requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, 4)));
+        conteudo.addView(ca);
+
+        // ---- O que a Helena faz
+        LinearLayout cj = Ui.cartao(this, "O que dá para pedir");
+        cj.addView(Ui.texto(this, "Para a Helena (sistema da HR):", 14, Ui.TEXTO, true));
+        cj.addView(Ui.texto(this, "• Orçamentos: \"quanto tá uma soleira de 1,20 por 13 no preto São Gabriel?\"\n"
+                + "• Finanças: \"quanto entrou hoje?\", \"quem me deve?\", \"gastei 110 em tubo de ferro\"\n"
+                + "• Agenda e produção: \"agenda de amanhã\", \"pedidos em produção\"\n"
+                + "• Equipe: \"o Hugo pediu pra faltar hoje, desconta dos extras\"\n"
+                + "• Tudo o que você já pede para ela no WhatsApp.", 13, Ui.CINZA, false));
+        cj.addView(Ui.texto(this, "No próprio celular:", 14, Ui.TEXTO, true));
+        cj.addView(Ui.texto(this, ComandosLocais.AJUDA, 13, Ui.CINZA, false));
+        cj.addView(Ui.texto(this, "Atalhos: segure o ícone da Helena na tela inicial, ou adicione o bloco \"Helena\" nos atalhos rápidos (puxando a barra de cima → editar). "
+                + "Para compartilhar um texto com a Helena, use Compartilhar → Helena em qualquer app.", 13, Ui.CINZA, false));
+        conteudo.addView(cj);
+
+        // ---- 7. Atualizações
+        LinearLayout c6 = Ui.cartao(this, "7. Atualizações");
         c6.addView(Ui.texto(this, "Versão instalada: " + Atualizador.nomeVersao(this), 15, Ui.TEXTO, true));
         boolean podeInstalar = getPackageManager().canRequestPackageInstalls();
         if (!podeInstalar) pendencias++;
@@ -181,7 +213,7 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
         conteudo.addView(c6);
 
         // ---- 7. Conversa e registro
-        LinearLayout c7 = Ui.cartao(this, "7. Conversa e diagnóstico");
+        LinearLayout c7 = Ui.cartao(this, "8. Conversa e diagnóstico");
         c7.addView(Ui.botao(this, "Apagar a conversa deste celular", false, v -> { Conversa.limpar(this); toast("Conversa apagada"); }));
         c7.addView(Ui.botao(this, "Copiar registro (para mandar ao suporte)", false, v -> copiar(Registro.ler(this))));
         c7.addView(Ui.botao(this, "Limpar registro", false, v -> { Registro.limpar(this); construir(); }));

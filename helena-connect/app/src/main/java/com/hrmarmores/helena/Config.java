@@ -54,5 +54,35 @@ final class Config {
     static boolean autoAtualizar(Context c) { return p(c).getBoolean("autoAtt", true); }
     static void autoAtualizar(Context c, boolean v) { p(c).edit().putBoolean("autoAtt", v).apply(); }
 
+    /** Comandos do próprio celular (ligar, mapa, alarme, timer, lanterna, abrir apps…). */
+    static boolean comandosLocais(Context c) { return p(c).getBoolean("locais", true); }
+    static void comandosLocais(Context c, boolean v) { p(c).edit().putBoolean("locais", v).apply(); }
+
+    /** Ligar direto, sem abrir o discador para confirmar. */
+    static boolean ligarDireto(Context c) { return p(c).getBoolean("ligarDireto", false); }
+    static void ligarDireto(Context c, boolean v) { p(c).edit().putBoolean("ligarDireto", v).apply(); }
+
+    // ---------- atalhos da tela (editáveis) ----------
+
+    static final String[] ATALHOS_PADRAO = {
+            "Resumo do dia", "Quanto entrou hoje?", "Quem me deve?", "Agenda de hoje", "Agenda de amanhã",
+            "Pedidos em produção", "Gastos da semana", "Orçamentos parados"
+    };
+
+    static java.util.List<String> atalhos(Context c) {
+        java.util.List<String> l = new java.util.ArrayList<>();
+        String salvo = p(c).getString("atalhos", null);
+        if (salvo == null) { java.util.Collections.addAll(l, ATALHOS_PADRAO); return l; }
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(salvo);
+            for (int i = 0; i < a.length(); i++) l.add(a.getString(i));
+        } catch (Exception e) { java.util.Collections.addAll(l, ATALHOS_PADRAO); }
+        return l;
+    }
+
+    static void atalhos(Context c, java.util.List<String> l) {
+        p(c).edit().putString("atalhos", new org.json.JSONArray(l).toString()).apply();
+    }
+
     private Config() {}
 }

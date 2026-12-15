@@ -1,6 +1,8 @@
-Helena virou um app de verdade:
-• Conversa com histórico, por voz ou digitando, com atalhos (resumo do dia, quem me deve, agenda…)
-• Botão de voz do relógio abre a Helena já ouvindo; ela responde com a própria voz no relógio
-• Continua a conversa sem apertar de novo ("mais uma", "pode confirmar")
-• Ajustes com checagem de tudo: ligação com a Helena, assistente, permissões, bateria, Xiaomi, relógio
-• Atualização pelo instalador do Android (funciona no Xiaomi/POCO) e aviso por notificação
+Helena mais livre:
+• Comandos do celular pela voz: "liga pro Hugo", "como chego na rua tal", "me acorda às 6", "timer de 10 minutos", "liga a lanterna", "abre o WhatsApp", "aumenta o volume", "que horas são", "obrigado" (encerra a conversa)
+• Botões nas respostas: ligar ou WhatsApp para o número que a Helena mandar, abrir PDF/link, ouvir de novo, copiar e compartilhar
+• Atalhos editáveis: toque em "＋ atalho" para criar; segure um atalho para apagar
+• Segure o ícone da Helena: Falar, Resumo do dia, Quem me deve
+• Bloco "Helena" nos atalhos rápidos da barra de cima
+• Compartilhar qualquer texto com a Helena (Compartilhar → Helena)
+• Ajustes: ações no celular (contatos, ligar direto) e lista do que dá para pedir

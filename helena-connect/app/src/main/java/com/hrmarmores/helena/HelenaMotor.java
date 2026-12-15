@@ -71,7 +71,7 @@ final class HelenaMotor {
     private boolean ttsOk;
     private BluetoothHeadset headset;
     private BluetoothDevice relogio;
-    private volatile boolean scoLigado, cancelado, turnoPorVoz;
+    private volatile boolean scoLigado, cancelado, turnoPorVoz, naoContinuar;
     private boolean receptorLigado;
     private Runnable aguardandoSco;
     private MediaPlayer player;
@@ -103,6 +103,7 @@ final class HelenaMotor {
         }
         cancelado = false;
         turnoPorVoz = true;
+        naoContinuar = false;
         pararPlayer();
         mudar(CONECTANDO, continuacao ? "Pode continuar…" : "Conectando ao relógio…");
         conectarRelogio(() -> new Thread(() -> turnoDeVoz(continuacao)).start());
@@ -121,13 +122,34 @@ final class HelenaMotor {
             return;
         }
         bip(ToneGenerator.TONE_PROP_ACK);
-        mudar(PENSANDO, "Pensando…");
+        mudar(PENSANDO, "Entendendo…");
         try {
-            JSONObject r = postar(wav(voz), "audio/wav");
-            tratarResposta(r, true);
+            JSONObject r = postar(wav(voz), "audio/wav", "&so=ouvir");
+            if (r.has("respostas") || !r.optString("erro", "").isEmpty()) { tratarResposta(r, true); return; } // worker antigo: já respondeu
+            String ouvi = r.optString("ouvi", "").trim();
+            if (ouvi.isEmpty()) { h.post(() -> o.aviso("Não entendi. Pode repetir?")); falarLocal("Não entendi. Pode repetir?"); return; }
+            h.post(() -> o.pergunta(ouvi));
+            if (executarLocal(ouvi, true)) return;
+            mudar(PENSANDO, "Pensando…");
+            JSONObject corpo = new JSONObject().put("texto", ouvi).put("voz", true);
+            tratarResposta(postar(corpo.toString().getBytes(StandardCharsets.UTF_8), "application/json", ""), true);
         } catch (Exception e) {
             falhaDeConexao(e);
         }
+    }
+
+    /** Comando do próprio celular (ligar, mapa, alarme…). Devolve true se resolveu aqui. */
+    private boolean executarLocal(String texto, boolean porVoz) {
+        ComandosLocais.Resultado l = ComandosLocais.tentar(a, texto);
+        if (l == null) return false;
+        Registro.add(a, "Comando do celular: " + texto);
+        naoContinuar = l.saiDoApp || l.encerra;
+        h.post(() -> {
+            o.resposta(l.fala);
+            if (l.acao != null) { try { l.acao.run(); } catch (RuntimeException e) { o.log("Ação falhou: " + e.getMessage()); } }
+        });
+        if (porVoz || Config.vozLigada(a)) falarLocal(l.fala); else encerrar();
+        return true;
     }
 
     // =====================================================================
@@ -140,12 +162,14 @@ final class HelenaMotor {
         if (ocupado()) parar();
         cancelado = false;
         turnoPorVoz = false;
+        naoContinuar = false;
         o.pergunta(texto.trim());
         mudar(PENSANDO, "Pensando…");
         new Thread(() -> {
+            if (executarLocal(texto.trim(), false)) return;
             try {
                 JSONObject corpo = new JSONObject().put("texto", texto.trim()).put("voz", Config.vozLigada(a));
-                JSONObject r = postar(corpo.toString().getBytes(StandardCharsets.UTF_8), "application/json");
+                JSONObject r = postar(corpo.toString().getBytes(StandardCharsets.UTF_8), "application/json", "");
                 tratarResposta(r, false);
             } catch (Exception e) {
                 falhaDeConexao(e);
@@ -167,7 +191,7 @@ final class HelenaMotor {
             return;
         }
         String ouvi = r.optString("ouvi", "");
-        if (porVoz && !ouvi.isEmpty()) h.post(() -> o.pergunta(ouvi));
+        if (porVoz && !ouvi.isEmpty()) h.post(() -> o.pergunta(ouvi)); // só vem preenchido no caminho antigo (áudio direto)
         JSONArray rs = r.optJSONArray("respostas");
         List<String> partes = new ArrayList<>();
         for (int i = 0; rs != null && i < rs.length(); i++) {
@@ -196,8 +220,8 @@ final class HelenaMotor {
         if (turnoPorVoz) falarLocal("Estou sem conexão agora."); else encerrar();
     }
 
-    private JSONObject postar(byte[] corpo, String tipo) throws Exception {
-        HttpURLConnection con = (HttpURLConnection) new URL(Config.api(a)).openConnection();
+    private JSONObject postar(byte[] corpo, String tipo, String extra) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(Config.api(a) + extra).openConnection();
         con.setConnectTimeout(15000);
         con.setReadTimeout(90000);
         con.setDoOutput(true);
@@ -357,6 +381,26 @@ final class HelenaMotor {
         }
     }
 
+    /** Toca de novo a última resposta falada (no celular). */
+    void repetirUltima() {
+        File f = new File(a.getCacheDir(), "resposta.ogg");
+        if (!f.exists()) f = new File(a.getCacheDir(), "resposta.mp3");
+        if (!f.exists() || ocupado()) return;
+        cancelado = false;
+        turnoPorVoz = false;
+        try {
+            pararPlayer();
+            mudar(FALANDO, "Repetindo…");
+            player = new MediaPlayer();
+            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            player.setDataSource(f.getAbsolutePath());
+            player.prepare();
+            player.setOnCompletionListener(mp -> { pararPlayer(); encerrar(); });
+            player.start();
+        } catch (Exception e) { pararPlayer(); encerrar(); }
+    }
+
     private AudioDeviceInfo saidaSco() {
         for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
             if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return d;
@@ -386,7 +430,7 @@ final class HelenaMotor {
     private void depoisDeFalar() {
         if (cancelado) return;
         pararPlayer();
-        if (turnoPorVoz && Config.continuarOuvindo(a)) h.postDelayed(() -> { if (!cancelado) ouvir(true); }, 250);
+        if (turnoPorVoz && !naoContinuar && Config.continuarOuvindo(a)) h.postDelayed(() -> { if (!cancelado) ouvir(true); }, 250);
         else encerrar();
     }
 
