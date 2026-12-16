@@ -89,12 +89,45 @@
   #ligOk{background:#c9a84c;color:#1a1408}
   #ligNao{background:transparent;color:#9a917e;border:1px solid #3a3226!important}
 </style>
-<script src="../app-desenho.js?v=589"></script>
+<script src="../app-desenho.js?v=590"></script>
 <script>
   (function(){
     var c=document.getElementById('carregando');
     try { abrirDesenho(); } catch(e){ c.innerHTML='<div style="font-family:Outfit;font-size:16px;color:#f08a8a;padding:20px;text-align:center">Não consegui abrir o Projeto 2D: '+e.message+'</div>'; return; }
     c.remove(); atualizarBotao();
+  })();
+</script>
+<script>
+  // v589: ATUALIZA SOZINHO. Confere no GitHub (sem cache) ao abrir, ao voltar para o app e a cada 2 min.
+  // Versão nova → recarrega logo ao abrir (antes de mexer) ou assim que o app sai da tela; nunca no meio do uso.
+  // Antes de recarregar guarda o projeto e depois reabre o mesmo projeto.
+  (function(){
+    var abriu=Date.now(), mexeu=0, pendente=false, indo=false, K='hr_des_reabrir';
+    ['pointerdown','keydown','input','touchmove'].forEach(function(ev){ document.addEventListener(ev,function(){ mexeu=Date.now(); },{passive:true,capture:true}); });
+    function T(){ return window.__hrDesTeste || {}; }
+    function minhaV(){ var s=document.querySelector('script[src*="app-desenho.js"]'), m=s&&String(s.getAttribute('src')).match(/v=(\d+)/); return m?m[1]:''; }
+    function podeAgora(){ return document.hidden || (!mexeu && Date.now()-abriu<30000); }
+    function recarregar(){
+      if(indo) return; indo=true;
+      try { var t=T(), st=t.st; if(st && st.tela==='editor' && st.d){ if(t.guardar) t.guardar(st.d); sessionStorage.setItem(K, st.d.id||''); } } catch(e){}
+      var sw=Promise.resolve(); try { if(navigator.serviceWorker) sw=navigator.serviceWorker.getRegistration().then(function(r){ return r && r.update().catch(function(){}); }); } catch(e){}
+      sw.catch(function(){}).then(function(){ location.replace(location.pathname+'?atualizado='+Date.now()); });
+    }
+    var ultima=0;
+    function conferir(){
+      if(indo || !navigator.onLine) return;
+      if(pendente){ if(podeAgora()) recarregar(); return; }
+      if(Date.now()-ultima<20000) return; ultima=Date.now();
+      fetch('index.html?nv='+Date.now(),{cache:'no-store'}).then(function(r){ return r.ok?r.text():''; }).then(function(h){
+        var m=h.match(/app-desenho\.js\?v=(\d+)/); if(m && minhaV() && m[1]!==minhaV()){ pendente=true; if(podeAgora()) recarregar(); }
+      }).catch(function(){});
+    }
+    // depois de atualizar: tira o ?atualizado da barra e reabre o projeto que estava aberto
+    if(/[?&]atualizado=/.test(location.search)){ try { history.replaceState(null,'',location.pathname+location.hash); } catch(e){} }
+    try { var id=sessionStorage.getItem(K); if(id){ sessionStorage.removeItem(K); setTimeout(function(){ var b=document.querySelector('[data-abre="'+id.replace(/"/g,'')+'"]'); if(b) b.click(); },400); } } catch(e){}
+    setTimeout(conferir,1500); setInterval(conferir,2*60000);
+    document.addEventListener('visibilitychange',function(){ ultima=0; conferir(); });
+    window.addEventListener('online',conferir);
   })();
 </script>
 </body>
