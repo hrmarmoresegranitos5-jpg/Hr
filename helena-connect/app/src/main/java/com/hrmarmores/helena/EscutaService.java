@@ -89,7 +89,16 @@ public class EscutaService extends Service {
 
     static File pastaModelo(Context c) { return new File(c.getFilesDir(), MODELO); }
 
-    static boolean modeloPronto(Context c) { return new File(pastaModelo(c), "conf/model.conf").exists() || new File(pastaModelo(c), "am").exists(); }
+    /**
+     * O modelo em português vem no formato antigo (arquivos soltos: final.mdl, HCLr.fst, Gr.fst…);
+     * os modelos novos usam am/ e conf/. Aceita os dois — antes só aceitava o novo e descartava o download.
+     */
+    static boolean modeloPronto(Context c) {
+        File d = pastaModelo(c);
+        boolean antigo = new File(d, "final.mdl").length() > 0 && new File(d, "HCLr.fst").length() > 0 && new File(d, "Gr.fst").length() > 0;
+        boolean novo = new File(d, "am/final.mdl").length() > 0 && new File(d, "conf/model.conf").exists();
+        return antigo || novo;
+    }
 
     // =====================================================================
 
