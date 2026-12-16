@@ -12,6 +12,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
 
@@ -75,7 +76,7 @@ final class Atualizador {
     static void verificarEmSegundoPlano(Context c) {
         SharedPreferences p = c.getSharedPreferences("att", Context.MODE_PRIVATE);
         long agora = System.currentTimeMillis();
-        if (agora - p.getLong("ultima", 0) < 20 * 60 * 1000L) return;
+        if (agora - p.getLong("ultima", 0) < 5 * 60 * 1000L) return;
         p.edit().putLong("ultima", agora).apply();
         Context app = c.getApplicationContext();
         new Thread(() -> conferirEAvisar(app)).start();
@@ -83,10 +84,63 @@ final class Atualizador {
 
     /** Usado pela tarefa de hora em hora e ao abrir o app. */
     static void conferirEAvisar(Context c) {
+        Info i = null;
         try {
-            Info i = buscar();
-            if (i.versao > versaoAtual(c)) notificar(c, i);
-        } catch (Exception ignored) {}
+            i = buscar();
+            if (i.versao <= versaoAtual(c)) return;
+            if (!Config.autoAtualizar(c)) { notificar(c, i); return; }
+            // baixa e instala sozinho; se o Android pedir confirmação, vira notificação
+            File apk = baixar(c, i, null);
+            Registro.add(c, "Atualização " + i.versao + " baixada, instalando sozinha");
+            instalar(c, apk, i.versao, false);
+        } catch (Exception e) {
+            Registro.add(c, "Atualização automática falhou: " + e.getMessage());
+            if (i != null && i.versao > versaoAtual(c)) notificar(c, i);
+        }
+    }
+
+    /**
+     * Instala pelo instalador de sessão do Android. Depois que o próprio app instalou uma vez
+     * (você confirma só a primeira), as próximas atualizações entram sem perguntar (Android 12+).
+     * primeiroPlano: a tela de Ajustes está aberta e recebe o resultado (para pedir a confirmação na hora).
+     */
+    static void instalar(Context c, File apk, long versao, boolean primeiroPlano) throws Exception {
+        PackageInstaller pi = c.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        p.setAppPackageName(c.getPackageName());
+        if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        int id = pi.createSession(p);
+        try (PackageInstaller.Session s = pi.openSession(id)) {
+            try (InputStream in = new java.io.FileInputStream(apk); OutputStream out = s.openWrite("helena.apk", 0, apk.length())) {
+                byte[] b = new byte[65536];
+                int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                s.fsync(out);
+            }
+            int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+            PendingIntent volta = primeiroPlano
+                    ? PendingIntent.getActivity(c, 30, new Intent(c, AjustesActivity.class).setAction(AjustesActivity.ACAO_RESULTADO)
+                            .putExtra("versao", versao).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), fl)
+                    : PendingIntent.getBroadcast(c, 31, new Intent(c, AtualizacaoReceiver.class).putExtra("versao", versao), fl);
+            s.commit(volta.getIntentSender());
+        }
+    }
+
+    /** O Android pediu para você confirmar (atualização em segundo plano): avisa com notificação que já abre a confirmação. */
+    static void notificarConfirmacao(Context c, Intent confirmar, long versao) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || confirmar == null) return;
+        nm.createNotificationChannel(new NotificationChannel(CANAL, "Atualizações da Helena", NotificationManager.IMPORTANCE_DEFAULT));
+        confirmar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        PendingIntent pi = PendingIntent.getActivity(c, 32, confirmar, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(c, CANAL)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Helena " + versao + " pronta")
+                .setContentText("Toque para terminar de atualizar (só desta vez)")
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build();
+        try { nm.notify(NOTI_ID, n); } catch (SecurityException ignored) {}
     }
 
     static Info buscar() throws Exception {

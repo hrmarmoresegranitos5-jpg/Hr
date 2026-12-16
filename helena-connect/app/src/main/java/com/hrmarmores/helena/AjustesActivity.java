@@ -29,6 +29,8 @@ import java.util.List;
 public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
 
     static final String ACAO_ATUALIZAR = "com.hrmarmores.helena.ATUALIZAR";
+    static final String ACAO_RESULTADO = "com.hrmarmores.helena.RESULTADO_INSTALACAO";
+    private File ultimoApk;
 
     private LinearLayout conteudo;
     private HelenaMotor motor;
@@ -51,12 +53,14 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
         setContentView(sv);
         motor = new HelenaMotor(this, this);
         if (ACAO_ATUALIZAR.equals(getIntent().getAction())) conteudo.post(this::atualizarAgora);
+        else if (ACAO_RESULTADO.equals(getIntent().getAction())) resultadoInstalacao(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (ACAO_ATUALIZAR.equals(i.getAction())) atualizarAgora();
+        else if (ACAO_RESULTADO.equals(i.getAction())) resultadoInstalacao(i);
     }
 
     @Override
@@ -226,7 +230,7 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
         c6.addView(Ui.botao(this, "Procurar e instalar atualização", true, v -> atualizarAgora()));
         tAtualizacao = Ui.texto(this, "", 13, Ui.CINZA, false);
         c6.addView(tAtualizacao);
-        c6.addView(Ui.interruptor(this, "Avisar quando sair versão nova", "Confere de hora em hora e manda uma notificação.",
+        c6.addView(Ui.interruptor(this, "Atualizar sozinho", "Confere de hora em hora, baixa e instala. Só a 1ª vez pede confirmação.",
                 Config.autoAtualizar(this), (s, v) -> { Config.autoAtualizar(this, v); Atualizador.agendar(this); }));
         conteudo.addView(c6);
 
@@ -381,17 +385,41 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
                 if (info.versao <= atual) { msgAtualizacao("✅ Você já está na versão mais nova (" + atual + ")."); return; }
                 msgAtualizacao("Baixando a versão " + info.versao + "…");
                 File apk = Atualizador.baixar(this, info, pct -> msgAtualizacao("Baixando a versão " + info.versao + "… " + pct + "%"));
-                msgAtualizacao("Abrindo o instalador… toque em Atualizar." + (info.notas.isEmpty() ? "" : "\n\nNovidades:\n" + info.notas));
-                runOnUiThread(() -> {
-                    if (!Atualizador.abrirInstalador(this, apk))
-                        msgAtualizacao("⚠️ Não consegui abrir o instalador. Baixe pelo link: " + info.url);
-                });
+                ultimoApk = apk;
+                msgAtualizacao("Instalando a versão " + info.versao + "… se o Android perguntar, toque em Atualizar (só desta vez)."
+                        + (info.notas.isEmpty() ? "" : "\n\nNovidades:\n" + info.notas));
+                try {
+                    Atualizador.instalar(this, apk, info.versao, true);
+                } catch (Exception e) {
+                    runOnUiThread(() -> {
+                        if (!Atualizador.abrirInstalador(this, apk))
+                            msgAtualizacao("⚠️ Não consegui abrir o instalador. Baixe pelo link: " + info.url);
+                    });
+                }
             } catch (Exception e) {
                 msgAtualizacao("⚠️ Não consegui atualizar: " + e.getMessage());
             } finally {
                 baixando = false;
             }
         }).start();
+    }
+
+    /** Resultado do instalador: pede a confirmação na hora, ou usa o instalador comum se a sessão falhar. */
+    private void resultadoInstalacao(Intent i) {
+        int st = i.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
+        long v = i.getLongExtra("versao", 0);
+        if (st == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirmar = i.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirmar != null) { try { startActivity(confirmar); } catch (RuntimeException ignored) {} }
+            msgAtualizacao("Toque em Atualizar para terminar. Da próxima vez será sozinho.");
+        } else if (st == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+            Registro.add(this, "✅ Atualizado para a versão " + v);
+        } else if (st != -999) {
+            String m = i.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+            Registro.add(this, "Instalação " + v + " recusada (" + m + "), abrindo o instalador comum");
+            File f = ultimoApk != null ? ultimoApk : new File(new File(getCacheDir(), "atualizacao"), ApkProvider.ARQUIVO);
+            if (f.exists()) Atualizador.abrirInstalador(this, f);
+        }
     }
 
     // ================================================================ motor (teste do microfone)
