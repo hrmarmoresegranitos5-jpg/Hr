@@ -109,29 +109,33 @@ final class Config {
     // ---------- configurações avançadas (áudio) ----------
 
     private static int i(Context c, String k, int pad) { return p(c).getInt(k, pad); }
-    private static void i(Context c, String k, int v) { p(c).edit().putInt(k, v).apply(); }
+    private static void si(Context c, String k, int v) { p(c).edit().putInt(k, v).apply(); }
 
     /** Sensibilidade do microfone: 1 (só voz alta) .. 10 (pega voz baixa). Padrão 6. */
     static int sensibilidade(Context c) { return i(c, "sens", 6); }
-    static void sensibilidade(Context c, int v) { i(c, "sens", v); }
+    static void sensibilidade(Context c, int v) { si(c, "sens", v); }
     /** Multiplicador sobre o ruído: sensibilidade 10 → 1,6×; 1 → 3,4×. */
     static double fatorRuido(Context c) { return 3.6 - sensibilidade(c) * 0.2; }
 
     /** Silêncio que encerra a frase (ms). */
     static int silencioMs(Context c) { return i(c, "silencio", 1300); }
-    static void silencioMs(Context c, int v) { i(c, "silencio", v); }
+    static void silencioMs(Context c, int v) { si(c, "silencio", v); }
 
     /** Quanto espera você continuar a conversa depois da resposta (ms). */
     static int continuarMs(Context c) { return i(c, "continuarMs", 5000); }
-    static void continuarMs(Context c, int v) { i(c, "continuarMs", v); }
+    static void continuarMs(Context c, int v) { si(c, "continuarMs", v); }
 
     /** Ganho máximo no microfone do relógio (o som dele chega baixo). */
     static int ganhoMax(Context c) { return i(c, "ganho", 25); }
-    static void ganhoMax(Context c, int v) { i(c, "ganho", v); }
+    static void ganhoMax(Context c, int v) { si(c, "ganho", v); }
 
     /** Pausar músicas e vídeos enquanto fala com a Helena (voltam sozinhos no fim). */
     static boolean pausarMusica(Context c) { return p(c).getBoolean("pausarMusica", true); }
     static void pausarMusica(Context c, boolean v) { p(c).edit().putBoolean("pausarMusica", v).apply(); }
+
+    /** Itens do Xiaomi que o celular não deixa o app conferir: você confirma que ativou. */
+    static boolean confirmado(Context c, String item) { return p(c).getBoolean("ok_" + item, false); }
+    static void confirmar(Context c, String item) { p(c).edit().putBoolean("ok_" + item, true).apply(); }
 
     private Config() {}
 }

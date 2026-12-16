@@ -143,12 +143,17 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
         c4.addView(Ui.checagem(this, bateria, "Bateria sem restrições",
                 "Sem isso o celular pode fechar a Helena quando a tela apaga.", bateria ? null : "Liberar bateria", v -> liberarBateria()));
         if (xiaomi()) {
-            c4.addView(Ui.checagem(this, false, "Xiaomi/POCO: início automático",
-                    "Ligue o Helena Connect na lista de início automático (o celular não informa se já está ligado).",
+            boolean auto = Config.confirmado(this, "autostart"), perm = Config.confirmado(this, "xiaomiPerm");
+            c4.addView(Ui.checagem(this, auto, "Xiaomi/POCO: início automático",
+                    auto ? "Você confirmou que ligou a Helena na lista (o Xiaomi não deixa o app conferir)."
+                         : "Ligue a Helena na lista de início automático. O Xiaomi não deixa o app conferir: depois toque em \"Já ativei\".",
                     "Abrir início automático", v -> abrirXiaomiAutostart()));
-            c4.addView(Ui.checagem(this, false, "Xiaomi/POCO: abrir em segundo plano e na tela de bloqueio",
-                    "Em Outras permissões, permita \"Exibir janelas pop-up em segundo plano\" e \"Exibir na tela de bloqueio\".",
+            if (!auto) c4.addView(Ui.botao(this, "Já ativei o início automático", false, v -> { Config.confirmar(this, "autostart"); construir(); }));
+            c4.addView(Ui.checagem(this, perm, "Xiaomi/POCO: abrir em segundo plano e na tela de bloqueio",
+                    perm ? "Você confirmou \"Mostrar na tela de bloqueio\" e \"Abrir novas janelas em segundo plano\"."
+                         : "Em Outras permissões, ative \"Mostrar na tela de bloqueio\" e \"Abrir novas janelas enquanto executa em segundo plano\".",
                     "Abrir outras permissões", v -> abrirXiaomiPermissoes()));
+            if (!perm) c4.addView(Ui.botao(this, "Já ativei essas permissões", false, v -> { Config.confirmar(this, "xiaomiPerm"); construir(); }));
         }
         conteudo.addView(c4);
 
