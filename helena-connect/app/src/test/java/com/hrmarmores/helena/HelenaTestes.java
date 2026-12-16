@@ -103,6 +103,23 @@ public class HelenaTestes {
         assertNull(Config.extrair(null));
     }
 
+    // ---------------- confirmação do nome (escuta)
+
+    @Test public void confirmaONomeNoTextoDoWhisper() {
+        assertTrue(EscutaService.temNome("Helena, quanto tá uma soleira?"));
+        assertTrue(EscutaService.temNome("Elena quem me deve"));
+        assertTrue(EscutaService.temNome("ô Helena"));
+        assertFalse(EscutaService.temNome("a mesa tá cheia de pedra"));
+        assertFalse(EscutaService.temNome("vamos almoçar"));
+        assertFalse(EscutaService.temNome("Madalena chegou"));
+    }
+
+    @Test public void tiraONomeDoPedido() {
+        assertEquals("quanto tá uma soleira?", EscutaService.semNome("Helena, quanto tá uma soleira?"));
+        assertEquals("quem me deve", EscutaService.semNome("Oi Helena quem me deve"));
+        assertEquals("", EscutaService.semNome("Helena?"));
+    }
+
     // ---------------- comandos do celular x perguntas para a Helena
 
     @Test public void comandosDoCelular() {

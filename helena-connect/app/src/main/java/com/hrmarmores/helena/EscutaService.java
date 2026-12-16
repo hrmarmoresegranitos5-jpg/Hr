@@ -171,6 +171,8 @@ public class EscutaService extends Service {
             avisar("Diga \"Helena\" e o que precisa");
 
             short[] buf = new short[TAXA / 50]; // 20 ms
+            short[] anel = new short[TAXA * 2];
+            int pos = 0;
             ultimoSom = System.currentTimeMillis();
             double ruido = 300;
             while (rodando) {
@@ -186,13 +188,18 @@ public class EscutaService extends Service {
                 if (mudo && !silencioTotal) Registro.add(this, "Escuta: o microfone está entregando silêncio total (outro app ou o sistema pegou o microfone?)");
                 silencioTotal = mudo;
 
+                for (int i = 0; i < n; i++) { anel[pos] = buf[i]; pos = (pos + 1) % anel.length; }
+
                 String res = rec.acceptWaveForm(buf, n) ? rec.getResult() : rec.getPartialResult();
                 String txt = texto(res);
                 if (!txt.isEmpty() && !txt.equals("[unk]")) { ouviu = txt; ouviuQuando = System.currentTimeMillis(); }
                 if (temHelena(res)) {
                     rec.reset();
-                    Registro.add(this, "Ouvi \"Helena\"");
-                    atender(Math.max(ruido, 150));
+                    // 1,6 s antes: deve conter o "Helena" que acabou de ser dito
+                    int qtd = TAXA * 16 / 10;
+                    short[] antes = new short[qtd];
+                    for (int i = 0; i < qtd; i++) antes[i] = anel[(pos - qtd + i + anel.length) % anel.length];
+                    atender(Math.max(ruido, 150), antes);
                     rec.reset();
                     if (rodando) avisar("Diga \"Helena\" e o que precisa");
                 }
@@ -226,51 +233,156 @@ public class EscutaService extends Service {
         try {
             JSONObject o = new JSONObject(json);
             String t = (o.optString("partial", "") + " " + o.optString("text", "")).trim();
-            return t.matches("(^|.*\\s)(helena|elena|lena)(\\s.*|$)");
+            return t.matches("(^|.*\\s)(helena|elena|lena)(\\s.*|$)"); // sensível de propósito: quem confirma é o Whisper
         } catch (Exception e) { return false; }
     }
 
     // ===================================================================== atender um pedido
 
-    private void atender(double ruido) throws InterruptedException {
-        if (!Config.ligada(this)) {
-            falar("Falta colar o link da Helena no aplicativo.");
-            return;
-        }
-        AudioManager am = getSystemService(AudioManager.class);
-        android.media.AudioFocusRequest foco = null;
-        if (Config.pausarMusica(this) && am != null) {
-            foco = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
-                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build())
-                    .setOnAudioFocusChangeListener(x -> {}).build();
-            am.requestAudioFocus(foco);
-        }
-        try { conversar(ruido); }
-        finally { if (foco != null) am.abandonAudioFocusRequest(foco); }
+    /** O texto confirmado tem o nome? (o Whisper às vezes escreve "Elena", "Lena") */
+    static boolean temNome(String t) {
+        String n = java.text.Normalizer.normalize(t == null ? "" : t, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]+", " ").replaceAll("\\s+", " ").trim();
+        return n.matches("(^|.*\\b)(h?elena|lena|helen)(\\b.*|$)");
     }
 
-    private void conversar(double ruido) throws InterruptedException {
-        bip(ToneGenerator.TONE_PROP_BEEP);
-        boolean primeira = true;
-        while (rodando && !pausado) {
-            avisar(primeira ? "Ouvindo… fale o que precisa" : "Pode continuar…");
-            estado = "ouvindo";
-            short[] voz = gravarPedido(ruido, primeira ? 6000 : Config.continuarMs(this));
-            if (voz == null) {
-                if (primeira) { bip(ToneGenerator.TONE_PROP_NACK); }
-                break;
+    /** "Helena, quanto tá…" → "quanto tá…" */
+    static String semNome(String t) {
+        return t.replaceFirst("(?i)^.*?\\b(h?elena|lena|helen)\\b[\\s,.!?:;-]*", "").trim();
+    }
+
+    private void atender(double ruido, short[] antes) throws InterruptedException {
+        if (!Config.ligada(this)) return;
+        AudioManager am = getSystemService(AudioManager.class);
+        android.media.AudioFocusRequest foco = null;
+        try { conversar(ruido, antes, am); }
+        finally { if (am != null && focoAtual != null) { am.abandonAudioFocusRequest(focoAtual); focoAtual = null; } }
+    }
+
+    private android.media.AudioFocusRequest focoAtual;
+
+    private void pedirFoco(AudioManager am) {
+        if (focoAtual != null || am == null || !Config.pausarMusica(this)) return;
+        focoAtual = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build())
+                .setOnAudioFocusChangeListener(x -> {}).build();
+        am.requestAudioFocus(focoAtual);
+    }
+
+    /**
+     * Conversa pela escuta, em duas etapas:
+     * 1) manda o "Helena" + o que vier logo depois para o Whisper do worker SÓ transcrever (?so=ouvir);
+     *    se o texto não tiver "Helena", foi alarme falso: descarta em silêncio (sem bip, sem resposta, nada executado);
+     * 2) confirmado, manda o pedido (sem o nome) para a Helena e fala a resposta. Depois pode continuar sem chamar de novo.
+     */
+    private void conversar(double ruido, short[] antes, AudioManager am) throws InterruptedException {
+        estado = "confirmando";
+        short[] depois = gravarPedido(ruido, 3500);
+        short[] tudo = juntar(antes, depois);
+        pararGravador();
+        JSONObject r;
+        try { r = postar(Audio.wav(tudo), "audio/wav", "&so=ouvir"); }
+        catch (Exception e) { Registro.add(this, "Escuta: sem conexão para confirmar o nome"); return; }
+        String ouvi = r.optString("ouvi", "").trim();
+        boolean workerAntigo = r.has("respostas");
+        if (ouvi.isEmpty() || !temNome(ouvi)) {
+            Registro.add(this, "Escuta: alarme falso descartado" + (ouvi.isEmpty() ? "" : " (ouvi \"" + ouvi + "\")"));
+            if (workerAntigo) Registro.add(this, "⚠️ O worker ainda não tem a confirmação (pedido #50): ele processou esse áudio, mas a resposta foi descartada");
+            retomarGravador();
+            return;
+        }
+        Registro.add(this, "Ouvi \"Helena\" (confirmado)");
+        pedirFoco(am);
+        bip(ToneGenerator.TONE_PROP_ACK);
+        boolean continuar;
+        if (workerAntigo) {
+            Conversa.add(this, Conversa.EU, ouvi);
+            continuar = responder(r);
+        } else {
+            String pedido = semNome(ouvi);
+            if (pedido.length() < 2) { // só chamou: "Helena?"
+                falar("Pois não?");
+                continuar = true;
+            } else {
+                Conversa.add(this, Conversa.EU, ouvi);
+                continuar = perguntarTexto(pedido);
             }
+        }
+        // continua a conversa sem precisar chamar de novo
+        while (continuar && Config.continuarOuvindo(this) && rodando && !pausado) {
+            if (!retomarGravador()) break;
+            avisar("Pode continuar…");
+            estado = "ouvindo";
+            short[] voz = gravarPedido(ruido, Config.continuarMs(this));
+            if (voz == null) break;
             bip(ToneGenerator.TONE_PROP_ACK);
             avisar("Pensando…");
             estado = "pensando";
             pararGravador();
-            boolean continuar = perguntar(voz);
-            if (!continuar || !Config.continuarOuvindo(this)) break;
-            if (!retomarGravador()) break;
-            primeira = false;
+            continuar = perguntarVoz(voz);
         }
         estado = "";
         retomarGravador();
+    }
+
+    private static short[] juntar(short[] a, short[] b) {
+        if (b == null) return a;
+        short[] c = new short[a.length + b.length];
+        System.arraycopy(a, 0, c, 0, a.length);
+        System.arraycopy(b, 0, c, a.length, b.length);
+        return c;
+    }
+
+    private static boolean encerra(String t) {
+        return ComandosLocais.normalizar(t).matches("(obrigad[oa]|valeu|tchau|ate mais|so isso|pode parar|chega)( helena)?");
+    }
+
+    /** Continuação por voz: transcreve, e se for pedido manda para a Helena. */
+    private boolean perguntarVoz(short[] voz) throws InterruptedException {
+        JSONObject r;
+        try { r = postar(Audio.wav(voz), "audio/wav", "&so=ouvir"); }
+        catch (Exception e) { Registro.add(this, "Escuta: falha de conexão: " + e.getMessage()); falar("Estou sem conexão agora."); return false; }
+        if (r.has("respostas")) { Conversa.add(this, Conversa.EU, r.optString("ouvi", "")); return responder(r); } // worker antigo
+        String ouvi = r.optString("ouvi", "").trim();
+        if (ouvi.isEmpty()) return false;
+        Conversa.add(this, Conversa.EU, ouvi);
+        if (encerra(ouvi)) { falar("Até mais!"); return false; }
+        return perguntarTexto(semNome(ouvi).isEmpty() ? ouvi : (temNome(ouvi) ? semNome(ouvi) : ouvi));
+    }
+
+    private boolean perguntarTexto(String pedido) throws InterruptedException {
+        avisar("Pensando…");
+        estado = "pensando";
+        try {
+            JSONObject corpo = new JSONObject().put("texto", pedido).put("voz", true);
+            return responder(postar(corpo.toString().getBytes("UTF-8"), "application/json", ""));
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Exception e) {
+            Registro.add(this, "Escuta: falha de conexão: " + e.getMessage());
+            falar("Estou sem conexão agora.");
+            return false;
+        }
+    }
+
+    /** Mostra e fala a resposta da Helena. Devolve false se a conversa deve terminar. */
+    private boolean responder(JSONObject r) throws InterruptedException {
+        String erro = r.optString("erro", "");
+        if (!erro.isEmpty()) { Conversa.add(this, Conversa.AVISO, erro); falar(erro); return false; }
+        JSONArray rs = r.optJSONArray("respostas");
+        StringBuilder txt = new StringBuilder();
+        for (int i = 0; rs != null && i < rs.length(); i++) {
+            String s = rs.optString(i, "").trim().replace("*", "");
+            if (s.isEmpty()) continue;
+            Conversa.add(this, Conversa.ELA, s);
+            txt.append(txt.length() == 0 ? "" : "\n").append(s);
+        }
+        avisar(txt.length() == 0 ? "Respondi." : txt.toString());
+        estado = "falando";
+        String audio = r.optString("audio", "");
+        if (!audio.isEmpty()) tocar(Base64.decode(audio, Base64.DEFAULT), r.optString("mime", "audio/ogg"));
+        else falar(r.optString("fala", txt.toString()));
+        return true;
     }
 
     /** Grava o pedido com o detector testado (HelenaTestes), já sabendo o ruído do ambiente. */
@@ -290,47 +402,13 @@ public class EscutaService extends Service {
         return s;
     }
 
-    /** Manda para a Helena e fala a resposta. Devolve false se a conversa deve terminar. */
-    private boolean perguntar(short[] voz) throws InterruptedException {
-        JSONObject r;
-        try {
-            r = postar(Audio.wav(voz));
-        } catch (Exception e) {
-            Registro.add(this, "Escuta: falha de conexão: " + e.getMessage());
-            falar("Estou sem conexão agora.");
-            return false;
-        }
-        String erro = r.optString("erro", "");
-        if (!erro.isEmpty()) { Conversa.add(this, Conversa.AVISO, erro); falar(erro); return false; }
-        String ouvi = r.optString("ouvi", "").trim();
-        if (!ouvi.isEmpty()) Conversa.add(this, Conversa.EU, ouvi);
-        if (ouvi.matches("(?i)\\s*(helena[ ,]*)?(obrigad[oa]|valeu|tchau|até mais|só isso|pode parar|chega)[.! ]*")) {
-            falar("Até mais!");
-            return false;
-        }
-        JSONArray rs = r.optJSONArray("respostas");
-        StringBuilder txt = new StringBuilder();
-        for (int i = 0; rs != null && i < rs.length(); i++) {
-            String s = rs.optString(i, "").trim().replace("*", "");
-            if (s.isEmpty()) continue;
-            Conversa.add(this, Conversa.ELA, s);
-            txt.append(txt.length() == 0 ? "" : "\n").append(s);
-        }
-        avisar(txt.length() == 0 ? "Respondi." : txt.toString());
-        estado = "falando";
-        String audio = r.optString("audio", "");
-        if (!audio.isEmpty()) tocar(Base64.decode(audio, Base64.DEFAULT), r.optString("mime", "audio/ogg"));
-        else falar(r.optString("fala", txt.toString()));
-        return true;
-    }
-
-    private JSONObject postar(byte[] corpo) throws Exception {
-        HttpURLConnection con = (HttpURLConnection) new URL(Config.api(this)).openConnection();
+    private JSONObject postar(byte[] corpo, String tipo, String extra) throws Exception {
+        HttpURLConnection con = (HttpURLConnection) new URL(Config.api(this) + extra).openConnection();
         con.setConnectTimeout(15000);
         con.setReadTimeout(90000);
         con.setDoOutput(true);
         con.setRequestMethod("POST");
-        con.setRequestProperty("Content-Type", "audio/wav");
+        con.setRequestProperty("Content-Type", tipo);
         con.setRequestProperty("User-Agent", "HelenaConnect-escuta");
         con.setFixedLengthStreamingMode(corpo.length);
         try (OutputStream o = con.getOutputStream()) { o.write(corpo); }

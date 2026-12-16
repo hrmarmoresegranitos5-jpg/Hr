@@ -1,4 +1,4 @@
-Escuta "Helena" com diagnóstico ao vivo:
-• O botão 👂 mostra o volume que o microfone está captando e a última palavra reconhecida
-• Diagnóstico → Helena e app: volume ao vivo, última palavra reconhecida e aviso se o microfone estiver mudo
-• Aceita também "Lena" e "a Helena"
+Escuta "Helena" com confirmação:
+• Quando o celular acha que ouviu "Helena", ele confere o áudio com o Whisper antes de agir
+• Alarme falso é descartado em silêncio: sem bip, sem resposta
+• Pode falar tudo junto: "Helena, quem me deve?" — ou só "Helena" e ela pergunta "Pois não?"
