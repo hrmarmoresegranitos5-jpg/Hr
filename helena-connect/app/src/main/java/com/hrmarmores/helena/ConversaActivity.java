@@ -48,7 +48,7 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
     private HelenaMotor motor;
     private LinearLayout lista;
     private ScrollView rolagem;
-    private TextView tSub, tFase, bMic;
+    private TextView tSub, tFase, bMic, bEscuta;
     private EditText entrada;
 
     @Override
@@ -87,6 +87,13 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
         tSub = Ui.texto(this, "", 13, Ui.CINZA, false);
         titulos.addView(tSub);
         topo.addView(titulos, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        bEscuta = Ui.texto(this, "", 13, Ui.TEXTO, true);
+        bEscuta.setGravity(Gravity.CENTER);
+        bEscuta.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+        bEscuta.setOnClickListener(v -> alternarEscuta());
+        LinearLayout.LayoutParams lpEs = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 46));
+        lpEs.rightMargin = Ui.dp(this, 8);
+        topo.addView(bEscuta, lpEs);
         TextView bAjustes = Ui.texto(this, "⚙", 24, Ui.TEXTO, false);
         bAjustes.setGravity(Gravity.CENTER);
         bAjustes.setBackground(Ui.fundo(Color.parseColor("#1A1816"), Ui.dp(this, 14), Ui.BORDA));
@@ -351,8 +358,36 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
         super.onResume();
         renderizar();
         atualizarSubtitulo();
+        pintarEscuta();
+        if (Config.palavraChave(this) && !EscutaService.rodando) EscutaService.ligar(this);
         Atualizador.agendar(this);
         Atualizador.verificarEmSegundoPlano(this);
+    }
+
+    /** Liga/desliga "diga Helena". */
+    private void alternarEscuta() {
+        boolean ligar = !Config.palavraChave(this);
+        if (ligar && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+            return;
+        }
+        Config.palavraChave(this, ligar);
+        if (ligar) {
+            EscutaService.ligar(this);
+            Toast.makeText(this, EscutaService.modeloPronto(this)
+                    ? "Pronto! Diga \"Helena\" e o que precisa."
+                    : "Baixando a escuta offline (31 MB, só uma vez). Acompanhe na notificação.", Toast.LENGTH_LONG).show();
+        } else {
+            EscutaService.desligar(this);
+        }
+        pintarEscuta();
+    }
+
+    private void pintarEscuta() {
+        boolean on = Config.palavraChave(this);
+        bEscuta.setText(on ? "👂 Helena: ligada" : "👂 Diga \"Helena\"");
+        bEscuta.setTextColor(on ? Ui.OURO_ESCURO : Ui.TEXTO);
+        bEscuta.setBackground(Ui.fundo(on ? Ui.OURO : Color.parseColor("#1A1816"), Ui.dp(this, 14), on ? 0 : Ui.BORDA));
     }
 
     private void atualizarSubtitulo() {

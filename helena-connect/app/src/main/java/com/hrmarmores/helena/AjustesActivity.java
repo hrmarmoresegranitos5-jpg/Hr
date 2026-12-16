@@ -166,6 +166,24 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
                 Config.vozLigada(this), (s, v) -> Config.vozLigada(this, v)));
         conteudo.addView(c5);
 
+        // ---- Chamar dizendo "Helena"
+        LinearLayout ce = Ui.cartao(this, "Chamar dizendo \"Helena\"");
+        ce.addView(Ui.texto(this, "Como o \"Ok Google\": diga \"Helena\" e o que precisa, sem tocar em nada — até com a tela apagada. "
+                + "A escuta é feita no próprio celular, sem internet; só depois de ouvir \"Helena\" o pedido vai para a Helena. "
+                + "Usa o microfone do celular (o relógio continua pelo botão de voz).", 13, Ui.CINZA, false));
+        ce.addView(Ui.interruptor(this, "Escuta \"Helena\"", EscutaService.modeloPronto(this) ? "Escuta offline instalada."
+                        : "Na 1ª vez baixa 31 MB (use Wi-Fi).", Config.palavraChave(this), (sw, v) -> {
+                    Config.palavraChave(this, v);
+                    if (v) EscutaService.ligar(this); else EscutaService.desligar(this);
+                }));
+        if (Config.palavraChave(this)) {
+            ce.addView(Ui.checagem(this, EscutaService.rodando, EscutaService.rodando ? "Escutando agora" : "A escuta não está rodando",
+                    EscutaService.rodando ? "Gasta um pouco mais de bateria. Para desligar rápido, use o botão da notificação."
+                            : "Libere a bateria (item 4) e toque para ligar de novo. Depois de reiniciar o celular, abra a Helena uma vez.",
+                    EscutaService.rodando ? null : "Ligar a escuta agora", v -> { EscutaService.ligar(this); conteudo.postDelayed(this::construir, 1500); }));
+        }
+        conteudo.addView(ce);
+
         // ---- Ações no celular
         LinearLayout ca = Ui.cartao(this, "6. Ações no celular");
         ca.addView(Ui.interruptor(this, "Comandos do celular", "Ligar, mapa, alarme, timer, lanterna, abrir apps, volume, horas — resolvidos na hora, sem ir à Helena.",

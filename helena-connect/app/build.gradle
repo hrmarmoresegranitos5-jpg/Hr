@@ -9,10 +9,17 @@ android {
         targetSdk 34
         versionCode Integer.parseInt(System.getenv('VERSAO') ?: '1')
         versionName '1.' + (System.getenv('VERSAO') ?: '1')
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
     lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    // Reconhecimento de voz offline (escuta "Helena")
+    implementation 'net.java.dev.jna:jna:5.13.0@aar'
+    implementation 'com.alphacephei:vosk-android:0.3.47@aar'
 }

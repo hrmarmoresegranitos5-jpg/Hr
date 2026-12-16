@@ -84,5 +84,9 @@ final class Config {
         p(c).edit().putString("atalhos", new org.json.JSONArray(l).toString()).apply();
     }
 
+    /** Chamar dizendo "Helena" (escuta offline contínua). */
+    static boolean palavraChave(Context c) { return p(c).getBoolean("palavra", false); }
+    static void palavraChave(Context c, boolean v) { p(c).edit().putBoolean("palavra", v).apply(); }
+
     private Config() {}
 }

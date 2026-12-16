@@ -42,6 +42,18 @@ jobs:
         run: |
           for t in 1 2 3; do gradle -p helena-connect assembleDebug --no-daemon && exit 0; echo "tentativa $t falhou, esperando…"; sleep 40; done; exit 1
 
+      # modelo offline em português da escuta "Helena" (publicado junto, para o celular baixar do GitHub)
+      - name: Modelo da escuta (cache)
+        uses: actions/cache@v4
+        with:
+          path: vosk-pt.zip
+          key: vosk-model-small-pt-0.3
+
+      - name: Baixar modelo da escuta
+        run: |
+          [ -s vosk-pt.zip ] || curl -fsSL --retry 3 -o vosk-pt.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
+          ls -la vosk-pt.zip
+
       - name: Publicar o APK no link fixo
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,7 +61,7 @@ jobs:
           set -e
           cp helena-connect/app/build/outputs/apk/debug/app-debug.apk HelenaConnect-teste.apk
           gh release delete helena-connect-teste --yes --cleanup-tag || true
-          gh release create helena-connect-teste HelenaConnect-teste.apk \
+          gh release create helena-connect-teste HelenaConnect-teste.apk vosk-pt.zip \
             --prerelease --target "${GITHUB_SHA}" \
             --title "Helena Connect — teste ${VERSAO}" \
             --notes-file helena-connect/NOVIDADES.md

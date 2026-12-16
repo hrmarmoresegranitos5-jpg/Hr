@@ -104,6 +104,7 @@ final class HelenaMotor {
         cancelado = false;
         turnoPorVoz = true;
         naoContinuar = false;
+        EscutaService.pausado = true; // a escuta "Helena" solta o microfone enquanto a tela usa
         pararPlayer();
         mudar(CONECTANDO, continuacao ? "Pode continuar…" : "Conectando ao relógio…");
         conectarRelogio(() -> new Thread(() -> turnoDeVoz(continuacao)).start());
@@ -465,12 +466,14 @@ final class HelenaMotor {
         try { if (tts != null) tts.stop(); } catch (RuntimeException ignored) {}
         soltarAudio();
         mudar(PARADA, "");
+        EscutaService.pausado = false;
     }
 
     private void encerrar() {
         h.post(() -> {
             soltarAudio();
             mudar(PARADA, "");
+            EscutaService.pausado = false;
         });
     }
 
@@ -632,6 +635,7 @@ final class HelenaMotor {
         }
         cancelado = false;
         turnoPorVoz = false;
+        EscutaService.pausado = true;
         mudar(CONECTANDO, "Conectando ao relógio…");
         conectarRelogio(() -> new Thread(this::gravarEco).start());
     }
