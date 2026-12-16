@@ -68,6 +68,11 @@ public class EscutaService extends Service {
     static volatile String estado = "";
     /** Progresso do download da escuta offline (0..100) ou -1. */
     static volatile int baixando = -1;
+    /** Diagnóstico ao vivo: nível do microfone (0..1), o que reconheceu por último e quando, e se o som chega. */
+    static volatile float nivel;
+    static volatile String ouviu = "";
+    static volatile long ouviuQuando, ultimoSom;
+    static volatile boolean silencioTotal;
 
     /** Último erro da escuta (fica guardado para aparecer na tela). */
     static String erro(Context c) { return c.getSharedPreferences("escuta", MODE_PRIVATE).getString("erro", ""); }
@@ -160,12 +165,13 @@ public class EscutaService extends Service {
             estado = "carregando";
             LibVosk.setLogLevel(LogLevel.WARNINGS);
             modelo = new Model(pastaModelo(this).getAbsolutePath());
-            rec = new Recognizer(modelo, TAXA, "[\"helena\", \"elena\", \"oi helena\", \"ei helena\", \"ok helena\", \"[unk]\"]");
+            rec = new Recognizer(modelo, TAXA, "[\"helena\", \"elena\", \"lena\", \"a helena\", \"oi helena\", \"ei helena\", \"ok helena\", \"[unk]\"]");
             Registro.add(this, "Escuta \"Helena\" ligada");
             estado = "ouvindo";
             avisar("Diga \"Helena\" e o que precisa");
 
             short[] buf = new short[TAXA / 50]; // 20 ms
+            ultimoSom = System.currentTimeMillis();
             double ruido = 300;
             while (rodando) {
                 if (pausado) { fecharGravador(); dormir(300); continue; }
@@ -174,8 +180,15 @@ public class EscutaService extends Service {
                 if (n <= 0) { fecharGravador(); dormir(500); continue; }
                 double rms = rms(buf, n);
                 if (rms < ruido * 1.5) ruido = ruido * 0.98 + rms * 0.02; // acompanha o ruído do ambiente
+                nivel = Audio.nivel(rms);
+                if (rms > 0) ultimoSom = System.currentTimeMillis();
+                boolean mudo = System.currentTimeMillis() - ultimoSom > 4000;
+                if (mudo && !silencioTotal) Registro.add(this, "Escuta: o microfone está entregando silêncio total (outro app ou o sistema pegou o microfone?)");
+                silencioTotal = mudo;
 
                 String res = rec.acceptWaveForm(buf, n) ? rec.getResult() : rec.getPartialResult();
+                String txt = texto(res);
+                if (!txt.isEmpty() && !txt.equals("[unk]")) { ouviu = txt; ouviuQuando = System.currentTimeMillis(); }
                 if (temHelena(res)) {
                     rec.reset();
                     Registro.add(this, "Ouvi \"Helena\"");
@@ -200,12 +213,20 @@ public class EscutaService extends Service {
         }
     }
 
+    private static String texto(String json) {
+        if (json == null || json.length() < 10) return "";
+        try {
+            JSONObject o = new JSONObject(json);
+            return (o.optString("partial", "") + " " + o.optString("text", "")).trim();
+        } catch (Exception e) { return ""; }
+    }
+
     private static boolean temHelena(String json) {
         if (json == null || json.length() < 12) return false;
         try {
             JSONObject o = new JSONObject(json);
             String t = (o.optString("partial", "") + " " + o.optString("text", "")).trim();
-            return t.matches("(^|.*\\s)(helena|elena)(\\s.*|$)");
+            return t.matches("(^|.*\\s)(helena|elena|lena)(\\s.*|$)");
         } catch (Exception e) { return false; }
     }
 

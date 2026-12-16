@@ -450,7 +450,16 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
         String t; int cor = Ui.TEXTO;
         if (!on) { t = "👂 \"Helena\": desligado"; cor = Ui.CINZA; }
         else if (EscutaService.baixando >= 0) t = "👂 Baixando escuta " + EscutaService.baixando + "%";
-        else if (EscutaService.rodando && "ouvindo".equals(EscutaService.estado)) { t = "👂 Diga \"Helena\""; cor = Ui.VERDE; }
+        else if (EscutaService.rodando && EscutaService.pausado) t = "👂 Escuta em pausa (microfone em uso)";
+        else if (EscutaService.rodando && EscutaService.silencioTotal) { t = "👂 Microfone mudo — toque"; cor = Ui.VERMELHO; }
+        else if (EscutaService.rodando && "ouvindo".equals(EscutaService.estado)) {
+            int barras = Math.round(EscutaService.nivel * 5);
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 5; i++) b.append(i < barras ? '▮' : '▯');
+            boolean recente = System.currentTimeMillis() - EscutaService.ouviuQuando < 4000;
+            t = "👂 Diga \"Helena\"  " + b + (recente ? "  · ouvi \"" + EscutaService.ouviu + "\"" : "");
+            cor = Ui.VERDE;
+        }
         else if (EscutaService.rodando) t = "👂 Preparando escuta…";
         else if (!erro.isEmpty()) { t = "👂 Escuta com erro — toque"; cor = Ui.VERMELHO; }
         else t = "👂 Escuta parada — toque";

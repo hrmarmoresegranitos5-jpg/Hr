@@ -127,6 +127,13 @@ public class DiagnosticoActivity extends Tela implements HelenaMotor.Ouvinte {
                     (EscutaService.modeloPronto(this) ? "Escuta offline instalada." : "Escuta offline ainda não baixada.")
                     + (EscutaService.erro(this).isEmpty() ? "" : " Último erro: " + EscutaService.erro(this)));
         else linha(c3, true, "Escuta \"Helena\" desligada", "Liga no topo da conversa.");
+        if (Config.palavraChave(this)) {
+            tEscuta = Ui.texto(this, "", 13, Ui.TEXTO, false);
+            tEscuta.setPadding(Ui.dp(this, 28), Ui.dp(this, 6), 0, 0);
+            c3.addView(tEscuta);
+            conteudo.removeCallbacks(aoVivo);
+            conteudo.post(aoVivo);
+        }
         conteudo.addView(c3);
 
         // ---- Testes separados
@@ -145,6 +152,28 @@ public class DiagnosticoActivity extends Tela implements HelenaMotor.Ouvinte {
             if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Diagnóstico Helena", resumo + "\n--- registro ---\n" + Registro.ler(this)));
             toast("Diagnóstico copiado");
         }));
+    }
+
+    private TextView tEscuta;
+
+    /** A escuta ao vivo: volume que está chegando e a última palavra que ela reconheceu. */
+    private final Runnable aoVivo = new Runnable() {
+        @Override public void run() {
+            if (tEscuta == null) return;
+            long seg = (System.currentTimeMillis() - EscutaService.ouviuQuando) / 1000;
+            tEscuta.setText("Ao vivo: volume " + Math.round(EscutaService.nivel * 100) + "%"
+                    + (EscutaService.pausado ? " · em pausa (microfone em uso pelo app)" : "")
+                    + (EscutaService.silencioTotal ? " · ⚠️ microfone entregando silêncio total" : "")
+                    + "\nÚltima palavra reconhecida: " + (EscutaService.ouviu.isEmpty() ? "nenhuma ainda" : "\"" + EscutaService.ouviu + "\" há " + seg + " s")
+                    + "\nFale \"Helena\" e veja se aparece aqui.");
+            conteudo.postDelayed(this, 500);
+        }
+    };
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        conteudo.removeCallbacks(aoVivo);
     }
 
     private void mostrar(int qual, String t) {
