@@ -405,14 +405,27 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
         bt.acompanhar(this::mostrarBluetooth);
         testarHelena();
         pintarEscuta();
+        lista.removeCallbacks(relogioTela);
+        lista.post(relogioTela);
+        if (!motor.ocupado()) fase(HelenaMotor.PARADA, ""); // atualiza o texto embaixo (ex.: depois de ligar à Helena)
         if (!motor.ocupado()) HelenaMotor.devolverSom(this); // nunca deixa o som do celular preso no relógio
         if (Config.palavraChave(this) && !EscutaService.rodando) EscutaService.ligar(this);
         Atualizador.agendar(this);
         Atualizador.verificarEmSegundoPlano(this);
     }
 
-    /** Liga/desliga "diga Helena". */
+    /** Liga/desliga "diga Helena". Se estiver ligada mas parada/com erro, mostra o motivo e tenta de novo. */
     private void alternarEscuta() {
+        if (Config.palavraChave(this) && !EscutaService.rodando) {
+            String e = EscutaService.erro(this);
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Escuta \"Helena\" parada")
+                    .setMessage(e.isEmpty() ? "O Android parou a escuta (ou ela ainda não começou)." : "Motivo: " + e)
+                    .setPositiveButton("Tentar de novo", (d, w) -> { EscutaService.ligar(this); pintarEscuta(); })
+                    .setNegativeButton("Desligar", (d, w) -> { Config.palavraChave(this, false); EscutaService.desligar(this); pintarEscuta(); })
+                    .show();
+            return;
+        }
         boolean ligar = !Config.palavraChave(this);
         if (ligar && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
@@ -430,11 +443,24 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
         pintarEscuta();
     }
 
+    /** Estado REAL da escuta (lido do serviço a cada segundo). */
     private void pintarEscuta() {
         boolean on = Config.palavraChave(this);
-        bEscuta.setText(on ? (EscutaService.rodando ? "👂 \"Helena\": ouvindo" : "👂 \"Helena\": ligando…") : "👂 \"Helena\": desligado");
-        bEscuta.setTextColor(on ? Ui.TEXTO : Ui.CINZA);
+        String erro = EscutaService.erro(this);
+        String t; int cor = Ui.TEXTO;
+        if (!on) { t = "👂 \"Helena\": desligado"; cor = Ui.CINZA; }
+        else if (EscutaService.baixando >= 0) t = "👂 Baixando escuta " + EscutaService.baixando + "%";
+        else if (EscutaService.rodando && "ouvindo".equals(EscutaService.estado)) { t = "👂 Diga \"Helena\""; cor = Ui.VERDE; }
+        else if (EscutaService.rodando) t = "👂 Preparando escuta…";
+        else if (!erro.isEmpty()) { t = "👂 Escuta com erro — toque"; cor = Ui.VERMELHO; }
+        else t = "👂 Escuta parada — toque";
+        bEscuta.setText(t);
+        bEscuta.setTextColor(cor);
     }
+
+    private final Runnable relogioTela = new Runnable() {
+        @Override public void run() { pintarEscuta(); lista.postDelayed(this, 1000); }
+    };
 
     /** Painel do relógio: nome, bateria (se o relógio informar) e aviso se a música estiver indo para ele. */
     private void mostrarBluetooth(BluetoothEstado.Foto f) {
@@ -495,6 +521,7 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
     @Override
     protected void onPause() {
         super.onPause();
+        lista.removeCallbacks(relogioTela);
         bt.parar();
     }
 

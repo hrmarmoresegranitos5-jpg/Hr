@@ -66,6 +66,12 @@ public class EscutaService extends Service {
     static volatile boolean pausado;
     static volatile boolean rodando;
     static volatile String estado = "";
+    /** Progresso do download da escuta offline (0..100) ou -1. */
+    static volatile int baixando = -1;
+
+    /** Último erro da escuta (fica guardado para aparecer na tela). */
+    static String erro(Context c) { return c.getSharedPreferences("escuta", MODE_PRIVATE).getString("erro", ""); }
+    private static void erro(Context c, String e) { c.getSharedPreferences("escuta", MODE_PRIVATE).edit().putString("erro", e == null ? "" : e).apply(); }
 
     private Thread loop;
     private AudioRecord ar;
@@ -140,11 +146,14 @@ public class EscutaService extends Service {
         Model modelo = null;
         Recognizer rec = null;
         try {
-            if (!modeloPronto(this)) baixarModelo();
+            erro(this, "");
+            if (!modeloPronto(this)) { estado = "baixando"; baixarModelo(); }
+            estado = "carregando";
             LibVosk.setLogLevel(LogLevel.WARNINGS);
             modelo = new Model(pastaModelo(this).getAbsolutePath());
             rec = new Recognizer(modelo, TAXA, "[\"helena\", \"elena\", \"oi helena\", \"ei helena\", \"ok helena\", \"[unk]\"]");
             Registro.add(this, "Escuta \"Helena\" ligada");
+            estado = "ouvindo";
             avisar("Diga \"Helena\" e o que precisa");
 
             short[] buf = new short[TAXA / 50]; // 20 ms
@@ -166,10 +175,15 @@ public class EscutaService extends Service {
                     if (rodando) avisar("Diga \"Helena\" e o que precisa");
                 }
             }
-        } catch (Exception e) {
-            Registro.add(this, "Escuta parou: " + e.getMessage());
-            avisar("A escuta parou: " + e.getMessage());
+        } catch (Throwable e) { // inclui erro da biblioteca nativa (UnsatisfiedLinkError)
+            String m = e.getClass().getSimpleName() + ": " + e.getMessage();
+            Registro.add(this, "Escuta parou — " + m);
+            erro(this, m);
+            avisar("A escuta parou: " + m);
+            estado = "";
+            stopSelf();
         } finally {
+            baixando = -1;
             fecharGravador();
             if (rec != null) rec.close();
             if (modelo != null) modelo.close();
@@ -433,6 +447,7 @@ public class EscutaService extends Service {
             if (n > 0 && total > 0) {
                 lido += n;
                 int p = (int) (lido * 100 / total);
+                baixando = p;
                 if (p / 5 != ultimo) { ultimo = p / 5; avisar("Baixando a escuta offline… " + p + "%"); }
             }
             return n;

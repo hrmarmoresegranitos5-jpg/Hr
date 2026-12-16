@@ -123,8 +123,9 @@ public class DiagnosticoActivity extends Tela implements HelenaMotor.Ouvinte {
         boolean bat = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
         linha(c3, bat, bat ? "Bateria sem restrições" : "Bateria com restrição", bat ? null : "O celular pode fechar a Helena com a tela apagada.");
         if (Config.palavraChave(this))
-            linha(c3, EscutaService.rodando, EscutaService.rodando ? "Escuta \"Helena\" rodando" : "Escuta \"Helena\" ligada mas parada",
-                    EscutaService.modeloPronto(this) ? "Escuta offline instalada." : "Escuta offline ainda não baixada.");
+            linha(c3, EscutaService.rodando, EscutaService.rodando ? "Escuta \"Helena\" rodando (" + EscutaService.estado + ")" : "Escuta \"Helena\" ligada mas parada",
+                    (EscutaService.modeloPronto(this) ? "Escuta offline instalada." : "Escuta offline ainda não baixada.")
+                    + (EscutaService.erro(this).isEmpty() ? "" : " Último erro: " + EscutaService.erro(this)));
         else linha(c3, true, "Escuta \"Helena\" desligada", "Liga no topo da conversa.");
         conteudo.addView(c3);
 

@@ -71,6 +71,9 @@ jobs:
         run: |
           [ -s vosk-pt.zip ] || curl -fsSL --retry 3 -o vosk-pt.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
           ls -la vosk-pt.zip
+          echo "== a palavra 'helena' existe no vocabulário da escuta offline?"
+          unzip -l vosk-pt.zip | grep -iE "words|graph/" | head -20 || true
+          unzip -p vosk-pt.zip '*/graph/words.txt' 2>/dev/null | grep -nwiE "helena|elena|lena|helen|ela|lena|olena|alena" | head -20 || echo "sem words.txt no modelo"
 
       - name: Publicar o APK no link fixo
         env:
