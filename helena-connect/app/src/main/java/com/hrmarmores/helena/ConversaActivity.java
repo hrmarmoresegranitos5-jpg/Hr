@@ -359,6 +359,7 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
         renderizar();
         atualizarSubtitulo();
         pintarEscuta();
+        if (!motor.ocupado()) HelenaMotor.devolverSom(this); // nunca deixa o som do celular preso no relógio
         if (Config.palavraChave(this) && !EscutaService.rodando) EscutaService.ligar(this);
         Atualizador.agendar(this);
         Atualizador.verificarEmSegundoPlano(this);
@@ -415,6 +416,7 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
     @Override
     protected void onDestroy() {
         motor.liberar();
+        HelenaMotor.devolverSom(this);
         super.onDestroy();
     }
 

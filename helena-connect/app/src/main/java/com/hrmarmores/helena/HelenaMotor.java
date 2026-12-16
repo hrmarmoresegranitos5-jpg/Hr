@@ -611,8 +611,19 @@ final class HelenaMotor {
         catch (SecurityException e) { return "Bluetooth"; }
     }
 
+    /** Devolve o som do celular ao normal (tira do modo chamada / do relógio). Seguro chamar a qualquer hora. */
+    static void devolverSom(Context c) {
+        AudioManager m = c.getSystemService(AudioManager.class);
+        if (m == null) return;
+        try {
+            m.stopBluetoothSco();
+            m.setBluetoothScoOn(false);
+            if (Build.VERSION.SDK_INT >= 31) m.clearCommunicationDevice();
+            m.setMode(AudioManager.MODE_NORMAL);
+        } catch (RuntimeException ignored) {}
+    }
+
     private void soltarAudio() {
-        if (!scoLigado && relogio == null) return;
         try { if (headset != null && relogio != null) headset.stopVoiceRecognition(relogio); } catch (SecurityException ignored) {}
         try {
             am.stopBluetoothSco();

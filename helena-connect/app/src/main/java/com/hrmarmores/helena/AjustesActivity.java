@@ -161,6 +161,7 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
                         : "Ligue o Bluetooth e, no app do relógio (OFITPRO), ative as chamadas pelo relógio.",
                 relogioOk ? null : "Abrir Bluetooth", v -> startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))));
         c5.addView(Ui.botao(this, "Teste do microfone (grava 3 s e repete)", false, v -> motor.testeMicrofone()));
+        c5.addView(Ui.botao(this, "O som do celular está saindo no relógio", false, v -> somNoRelogio()));
         tTesteRelogio = Ui.texto(this, "", 13, Ui.CINZA, false);
         c5.addView(tTesteRelogio);
         c5.addView(Ui.interruptor(this, "Responder no relógio", "A voz da Helena sai no relógio. Desligado: sai no celular.",
@@ -298,6 +299,19 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
                 })
                 .setNeutralButton("Pedir no WhatsApp", (d, w) -> pedirLinkNoWhatsApp())
                 .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    /** Som do celular indo para o relógio: solta o modo chamada e explica como tirar o "áudio de mídia" do relógio. */
+    private void somNoRelogio() {
+        HelenaMotor.devolverSom(this);
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Som do celular no relógio")
+                .setMessage("Já devolvi o som ao celular.\n\nSe músicas e vídeos continuarem saindo no relógio, é porque ele está ligado como "
+                        + "\"Áudio de mídia\". Desligue isso no Bluetooth:\n\n1. Toque em Abrir Bluetooth\n2. Toque na engrenagem ⚙ ao lado do Ultra9\n"
+                        + "3. Desligue \"Áudio de mídia\" (ou \"Áudio HD\")\n4. Deixe \"Chamadas\" ligado — é por ele que a Helena usa o relógio.")
+                .setPositiveButton("Abrir Bluetooth", (d, w) -> abrir(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)))
+                .setNegativeButton("Ok", null)
                 .show();
     }
 
