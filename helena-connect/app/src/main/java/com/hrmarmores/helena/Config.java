@@ -14,14 +14,25 @@ final class Config {
     // ---------- ligação com a Helena ----------
 
     /** Aceita o link que o bot manda no WhatsApp ("link da Helena"), mesmo no meio de outro texto. */
+    static final String WORKER_PADRAO = "https://tiny-sunset-e26ahr-whatzapp.hrmarmoresegranitos5.workers.dev";
+    static final String WHATSAPP_HELENA = "557481378409";
+
+    /** Aceita o link inteiro, só "/helena?k=…", ou só o código (28 letras/números). */
     static boolean salvarLink(Context c, String texto) {
         if (texto == null) return false;
-        Matcher m = Pattern.compile("https://[^\\s]+/helena\\?k=[A-Za-z0-9_-]+").matcher(texto);
-        if (!m.find()) return false;
-        Uri u = Uri.parse(m.group());
-        String k = u.getQueryParameter("k");
-        if (k == null || k.length() < 10) return false;
-        p(c).edit().putString("base", u.getScheme() + "://" + u.getHost()).putString("k", k).apply();
+        String t = texto.trim();
+        String base = WORKER_PADRAO, k = null;
+        Matcher m = Pattern.compile("(https?://[^\\s/]+)?/helena\\?k=([A-Za-z0-9_-]{10,64})").matcher(t);
+        if (m.find()) {
+            if (m.group(1) != null) base = m.group(1).replace("http://", "https://");
+            k = m.group(2);
+        } else {
+            Matcher s = Pattern.compile("(?:^|[^A-Za-z0-9])k=([A-Za-z0-9_-]{10,64})").matcher(t);
+            if (s.find()) k = s.group(1);
+            else if (t.matches("[a-z0-9]{20,40}")) k = t;
+        }
+        if (k == null) return false;
+        p(c).edit().putString("base", base).putString("k", k).apply();
         return true;
     }
 

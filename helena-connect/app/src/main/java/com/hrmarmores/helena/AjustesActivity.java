@@ -66,6 +66,8 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
     @Override
     protected void onResume() {
         super.onResume();
+        // voltou do WhatsApp com o link copiado: liga sozinho
+        if (!Config.ligada(this) && Config.salvarLink(this, lerAreaTransferencia())) ligou();
         motor.relogioConectado(n -> runOnUiThread(() -> { nomeRelogio = n; construir(); }));
         construir();
     }
@@ -105,6 +107,7 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
                 ligada ? Config.base(this).replace("https://", "")
                         : "No WhatsApp da Helena mande \"link da Helena\". Segure o link que ela responder, toque em Copiar e depois no botão abaixo.",
                 ligada ? "Colar outro link" : "Colar o link da Helena", v -> colarLink()));
+        if (!ligada) c1.addView(Ui.botao(this, "Pedir o link no WhatsApp", false, v -> pedirLinkNoWhatsApp()));
         if (ligada) {
             c1.addView(Ui.botao(this, "Testar conexão", false, v -> testarConexao()));
             tConexao = Ui.texto(this, "", 13, Ui.CINZA, false);
@@ -257,21 +260,49 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
 
     // ================================================================ ações
 
+    private String lerAreaTransferencia() {
+        try {
+            ClipboardManager cm = getSystemService(ClipboardManager.class);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+                return c == null ? null : c.toString();
+            }
+        } catch (RuntimeException ignored) {}
+        return null;
+    }
+
+    private void ligou() {
+        Registro.add(this, "Ligada à Helena (" + Config.base(this).replace("https://", "") + ")");
+        toast("Pronto! Helena ligada.");
+        construir();
+        testarConexao();
+    }
+
+    /** Tenta o que estiver copiado; se não der, abre um campo para colar o link ou digitar o código. */
     private void colarLink() {
-        ClipboardManager cm = getSystemService(ClipboardManager.class);
-        String t = null;
-        if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip() != null && cm.getPrimaryClip().getItemCount() > 0) {
-            CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
-            t = c == null ? null : c.toString();
-        }
-        if (Config.salvarLink(this, t)) {
-            Registro.add(this, "Ligada à Helena (" + Config.base(this).replace("https://", "") + ")");
-            toast("Pronto! Helena ligada.");
-            construir();
-            testarConexao();
-        } else {
-            toast("Não achei o link copiado. Copie o link que termina com /helena?k=… e toque de novo.");
-        }
+        if (Config.salvarLink(this, lerAreaTransferencia())) { ligou(); return; }
+        LinearLayout caixa = Ui.coluna(this);
+        caixa.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0);
+        android.widget.EditText campo = new android.widget.EditText(this);
+        campo.setHint("Cole aqui o link (ou só o código)");
+        campo.setSingleLine(false);
+        caixa.addView(campo);
+        caixa.addView(Ui.texto(this, "Não tem o link? Toque em \"Pedir no WhatsApp\": abre a conversa com a Helena já com \"link da Helena\" escrito. "
+                + "É só enviar, segurar o link que ela responder, Copiar, e voltar aqui.", 13, Ui.CINZA, false));
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Ligar à Helena")
+                .setView(caixa)
+                .setPositiveButton("Ligar", (d, w) -> {
+                    if (Config.salvarLink(this, campo.getText().toString())) ligou();
+                    else toast("Não reconheci. O link termina com /helena?k= seguido de um código.");
+                })
+                .setNeutralButton("Pedir no WhatsApp", (d, w) -> pedirLinkNoWhatsApp())
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void pedirLinkNoWhatsApp() {
+        abrir(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + Config.WHATSAPP_HELENA + "?text=" + Uri.encode("link da Helena"))));
     }
 
     private void testarConexao() {

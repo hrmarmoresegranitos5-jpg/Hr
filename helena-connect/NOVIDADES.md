@@ -1,4 +1,4 @@
-Atualização sozinha:
-• O app confere a cada hora (e quando você abre), baixa e instala a versão nova
-• Só a primeira vez o Android pede para tocar em "Atualizar"; depois entra sem perguntar
-• A escuta "Helena" volta a ligar sozinha depois de atualizar
+Ligar à Helena ficou fácil:
+• Botão "Pedir o link no WhatsApp" já abre a conversa com a Helena com o pedido escrito
+• Ao voltar com o link copiado, o app liga sozinho
+• Se o Xiaomi bloquear a área de transferência, aparece um campo para colar o link (ou só o código)
