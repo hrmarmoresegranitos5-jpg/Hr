@@ -41,8 +41,7 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(Ui.FUNDO);
-        getWindow().setNavigationBarColor(Ui.FUNDO);
+        Ui.tema(this);
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(Ui.FUNDO);
         sv.setFitsSystemWindows(true);
@@ -224,6 +223,21 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
                 + "Para compartilhar um texto com a Helena, use Compartilhar → Helena em qualquer app.", 13, Ui.CINZA, false));
         conteudo.addView(cj);
 
+        // ---- Avançado (áudio)
+        LinearLayout cv = Ui.cartao(this, "Configurações avançadas");
+        cv.addView(Ui.controle(this, "Sensibilidade do microfone", "Mais alto = pega voz mais baixa (e mais barulho).",
+                1, 10, Config.sensibilidade(this), v -> String.valueOf(v), v -> Config.sensibilidade(this, v)));
+        cv.addView(Ui.controle(this, "Silêncio para encerrar a frase", "Quanto tempo calado ela espera para entender que você terminou.",
+                6, 25, Config.silencioMs(this) / 100, v -> String.format(java.util.Locale.US, "%.1f s", v / 10f).replace('.', ','), v -> Config.silencioMs(this, v * 100)));
+        cv.addView(Ui.controle(this, "Tempo para continuar a conversa", "Depois da resposta, quanto tempo ela espera você falar de novo.",
+                3, 12, Config.continuarMs(this) / 1000, v -> v + " s", v -> Config.continuarMs(this, v * 1000)));
+        cv.addView(Ui.controle(this, "Ganho do microfone do relógio", "O som do relógio chega baixo; ela aumenta até este limite.",
+                5, 30, Config.ganhoMax(this), v -> v + "×", v -> Config.ganhoMax(this, v)));
+        cv.addView(Ui.interruptor(this, "Pausar músicas e vídeos durante a conversa", "Voltam sozinhos quando a Helena termina.",
+                Config.pausarMusica(this), (sw, v) -> Config.pausarMusica(this, v)));
+        cv.addView(Ui.botao(this, "Diagnóstico de áudio e Bluetooth", false, v -> startActivity(new Intent(this, DiagnosticoActivity.class))));
+        conteudo.addView(cv);
+
         // ---- 7. Atualizações
         LinearLayout c6 = Ui.cartao(this, "7. Atualizações");
         c6.addView(Ui.texto(this, "Versão instalada: " + Atualizador.nomeVersao(this), 15, Ui.TEXTO, true));
@@ -253,7 +267,7 @@ public class AjustesActivity extends Activity implements HelenaMotor.Ouvinte {
         // resumo no topo
         TextView resumo = Ui.texto(this, pendencias == 0 ? "✅ Tudo pronto. Aperte o botão de voz do relógio e fale."
                 : "⚠️ " + pendencias + (pendencias == 1 ? " item precisa" : " itens precisam") + " de atenção.", 15,
-                pendencias == 0 ? Ui.VERDE : 0xFFF2C94C, true);
+                pendencias == 0 ? Ui.VERDE : Ui.AMBAR, true);
         resumo.setGravity(Gravity.START);
         resumo.setPadding(0, Ui.dp(this, 10), 0, 0);
         conteudo.addView(resumo, 1);

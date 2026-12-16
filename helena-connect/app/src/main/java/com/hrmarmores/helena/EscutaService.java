@@ -193,12 +193,25 @@ public class EscutaService extends Service {
             falar("Falta colar o link da Helena no aplicativo.");
             return;
         }
+        AudioManager am = getSystemService(AudioManager.class);
+        android.media.AudioFocusRequest foco = null;
+        if (Config.pausarMusica(this) && am != null) {
+            foco = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).build())
+                    .setOnAudioFocusChangeListener(x -> {}).build();
+            am.requestAudioFocus(foco);
+        }
+        try { conversar(ruido); }
+        finally { if (foco != null) am.abandonAudioFocusRequest(foco); }
+    }
+
+    private void conversar(double ruido) throws InterruptedException {
         bip(ToneGenerator.TONE_PROP_BEEP);
         boolean primeira = true;
         while (rodando && !pausado) {
             avisar(primeira ? "Ouvindo… fale o que precisa" : "Pode continuar…");
             estado = "ouvindo";
-            short[] voz = gravarPedido(ruido, primeira ? 6000 : 5000);
+            short[] voz = gravarPedido(ruido, primeira ? 6000 : Config.continuarMs(this));
             if (voz == null) {
                 if (primeira) { bip(ToneGenerator.TONE_PROP_NACK); }
                 break;
@@ -216,35 +229,20 @@ public class EscutaService extends Service {
         retomarGravador();
     }
 
-    /** Grava até parar de falar: espera até 'esperaMs' a fala começar, para após 1,2 s de silêncio, máximo 20 s. */
+    /** Grava o pedido com o detector testado (HelenaTestes), já sabendo o ruído do ambiente. */
     private short[] gravarPedido(double ruido, int esperaMs) {
         if (ar == null) return null;
-        short[] buf = new short[TAXA / 50];
-        ByteArrayOutputStream tudo = new ByteArrayOutputStream();
-        double limiar = Math.max(ruido * 2.5, 250);
-        boolean falando = false;
-        int fala = 0, silencio = 0;
-        long ini = System.currentTimeMillis();
-        while (rodando && !pausado) {
+        Audio.Detector d = new Audio.Detector(Config.fatorRuido(this), 250, esperaMs, Config.silencioMs(this), 20000).comRuido(ruido);
+        short[] buf = new short[Audio.QUADRO];
+        int res = Audio.Detector.ESPERANDO;
+        while (rodando && !pausado && (res == Audio.Detector.ESPERANDO || res == Audio.Detector.FALANDO)) {
             int n = ar.read(buf, 0, buf.length);
             if (n <= 0) return null;
-            double r = rms(buf, n);
-            escrever(tudo, buf, n);
-            long dt = System.currentTimeMillis() - ini;
-            if (!falando) {
-                if (r > limiar) { if (++fala >= 3) falando = true; } else fala = 0;
-                if (!falando && dt > esperaMs) return null;
-                if (!falando && tudo.size() > TAXA) { byte[] x = tudo.toByteArray(); tudo.reset(); tudo.write(x, x.length - TAXA / 2, TAXA / 2); }
-            } else {
-                silencio = r > limiar * 0.8 ? 0 : silencio + 1;
-                if (silencio >= 60 || dt > 20000) break;
-            }
+            res = d.quadro(buf, n);
         }
-        if (!falando) return null;
-        byte[] bs = tudo.toByteArray();
-        short[] s = new short[bs.length / 2];
-        ByteBuffer.wrap(bs).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(s);
-        normalizar(s);
+        if (res != Audio.Detector.FIM_FALA) return null;
+        short[] s = d.fala();
+        Audio.normalizar(s, 8f);
         return s;
     }
 
@@ -252,7 +250,7 @@ public class EscutaService extends Service {
     private boolean perguntar(short[] voz) throws InterruptedException {
         JSONObject r;
         try {
-            r = postar(wav(voz));
+            r = postar(Audio.wav(voz));
         } catch (Exception e) {
             Registro.add(this, "Escuta: falha de conexão: " + e.getMessage());
             falar("Estou sem conexão agora.");
@@ -474,30 +472,8 @@ public class EscutaService extends Service {
         return Math.sqrt(s / Math.max(1, n));
     }
 
-    private static void escrever(ByteArrayOutputStream o, short[] b, int n) {
-        ByteBuffer bb = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN);
-        for (int i = 0; i < n; i++) bb.putShort(b[i]);
-        o.write(bb.array(), 0, n * 2);
-    }
 
-    private static void normalizar(short[] s) {
-        int pico = 1;
-        for (short v : s) pico = Math.max(pico, Math.abs((int) v));
-        float g = Math.min(8f, 29500f / pico);
-        if (g <= 1.05f) return;
-        for (int i = 0; i < s.length; i++) s[i] = (short) Math.max(-32768, Math.min(32767, Math.round(s[i] * g)));
-    }
 
-    private static byte[] wav(short[] s) {
-        int dados = s.length * 2;
-        ByteBuffer b = ByteBuffer.allocate(44 + dados).order(ByteOrder.LITTLE_ENDIAN);
-        b.put("RIFF".getBytes()).putInt(36 + dados).put("WAVE".getBytes());
-        b.put("fmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) 1)
-                .putInt(TAXA).putInt(TAXA * 2).putShort((short) 2).putShort((short) 16);
-        b.put("data".getBytes()).putInt(dados);
-        for (short v : s) b.putShort(v);
-        return b.array();
-    }
 
     private static void dormir(long ms) {
         try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }

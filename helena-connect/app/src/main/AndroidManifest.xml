@@ -65,6 +65,10 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".HistoricoActivity" android:exported="false" android:label="Histórico" />
+        <activity android:name=".CentralActivity" android:exported="false" android:label="Central de avisos" />
+        <activity android:name=".DiagnosticoActivity" android:exported="false" android:label="Diagnóstico" />
+
         <activity android:name=".AjustesActivity"
             android:exported="true"
             android:label="Ajustes da Helena"

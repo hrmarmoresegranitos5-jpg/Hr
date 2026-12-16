@@ -48,7 +48,10 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
     private HelenaMotor motor;
     private LinearLayout lista;
     private ScrollView rolagem;
-    private TextView tSub, tFase, bMic, bEscuta;
+    private TextView tFase, bEscuta, cRelogio, cHelena, cAviso;
+    private OrbeView orbe;
+    private BluetoothEstado bt;
+    private BluetoothEstado.Foto ultimaFoto;
     private EditText entrada;
 
     @Override
@@ -61,9 +64,9 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(Ui.FUNDO);
-        getWindow().setNavigationBarColor(Ui.FUNDO);
+        Ui.tema(this);
         montarTela();
+        bt = new BluetoothEstado(this);
         motor = new HelenaMotor(this, this);
         renderizar();
         atalhosDoIcone();
@@ -73,35 +76,78 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
 
     // ---------------------------------------------------------------- tela
 
+    private TextView iconeTopo(String txt, String desc, View.OnClickListener ao) {
+        TextView t = Ui.texto(this, txt, 20, Ui.TEXTO, false);
+        t.setGravity(Gravity.CENTER);
+        t.setContentDescription(desc);
+        t.setBackground(Ui.fundo(Ui.CARTAO, Ui.dp(this, 14), Ui.BORDA));
+        t.setOnClickListener(ao);
+        Ui.toque(t);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44));
+        lp.leftMargin = Ui.dp(this, 8);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private TextView chipEstado() {
+        TextView t = Ui.texto(this, "", 13, Ui.TEXTO, false);
+        t.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
+        t.setMinHeight(Ui.dp(this, 36));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setBackground(Ui.fundo(Ui.CARTAO, Ui.dp(this, 18), Ui.BORDA));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = Ui.dp(this, 8);
+        t.setLayoutParams(lp);
+        Ui.toque(t);
+        return t;
+    }
+
     private void montarTela() {
         int p = Ui.dp(this, 14);
         LinearLayout raiz = Ui.coluna(this);
         raiz.setBackgroundColor(Ui.FUNDO);
         raiz.setFitsSystemWindows(true);
 
-        // cabeçalho
+        // ---- topo: marca + atalhos (histórico, central, ajustes)
         LinearLayout topo = Ui.linha(this);
-        topo.setPadding(p + Ui.dp(this, 4), Ui.dp(this, 12), p, Ui.dp(this, 8));
+        topo.setPadding(p, Ui.dp(this, 10), p, Ui.dp(this, 6));
+        TextView marca = Ui.texto(this, "H", 20, Ui.escuro ? 0xFF16110A : 0xFFFFFFFF, true);
+        marca.setGravity(Gravity.CENTER);
+        marca.setBackground(Ui.fundo(Ui.OURO, Ui.dp(this, 20), 0));
+        marca.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        topo.addView(marca, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         LinearLayout titulos = Ui.coluna(this);
-        titulos.addView(Ui.texto(this, "Helena", 26, Ui.TEXTO, true));
-        tSub = Ui.texto(this, "", 13, Ui.CINZA, false);
-        titulos.addView(tSub);
+        titulos.setPadding(Ui.dp(this, 10), 0, 0, 0);
+        titulos.addView(Ui.texto(this, "Helena", 22, Ui.TEXTO, true));
+        titulos.addView(Ui.texto(this, "HR Mármores e Granitos", 12, Ui.CINZA, false));
         topo.addView(titulos, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        bEscuta = Ui.texto(this, "", 13, Ui.TEXTO, true);
-        bEscuta.setGravity(Gravity.CENTER);
-        bEscuta.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
-        bEscuta.setOnClickListener(v -> alternarEscuta());
-        LinearLayout.LayoutParams lpEs = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 46));
-        lpEs.rightMargin = Ui.dp(this, 8);
-        topo.addView(bEscuta, lpEs);
-        TextView bAjustes = Ui.texto(this, "⚙", 24, Ui.TEXTO, false);
-        bAjustes.setGravity(Gravity.CENTER);
-        bAjustes.setBackground(Ui.fundo(Color.parseColor("#1A1816"), Ui.dp(this, 14), Ui.BORDA));
-        bAjustes.setOnClickListener(v -> startActivity(new Intent(this, AjustesActivity.class)));
-        topo.addView(bAjustes, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46)));
+        topo.addView(iconeTopo("🕘", "Histórico de conversas", v -> startActivity(new Intent(this, HistoricoActivity.class))));
+        topo.addView(iconeTopo("🔔", "Central de avisos", v -> startActivity(new Intent(this, CentralActivity.class))));
+        topo.addView(iconeTopo("⚙", "Ajustes", v -> startActivity(new Intent(this, AjustesActivity.class))));
         raiz.addView(topo);
 
-        // conversa
+        // ---- painel de conexão (tudo lido do Android / da Helena, nada fixo)
+        HorizontalScrollView hsEstado = new HorizontalScrollView(this);
+        hsEstado.setHorizontalScrollBarEnabled(false);
+        LinearLayout estado = Ui.linha(this);
+        estado.setPadding(p, Ui.dp(this, 2), p, Ui.dp(this, 8));
+        cRelogio = chipEstado();
+        cRelogio.setOnClickListener(v -> startActivity(new Intent(this, DiagnosticoActivity.class)));
+        cHelena = chipEstado();
+        cHelena.setOnClickListener(v -> { if (Config.ligada(this)) testarHelena(); else startActivity(new Intent(this, AjustesActivity.class)); });
+        bEscuta = chipEstado();
+        bEscuta.setOnClickListener(v -> alternarEscuta());
+        cAviso = chipEstado();
+        cAviso.setVisibility(View.GONE);
+        cAviso.setOnClickListener(v -> startActivity(new Intent(this, DiagnosticoActivity.class)));
+        estado.addView(cRelogio);
+        estado.addView(cHelena);
+        estado.addView(bEscuta);
+        estado.addView(cAviso);
+        hsEstado.addView(estado);
+        raiz.addView(hsEstado);
+
+        // ---- conversa
         rolagem = new ScrollView(this);
         rolagem.setFillViewport(true);
         lista = Ui.coluna(this);
@@ -109,56 +155,54 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
         rolagem.addView(lista);
         raiz.addView(rolagem, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
 
-        // estado (ouvindo / pensando / falando)
-        tFase = Ui.texto(this, "", 14, Ui.OURO, true);
-        tFase.setGravity(Gravity.CENTER);
-        tFase.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
-        raiz.addView(tFase, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        // atalhos
+        // ---- atalhos
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         chips = Ui.linha(this);
-        chips.setPadding(p, Ui.dp(this, 2), p, Ui.dp(this, 8));
+        chips.setPadding(p, Ui.dp(this, 4), p, Ui.dp(this, 6));
         montarAtalhos();
         hs.addView(chips);
         raiz.addView(hs);
 
-        // barra de digitar + microfone
+        // ---- digitar
         LinearLayout barra = Ui.linha(this);
-        barra.setPadding(p, 0, p, Ui.dp(this, 12));
+        barra.setPadding(p, 0, p, Ui.dp(this, 4));
         entrada = new EditText(this);
         entrada.setHint("Escreva para a Helena…");
         entrada.setHintTextColor(Ui.CINZA);
         entrada.setTextColor(Ui.TEXTO);
         entrada.setTextSize(16);
-        entrada.setSingleLine(false);
         entrada.setMaxLines(4);
         entrada.setImeOptions(EditorInfo.IME_ACTION_SEND);
         entrada.setRawInputType(EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES);
         entrada.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
-        entrada.setBackground(Ui.fundo(Color.parseColor("#141210"), Ui.dp(this, 24), Ui.BORDA));
+        entrada.setBackground(Ui.fundo(Ui.CARTAO, Ui.dp(this, 24), Ui.BORDA));
         entrada.setOnEditorActionListener((v, acao, ev) -> {
             if (acao == EditorInfo.IME_ACTION_SEND || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER)) { enviarTexto(); return true; }
             return false;
         });
         barra.addView(entrada, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-
         TextView bEnviar = Ui.texto(this, "➤", 20, Ui.OURO, false);
         bEnviar.setGravity(Gravity.CENTER);
-        bEnviar.setBackground(Ui.fundo(Color.parseColor("#1A1816"), Ui.dp(this, 24), Ui.BORDA));
+        bEnviar.setContentDescription("Enviar");
+        bEnviar.setBackground(Ui.fundo(Ui.CARTAO, Ui.dp(this, 24), Ui.BORDA));
         bEnviar.setOnClickListener(v -> enviarTexto());
+        Ui.toque(bEnviar);
         LinearLayout.LayoutParams lpE = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48));
         lpE.leftMargin = Ui.dp(this, 8);
         barra.addView(bEnviar, lpE);
-
-        bMic = Ui.texto(this, "🎤", 26, Ui.OURO_ESCURO, false);
-        bMic.setGravity(Gravity.CENTER);
-        bMic.setOnClickListener(v -> { if (motor.ocupado()) motor.parar(); else motor.ouvir(false); });
-        LinearLayout.LayoutParams lpM = new LinearLayout.LayoutParams(Ui.dp(this, 64), Ui.dp(this, 64));
-        lpM.leftMargin = Ui.dp(this, 8);
-        barra.addView(bMic, lpM);
         raiz.addView(barra);
+
+        // ---- orbe (botão grande de falar, perto do dedo) + estado
+        tFase = Ui.texto(this, "", 14, Ui.CINZA, true);
+        tFase.setGravity(Gravity.CENTER);
+        raiz.addView(tFase, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        orbe = new OrbeView(this);
+        orbe.semMovimento(Ui.semMovimento(this));
+        orbe.setOnClickListener(v -> { if (motor.ocupado()) motor.parar(); else motor.ouvir(false); });
+        LinearLayout.LayoutParams lpO = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 120));
+        lpO.bottomMargin = Ui.dp(this, 6);
+        raiz.addView(orbe, lpO);
 
         setContentView(raiz);
         fase(HelenaMotor.PARADA, "");
@@ -227,6 +271,7 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
         }
         TextView mais = Ui.chip(this, "＋ atalho", v -> novoAtalho());
         mais.setTextColor(Ui.OURO);
+        mais.setContentDescription("Criar atalho");
         chips.addView(mais);
     }
 
@@ -357,7 +402,8 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
     protected void onResume() {
         super.onResume();
         renderizar();
-        atualizarSubtitulo();
+        bt.acompanhar(this::mostrarBluetooth);
+        testarHelena();
         pintarEscuta();
         if (!motor.ocupado()) HelenaMotor.devolverSom(this); // nunca deixa o som do celular preso no relógio
         if (Config.palavraChave(this) && !EscutaService.rodando) EscutaService.ligar(this);
@@ -386,15 +432,48 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
 
     private void pintarEscuta() {
         boolean on = Config.palavraChave(this);
-        bEscuta.setText(on ? "👂 Helena: ligada" : "👂 Diga \"Helena\"");
-        bEscuta.setTextColor(on ? Ui.OURO_ESCURO : Ui.TEXTO);
-        bEscuta.setBackground(Ui.fundo(on ? Ui.OURO : Color.parseColor("#1A1816"), Ui.dp(this, 14), on ? 0 : Ui.BORDA));
+        bEscuta.setText(on ? (EscutaService.rodando ? "👂 \"Helena\": ouvindo" : "👂 \"Helena\": ligando…") : "👂 \"Helena\": desligado");
+        bEscuta.setTextColor(on ? Ui.TEXTO : Ui.CINZA);
     }
 
-    private void atualizarSubtitulo() {
-        String helena = Config.ligada(this) ? "Helena ligada" : "⚠️ Helena não ligada";
-        motor.relogioConectado(nome -> runOnUiThread(() ->
-                tSub.setText((nome == null ? "⌚ relógio desconectado" : "⌚ " + nome) + "  ·  " + helena)));
+    /** Painel do relógio: nome, bateria (se o relógio informar) e aviso se a música estiver indo para ele. */
+    private void mostrarBluetooth(BluetoothEstado.Foto f) {
+        ultimaFoto = f;
+        String r = f.relogio();
+        if (!f.bluetoothLigado) cRelogio.setText("⌚ Bluetooth desligado");
+        else if (!f.permissao) cRelogio.setText("⌚ Falta permissão");
+        else if (r == null) cRelogio.setText("⌚ Relógio desconectado");
+        else cRelogio.setText("⌚ " + r + (f.bateria >= 0 ? "  ·  🔋 " + f.bateria + "%" : ""));
+        cRelogio.setTextColor(r != null ? Ui.TEXTO : Ui.AMBAR);
+        if (f.midiaNoRelogio()) {
+            cAviso.setText("⚠️ Música indo para o relógio");
+            cAviso.setTextColor(Ui.AMBAR);
+            cAviso.setVisibility(View.VISIBLE);
+        } else cAviso.setVisibility(View.GONE);
+    }
+
+    /** Confere de verdade se a Helena responde (e quanto demora). */
+    private void testarHelena() {
+        if (!Config.ligada(this)) { cHelena.setText("● Helena: falta ligar"); cHelena.setTextColor(Ui.AMBAR); return; }
+        cHelena.setText("● Helena: conferindo…");
+        cHelena.setTextColor(Ui.CINZA);
+        new Thread(() -> {
+            String txt; int cor;
+            long t = System.currentTimeMillis();
+            try {
+                java.net.HttpURLConnection con = (java.net.HttpURLConnection) new java.net.URL(Config.pagina(this)).openConnection();
+                con.setConnectTimeout(8000);
+                con.setReadTimeout(10000);
+                int st = con.getResponseCode();
+                con.disconnect();
+                long ms = System.currentTimeMillis() - t;
+                if (st == 200) { txt = "● Helena online · " + ms + " ms"; cor = Ui.VERDE; }
+                else if (st == 403) { txt = "● Link vencido — toque"; cor = Ui.VERMELHO; }
+                else { txt = "● Helena com erro " + st; cor = Ui.VERMELHO; }
+            } catch (Exception e) { txt = "● Sem internet"; cor = Ui.VERMELHO; }
+            final String ft = txt; final int fc = cor;
+            runOnUiThread(() -> { cHelena.setText(ft); cHelena.setTextColor(fc); });
+        }).start();
     }
 
     private void pedirPermissoesNaPrimeiraVez() {
@@ -410,7 +489,13 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
         super.onRequestPermissionsResult(code, perms, res);
-        atualizarSubtitulo();
+        bt.acompanhar(this::mostrarBluetooth);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        bt.parar();
     }
 
     @Override
@@ -425,15 +510,15 @@ public class ConversaActivity extends Activity implements HelenaMotor.Ouvinte {
     @Override
     public void fase(int f, String texto) {
         runOnUiThread(() -> {
-            tFase.setText(texto);
-            tFase.setVisibility(texto == null || texto.isEmpty() ? View.GONE : View.VISIBLE);
+            orbe.fase(f);
             boolean ocupada = f != HelenaMotor.PARADA;
-            bMic.setText(ocupada ? "■" : "🎤");
-            int cor = f == HelenaMotor.OUVINDO ? Color.parseColor("#E0533D") : (ocupada ? Color.parseColor("#7A5A2E") : Ui.OURO);
-            bMic.setTextColor(ocupada ? Color.WHITE : Ui.OURO_ESCURO);
-            bMic.setBackground(Ui.fundo(cor, Ui.dp(this, 32), 0));
+            tFase.setText(ocupada ? texto + "  ·  toque para parar"
+                    : (Config.ligada(this) ? "Toque e fale, ou aperte o botão de voz do relógio" : "Falta ligar à Helena (⚙ Ajustes)"));
+            tFase.setTextColor(ocupada ? Ui.OURO : Ui.CINZA);
         });
     }
+
+    @Override public void nivel(float n) { orbe.nivel(n); }
 
     @Override public void log(String s) { Registro.add(this, s); }
     @Override public void pergunta(String t) { runOnUiThread(() -> adicionar(Conversa.EU, t)); }

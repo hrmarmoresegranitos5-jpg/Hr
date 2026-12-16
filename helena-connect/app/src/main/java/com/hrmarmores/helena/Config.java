@@ -19,7 +19,15 @@ final class Config {
 
     /** Aceita o link inteiro, só "/helena?k=…", ou só o código (28 letras/números). */
     static boolean salvarLink(Context c, String texto) {
-        if (texto == null) return false;
+        String[] r = extrair(texto);
+        if (r == null) return false;
+        p(c).edit().putString("base", r[0]).putString("k", r[1]).apply();
+        return true;
+    }
+
+    /** Parte pura (testada): devolve {base, código} ou null. */
+    static String[] extrair(String texto) {
+        if (texto == null) return null;
         String t = texto.trim();
         String base = WORKER_PADRAO, k = null;
         Matcher m = Pattern.compile("(https?://[^\\s/]+)?/helena\\?k=([A-Za-z0-9_-]{10,64})").matcher(t);
@@ -31,9 +39,8 @@ final class Config {
             if (s.find()) k = s.group(1);
             else if (t.matches("[a-z0-9]{20,40}")) k = t;
         }
-        if (k == null) return false;
-        p(c).edit().putString("base", base).putString("k", k).apply();
-        return true;
+        if (k == null) return null;
+        return new String[]{base, k};
     }
 
     static void desligar(Context c) { p(c).edit().remove("base").remove("k").apply(); }
@@ -98,6 +105,33 @@ final class Config {
     /** Chamar dizendo "Helena" (escuta offline contínua). */
     static boolean palavraChave(Context c) { return p(c).getBoolean("palavra", false); }
     static void palavraChave(Context c, boolean v) { p(c).edit().putBoolean("palavra", v).apply(); }
+
+    // ---------- configurações avançadas (áudio) ----------
+
+    private static int i(Context c, String k, int pad) { return p(c).getInt(k, pad); }
+    private static void i(Context c, String k, int v) { p(c).edit().putInt(k, v).apply(); }
+
+    /** Sensibilidade do microfone: 1 (só voz alta) .. 10 (pega voz baixa). Padrão 6. */
+    static int sensibilidade(Context c) { return i(c, "sens", 6); }
+    static void sensibilidade(Context c, int v) { i(c, "sens", v); }
+    /** Multiplicador sobre o ruído: sensibilidade 10 → 1,6×; 1 → 3,4×. */
+    static double fatorRuido(Context c) { return 3.6 - sensibilidade(c) * 0.2; }
+
+    /** Silêncio que encerra a frase (ms). */
+    static int silencioMs(Context c) { return i(c, "silencio", 1300); }
+    static void silencioMs(Context c, int v) { i(c, "silencio", v); }
+
+    /** Quanto espera você continuar a conversa depois da resposta (ms). */
+    static int continuarMs(Context c) { return i(c, "continuarMs", 5000); }
+    static void continuarMs(Context c, int v) { i(c, "continuarMs", v); }
+
+    /** Ganho máximo no microfone do relógio (o som dele chega baixo). */
+    static int ganhoMax(Context c) { return i(c, "ganho", 25); }
+    static void ganhoMax(Context c, int v) { i(c, "ganho", v); }
+
+    /** Pausar músicas e vídeos enquanto fala com a Helena (voltam sozinhos no fim). */
+    static boolean pausarMusica(Context c) { return p(c).getBoolean("pausarMusica", true); }
+    static void pausarMusica(Context c, boolean v) { p(c).edit().putBoolean("pausarMusica", v).apply(); }
 
     private Config() {}
 }

@@ -61,20 +61,53 @@ final class ComandosLocais {
         return n.replaceFirst("^(ei |oi |ok )?helena,? ", "");
     }
 
+    /** Parte pura (testada): qual comando do celular é este texto? null = vai para a Helena. */
+    static String tipo(String original) {
+        String t = normalizar(original);
+        if (t.isEmpty() || t.length() > 120) return null;
+        if (t.matches(ENCERRAR)) return "encerrar";
+        if (t.matches(HORAS)) return "horas";
+        if (t.matches(DATA)) return "data";
+        if (t.matches(".*\\b(bateria)\\b.*") && t.matches("(quanto|qual|como).*") && t.length() < 50) return "bateria";
+        if (t.matches(LANTERNA_ON) || t.matches(LANTERNA_OFF)) return "lanterna";
+        if (t.matches(VOL_MAIS) || t.matches(VOL_MENOS)) return "volume";
+        if (ALARME.matcher(t).find()) return "alarme";
+        if (TIMER.matcher(t).find()) return "timer";
+        if (ROTA.matcher(t).find()) return "rota";
+        Matcher m = LIGAR.matcher(t);
+        if (m.find() && !m.group(3).matches("(o |a )?(lanterna|volume|som|alarme).*")) return "ligar";
+        if (ABRIR.matcher(t).find()) return "abrir";
+        return null;
+    }
+
+    private static final String ENCERRAR = "(obrigad[oa]|valeu|tchau|ate mais|ate logo|so isso|pode parar|chega|para|parar|nada nao|era so isso)( helena)?( obrigad[oa])?";
+    private static final String HORAS = "(que horas sao|que hora e|que horas e|horas|me diz as horas)( agora)?";
+    private static final String DATA = "(que dia e hoje|qual (e )?a data( de hoje)?|que dia e|hoje e que dia)";
+    private static final String LANTERNA_ON = "(liga|ligar|ligue|acende|acender|acenda)( a)? lanterna";
+    private static final String LANTERNA_OFF = "(desliga|desligar|desligue|apaga|apagar|apague)( a)? lanterna";
+    private static final String VOL_MAIS = "(aumenta|aumentar|sobe|subir|aumente)( o)? (volume|som)( do celular)?";
+    private static final String VOL_MENOS = "(abaixa|abaixar|diminui|diminuir|baixa|baixar|abaixe)( o)? (volume|som)( do celular)?";
+    private static final Pattern ALARME = Pattern.compile("^(me acorda|me acorde|coloca (um )?alarme|bota (um )?alarme|alarme|despertador|cria (um )?alarme)( pra| para)?( as| a)? ?(\\d{1,2})(?:[:h]| horas?)? ?(?:e )?(\\d{1,2}|meia)?( da (manha|tarde|noite))?$");
+    private static final Pattern TIMER = Pattern.compile("^(timer|temporizador|marca|marcar|conta|contar|cronometro)( de| por)? ([a-z0-9]+) (segundos?|minutos?|horas?)$");
+    private static final Pattern ROTA = Pattern.compile("^(como (eu )?chego|como chegar|me leva|me levar|navegar|navega|rota|tracar rota|abre o mapa|abrir o mapa|abra o mapa|mapa)( ate| para| pra| pro| no| na| em| do| da| de)? (.{3,})$");
+    private static final Pattern LIGAR = Pattern.compile("^(liga|ligar|ligue|telefona|telefonar|chama|faz uma ligacao)( pra| para| pro| p| ao| a| o)? (.{2,40})$");
+    private static final Pattern ABRIR = Pattern.compile("^(abre|abrir|abra|abri)( o| a)? (app |aplicativo )?(.{2,30})$");
+
     static Resultado tentar(Activity a, String original) {
         if (!Config.comandosLocais(a)) return null;
+        if (tipo(original) == null) return null;
         String t = normalizar(original);
         if (t.isEmpty() || t.length() > 120) return null;
         Matcher m;
 
         // ---- encerrar a conversa
-        if (t.matches("(obrigad[oa]|valeu|tchau|ate mais|ate logo|so isso|pode parar|chega|para|parar|nada nao|era so isso)( helena)?( obrigad[oa])?"))
+        if (t.matches(ENCERRAR))
             return new Resultado("Até mais!", null, false, true);
 
         // ---- horas / data / bateria
-        if (t.matches("(que horas sao|que hora e|que horas e|horas|me diz as horas)( agora)?"))
+        if (t.matches(HORAS))
             return new Resultado("Agora são " + new SimpleDateFormat("H:mm", new Locale("pt", "BR")).format(new Date()).replace(":", " e ") + ".", null, false, false);
-        if (t.matches("(que dia e hoje|qual (e )?a data( de hoje)?|que dia e|hoje e que dia)"))
+        if (t.matches(DATA))
             return new Resultado("Hoje é " + new SimpleDateFormat("EEEE, d 'de' MMMM", new Locale("pt", "BR")).format(new Date()) + ".", null, false, false);
         if (t.matches(".*\\b(bateria)\\b.*") && t.matches("(quanto|qual|como).*") && t.length() < 50) {
             BatteryManager bm = a.getSystemService(BatteryManager.class);
@@ -83,15 +116,15 @@ final class ComandosLocais {
         }
 
         // ---- lanterna
-        if (t.matches("(liga|ligar|ligue|acende|acender|acenda)( a)? lanterna")) return lanterna(a, true);
-        if (t.matches("(desliga|desligar|desligue|apaga|apagar|apague)( a)? lanterna")) return lanterna(a, false);
+        if (t.matches(LANTERNA_ON)) return lanterna(a, true);
+        if (t.matches(LANTERNA_OFF)) return lanterna(a, false);
 
         // ---- volume
-        if (t.matches("(aumenta|aumentar|sobe|subir|aumente)( o)? (volume|som)( do celular)?")) return volume(a, true);
-        if (t.matches("(abaixa|abaixar|diminui|diminuir|baixa|baixar|abaixe)( o)? (volume|som)( do celular)?")) return volume(a, false);
+        if (t.matches(VOL_MAIS)) return volume(a, true);
+        if (t.matches(VOL_MENOS)) return volume(a, false);
 
         // ---- alarme: "me acorda às 6 e meia", "alarme para as 14h", "despertador 5:30"
-        m = Pattern.compile("^(me acorda|me acorde|coloca (um )?alarme|bota (um )?alarme|alarme|despertador|cria (um )?alarme)( pra| para)?( as| a)? ?(\\d{1,2})(?:[:h]| horas?)? ?(?:e )?(\\d{1,2}|meia)?( da (manha|tarde|noite))?$").matcher(t);
+        m = ALARME.matcher(t);
         if (m.find()) {
             int h = Integer.parseInt(m.group(7));
             String mm = m.group(8);
@@ -109,7 +142,7 @@ final class ComandosLocais {
         }
 
         // ---- timer: "timer de 10 minutos", "marca 30 segundos"
-        m = Pattern.compile("^(timer|temporizador|marca|marcar|conta|contar|cronometro)( de| por)? ([a-z0-9]+) (segundos?|minutos?|horas?)$").matcher(t);
+        m = TIMER.matcher(t);
         if (m.find()) {
             int n = numero(m.group(3));
             if (n <= 0) return null;
@@ -125,7 +158,7 @@ final class ComandosLocais {
         }
 
         // ---- rota / mapa
-        m = Pattern.compile("^(como (eu )?chego|como chegar|me leva|me levar|navegar|navega|rota|tracar rota|abre o mapa|abrir o mapa|abra o mapa|mapa)( ate| para| pra| pro| no| na| em| do| da| de)? (.{3,})$").matcher(t);
+        m = ROTA.matcher(t);
         if (m.find()) {
             String lugar = original.replaceFirst("(?i)^.*?\\b(até|ate|para|pra|pro|no|na|em|do|da|de|mapa|rota|leva|chego|chegar|navegar|navega)\\s+", "").trim();
             if (lugar.length() < 3) lugar = m.group(4);
@@ -137,7 +170,7 @@ final class ComandosLocais {
         }
 
         // ---- ligar: "liga pro Hugo", "ligar para 74 9 9999-0000"
-        m = Pattern.compile("^(liga|ligar|ligue|telefona|telefonar|chama|faz uma ligacao)( pra| para| pro| p| ao| a| o)? (.{2,40})$").matcher(t);
+        m = LIGAR.matcher(t);
         if (m.find()) {
             String alvo = m.group(3).replaceFirst("^(o |a |seu |dona |dono )", "").trim();
             if (alvo.matches("(lanterna|volume|som|alarme).*")) return null;
@@ -157,7 +190,7 @@ final class ComandosLocais {
         }
 
         // ---- abrir apps: "abre o WhatsApp", "abre o app da HR"
-        m = Pattern.compile("^(abre|abrir|abra|abri)( o| a)? (app |aplicativo )?(.{2,30})$").matcher(t);
+        m = ABRIR.matcher(t);
         if (m.find()) {
             String alvo = m.group(4).trim();
             if (alvo.matches("(app|aplicativo|sistema)( da| de)? (hr|hr marmores|marmoraria|empresa)|hr|sistema|app da empresa|meu app|meu aplicativo"))

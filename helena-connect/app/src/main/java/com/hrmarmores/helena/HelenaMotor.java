@@ -61,6 +61,8 @@ final class HelenaMotor {
         void pergunta(String texto);
         void resposta(String texto);
         void aviso(String texto);
+        /** Nível da voz 0..1 (quem fala: você ao ouvir, a Helena ao falar) — para a animação. */
+        default void nivel(float n) {}
     }
 
     private final Activity a;
@@ -114,7 +116,7 @@ final class HelenaMotor {
         if (cancelado) return;
         bip(ToneGenerator.TONE_PROP_BEEP);
         mudar(OUVINDO, "Ouvindo… pode falar");
-        short[] voz = gravarAtePararDeFalar(continuacao ? 5000 : 7000);
+        short[] voz = gravarAtePararDeFalar(continuacao ? Config.continuarMs(a) : 7000);
         if (cancelado) return;
         if (voz == null) {
             if (!continuacao) h.post(() -> o.aviso("Não ouvi nada. Aperte de novo e fale."));
@@ -125,7 +127,7 @@ final class HelenaMotor {
         bip(ToneGenerator.TONE_PROP_ACK);
         mudar(PENSANDO, "Entendendo…");
         try {
-            JSONObject r = postar(wav(voz), "audio/wav", "&so=ouvir");
+            JSONObject r = postar(Audio.wav(voz), "audio/wav", "&so=ouvir");
             if (r.has("respostas") || !r.optString("erro", "").isEmpty()) { tratarResposta(r, true); return; } // worker antigo: já respondeu
             String ouvi = r.optString("ouvi", "").trim();
             if (ouvi.isEmpty()) { h.post(() -> o.aviso("Não entendi. Pode repetir?")); falarLocal("Não entendi. Pode repetir?"); return; }
@@ -253,48 +255,30 @@ final class HelenaMotor {
     // Gravação
     // =====================================================================
 
-    /** Grava até a pessoa parar de falar: espera até 'esperaMs' começar, para após 1,3 s de silêncio, máximo 25 s. */
+    /** Grava até a pessoa parar de falar (detector testado em HelenaTestes). */
     private short[] gravarAtePararDeFalar(int esperaMs) {
         AudioRecord ar = null;
         try {
             ar = abrirGravador();
             ar.startRecording();
-            final int quadro = TAXA / 50; // 20 ms
-            short[] buf = new short[quadro];
-            ByteArrayOutputStream tudo = new ByteArrayOutputStream();
-            double ruido = 0;
-            int n = 0, quadrosFala = 0, silencio = 0;
-            boolean falando = false;
-            long ini = System.currentTimeMillis();
-            while (!cancelado) {
-                int lidos = ar.read(buf, 0, quadro);
+            Audio.Detector d = new Audio.Detector(Config.fatorRuido(a), scoLigado ? 60 : 200, esperaMs, Config.silencioMs(a), 25000);
+            short[] buf = new short[Audio.QUADRO];
+            int res = Audio.Detector.ESPERANDO;
+            while (!cancelado && (res == Audio.Detector.ESPERANDO || res == Audio.Detector.FALANDO)) {
+                int lidos = ar.read(buf, 0, buf.length);
                 if (lidos <= 0) break;
-                double soma = 0;
-                for (int i = 0; i < lidos; i++) soma += (double) buf[i] * buf[i];
-                double rms = Math.sqrt(soma / lidos);
-                n++;
-                if (n <= 15) { ruido += rms / 15; escrever(tudo, buf, lidos); continue; } // 300 ms: mede o ruído
-                double limiar = Math.max(ruido * 2.2, 60);
-                long dt = System.currentTimeMillis() - ini;
-                escrever(tudo, buf, lidos);
-                if (!falando) {
-                    if (rms > limiar) { if (++quadrosFala >= 3) falando = true; } else quadrosFala = 0;
-                    if (dt > esperaMs) break;
-                    // guarda só o último meio segundo antes da fala
-                    if (!falando && tudo.size() > TAXA) { byte[] x = tudo.toByteArray(); tudo.reset(); tudo.write(x, x.length - TAXA, TAXA); }
-                } else {
-                    silencio = rms > limiar ? 0 : silencio + 1;
-                    if (silencio >= 65 || dt > 25000) break;
-                }
+                res = d.quadro(buf, lidos);
+                // o microfone do relógio chega baixo: a animação mostra o nível já ampliado
+                o.nivel(Audio.nivel(Audio.rms(buf, lidos) * (scoLigado ? 6 : 1)));
             }
             ar.stop();
-            if (!falando || cancelado) return null;
-            byte[] bs = tudo.toByteArray();
-            short[] s = new short[bs.length / 2];
-            ByteBuffer.wrap(bs).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(s);
-            if (s.length < TAXA / 3) return null;
-            normalizar(s);
-            o.log("Gravei " + String.format(Locale.US, "%.1f", s.length / (float) TAXA) + " s " + (scoLigado ? "do relógio" : "do celular"));
+            o.nivel(0);
+            if (cancelado || res != Audio.Detector.FIM_FALA) return null;
+            short[] s = d.fala();
+            if (s.length < Audio.TAXA / 3) return null;
+            float g = Audio.normalizar(s, Config.ganhoMax(a));
+            o.log("Gravei " + String.format(Locale.US, "%.1f", s.length / (float) Audio.TAXA) + " s "
+                    + (scoLigado ? "do relógio" : "do celular") + String.format(Locale.US, " (ganho %.0f×)", g));
             return s;
         } catch (SecurityException | IllegalStateException e) {
             o.log("Gravação falhou: " + e.getMessage());
@@ -315,31 +299,6 @@ final class HelenaMotor {
         return ar;
     }
 
-    private static void escrever(ByteArrayOutputStream out, short[] b, int n) {
-        ByteBuffer bb = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN);
-        for (int i = 0; i < n; i++) bb.putShort(b[i]);
-        out.write(bb.array(), 0, n * 2);
-    }
-
-    /** O microfone do relógio chega baixo: sobe o volume até ~90% sem estourar (máx. 25×). */
-    private static void normalizar(short[] s) {
-        int pico = 1;
-        for (short v : s) pico = Math.max(pico, Math.abs((int) v));
-        float g = Math.min(25f, 29500f / pico);
-        if (g <= 1.05f) return;
-        for (int i = 0; i < s.length; i++) s[i] = (short) Math.max(-32768, Math.min(32767, Math.round(s[i] * g)));
-    }
-
-    private static byte[] wav(short[] s) {
-        int dados = s.length * 2;
-        ByteBuffer b = ByteBuffer.allocate(44 + dados).order(ByteOrder.LITTLE_ENDIAN);
-        b.put("RIFF".getBytes()).putInt(36 + dados).put("WAVE".getBytes());
-        b.put("fmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) 1)
-                .putInt(TAXA).putInt(TAXA * 2).putShort((short) 2).putShort((short) 16);
-        b.put("data".getBytes()).putInt(dados);
-        for (short v : s) b.putShort(v);
-        return b.array();
-    }
 
     // =====================================================================
     // Tocar a resposta
@@ -368,6 +327,7 @@ final class HelenaMotor {
                     AudioDeviceInfo sco = relogioAgora ? saidaSco() : null;
                     if (sco != null && Build.VERSION.SDK_INT >= 28) player.setPreferredDevice(sco);
                     o.log("Respondendo " + (sco != null ? "no relógio" : "no celular"));
+                    medirFala(player.getAudioSessionId());
                     player.setOnCompletionListener(mp -> depoisDeFalar());
                     player.setOnErrorListener((mp, w, x) -> { depoisDeFalar(); return true; });
                     player.start();
@@ -445,7 +405,33 @@ final class HelenaMotor {
         } catch (Exception ignored) {}
     }
 
+    private android.media.audiofx.Visualizer medidor;
+
+    /** Mede o volume real da voz que está tocando (para a animação acompanhar a fala). */
+    private void medirFala(int sessao) {
+        pararMedidor();
+        try {
+            medidor = new android.media.audiofx.Visualizer(sessao);
+            medidor.setCaptureSize(android.media.audiofx.Visualizer.getCaptureSizeRange()[0]);
+            medidor.setDataCaptureListener(new android.media.audiofx.Visualizer.OnDataCaptureListener() {
+                @Override public void onWaveFormDataCapture(android.media.audiofx.Visualizer v, byte[] w, int t) {
+                    double soma = 0;
+                    for (byte b : w) { int x = (b & 0xFF) - 128; soma += x * x; }
+                    o.nivel((float) Math.min(1, Math.sqrt(soma / Math.max(1, w.length)) / 40.0));
+                }
+                @Override public void onFftDataCapture(android.media.audiofx.Visualizer v, byte[] f, int t) {}
+            }, android.media.audiofx.Visualizer.getMaxCaptureRate() / 2, true, false);
+            medidor.setEnabled(true);
+        } catch (Throwable t) { medidor = null; } // alguns aparelhos não deixam medir: a animação só pulsa
+    }
+
+    private void pararMedidor() {
+        if (medidor != null) { try { medidor.setEnabled(false); medidor.release(); } catch (Throwable ignored) {} medidor = null; }
+        o.nivel(0);
+    }
+
     private void pararPlayer() {
+        pararMedidor();
         if (player != null) {
             try { player.stop(); } catch (RuntimeException ignored) {}
             player.release();
@@ -477,9 +463,51 @@ final class HelenaMotor {
         });
     }
 
+    private int geracao;
+
     private void mudar(int f, String texto) {
         fase = f;
+        final int g = ++geracao;
         h.post(() -> o.fase(f, texto));
+        if (f != PARADA) {
+            pedirFoco();
+            // vigia: nenhuma etapa pode ficar presa (sem internet, Bluetooth caiu…)
+            long limite = f == PENSANDO ? 100_000 : f == FALANDO ? 180_000 : 45_000;
+            h.postDelayed(() -> {
+                if (geracao == g && fase == f) {
+                    Registro.add(a, "Sessão encerrada pelo vigia (presa em " + nomeFase(f) + ")");
+                    o.aviso("Parei porque demorou demais. Pode tentar de novo.");
+                    parar();
+                }
+            }, limite);
+        } else {
+            soltarFoco();
+        }
+    }
+
+    static String nomeFase(int f) {
+        switch (f) { case CONECTANDO: return "conectando"; case OUVINDO: return "ouvindo"; case PENSANDO: return "pensando"; case FALANDO: return "falando"; default: return "parada"; }
+    }
+
+    // ---- foco de áudio: música/vídeo pausam durante a conversa e voltam sozinhos no fim
+    private android.media.AudioFocusRequest foco;
+
+    private void pedirFoco() {
+        if (foco != null || !Config.pausarMusica(a)) return;
+        try {
+            foco = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setOnAudioFocusChangeListener(x -> {})
+                    .build();
+            am.requestAudioFocus(foco);
+        } catch (RuntimeException e) { foco = null; }
+    }
+
+    private void soltarFoco() {
+        if (foco == null) return;
+        try { am.abandonAudioFocusRequest(foco); } catch (RuntimeException ignored) {}
+        foco = null;
     }
 
     void liberar() {
@@ -638,6 +666,60 @@ final class HelenaMotor {
     // Teste do microfone (grava 3 s e repete)
     // =====================================================================
 
+    /** Teste do alto-falante: abre o áudio do relógio e toca um tom de 1 s. Diz por onde saiu de verdade. */
+    void testeAltoFalante() {
+        if (ocupado()) return;
+        cancelado = false;
+        turnoPorVoz = false;
+        EscutaService.pausado = true;
+        mudar(CONECTANDO, "Conectando ao relógio…");
+        conectarRelogio(() -> new Thread(() -> {
+            boolean relogio = scoLigado;
+            AudioDeviceInfo sco = relogio ? saidaSco() : null;
+            mudar(FALANDO, "Tocando…");
+            try {
+                short[] tom = new short[Audio.TAXA];
+                for (int i = 0; i < tom.length; i++) {
+                    double env = Math.min(1, Math.min(i, tom.length - i) / 800.0);
+                    tom[i] = (short) (Math.sin(2 * Math.PI * 660 * i / Audio.TAXA) * 12000 * env);
+                }
+                AudioTrack at = new AudioTrack.Builder()
+                        .setAudioAttributes(new AudioAttributes.Builder().setUsage(relogio ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_MEDIA).build())
+                        .setAudioFormat(new AudioFormat.Builder().setSampleRate(Audio.TAXA).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setBufferSizeInBytes(tom.length * 2).setTransferMode(AudioTrack.MODE_STATIC).build();
+                at.write(tom, 0, tom.length);
+                if (sco != null) at.setPreferredDevice(sco);
+                at.play();
+                Thread.sleep(1200);
+                AudioDeviceInfo saiu = at.getRoutedDevice();
+                at.stop();
+                at.release();
+                boolean peloRelogio = saiu != null && saiu.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_SCO;
+                String msg = peloRelogio ? "Alto-falante: o tom saiu pelo relógio ✅"
+                        : "Alto-falante: o tom saiu pelo " + (saiu == null ? "celular" : tipoSaida(saiu.getType()))
+                        + (relogio ? "" : " — o relógio não abriu o áudio de chamada");
+                Registro.add(a, msg);
+                h.post(() -> o.aviso(msg));
+            } catch (Exception e) {
+                h.post(() -> o.aviso("Alto-falante: falhou (" + e.getMessage() + ")"));
+            }
+            encerrar();
+        }).start());
+    }
+
+    static String tipoSaida(int t) {
+        switch (t) {
+            case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER: return "alto-falante do celular";
+            case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE: return "fone de ouvido do celular (de ligação)";
+            case AudioDeviceInfo.TYPE_BLUETOOTH_SCO: return "relógio (chamada)";
+            case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP: return "Bluetooth de mídia";
+            case AudioDeviceInfo.TYPE_WIRED_HEADPHONES: case AudioDeviceInfo.TYPE_WIRED_HEADSET: return "fone com fio";
+            case AudioDeviceInfo.TYPE_BUILTIN_MIC: return "microfone do celular";
+            case AudioDeviceInfo.TYPE_USB_HEADSET: case AudioDeviceInfo.TYPE_USB_DEVICE: return "USB";
+            default: return "tipo " + t;
+        }
+    }
+
     void testeMicrofone() {
         if (ocupado()) return;
         if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -681,7 +763,7 @@ final class HelenaMotor {
         Registro.add(a, "Teste do microfone (" + m + "): " + pct + "%");
         short[] s = new short[lidos];
         System.arraycopy(dados, 0, s, 0, lidos);
-        normalizar(s);
+        Audio.normalizar(s, Config.ganhoMax(a));
         mudar(FALANDO, "Repetindo…");
         try {
             boolean relogioAgora = tocarNoRelogio();
