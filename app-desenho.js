@@ -508,6 +508,11 @@
     }
     h += cota(S(0, g.Ymax, zTop), S(g.A, g.Ymax, zTop), [0, -1], d2, f1(g.A), fs, it && idx + '|A');
     var fora = function (a, b, sx) { var vx = b[0] - a[0], vy = b[1] - a[1], L0 = Math.hypot(vx, vy) || 1, n0 = [vy / L0, -vx / L0]; if (n0[0] * sx < 0) n0 = [-n0[0], -n0[1]]; return n0; };
+    if (rbs && !rbs.n) { // v589: largura da área molhada (rebaixo americano), na lateral do rebaixo que tem mais pedra livre
+      var cbR = R.filter(function (r) { return r.t === 'cuba'; })[0], ladoD = (g.main.x1 - rbs.x1) >= (rbs.x0 - g.main.x0), xr = ladoD ? rbs.x1 : rbs.x0, ra = S(xr, rbs.y0, g.T), rb2 = S(xr, rbs.y1, g.T);
+      if (cbR && Math.abs((ladoD ? cbR.x1 : cbR.x0) - xr) < 4) { xr = ladoD ? rbs.x0 : rbs.x1; ladoD = !ladoD; ra = S(xr, rbs.y0, g.T); rb2 = S(xr, rbs.y1, g.T); }
+      h += cota(ra, rb2, fora(ra, rb2, ladoD ? 1 : -1), 14, f1(rbs.y1 - rbs.y0), fs2, it && idx + '|rebl');
+    }
     if (pc.tipo === 'L') {
       var dir = pc.perna !== 'esq', xo = dir ? g.A : 0, zo = g.T + (num(pc.fr) > 0 && (dir ? pc.frD : pc.frE) ? num(pc.fr) : 0), a1 = S(xo, 0, zo), a2 = S(xo, g.Ymax - g.p, zo);
       h += cota(a1, a2, [dir ? 1 : -1, 0], 22, f1(num(pc.B)), fs, it && idx + '|B');
@@ -1845,6 +1850,11 @@
     var pr = key.split('|'), i = +pr[0], k = pr[1], pc = st.d.pecas[i]; if (!pc) return;
     var rot = (pc.tipo === 'L' && k === 'A' ? 'Comprimento do fundo' : pc.tipo === 'nicho' && k === 'A' ? 'Largura' : NDIM[k] || k) + ' — ' + nomePeca(pc);
     st.sel = i;
+    if (k === 'rebl') { // v589: largura da área molhada (rebaixo americano)
+      var gl = geo(pc), rl0 = recortes(pc, gl).filter(function (r) { return r.t === 'reb'; })[0]; if (!rl0) return;
+      pedirNum('Largura do rebaixo (área molhada)', Math.round((rl0.y1 - rl0.y0) * 10) / 10, function (v) { pc.reb.l = v; desenharCv(); atualizarPainel(); });
+      return;
+    }
     if (/^(rx0|rx1|rebc)$/.test(k)) { // medidas da área molhada
       var g = geo(pc), rb = recortes(pc, g).filter(function (r) { return r.t === 'reb'; })[0]; if (!rb) return;
       var at = k === 'rx0' ? rb.x0 : k === 'rebc' ? rb.x1 - rb.x0 : g.A - rb.x1;
