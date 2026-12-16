@@ -159,12 +159,20 @@ final class Atualizador {
     }
 
     /** Baixa o APK para a pasta interna do app (servida ao instalador pelo ApkProvider). */
+    private static final Object TRAVA = new Object();
+
+    /** Um download por vez (o automático e o do botão não podem escrever no mesmo arquivo juntos). */
     static File baixar(Context c, Info i, Progresso pr) throws Exception {
+        synchronized (TRAVA) { return baixarSo(c, i, pr); }
+    }
+
+    private static File baixarSo(Context c, Info i, Progresso pr) throws Exception {
         File dir = new File(c.getCacheDir(), "atualizacao");
         if (!dir.exists() && !dir.mkdirs()) throw new Exception("sem espaço");
         File f = new File(dir, ApkProvider.ARQUIVO);
+        File tmp = new File(dir, "baixando-" + System.nanoTime() + ".tmp");
         HttpURLConnection con = abrir(i.url);
-        try (InputStream in = con.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+        try (InputStream in = con.getInputStream(); OutputStream out = new FileOutputStream(tmp)) {
             long total = con.getContentLengthLong(), lido = 0;
             int ultimo = -1, n;
             byte[] b = new byte[64 * 1024];
@@ -177,7 +185,10 @@ final class Atualizador {
                 }
             }
         } finally { con.disconnect(); }
-        if (f.length() < 10_000) throw new Exception("download incompleto");
+        long esperado = con.getContentLengthLong();
+        if (tmp.length() < 10_000 || (esperado > 0 && tmp.length() != esperado)) { tmp.delete(); throw new Exception("download incompleto"); }
+        if (f.exists() && !f.delete()) throw new Exception("não consegui trocar o arquivo");
+        if (!tmp.renameTo(f)) throw new Exception("não consegui salvar o download");
         return f;
     }
 

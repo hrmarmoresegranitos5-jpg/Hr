@@ -26,12 +26,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # mesma chave de assinatura entre versões, para atualizar o app sem desinstalar
-      - name: Chave de assinatura de teste
+      # Assinatura fixa: todas as versões precisam da MESMA chave para atualizar por cima.
+      # Se existir o segredo HELENA_CHAVE_B64 (Settings → Secrets → Actions), usa ele (permanente).
+      # Senão, cria uma chave uma vez e guarda no cache do Actions (fora do código).
+      - name: Chave de assinatura (cache)
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: helena-connect-chave-teste-v1
+          path: ${{ runner.temp }}/helena-chave/helena.jks
+          key: helena-assinatura-v2
+
+      - name: Preparar chave de assinatura
+        env:
+          CHAVE_B64: ${{ secrets.HELENA_CHAVE_B64 }}
+          SENHA_SEGREDO: ${{ secrets.HELENA_SENHA }}
+        run: |
+          d="$RUNNER_TEMP/helena-chave"; mkdir -p "$d"
+          SENHA="${SENHA_SEGREDO:-helena-hr-assinatura}"
+          if [ -n "$CHAVE_B64" ]; then echo "$CHAVE_B64" | base64 -d > "$d/helena.jks"; echo "usando a chave do segredo";
+          elif [ ! -s "$d/helena.jks" ]; then
+            keytool -genkeypair -keystore "$d/helena.jks" -alias helena -keyalg RSA -keysize 2048 -validity 20000 \
+              -storepass "$SENHA" -keypass "$SENHA" -dname "CN=HR Marmores e Granitos, C=BR"; echo "chave nova criada";
+          else echo "chave do cache"; fi
+          echo "HELENA_CHAVE=$d/helena.jks" >> "$GITHUB_ENV"
+          echo "HELENA_SENHA=$SENHA" >> "$GITHUB_ENV"
+          keytool -list -v -keystore "$d/helena.jks" -storepass "$SENHA" | grep -m1 SHA256
 
       - uses: gradle/actions/setup-gradle@v4
         with:

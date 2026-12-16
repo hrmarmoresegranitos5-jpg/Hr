@@ -11,6 +11,20 @@ android {
         versionName '1.' + (System.getenv('VERSAO') ?: '1')
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
+    // Assinatura FIXA do app: todas as versões precisam da mesma chave, senão o Android não deixa atualizar.
+    signingConfigs {
+        helena {
+            // a chave NÃO fica no código: o GitHub Actions cria/guarda (cache ou segredo HELENA_CHAVE_B64)
+            storeFile file(System.getenv('HELENA_CHAVE') ?: '../chave-local.jks')
+            storePassword System.getenv('HELENA_SENHA') ?: 'android'
+            keyAlias 'helena'
+            keyPassword System.getenv('HELENA_SENHA') ?: 'android'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.helena }
+        release { signingConfig signingConfigs.helena }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
