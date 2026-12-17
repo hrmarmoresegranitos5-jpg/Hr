@@ -1278,7 +1278,13 @@
     + '#hrDesIA{position:fixed;inset:0;z-index:9994;background:#0a0908;color:#efe9dc;display:flex;flex-direction:column}.ia-top{display:flex;align-items:center;gap:10px;padding:12px;padding-top:max(12px,env(safe-area-inset-top));border-bottom:1px solid rgba(201,168,76,.18)}.ia-cv{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:8px}.ia-cv canvas{max-width:100%;max-height:100%;touch-action:none;border-radius:10px;background:#fff}.ia-vazio{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:24px;background:#0a0908}.ia-ferr{display:flex;gap:6px;padding:8px 12px}.ia-ferr button{flex:1;padding:11px 4px;border-radius:11px;border:1px solid rgba(201,168,76,.3);background:#16130e;color:#c9bfa6;font-weight:800;font-size:.85rem}.ia-ferr button.on{background:#c9a84c;color:#1a1408}.ia-bx{padding:0 12px max(12px,env(safe-area-inset-bottom))}'
     + '.des-res{background:#16130e;border:1px solid rgba(201,168,76,.2);border-radius:11px;padding:8px;text-align:center}.des-res b{display:block;font-size:1.1rem;color:#f0d78c}.des-res span{font-size:.62rem;color:#9a917e}#hrDesPl{position:fixed;inset:0;z-index:9994;background:#0a0908;color:#efe9dc;display:flex;flex-direction:column}'
     + '#hrDesZoom{position:fixed;inset:0;z-index:9995;background:#2a2a2a;overflow:hidden;touch-action:none}#hrDesZoom .in{transform-origin:0 0;position:absolute;left:0;top:0}#hrDesZoom .fx{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));z-index:2;background:rgba(0,0,0,.6);color:#fff;border:none;border-radius:12px;padding:10px 14px;font-size:1rem}'
-    + '.des-card-sec{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border-radius:16px;padding:14px;margin:10px 0;background:linear-gradient(135deg,rgba(96,165,250,.14),rgba(201,168,76,.05));border:1px solid rgba(96,165,250,.35);color:#efe9dc;cursor:pointer}.des-card-sec .ic{font-size:1.5rem}.des-card-sec .t{font-weight:800}.des-card-sec .s{font-size:.72rem;color:#9a917e}';
+    + '.des-card-sec{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border-radius:16px;padding:14px;margin:10px 0;background:linear-gradient(135deg,rgba(96,165,250,.14),rgba(201,168,76,.05));border:1px solid rgba(96,165,250,.35);color:#efe9dc;cursor:pointer}.des-card-sec .ic{font-size:1.5rem}.des-card-sec .t{font-weight:800}.des-card-sec .s{font-size:.72rem;color:#9a917e}'
+    + '.des-l{font-size:.8rem!important;color:#aaa290!important;margin-bottom:4px!important}.des-i,.des-s,.des-ta{font-size:16px!important;padding:11px!important;min-height:46px;border-radius:12px!important}.des-i:focus,.des-ta:focus{outline:none;border-color:#e8c96a!important;box-shadow:0 0 0 3px rgba(201,168,76,.18)}'
+    + '.des-ch button,.des-tabs button,.des-x{min-height:44px;font-size:.88rem!important;transition:transform 120ms ease,background 120ms ease}.des-ch button:active,.des-bt:active,.des-mod:active,.des-x:active{transform:scale(.97)}'
+    + '.des-bt{min-height:48px;transition:transform 120ms ease}.des-sec{padding:14px!important;border-radius:16px!important}.des-sec h4{font-size:.8rem!important}.des-dica{font-size:.84rem!important}.des-pc{font-size:.9rem!important;padding:7px 0!important}'
+    + '.des-av{font-size:.88rem!important;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.des-fix{margin-left:auto;min-height:40px;padding:8px 12px;border-radius:10px;border:none;background:#fbbf24;color:#1a1408;font-weight:800;font-size:.85rem;cursor:pointer}'
+    + '.des-dupla .des-bt{font-size:.88rem;padding:12px 6px}.des-dupla .des-bt.on{border-color:#e8c96a}.des-bt-add{border-style:dashed!important}.des-cli{padding:10px 12px!important}'
+    + '.des-mais summary{min-height:48px}.des-mod{min-height:44px}@media(prefers-reduced-motion:reduce){#hrDes *{transition:none!important}}';
   function css() { if (document.getElementById('hrDesCss2')) return; var o = document.getElementById('hrDesCss'); if (o) o.remove(); var s = document.createElement('style'); s.id = 'hrDesCss2'; s.textContent = CSS; document.head.appendChild(s); }
   function campo(k, rot, v, n, ph) { return '<div><span class="des-l">' + rot + '</span><input class="des-i" data-f="' + k + '" value="' + esc(v == null ? '' : v) + '"' + (n ? ' inputmode="decimal"' : '') + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></div>'; }
   function chips(k, v, ops) { return '<div class="des-ch">' + ops.map(function (o) { return '<button type="button" data-ch="' + k + '" data-v="' + esc(o[0]) + '" class="' + (String(v) === String(o[0]) ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>'; }
@@ -1384,7 +1390,7 @@
     }
     if (oblq(pc)) mais += '<div class="des-g" style="grid-template-columns:1fr 1fr;margin-top:10px">' + campo('emX', 'Emenda a (cm do canto esq.)', pc.emX, true, 'sem emenda') + '<div class="des-dica" style="align-self:end">Chapa ' + chapa().c + '×' + chapa().l + '</div></div>';
     if (mais) h += '<details class="des-mais"' + (window.__desMais ? ' open' : '') + ' ontoggle="window.__desMais=this.open"><summary style="margin-top:12px;padding:12px;border-radius:12px;border:1px solid rgba(201,168,76,.35);color:#e8c96a;font-weight:800;cursor:pointer;list-style:none;text-align:center">⚙️ Mais opções (frontão, cuba, canto do L…)</summary>' + mais + '</details>';
-    h += avisos(pc).map(function (a) { return '<div class="des-av">⚠️ ' + esc(a) + '</div>'; }).join('');
+    h += avisos(pc).map(function (a) { var chp = /tamanho da chapa/.test(a) && oblq(pc) && !(num(pc.emX) > 0); return '<div class="des-av">⚠️ ' + esc(chp ? a.replace(/: coloque uma emenda.*$/, '.') : a) + (chp ? '<button type="button" class="des-fix" data-acao="emeio">✂️ Pôr emenda no meio</button>' : '') + '</div>'; }).join('');
     return h + '</div>';
   }
   // ═══ v583: AMBIENTE ESTILO PROMOB — 1) tamanho e piso  2) paredes (com régua, altura de cada parede; mureta de balcão)  3) módulos  ·  planta e 3D de girar ═══
@@ -1817,15 +1823,17 @@
     if (st.sel >= ps.length) st.sel = ps.length - 1; if (st.sel < 0 && ps.length) st.sel = 0;
     if (!ps.length) h += '<div class="des-sec"><h4>🧩 Escolha um módulo</h4><button class="des-bt des-bt2" data-acao="ia" style="margin:0 0 10px">📷 Ou desenhe por foto ou rabisco</button>' + modsHtml(true) + '<div class="des-dica">Depois é só tocar no desenho: arrastar a cuba, o rebaixo e o cooktop, e tocar nos números para mudar as medidas.</div></div>';
     else {
+      h = '<div id="desCvSlot"></div><div class="des-sec des-cli"><div class="des-g2" style="margin-top:0">' + campo('cliente', 'Cliente', d.cliente) + campo('material', 'Material', d.material, false, 'ex.: preto São Gabriel') + '</div></div>'; // v590: cliente e material primeiro
       h += barraPeca(ps[st.sel], st.sel); // v588: ferramentas (vista, m², plano de corte) ficam em "Todas as opções"
-      h += '<div class="des-sec"><h4>＋ Adicionar módulo</h4>' + modsHtml(false) + '<button class="des-bt des-bt2" data-acao="ia" style="margin-top:10px">📷 Adicionar por foto ou rabisco</button></div>';
+      h += st.add ? '<div class="des-sec"><h4>＋ Adicionar peça <button class="des-x" data-acao="add" style="margin-left:auto;border-color:rgba(201,168,76,.35);color:#e8c96a">Fechar</button></h4>' + modsHtml(false) + '<button class="des-bt des-bt2" data-acao="ia" style="margin-top:10px">📷 Por foto ou rabisco</button></div>'
+        : '<button class="des-bt des-bt2 des-bt-add" data-acao="add" style="margin:0 0 10px">＋ Adicionar outra peça</button>';
     }
-    h += '<div class="des-sec"><div class="des-g2" style="margin-top:0">' + campo('cliente', 'Cliente', d.cliente) + campo('material', 'Material', d.material, false, 'ex.: preto São Gabriel') + '</div></div>';
-    h += '<button class="des-bt des-bt2" data-acao="esc" style="margin:0 0 10px">' + (st.esc ? '▾ Esconder' : '✍️ Prefere escrever ou ditar o projeto?') + '</button>';
+    if (!ps.length) h += '<div class="des-sec"><div class="des-g2" style="margin-top:0">' + campo('cliente', 'Cliente', d.cliente) + campo('material', 'Material', d.material, false, 'ex.: preto São Gabriel') + '</div></div>';
+    h += '<div class="des-g2 des-dupla" style="margin:0 0 10px"><button class="des-bt des-bt2' + (st.esc ? ' on' : '') + '" data-acao="esc" style="margin:0">' + (st.esc ? '▾ Esconder texto' : '✍️ Escrever ou ditar') + '</button>'
+      + '<button class="des-bt des-bt2' + (st.det ? ' on' : '') + '" data-acao="det" style="margin:0">' + (st.det ? '▾ Esconder opções' : '⚙️ Todas as opções') + '</button></div>';
     if (st.esc) h += '<div class="des-sec"><h4>✍️ Escreva o projeto</h4><textarea class="des-ta des-txt" data-f="texto" placeholder="Escreva como você fala. Ex.:\nCozinha em L 250 x 100, perna esquerda, sainha 45, frontão 10, rebaixo americano 120x48, cuba a 155 do canto esquerdo">' + esc(d.texto || '') + '</textarea>'
       + '<div class="des-dica">🎤 Pode ditar pelo microfone do teclado. Uma peça por linha. (Escrever troca as peças do desenho.)</div><div id="desEnt">' + entendiHtml() + '</div>'
       + '<details class="des-ex"><summary>Ver exemplos</summary>' + EXEMPLOS.map(function (x, i) { return '<div class="des-exi" data-ex="' + i + '">' + esc(x).replace(/\n/g, '<br>') + '</div>'; }).join('') + '</details></div>';
-    h += '<button class="des-bt des-bt2" data-acao="det" style="margin:0 0 10px">' + (st.det ? '▾ Esconder' : '⚙️ Todas as opções e lista de corte') + '</button>';
     if (!st.det) return h;
     if (ps.length) h += ferramentasHtml();
     h += '<div class="des-sec"><span class="des-l">Descrição na folha (vazio = escrevo sozinho)</span><textarea class="des-ta" data-f="desc" placeholder="' + esc(descAuto(d)) + '">' + esc(d.desc || '') + '</textarea></div>';
@@ -2060,7 +2068,7 @@
       var ld = e.target.closest('[data-lado]'); if (ld) { var pl0 = pcDe(ld), lk = ld.getAttribute('data-lado'); pl0['b' + lk] = !ladoSaia(pl0, lk); desenharCv(); atualizarPainel(); return; }
       var vf = e.target.closest('[data-vistaf]'); if (vf) { st.d.vista = vf.getAttribute('data-vistaf'); desenharCv(); atualizarPainel(); return; }
       var gp = e.target.closest('[data-grp]'); if (gp) { st.grp = gp.getAttribute('data-grp'); atualizarPainel(); return; }
-      var md = e.target.closest('[data-mod]'); if (md) { d.pecas.push(MODS[+md.getAttribute('data-mod')].f()); st.sel = d.pecas.length - 1; desenharCv(); atualizarPainel(); var cvv = document.getElementById('desCv'); if (cvv && innerWidth < 900) cvv.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      var md = e.target.closest('[data-mod]'); if (md) { d.pecas.push(MODS[+md.getAttribute('data-mod')].f()); st.sel = d.pecas.length - 1; st.add = false; desenharCv(); atualizarPainel(); var cvv = document.getElementById('desCv'); if (cvv && innerWidth < 900) cvv.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       var sp = e.target.closest('[data-selpc]'); if (sp) { st.sel = +sp.getAttribute('data-selpc'); desenharCv(); atualizarPainel(); return; }
       var dm = e.target.closest('[data-dim]'); if (dm) { tocarDim(dm.getAttribute('data-dim')); return; }
       var co = e.target.closest('[data-cubaon]'); if (co) { var pcc = pcDe(co), cc = pcc.cuba = pcc.cuba || {}; if (cc.tipo && cc.tipo !== 'nenhuma') cc.tipo = 'nenhuma'; else { cc.inst = cc.inst || 'embutida'; cc.ref = cc.ref || 'esq'; if (pcc.tipo === 'lavatorio') { cc.tipo = 'redonda'; cc.w = 40; cc.h = 40; } else { cc.tipo = 'retangular'; cc.w = 56; cc.h = 34; } } if (ambDe(pcc) === 'cozinha') { if (cc.tipo === 'nenhuma') pcc.reb.on = false; else casarCubaRebaixo(pcc); } desenharCv(); atualizarPainel(); return; }
@@ -2079,6 +2087,8 @@
       var ex = e.target.closest('[data-ex]'); if (ex) { d.texto = EXEMPLOS[+ex.getAttribute('data-ex')]; d.pecas = interpretar(d.texto); st.aberta = -1; desenharCv(); atualizarPainel(); return; }
       if (!a) return; var k3 = a.getAttribute('data-acao');
       if (k3 === 'det') { st.det = !st.det; atualizarPainel(); return; }
+      if (k3 === 'add') { st.add = !st.add; atualizarPainel(); return; }
+      if (k3 === 'emeio') { var pe = d.pecas[st.sel]; if (pe) { pe.emX = Math.round(num(pe.A) / 2); desenharCv(); atualizarPainel(); aviso('✂️ Emenda no meio (' + f1(pe.emX) + ' cm). Arraste ou mude em Mais opções.'); } return; }
       if (k3 === 'esc') { st.esc = !st.esc; atualizarPainel(); return; }
       if (k3 === 'zoom') { zoom(); return; }
       if (k3 === 'voltar') { if (st.tela === 'editor') { guardar(st.d); st.tela = 'lista'; render(); } else if (!window.__desApp) el.remove(); return; } // v554: no app próprio (desenho/) a lista é a tela inicial e não fecha
