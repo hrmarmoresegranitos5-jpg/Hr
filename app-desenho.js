@@ -124,7 +124,7 @@
     var meioX = (m.x0 + m.x1) / 2, rebR = null;
     if (rb.on && oblq(pc) && pc.tipo !== 'prateleira') {
       var nrm = rebNormal(pc), rc = Math.min(m.x1 - m.x0 - (nrm ? 10 : 6), Math.max(10, num(rb.c, 120))), rl = Math.min(p - 4, Math.max(10, num(rb.l, 48))), rx0, mg = nrm ? 0 : 3;
-      if (!vazio(rb.x)) rx0 = num(rb.x);
+      if (!vazio(rb.x)) rx0 = rb.ref === 'dir' ? A - num(rb.x) - rc : num(rb.x); // v590: início medido do canto direito ou esquerdo
       else rx0 = c.tipo !== 'nenhuma' && !vazio(c.x) ? xRef(num(c.x), c.ref) - rc / 2 : meioX - rc / 2;
       rx0 = Math.max(m.x0 + mg, Math.min(rx0, m.x1 - mg - rc));
       if (nrm) { if (rx0 - m.x0 < 3) rx0 = m.x0; if (m.x1 - rx0 - rc < 3) rx0 = m.x1 - rc; }
@@ -805,8 +805,8 @@
       if (!oblq(pc)) return;
       var g = geo(pc), R = recortes(pc, g), pre = varias ? nomePeca(pc) + ': ' : '', n = [];
       var cb = R.filter(function (r) { return r.t === 'cuba'; })[0], rb = R.filter(function (r) { return r.t === 'reb'; })[0], ck = R.filter(function (r) { return r.t === 'cook'; })[0], c = pc.cuba || {};
-      if (rb && rb.n) { var np = 1 + (rb.x0 - g.main.x0 > 0.5 ? 1 : 0) + (g.main.x1 - rb.x1 > 0.5 ? 1 : 0); n.push('Rebaixo normal de ' + f1(rb.x1 - rb.x0) + ', início a ' + f1(rb.x0) + ' do canto esquerdo, cortado até a sainha (' + np + ' pedras)'); if (num(pc.fr) > 0 && pc.frF) n.push('Frontão dividido na área molhada, lá com ' + f1(num(pc.fr) + REB_DESCE) + 'cm'); }
-      else if (rb) n.push('Rebaixo americano ' + f1(rb.x1 - rb.x0) + 'x' + f1(rb.y1 - rb.y0) + ', início a ' + f1(rb.x0) + ' do canto esquerdo');
+      if (rb && rb.n) { var np = 1 + (rb.x0 - g.main.x0 > 0.5 ? 1 : 0) + (g.main.x1 - rb.x1 > 0.5 ? 1 : 0); n.push('Rebaixo normal de ' + f1(rb.x1 - rb.x0) + ', início a ' + (pc.reb.ref === 'dir' ? f1(g.A - rb.x1) + ' do canto direito' : f1(rb.x0) + ' do canto esquerdo') + ', cortado até a sainha (' + np + ' pedras)'); if (num(pc.fr) > 0 && pc.frF) n.push('Frontão dividido na área molhada, lá com ' + f1(num(pc.fr) + REB_DESCE) + 'cm'); }
+      else if (rb) n.push('Rebaixo americano ' + f1(rb.x1 - rb.x0) + 'x' + f1(rb.y1 - rb.y0) + ', início a ' + (pc.reb.ref === 'dir' ? f1(g.A - rb.x1) + ' do canto direito' : f1(rb.x0) + ' do canto esquerdo'));
       if (cb) {
         var dsq = c.ref === 'dir' ? g.A - cb.cx : cb.cx, lado = c.ref === 'dir' ? 'direito' : 'esquerdo';
         if (rb && vazio(c.x)) n.push('Cuba no centro do rebaixo');
@@ -1066,9 +1066,9 @@
         // medidas: N x M (x K) ou N por M
         var dm = new RegExp(NUM + '\\s*(?:x|por|\\*)\\s*' + NUM + '(?:\\s*(?:x|por)\\s*' + NUM + ')?').exec(c), un = new RegExp(NUM).exec(c), v1 = un ? nn(un[1]) : null;
         var lado = /direit/.test(c) ? 'dir' : 'esq';
-        if (/inicio/.test(c) && v1 != null && !dm) { pc.reb.on = true; pc.reb.x = v1; return; }
+        if (/inicio/.test(c) && v1 != null && !dm) { pc.reb.on = true; pc.reb.x = v1; pc.reb.ref = lado; return; }
         if (ctx === 'reb' && (usou || /^(de |a |com )?\d/.test(c) || /canto/.test(c))) {
-          if (dm) { pc.reb.c = nn(dm[1]); pc.reb.l = nn(dm[2]); } else if (v1 != null && /canto|inicio|afastad|distan/.test(c)) pc.reb.x = lado === 'dir' ? '' : v1; else if (v1 != null) pc.reb.c = v1;
+          if (dm) { pc.reb.c = nn(dm[1]); pc.reb.l = nn(dm[2]); } else if (v1 != null && /canto|inicio|afastad|distan/.test(c)) { pc.reb.x = v1; pc.reb.ref = lado; } else if (v1 != null) pc.reb.c = v1;
           return;
         }
         if (ctx === 'cuba' && (usou || /^(de |a |no |com )?\d/.test(c) || /canto|centro|lado/.test(c))) {
@@ -1130,7 +1130,7 @@
       var fl = []; if (pc.frF) fl.push('fundo'); if (pc.frE) fl.push('esquerdo'); if (pc.frD) fl.push('direito');
       if (fl.length && pc.tipo !== 'prateleira') x.push('frontão ' + f1(num(pc.fr)) + ' (' + fl.join(', ') + ')');
       var c = pc.cuba; if (c.tipo !== 'nenhuma' && pc.tipo !== 'prateleira') x.push('cuba ' + ({ retangular: '', redonda: 'redonda ', oval: 'oval ', esculpida: 'esculpida ', rampada: 'rampada ' }[c.tipo]) + (c.tipo === 'redonda' ? 'Ø' + f1(num(c.w)) : f1(num(c.w)) + '×' + f1(num(c.h))) + (c.inst === 'sobrepor' && !/esc|ramp/.test(c.tipo) ? ' de sobrepor' : c.inst === 'flush' ? ' flush' : '') + (vazio(c.x) ? (pc.reb.on ? ' no centro do rebaixo' : ' no meio') : ' a ' + f1(num(c.x)) + ' do canto ' + (c.ref === 'dir' ? 'direito' : 'esquerdo')));
-      if (pc.reb.on) x.push((rebNormal(pc) ? 'rebaixo normal ' + f1(num(pc.reb.c)) : 'rebaixo americano ' + f1(num(pc.reb.c)) + '×' + f1(num(pc.reb.l))) + (vazio(pc.reb.x) ? '' : ' (início a ' + f1(num(pc.reb.x)) + ')'));
+      if (pc.reb.on) x.push((rebNormal(pc) ? 'rebaixo normal ' + f1(num(pc.reb.c)) : 'rebaixo americano ' + f1(num(pc.reb.c)) + '×' + f1(num(pc.reb.l))) + (vazio(pc.reb.x) ? '' : ' (início a ' + f1(num(pc.reb.x)) + (pc.reb.ref === 'dir' ? ' do canto direito' : '') + ')'));
       if (pc.cook.on) x.push('cooktop' + (vazio(pc.cook.x) ? '' : ' a ' + f1(num(pc.cook.x))));
       if (pc.pe !== 'nenhum') x.push('pé ' + f1(num(pc.peAlt)) + ' no lado ' + (pc.pe === 'dir' ? 'direito' : 'esquerdo'));
     }
@@ -1368,6 +1368,7 @@
             mais += '<span class="des-l" style="margin-top:10px">Cuba</span>' + chips('cuba.tipo', c.tipo, am === 'banheiro' ? CUBAS.slice(1) : [['retangular', 'Inox retangular'], ['redonda', 'Inox redonda'], ['esculpida', 'Esculpida']]);
             if (!/esculp|rampada/.test(c.tipo)) mais += chips('cuba.inst', c.inst, am === 'banheiro' ? [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor']] : [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor'], ['flush', 'Flush']]);
             if (am === 'banheiro' && c.inst === 'sobrepor' && !/esculp|rampada/.test(c.tipo)) mais += '<div class="des-dica">De sobrepor: só furo do ralo e furo da torneira.</div>';
+            mais += '<div class="des-g2">' + campo('cuba.x', 'Centro da cuba a (cm)', c.x, true, pc.reb && pc.reb.on ? 'no rebaixo' : 'no meio') + '<div><span class="des-l">Medido do canto</span>' + chips('cuba.ref', c.ref === 'dir' ? 'dir' : 'esq', [['esq', 'Esquerdo'], ['dir', 'Direito']]) + '</div></div>';
             mais += '<span class="des-l" style="margin-top:8px">Furos de torneira (atrás da cuba)</span>' + chips('torn', torneiras(pc), [[0, 'Nenhum'], [1, '1 furo'], [2, '2 furos'], [3, '3 furos']]);
           }
           if (am === 'cozinha') mais += rebHtml(pc) + cookHtml(pc);
@@ -1807,7 +1808,8 @@
   function rebHtml(pc) {
     var rb = pc.reb || {}; if (!rb.on) return '';
     var nrm = rb.tipo === 'normal', h = '<span class="des-l" style="margin-top:10px">Rebaixo</span>' + chips('reb.tipo', nrm ? 'normal' : 'americano', [['americano', 'Americano'], ['normal', 'Normal (cortado até a sainha)']]);
-    h += '<div class="des-g">' + campo('reb.c', 'Comprimento', rb.c, true) + (nrm ? '' : campo('reb.l', 'Largura', rb.l, true)) + campo('reb.x', 'Início a (do canto esq.)', rb.x, true, 'pela cuba') + '</div>';
+    h += '<div class="des-g">' + campo('reb.c', 'Comprimento', rb.c, true) + (nrm ? '' : campo('reb.l', 'Largura', rb.l, true)) + campo('reb.x', 'Início a (cm)', rb.x, true, 'pela cuba') + '</div>';
+    h += '<span class="des-l">Início medido do canto</span>' + chips('reb.ref', rb.ref === 'dir' ? 'dir' : 'esq', [['esq', 'Esquerdo'], ['dir', 'Direito']]);
     return h + '<div class="des-dica">' + (nrm ? 'Normal: igual ao americano, mas cortado até a sainha: 3 pedras (tampo, rebaixo 2 cm mais baixo e tampo), ou 2 se encostar numa lateral. O frontão divide na área molhada e lá tem 2 cm a mais.' : 'Americano: a pedra continua inteira e o rebaixo fica embutido nela.') + '</div>';
   }
   function painel() {
@@ -1859,7 +1861,7 @@
       var g = geo(pc), rb = recortes(pc, g).filter(function (r) { return r.t === 'reb'; })[0]; if (!rb) return;
       var at = k === 'rx0' ? rb.x0 : k === 'rebc' ? rb.x1 - rb.x0 : g.A - rb.x1;
       pedirNum(k === 'rx0' ? 'Da esquerda até o rebaixo' : k === 'rebc' ? 'Comprimento do rebaixo (área molhada)' : 'Do rebaixo até a direita', Math.round(at * 10) / 10, function (v) {
-        if (k === 'rx0') pc.reb.x = v; else if (k === 'rebc') { pc.reb.c = v; pc.reb.x = rb.x0; } else pc.reb.x = Math.max(0, g.A - v - (rb.x1 - rb.x0));
+        if (k === 'rx0') { pc.reb.ref = 'esq'; pc.reb.x = v; } else if (k === 'rebc') { pc.reb.c = v; if (pc.reb.ref === 'dir') pc.reb.x = g.A - rb.x1; else pc.reb.x = rb.x0; } else { pc.reb.ref = 'dir'; pc.reb.x = v; }
         var c = pc.cuba || {}, cb = recortes(pc, g).filter(function (r) { return r.t === 'cuba'; })[0]; if (cb && cb.cx > rb.x0 && cb.cx < rb.x1) c.x = ''; // a cuba acompanha o rebaixo desenharCv(); atualizarPainel();
       });
       return;
@@ -1872,8 +1874,8 @@
     var pc = st.d.pecas[a.i], g = geo(pc), m = g.main, c = pc.cuba || {}, cl = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }, v = a.ini + dx, t;
     if (a.t === 'hA') { var sg = pc.tipo === 'L' && pc.perna !== 'esq' ? -1 : 1; v = Math.round(Math.max(30, Math.min(600, a.ini + sg * dx))); pc.A = v; return (pc.tipo === 'L' ? 'Fundo: ' : 'Comprimento: ') + f1(v) + ' cm'; } // v579: esticar
     if (a.t === 'hB') { v = Math.round(Math.max(20, Math.min(500, a.ini - dx))); pc.B = v; return 'Perna: ' + f1(v) + ' cm'; }
-    if (a.t === 'cuba') { var w2 = num(c.w, 40) / 2; v = Math.round(cl(v, m.x0 + 3 + w2, m.x1 - 3 - w2)); c.ref = 'esq'; c.x = v; t = 'Cuba: centro a ' + f1(v) + ' cm do canto esquerdo'; }
-    else if (a.t === 'reb') { var rc = Math.max(10, num(pc.reb.c, 120)), mg = rebNormal(pc) ? 0 : 3; v = Math.round(cl(v, m.x0 + mg, m.x1 - mg - rc)); if (mg === 0) { if (v - m.x0 < 3) v = m.x0; if (m.x1 - v - rc < 3) v = m.x1 - rc; } pc.reb.x = v; if (a.cIni != null) { c.ref = 'esq'; c.x = Math.round(a.cIni + (v - a.ini)); } t = 'Rebaixo: começa a ' + f1(v) + ' cm do canto esquerdo'; }
+    if (a.t === 'cuba') { var w2 = num(c.w, 40) / 2; v = Math.round(cl(v, m.x0 + 3 + w2, m.x1 - 3 - w2)); if (c.ref === 'dir') { c.x = Math.round(g.A - v); t = 'Cuba: centro a ' + f1(c.x) + ' cm do canto direito'; } else { c.ref = 'esq'; c.x = v; t = 'Cuba: centro a ' + f1(v) + ' cm do canto esquerdo'; } }
+    else if (a.t === 'reb') { var rc = Math.max(10, num(pc.reb.c, 120)), mg = rebNormal(pc) ? 0 : 3; v = Math.round(cl(v, m.x0 + mg, m.x1 - mg - rc)); if (mg === 0) { if (v - m.x0 < 3) v = m.x0; if (m.x1 - v - rc < 3) v = m.x1 - rc; } if (pc.reb.ref === 'dir') { pc.reb.x = Math.round(g.A - v - rc); t = 'Rebaixo: começa a ' + f1(pc.reb.x) + ' cm do canto direito'; } else { pc.reb.x = v; t = 'Rebaixo: começa a ' + f1(v) + ' cm do canto esquerdo'; } if (a.cIni != null) { var ncx = Math.round(a.cIni + (v - a.ini)); c.x = c.ref === 'dir' ? Math.round(g.A - ncx) : ncx; } }
     else if (pc.cook.lado === 'perna' && pc.tipo === 'L') { var pb = pernaBox(pc, g.A, g.p), k3 = Math.max(10, num(pc.cook.w, 56)) / 2; v = Math.round(cl(v, pb.y0 + 3 + k3, pb.y1 - 3 - k3)); pc.cook.y = v - pb.y0; t = 'Cooktop: centro a ' + f1(v - pb.y0) + ' cm da ponta da perna'; }
     else { var k2 = Math.max(10, num(pc.cook.w, 56)) / 2; v = Math.round(cl(v, m.x0 + 3 + k2, m.x1 - 3 - k2)); pc.cook.x = v; t = 'Cooktop: centro a ' + f1(v) + ' cm do canto esquerdo'; }
     return t;
@@ -1995,7 +1997,7 @@
     if (['nenhum', 'esq', 'dir'].indexOf(o.pe) >= 0) p.pe = o.pe;
     ['frF', 'frE', 'frD'].forEach(function (k) { if (typeof o[k] === 'boolean') p[k] = o[k]; });
     var c = o.cuba || {}; if (c && typeof c === 'object') { if (['nenhuma', 'retangular', 'redonda', 'oval', 'esculpida', 'rampada'].indexOf(c.tipo) >= 0) p.cuba.tipo = c.tipo; if (['embutida', 'sobrepor', 'flush'].indexOf(c.inst) >= 0) p.cuba.inst = c.inst; if (n(c.w)) p.cuba.w = n(c.w); if (n(c.h)) p.cuba.h = n(c.h); if (n(c.x)) { p.cuba.x = n(c.x); p.cuba.ref = 'esq'; } }
-    var r = o.reb || {}; if (r.on) { p.reb.on = true; p.reb.tipo = r.tipo === 'normal' ? 'normal' : 'americano'; if (n(r.c)) p.reb.c = n(r.c); if (n(r.l)) p.reb.l = n(r.l); if (n(r.x)) p.reb.x = n(r.x); }
+    var r = o.reb || {}; if (r.on) { p.reb.on = true; p.reb.tipo = r.tipo === 'normal' ? 'normal' : 'americano'; if (n(r.c)) p.reb.c = n(r.c); if (n(r.l)) p.reb.l = n(r.l); if (n(r.x)) { p.reb.x = n(r.x); p.reb.ref = r.ref === 'dir' ? 'dir' : 'esq'; } }
     var k = o.cook || {}; if (k.on) { p.cook.on = true; if (n(k.w)) p.cook.w = n(k.w); if (n(k.h)) p.cook.h = n(k.h); if (n(k.x)) p.cook.x = n(k.x); }
     if (ambDe(p) !== 'cozinha') { p.reb.on = false; p.cook.on = false; }
     return casarCubaRebaixo(p);
