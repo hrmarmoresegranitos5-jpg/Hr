@@ -1285,6 +1285,7 @@
     + '.des-av{font-size:.88rem!important;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.des-fix{margin-left:auto;min-height:40px;padding:8px 12px;border-radius:10px;border:none;background:#fbbf24;color:#1a1408;font-weight:800;font-size:.85rem;cursor:pointer}'
     + '.des-dupla .des-bt{font-size:.88rem;padding:12px 6px}.des-dupla .des-bt.on{border-color:#e8c96a}.des-bt-add{border-style:dashed!important}.des-cli{padding:10px 12px!important}'
     + '.des-mais summary{min-height:48px}.des-mod{min-height:44px}@media(prefers-reduced-motion:reduce){#hrDes *{transition:none!important}}';
+  function icoP2D(z) { return '<svg width="' + z + '" height="' + z + '" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:-0.2em;flex:none"><defs><linearGradient id="gP2D" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3dc8f"/><stop offset="1" stop-color="#b8923a"/></linearGradient></defs><rect width="48" height="48" rx="12" fill="#14161c" stroke="rgba(201,168,76,.45)"/><path d="M11 37V12l25 25z" fill="none" stroke="url(#gP2D)" stroke-width="3" stroke-linejoin="round"/><path d="M16.5 31.5v-8l8 8z" fill="none" stroke="url(#gP2D)" stroke-width="2" stroke-linejoin="round"/><path d="M11 18h3M11 24h3M11 30h3" stroke="url(#gP2D)" stroke-width="1.8" stroke-linecap="round"/><text x="35" y="20" text-anchor="middle" font-family="Outfit,Arial,sans-serif" font-weight="800" font-size="13" fill="url(#gP2D)">2D</text></svg>'; }
   function css() { if (document.getElementById('hrDesCss2')) return; var o = document.getElementById('hrDesCss'); if (o) o.remove(); var s = document.createElement('style'); s.id = 'hrDesCss2'; s.textContent = CSS; document.head.appendChild(s); }
   function campo(k, rot, v, n, ph) { return '<div><span class="des-l">' + rot + '</span><input class="des-i" data-f="' + k + '" value="' + esc(v == null ? '' : v) + '"' + (n ? ' inputmode="decimal"' : '') + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></div>'; }
   function chips(k, v, ops) { return '<div class="des-ch">' + ops.map(function (o) { return '<button type="button" data-ch="' + k + '" data-v="' + esc(o[0]) + '" class="' + (String(v) === String(o[0]) ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>'; }
@@ -2057,7 +2058,7 @@
   function abrir() {
     css(); var v = document.getElementById('hrDes'); if (v) v.remove(); st.tela = 'lista';
     var el = document.createElement('div'); el.id = 'hrDes';
-    el.innerHTML = '<div class="des-top"><button class="des-ic" data-acao="voltar">←</button><div style="flex:1;"><b>📐 Projeto 2D</b><div class="des-sub" id="desSub"></div></div></div><div class="des-main" id="desMain"></div>'
+    el.innerHTML = '<div class="des-top"><button class="des-ic" data-acao="voltar">←</button><div style="flex:1;"><b style="display:flex;align-items:center;gap:9px">' + icoP2D(30) + 'Projeto 2D</b><div class="des-sub" id="desSub"></div></div></div><div class="des-main" id="desMain"></div>'
       + '<div class="des-bar" id="desBar" style="display:none"><button class="des-bt des-bt2" data-acao="ambiente" style="flex:0 0 30%;width:auto;min-width:0">🏠 3D</button><button class="des-bt" data-acao="enviar" style="flex:1 1 0;width:auto;min-width:0">📤 Enviar ou imprimir</button><span id="desSalvo" style="position:absolute;right:14px;top:-22px;font-size:.7rem;color:#8a8170;font-weight:600"></span></div>'; // v588: só 2 botões (salva sozinho; Fabrício, Produção, Cliente, Imagem e A4 ficam em Enviar)
     document.body.appendChild(el);
     ['input', 'change', 'pointerup'].forEach(function (ev) { el.addEventListener(ev, function () { autoSalvar(); }); }); // v588
@@ -2115,7 +2116,7 @@
     var sb = document.getElementById('secBody'); if (!sb || sb.querySelector('[data-des-btn]')) return;
     css();
     var b = document.createElement('button'); b.type = 'button'; b.className = 'des-card-sec'; b.setAttribute('data-des-btn', '1');
-    b.innerHTML = '<span class="ic">📐</span><div style="flex:1;"><div class="t">Projeto 2D sob medida</div><div class="s">Desenho no padrão da HR: pia, cozinha em L, lavatório, prateleira, nicho, com medidas e observações</div></div><span style="color:#60a5fa;font-size:1.3rem;">›</span>';
+    b.innerHTML = '<span class="ic">' + icoP2D(40) + '</span><div style="flex:1;"><div class="t">Projeto 2D sob medida</div><div class="s">Desenho no padrão da HR: pia, cozinha em L, lavatório, prateleira, nicho, com medidas e observações</div></div><span style="color:#60a5fa;font-size:1.3rem;">›</span>';
     b.onclick = abrir;
     var ref = sb.querySelector('[data-prd-btn]') || sb.querySelector('[data-dsm-btn]');
     if (ref && ref.nextSibling) sb.insertBefore(b, ref.nextSibling); else sb.appendChild(b);
