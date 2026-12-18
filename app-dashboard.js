@@ -292,18 +292,17 @@ function renderDashboard() {
   h += '<div><small>Saiu</small><b style="color:var(--red);">R$ ' + _dashFmShort(despMes) + '</b></div>';
   h += '<div><small>Resultado</small><b style="color:' + (lucro>=0?'var(--grn)':'var(--red)') + ';">' + (lucro>=0?'+':'') + 'R$ ' + _dashFmShort(lucro) + '</b></div>';
   h += '</div>';
-  h += '<div class="hm-eq">' + (faltaCobrir > 0
-        ? '⚠️ Faltam R$ ' + _dashFmShort(faltaCobrir) + ' pra cobrir os custos do mês (' + pctReal + '%)'
-        : '✅ Custos do mês já cobertos (R$ ' + _dashFmShort(totalCustos) + ')') + '</div>';
+  // v2 limpeza: custos do mês e o dia numa linha só
+  var _linhaCusto = faltaCobrir > 0 ? '⚠️ Faltam R$ ' + _dashFmShort(faltaCobrir) + ' pros custos do mês' : '✅ Custos do mês cobertos';
   var recHoje = 0, despHoje = 0;
   (DB.t || []).forEach(function(t){
     if (t.date !== hoje) return;
     if (t.type === 'in') recHoje += (t.value || 0);
     else if (t.type === 'out') despHoje += (t.value || 0);
   });
-  h += '<div class="hm-eq" style="margin-top:4px;">Hoje: ' + (recHoje || despHoje
-        ? '<span style="color:var(--grn);">+R$ ' + _dashFmShort(recHoje) + '</span> · <span style="color:var(--red);">−R$ ' + _dashFmShort(despHoje) + '</span>'
-        : 'nenhum lançamento ainda') + '</div>';
+  h += '<div class="hm-eq">' + _linhaCusto + (recHoje || despHoje
+        ? ' · hoje <span style="color:var(--grn);">+' + _dashFmShort(recHoje) + '</span>' + (despHoje ? ' <span style="color:var(--red);">−' + _dashFmShort(despHoje) + '</span>' : '')
+        : '') + '</div>';
   h += '</div>';
 
   // ══ LANÇAR RÁPIDO ══
@@ -317,12 +316,18 @@ function renderDashboard() {
   // ══ AVISOS ══
   if (avisos.length) {
     h += '<div class="dash-alertas" style="margin-top:12px;">';
-    avisos.forEach(function(a) {
-      h += '<div class="dash-alerta" style="border-left-color:' + a.cor + ';" onclick="' + a.fn.replace(/"/g,'&quot;') + '">';
-      h += '<span style="font-size:1.1rem;">' + a.icon + '</span>';
-      h += '<span class="dash-alerta-msg">' + a.msg + '</span>';
-      h += '<span class="dash-alerta-arr" style="color:' + a.cor + ';">→</span></div>';
-    });
+    var _umAviso = function(a) {
+      var x = '<div class="dash-alerta" style="border-left-color:' + a.cor + ';" onclick="' + a.fn.replace(/"/g,'&quot;') + '">';
+      x += '<span style="font-size:1.1rem;">' + a.icon + '</span>';
+      x += '<span class="dash-alerta-msg">' + a.msg + '</span>';
+      return x + '<span class="dash-alerta-arr" style="color:' + a.cor + ';">→</span></div>';
+    };
+    avisos.slice(0, 2).forEach(function(a) { h += _umAviso(a); }); // v2 limpeza: 2 à vista, o resto num toque
+    if (avisos.length > 2) {
+      h += '<details class="hm-det" style="margin:0;"><summary>+ ' + (avisos.length - 2) + ' aviso(s)</summary>';
+      avisos.slice(2).forEach(function(a) { h += _umAviso(a); });
+      h += '</details>';
+    }
     h += '</div>';
   }
 
@@ -331,9 +336,12 @@ function renderDashboard() {
   var cobrar = totalInadimplentes.slice().sort(function(a,b){
     return (_priCob(b) - _priCob(a)) || (((b.value||0)-(b.pago||0)) - ((a.value||0)-(a.pago||0)));
   });
-  h += '<div class="hm-sec"><span>💰 Cobrar</span>' + (cobrar.length ? '<b style="color:var(--red);">R$ ' + _dashFmShort(totalInadimpValor) + ' · ' + cobrar.length + '</b>' : '') + '</div>';
+  // v2 limpeza: seção vazia não aparece (antes mostrava caixas de "nada aqui")
+  var _temRec = false; try { _temRec = !!(window.HRRec && HRRec.lista && HRRec.lista().length); } catch (e) {}
+  var _vazias = [];
+  if (cobrar.length || _temRec) h += '<div class="hm-sec"><span>💰 Cobrar</span>' + (cobrar.length ? '<b style="color:var(--red);">R$ ' + _dashFmShort(totalInadimpValor) + ' · ' + cobrar.length + '</b>' : '') + '</div>';
   if (!cobrar.length) {
-    h += '<div class="hm-empty">✅ Ninguém te devendo agora</div>';
+    if (!_temRec) _vazias.push('ninguém devendo');
   } else {
     h += '<div class="hm-card">';
     cobrar.slice(0, 4).forEach(function(j) {
@@ -351,9 +359,9 @@ function renderDashboard() {
   }
 
   // ══ ORÇAMENTOS AGUARDANDO ══
-  h += '<div class="hm-sec"><span>📋 Orçamentos esperando resposta</span>' + (orcPend.length ? '<b style="color:var(--gold2);">' + (orcAcompanhar ? orcAcompanhar + ' pra acompanhar · ' : '') + 'R$ ' + _dashFmShort(orcPendTotal) + '</b>' : '') + '</div>';
+  if (orcPend.length) h += '<div class="hm-sec"><span>📋 Orçamentos esperando resposta</span><b style="color:var(--gold2);">' + (orcAcompanhar ? orcAcompanhar + ' pra acompanhar · ' : '') + 'R$ ' + _dashFmShort(orcPendTotal) + '</b></div>';
   if (!orcPend.length) {
-    h += '<div class="hm-empty">Nenhum orçamento pendente nos últimos 45 dias</div>';
+    _vazias.push('nenhum orçamento esperando');
   } else {
     h += '<div class="hm-card">';
     orcPend.slice(0, 5).forEach(function(q) {
@@ -385,9 +393,9 @@ function renderDashboard() {
     semana.push({ ord: dDiff(v.date), tipo:'visita', cli:v.cli, desc:'Visita' + (v.hora ? ' às ' + v.hora : ''), df:dDiff(v.date) });
   });
   semana.sort(function(a,b){ return a.ord - b.ord; });
-  h += '<div class="hm-sec"><span>🔨 Semana</span><b style="color:var(--t3);">' + emProd.length + ' em produção' + (atrasados.length ? ' · <span style="color:var(--red);">' + atrasados.length + ' atrasado(s)</span>' : '') + '</b></div>';
+  if (semana.length) h += '<div class="hm-sec"><span>🔨 Semana</span><b style="color:var(--t3);">' + emProd.length + ' em produção' + (atrasados.length ? ' · <span style="color:var(--red);">' + atrasados.length + ' atrasado(s)</span>' : '') + '</b></div>';
   if (!semana.length) {
-    h += '<div class="hm-empty">Nada marcado pros próximos 7 dias</div>';
+    _vazias.push('nada marcado na semana');
   } else {
     h += '<div class="hm-card">';
     semana.slice(0, 6).forEach(function(it) {
@@ -401,6 +409,8 @@ function renderDashboard() {
     if (semana.length > 6) h += '<div class="hm-more" onclick="go(3)">+ ' + (semana.length - 6) + ' na agenda →</div>';
     h += '</div>';
   }
+
+  if (_vazias.length) h += '<div class="hm-empty" style="margin-top:12px;">✅ ' + _vazias.join(' · ') + '</div>';
 
   // ══ NÚMEROS (recolhido) ══
   h += '<details class="hm-det"><summary>📈 Números dos últimos 6 meses</summary>';

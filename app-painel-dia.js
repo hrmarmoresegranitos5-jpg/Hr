@@ -116,6 +116,7 @@
     var sec = Array.prototype.find.call(pg.querySelectorAll('.hm-sec'), function (e) { return /Cobrar/.test(e.textContent); });
     if (!sec) return;
     var l = HRRec.lista ? HRRec.lista() : [], sb = HRRec.semBot ? HRRec.semBot() : [];
+    if (!l.length && !sb.length) return; // v2 limpeza: sem devedor, sem cartão
     var b = document.createElement('button');
     b.type = 'button'; b.setAttribute('data-devedores', '1');
     b.style.cssText = 'display:flex;width:100%;align-items:center;gap:10px;text-align:left;padding:12px 14px;margin:6px 0 10px;border-radius:14px;border:1px solid rgba(248,113,113,.45);background:rgba(248,113,113,.08);color:var(--tx);font-family:inherit;cursor:pointer;';

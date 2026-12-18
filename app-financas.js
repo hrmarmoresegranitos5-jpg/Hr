@@ -241,13 +241,13 @@ function _finResumo(m) {
   h += _finCard('📅', 'Recebido Hoje',    fm(m.recebidoHoje),  'grn');
   h += _finCard('📆', 'Recebido no Mês',  fm(m.recebidoMes),   'grn');
   h += _finCard('📈', 'Lucro Líquido',    fm(m.lucro),         m.lucro >= 0 ? 'grn' : 'red');
-  h += _finCard('⏳', 'Previsão a Rec.',  fm(m.totalPendente), 'yel');
+  // v11 limpeza: 'Previsão a Rec.' saiu (é o mesmo número do 'A receber' lá em cima)
   h += '</div>';
 
   var _dm = (DB.t || []).filter(function(t) { return t.origem === 'dinheiro_mao' && String(t.date || '').slice(0, 7) === m.mesAtual; });
   var _dmIn = _dm.filter(function(t) { return t.type === 'in'; }).reduce(function(a, t) { return a + (t.value || 0); }, 0);
   var _dmOut = _dm.filter(function(t) { return t.type === 'out'; }).reduce(function(a, t) { return a + (t.value || 0); }, 0);
-  h += '<div class="fin-dm"><div class="fin-dm-t">💵 Dinheiro na mão · este mês</div><div class="fin-dm-r">'
+  if (_dm.length) h += '<div class="fin-dm"><div class="fin-dm-t">💵 Dinheiro na mão · este mês</div><div class="fin-dm-r">'
     + '<div><small>Entrou</small><b class="g">R$ ' + fm(_dmIn) + '</b></div>'
     + '<div><small>Saiu</small><b class="r">R$ ' + fm(_dmOut) + '</b></div>'
     + '<div><small>Saldo</small><b>R$ ' + fm(_dmIn - _dmOut) + '</b></div></div></div>';

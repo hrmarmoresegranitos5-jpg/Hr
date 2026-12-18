@@ -72,9 +72,8 @@
   function cardHtml() {
     var f = ultimo();
     var h = '<div class="fin-dm" id="finSaldosCard"><div class="fin-dm-t">🏦 Saldos informados no fechamento' + (f ? ' · ' + dmy(f.data) : '') + '</div>';
-    if (!f) {
-      h += '<div style="font-size:12px;opacity:.75;padding:4px 0 6px">O bot convoca o fechamento do dia às 17h pelo WhatsApp. Os saldos aparecem aqui.</div>';
-    } else {
+    if (!f) return ''; // v2 limpeza: sem fechamento informado, sem cartão explicativo
+    {
       var t = f.totais || {}, rec = (Number(t.dinheiro) || 0) + (Number(t.pix) || 0) + (Number(t.cartao) || 0);
       h += '<div class="fin-dm-r">' +
         '<div><small>Conta</small><b>R$ ' + brl(f.saldoConta) + '</b></div>' +
@@ -93,10 +92,11 @@
     try {
       var ant = document.getElementById('finSaldosCard');
       if (ant && ant.parentNode) ant.parentNode.removeChild(ant);
-      var ref = document.querySelector('.fin-dm');
+      var ref = document.querySelector('#finBody .fin-dm') || document.querySelector('#finBody .fin-resumo-btn');
       if (!ref || !ref.parentNode) return;
       var w = document.createElement('div');
       w.innerHTML = cardHtml();
+      if (!w.firstChild) return;
       ref.parentNode.insertBefore(w.firstChild, ref.nextSibling);
     } catch (e) { console.warn('[FECHDIA] cartão:', e); }
   }

@@ -146,7 +146,8 @@
       var r = origDash.apply(this, arguments);
       try {
         var pg = document.getElementById('pg12');
-        if (pg && !pg.querySelector('[data-obras-atalho]')) { var det = pg.querySelector('.hm-det'); if (det) det.insertAdjacentHTML('beforebegin', cartao()); }
+        // v2 limpeza: o cartão saiu do Início (continua na Empresa e ao concluir um serviço)
+        void pg;
       } catch (e) {}
       return r;
     };

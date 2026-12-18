@@ -175,7 +175,7 @@
       '.ag2-recebe{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:12px;margin:8px 0 2px;background:rgba(93,191,122,.08);border:1px solid rgba(93,191,122,.35);font-size:.74rem;line-height:1.35;color:var(--t2);}' +
       '.ag2-recebe b{color:#5dbf7a;font-size:.86rem;}' +
       /* pop-up de avisos */
-      '.ag2-pop{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;justify-content:center;padding:0 10px calc(10px + env(safe-area-inset-bottom,0px));pointer-events:none;}' +
+      '.ag2-pop{position:fixed;left:0;right:0;bottom:0;z-index:9999;display:flex;justify-content:center;padding:0 10px calc(78px + env(safe-area-inset-bottom,0px));pointer-events:none;}' +
       '.ag2-pop-in{pointer-events:auto;width:100%;max-width:480px;background:var(--s2);border:1px solid var(--gold3);border-radius:18px;padding:15px 15px 12px;box-shadow:0 -6px 30px rgba(0,0,0,.6);animation:ag2up .25s ease-out;}' +
       '@keyframes ag2up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}' +
       '.ag2-pop h4{margin:0 0 8px;font-size:.8rem;color:var(--gold2);letter-spacing:.3px;}' +
@@ -657,6 +657,7 @@
          '<button class="btn btn-grn btn-sm" data-ag2pop="ver">Ver agenda</button></div></div>';
     p.innerHTML = h;
     document.body.appendChild(p);
+    setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 12000); // v4: some sozinho (os avisos continuam no ponto vermelho da Produção)
   }
 
   function notificaSistema(itens) {

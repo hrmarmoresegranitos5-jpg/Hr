@@ -2500,15 +2500,18 @@ function homeRadar() {
     }
     if (atras) itens.push(card('r', '🔴', atras, 'serviço' + (atras > 1 ? 's' : '') + ' atrasado' + (atras > 1 ? 's' : ''), 'atr'));
     var cx = _secPrevCaixa();
-    if (cx.negDia) itens.push(card('r', '⚠️', String(fd(cx.negDia)).slice(0, 5), 'caixa negativo', 'cx'));
+    // v-limpeza: só avisa caixa negativo se for nos próximos 10 dias, e em palavras claras
+    if (cx.negDia && dDiff(cx.negDia) <= 10) itens.push(card('r', '⚠️', 'dia ' + String(fd(cx.negDia)).slice(0, 5), 'caixa pode ficar negativo', 'cx'));
     if (ini) itens.push(card('g', '🛠️', ini, 'para iniciar hoje', 'ini'));
     if (bol) itens.push(card('y', '🧾', bol, 'boleto' + (bol > 1 ? 's' : '') + ' a pagar', 'bol'));
     if (rec) itens.push(card('y', '⏳', rec, 'cobrança' + (rec > 1 ? 's' : '') + ' vencida' + (rec > 1 ? 's' : ''), 'rec'));
     if (vis) itens.push(card('b', '📐', vis, 'visita' + (vis > 1 ? 's' : '') + ' hoje', 'vis'));
     if (fu) itens.push(card('p', '📞', fu, 'follow-up' + (fu > 1 ? 's' : ''), 'fu'));
     _secAvisoInicio();
-    el.innerHTML = '<div class="radar-t"><span class="radar-dot"></span>RADAR DO DIA<em>' + (itens.length ? 'toque para abrir' : '') + '</em></div>'
-      + (itens.length ? '<div class="rd-grid">' + itens.join('') + '</div>' : '<div class="rd-ok">✅ Tudo em dia</div>');
+    // v-limpeza: sem nada para fazer, o radar some; e só redesenha quando muda (antes redesenhava a cada 5 s e a animação pulava)
+    var html = itens.length ? '<div class="radar-t"><span class="radar-dot"></span>RADAR DO DIA<em>toque para abrir</em></div><div class="rd-grid">' + itens.join('') + '</div>' : '';
+    if (el._h !== html) { el._h = html; el.innerHTML = html; }
+    el.style.display = html ? '' : 'none';
   } catch (e) { el.innerHTML = ''; }
 }
 (function() {

@@ -1036,7 +1036,7 @@ var HR_FUNC = (function () {
       '<span style="font-size:.75rem;color:'+T3+';">→</span>'+
     '</div>';
 
-    if(semPontoHoje.length>0){
+    if(false&&semPontoHoje.length>0){ // v-limpeza: repetia o quadrinho 'Sem ponto' lá de cima (agora ele é que abre a lista)
       alertChips+='<div style="background:#1a1200;border:1px solid rgba(201,168,76,.3);border-radius:8px;'+
         'padding:8px 12px;margin-bottom:8px;display:flex;align-items:center;gap:8px;cursor:pointer;" '+
         'onclick="HR_FUNC._mostrarSemPonto()">' +
@@ -1129,7 +1129,7 @@ var HR_FUNC = (function () {
         '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">' +
           _statKpi('💰','A pagar',_fmtMoeda(totalAPagar),nAPagar?(nAPagar+(nAPagar===1?' pessoa':' pessoas')):'tudo em dia') +
           _statKpi('💵','Folha',_fmtMoeda(totalFolha),'por mês') +
-          _statKpi('⏰','Sem ponto',String(semPontoHoje.length),'hoje') +
+          '<div onclick="HR_FUNC._mostrarSemPonto()" style="cursor:pointer;">'+_statKpi('⏰','Sem ponto',String(semPontoHoje.length),semPontoHoje.length?'ver quem →':'hoje')+'</div>' +
         '</div>' +
       '</div>' +
 
@@ -1141,7 +1141,6 @@ var HR_FUNC = (function () {
 
       // ── Ações Rápidas ──
       '<div style="padding:14px 16px 0;">' +
-        '<div style="font-size:.58rem;color:'+GOLD+';letter-spacing:.16em;text-transform:uppercase;margin-bottom:10px;">O que você mais usa</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
           _btnAcao('💳','Fechar pagamento','Todos numa tela só','HR_FUNC.abrirFechamento()','gold') +
           _btnAcao('✍️','Pagamento avulso','Vale, adiantamento, bônus','HR_FUNC.abrirFormPagamento(null)','green') +
@@ -1289,7 +1288,7 @@ var HR_FUNC = (function () {
     // Uma única linha de situação, na ordem do que mais importa
     var partes = [];
     if (saldo.semRegistrosPeriodo && !f.socio && !inativo) {
-      partes.push('<span style="color:'+GOLD+';">⚠️ ponto não lançado — confira antes de pagar</span>');
+      partes.push('<span style="color:'+GOLD+';">⚠️ sem ponto no período</span>');
     } else if (devendo && !f.socio && diasSemPag !== null && diasSemPag > 12) {
       partes.push('<span style="color:'+RED+';">⏳ '+diasSemPag+' dias sem receber</span>');
     }
