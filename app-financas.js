@@ -2170,6 +2170,7 @@ function _finOrganizar() {
       + '#fabPlus .fab-main{width:50px;height:50px;border-radius:50%;border:1px solid var(--gold);background:linear-gradient(135deg,#c9a84c,#8b6014);color:#1a1400;font-size:1.7rem;font-weight:700;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.5);cursor:pointer;}'
       + '#fabPlus .fab-opt{display:none;font-family:inherit;font-size:.8rem;font-weight:700;padding:10px 16px;border-radius:22px;border:1px solid var(--bd2);background:var(--s3);color:var(--tx);box-shadow:0 3px 10px rgba(0,0,0,.45);cursor:pointer;}'
       + '#fabPlus.open .fab-opt{display:block;}#fabPlus.open .fab-main{transform:rotate(45deg);}'
+      + '.pg.on:not(#pg11)::after{content:"";display:block;height:78px;}' // v11: o fim da página rola para cima do botão + (antes ele cobria o último cartão)
       + '.fin-dm{margin:10px 0;padding:10px 12px;border:1px solid var(--bd2);border-radius:14px;background:var(--s2);}'
       + '.fin-dm-t{font-size:.66rem;letter-spacing:.8px;text-transform:uppercase;color:var(--gold2);font-weight:700;margin-bottom:6px;}'
       + '.fin-dm-r{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;}'

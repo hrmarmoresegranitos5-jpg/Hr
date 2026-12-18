@@ -7,18 +7,16 @@ function _hrProxOrc(){
 }
 // ═══ DIAGNÓSTICO — CAPTURAR ERROS SILENCIOSOS ═══
 window.onerror = function(msg, src, line, col, err) {
+  // v42: não mostra mais "⚠ Erro: ..." na tela a cada falha interna (a maioria era "Script error." de bibliotecas
+  // de fora ou de coisa que nem atrapalhava). O erro vai em silêncio para a Helena (/bot/erros) e para o diagnóstico.
   console.error('GLOBAL ERROR:', msg, '| Linha:', line, '| Arquivo:', src, err);
-  // toast não-bloqueante — alert() trava o Android WebView inteiro
-  if (typeof toast === 'function') {
-    toast('⚠ Erro: ' + String(msg).slice(0, 80));
-  }
 };
 // ════════════════════════════════════════════════
 
 // Versão do build — bumpar junto com "app-core.js?v=" (index.html) e
 // CACHE_NAME (sw.js) a cada deploy. Mostrado em Config → Empresa pra dar
 // pra comparar visualmente se dois aparelhos estão na mesma versão.
-window.APP_BUILD_VERSION = 'v41';
+window.APP_BUILD_VERSION = 'v42';
 
 // ── Histórico de Orçamentos ─────────────────────────────────────────────────
 var _orcFilter = '';

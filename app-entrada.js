@@ -60,9 +60,10 @@
 
   // ── ABERTURA ──────────────────────────────────────────────────────
   var ov = document.getElementById('hrIntro'); if (!ov) return;
-  var rapida = false; try { rapida = sessionStorage.getItem('hr_intro') === '1'; sessionStorage.setItem('hr_intro', '1'); } catch (e) {} // v4: marca já no começo — se o app recarregar sozinho (versão nova) no meio da abertura, ela não começa de novo
+  // v6: abertura completa só na 1ª vez do dia (antes era a cada vez que o app abria, 3 s travando com o app carregando)
+  var rapida = false; try { var _dia = new Date().toDateString(); rapida = sessionStorage.getItem('hr_intro') === '1' || localStorage.getItem('hr_intro_dia') === _dia; sessionStorage.setItem('hr_intro', '1'); localStorage.setItem('hr_intro_dia', _dia); } catch (e) {} // v4: marca já no começo — se o app recarregar sozinho (versão nova) no meio da abertura, ela não começa de novo
   if (rapida) ov.classList.add('rapida');
-  var t0 = Date.now(), MIN = rapida ? 350 : 3000, saiu = false;
+  var t0 = Date.now(), MIN = rapida ? 250 : 1600, saiu = false;
   // v2: versão, data, números do sistema (contando) e as novidades passando
   var VERSAO = 533, DESDE = 'Pilão Arcado · Bahia';
   var NOVIDADES = ['Helena manda o orçamento com o link da página', 'Boletos com Pix e carnê em PDF', 'Cobrança automática dos boletos todo dia', 'Tablet da oficina como relógio de ponto', 'Taxas do Pix e do boleto já no valor final', 'Helena avisa quando não consegue responder'];
@@ -102,7 +103,9 @@
 
   // veios de mármore e pó dourado
   var cv = document.getElementById('hrIntroCanvas'), raf = 0;
-  if (cv && !rapida && cv.getContext) {
+  // v6: os veios desenhados quadro a quadro brigavam com o carregamento do app e travavam; ficam só no celular forte
+  var forte = (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 4) >= 6;
+  if (cv && !rapida && forte && cv.getContext) {
     var g = cv.getContext('2d', { alpha: true }), W = 0, H = 0, dpr = Math.min(1.25, window.devicePixelRatio || 1);
     var veios = [], po = [];
     var tamanho = function () { W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
