@@ -1,0 +1,43 @@
+name: Publicar worker de avisos (hrsmart-avisos)
+
+# Pega avisos-worker/worker.js do repositório hrsmart (público) e troca só o CÓDIGO do worker hrsmart-avisos.
+# KV (AVISOS) e o segredo VAPID_D continuam como estão. Usa o mesmo token do worker do bot (CLOUDFLARE_API_TOKEN).
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publicar-avisos.yml']
+  workflow_dispatch:
+
+concurrency: publicar-avisos
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      WORKER: hrsmart-avisos
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Baixar o código do worker (hrsmart/main)
+        run: |
+          curl -sfL https://raw.githubusercontent.com/hrmarmoresegranitos5-jpg/hrsmart/main/avisos-worker/worker.js -o worker.js
+          cp worker.js w.mjs && node --check w.mjs
+      - name: Enviar o código para o Cloudflare
+        run: |
+          set -e
+          if [ -z "$CF_TOKEN" ]; then echo "::error::Falta o segredo CLOUDFLARE_API_TOKEN no GitHub."; exit 1; fi
+          if [ -z "$CF_ACCOUNT" ]; then CF_ACCOUNT=$(curl -s -H "Authorization: Bearer $CF_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id'); fi
+          ANTES=$(curl -s -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/$WORKER/settings" | jq -r '.success')
+          [ "$ANTES" = "true" ] || { echo "::error::O worker $WORKER não está nesta conta do Cloudflare."; exit 1; }
+          RESP=$(curl -s -X PUT "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/$WORKER/content" \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            -F 'metadata={"main_module":"worker.js"};type=application/json' \
+            -F 'worker.js=@worker.js;type=application/javascript+module')
+          echo "$RESP" | jq -c '{success, errors}'
+          [ "$(echo "$RESP" | jq -r '.success')" = "true" ] || { echo "::error::O Cloudflare recusou o código."; exit 1; }
+      - name: Conferir que está no ar
+        run: |
+          sleep 5
+          curl -sf https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/chave | jq -e '.chave' >/dev/null && echo "✅ hrsmart-avisos respondendo"
+          curl -s -X POST https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/hr/pedido -H 'content-type: application/json' -d '{"id":"x"}' | jq -e '.erro=="id"' >/dev/null && echo "✅ rota /hr/pedido nova no ar"
