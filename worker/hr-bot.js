@@ -39767,10 +39767,18 @@ input.cod{width:100%;padding:18px;border-radius:14px;border:1px solid var(--bd);
     .then(function(){rodandoR=false});
   };
   // conferência na batida (v410): só olhar para a câmera, sem virar o rosto
+  // v588: celular mais simples levava mais de 3 s pra achar o rosto e a batida ia "aguardando" (rosto não conferido).
+  // Agora espera a câmera mostrar imagem, dá até 6 s e, se não viu o rosto, pede pra chegar perto e tenta mais 5 s.
+  function camPronta(v){return new Promise(function(ok){var t0=Date.now();(function f(){if((v.readyState>=2&&v.videoWidth>0)||Date.now()-t0>2500)return setTimeout(ok,350);setTimeout(f,80)})()})}
   function conferirRosto(bt){
-    return carregarIA().then(function(){
+    var v=$('vid');
+    return carregarIA().then(function(){return camPronta(v)}).then(function(){
       bt.textContent='OLHE PARA A CÂMERA';
-      return lerPassivo($('vid'),3200,3,function(n){if(n>0)bt.textContent='RECONHECENDO…'});
+      return lerPassivo(v,6000,3,function(n){if(n>0)bt.textContent='RECONHECENDO…'});
+    }).then(function(r){
+      if(r)return r;
+      bt.textContent='CHEGUE MAIS PERTO E OLHE PARA A TELA';luz(true);
+      return lerPassivo(v,5000,2,function(n){if(n>0)bt.textContent='RECONHECENDO…'});
     }).catch(function(){luz(false);return null});
   }
   // v39: aviso de versão nova
