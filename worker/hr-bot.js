@@ -15816,6 +15816,10 @@ async function desempComandoDono(env, from, msg, bruto) {
   if (/^(fila de hoje|fila da equipe|fila de cada um|servico na fila)$/.test(msg)) { const l = await filaFuncionarios(env); await enviar(env, from, ['📋 *Serviço na fila de cada um (em pontos):*', ...l.map(x => `• *${x.nome}*: ${vPt(x.pts)}${x.itens.length ? ' — ' + x.itens.slice(0, 4).join(', ') : ' — nada'}`)].join('\n')); return true; } // v210
   if (/^(resumo da semana|resumo de sexta|como foi a semana)$/.test(msg)) { await enviar(env, from, await resumoSextaTexto(env)); return true; } // v210
   { const ma = msg.match(/^(desligar|desliga|ligar|liga) (?:os )?avisos? (?:ao|do|para o) cliente$/); if (ma) { const off = /^desl/.test(ma[1]); await env.HR_KV.put('cfg:cliacomp', off ? '0' : '1'); await enviar(env, from, off ? '🔕 Desliguei os avisos de andamento para os clientes (cortado/pronto).' : '🔔 Liguei os avisos de andamento para os clientes: aviso quando as peças forem cortadas e quando ficar pronto.'); return true; } } // v210
+  { const mi = msg.match(/^(desligar|desliga|desligue|ligar|liga|ligue) (?:os |o )?avisos? (?:de|do|dos|da) (?:story|stories|storys|instagram|marcacao|marcacoes|mencao|mencoes)$/); // v587
+    const isso = /^(desligue|desliga|desligar|pare|para|tira|tire) (isso|esse aviso|esses avisos|esse|esses)$/.test(msg) && Date.now() - Number(await env.HR_KV.get('dono:ultaviso:igstory') || 0) < 6 * 3600e3;
+    if (mi || isso) { const off = isso || /^desl/.test(mi[1]); await env.HR_KV.put('cfg:igstory', off ? '0' : '1');
+      await enviar(env, from, off ? '🔕 Pronto, desliguei o aviso de quando marcam a HR num story. Continuo agradecendo a pessoa no Direct. Pra voltar: _ligar avisos de story_.' : '🔔 Liguei de novo o aviso de quando marcam a HR num story.'); return true; } }
   if (await nivelComandoDono(env, from, msg)) return true; // v183
   let m = String(bruto || '').match(/^\s*sal[aá]rio d[oae]s?\s+([A-Za-zÀ-ú]+)[^\d]{0,12}(?:r\$\s*)?([\d.]+(?:,\d{1,2})?)\s*$/i);
   if (m) { const cfg = await pontoCfg(env), tk = normaliza(m[1]), f = cfg.funcs.find(x => normaliza(x.nome).split(' ').includes(tk) || normaliza(apelidoFunc(cfg, x)) === tk); if (!f) { await enviar(env, from, `Não achei ${m[1]} na equipe.`); return true; }
@@ -26651,7 +26655,11 @@ async function igResponderDM(env, ev) {
       : `Que alegria ver a HR no seu story${pn}! Muito obrigado pela confiança e pela indicação. 🙏`;
     const kAg = 'ig:agrad:' + de + ':' + dataBahia(); let ag = false;
     if (!(await env.HR_KV.get(kAg))) { await env.HR_KV.put(kAg, '1', { expirationTtl: 2 * 86400 }); await igReagir(env, de, mid).catch(() => {}); ag = await igEnviarDM(env, de, txt).then(() => true).catch(() => false); }
-    await notificarDono(env, Date.now(), `*Instagram — ${quem} marcou a HR num story.* ${pagina ? '(é uma página) ' : ''}${ag ? 'Agradeci no Direct.' : 'Já tinha agradecido hoje.'} Vale o senhor repostar no story da HR.${linkPerfil}`).catch(() => {});
+    // v587: o dono pediu pra desligar esse aviso (17/12). Agradecer no Direct continua; o aviso só volta com "ligar avisos de story".
+    if ((await env.HR_KV.get('cfg:igstory')) === '1') {
+      await notificarDono(env, Date.now(), `*Instagram — ${quem} marcou a HR num story.* ${pagina ? '(é uma página) ' : ''}${ag ? 'Agradeci no Direct.' : 'Já tinha agradecido hoje.'} Vale o senhor repostar no story da HR.${linkPerfil}`).catch(() => {});
+      await env.HR_KV.put('dono:ultaviso:igstory', String(Date.now()), { expirationTtl: 86400 }).catch(() => {});
+    }
     return;
   }
   if (!texto) return;
