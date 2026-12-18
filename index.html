@@ -136,67 +136,27 @@
 <style id="hrIntroCSS">
 /* ══ ABERTURA ANIMADA (app-entrada.js) ══ */
 #hrIntro{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;flex-direction:column;overflow:hidden;
-  background:radial-gradient(120% 80% at 50% 38%,#2a2112 0%,#14110c 42%,#070605 100%);font-family:Outfit,sans-serif;color:#fff;transition:opacity .6s ease,transform .7s cubic-bezier(.7,0,.2,1);will-change:opacity,transform}
-#hrIntro.saindo{opacity:0;transform:scale(1.06);pointer-events:none}
-#hrIntro.rapida{transition:opacity .35s ease}#hrIntro.rapida.saindo{transform:none;filter:none}
-#hrIntroCanvas{position:absolute;inset:0;width:100%;height:100%;opacity:.85}
-#hrIntro .hi-foto,#hrIntro .hi-anel,#hrIntro .hi-orbita,#hrIntro .hi-onda,#hrIntro .hi-brilho{will-change:transform,opacity;backface-visibility:hidden}
-#hrIntro .hi-logo{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;animation:hiPop 1.1s cubic-bezier(.2,1.4,.3,1) both}
-#hrIntro .hi-anel{position:absolute;inset:-9px;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 55%,#e8c96a 75%,#fff6d6 80%,#c9a84c 86%,transparent 100%);
-  -webkit-mask:radial-gradient(circle,transparent 63px,#000 64px);mask:radial-gradient(circle,transparent 63px,#000 64px);animation:hiGira 1.6s linear infinite}
-#hrIntro .hi-brilho{position:absolute;inset:-26px;border-radius:50%;background:radial-gradient(circle,rgba(232,201,106,.35),rgba(232,201,106,0) 65%);animation:hiPulsa 2.2s ease-in-out infinite}
-#hrIntro .hi-foto{position:relative;width:118px;height:118px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px rgba(232,201,106,.55),0 18px 50px rgba(0,0,0,.7)}#hrIntro .hi-foto img{width:100%;height:100%;object-fit:cover;transform:scale(1.42)}
-#hrIntro .hi-logo::after{content:"";position:absolute;inset:7px;border-radius:50%;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.55) 48%,transparent 62%);background-size:250% 100%;animation:hiReflexo 2.6s ease-in-out .9s infinite;mix-blend-mode:overlay}
-#hrIntro .hi-saud{margin-top:30px;font-size:.78rem;letter-spacing:.32em;text-transform:uppercase;color:#bfa565;opacity:0;animation:hiSobe .7s ease .35s forwards}
-#hrIntroNome{margin-top:8px;font-family:'Cormorant Garamond',serif;font-weight:700;font-size:2.05rem;letter-spacing:.06em;color:#f3dc92;text-shadow:0 2px 24px rgba(232,201,106,.35);white-space:nowrap}
-#hrIntroNome span{display:inline-block;opacity:0;transform:translateY(14px) scale(.9);animation:hiLetra .55s cubic-bezier(.2,1.3,.3,1) forwards}
-#hrIntro .hi-sub{margin-top:2px;font-size:.74rem;letter-spacing:.5em;color:#9c8a5c;text-transform:uppercase;opacity:0;animation:hiSobe .8s ease 1.4s forwards}
-#hrIntro .hi-trilho{margin-top:34px;width:min(220px,60vw);height:2px;border-radius:2px;background:rgba(232,201,106,.14);overflow:hidden;opacity:0;animation:hiSobe .5s ease .8s forwards}
-#hrIntroBarra{height:100%;width:100%;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#8a6d2c,#e8c96a,#fff3c4,#e8c96a);background-size:200% 100%;animation:hiBrilhoBarra 1.2s linear infinite;box-shadow:0 0 12px rgba(232,201,106,.8)}
-#hrIntro .hi-rodape{position:absolute;bottom:calc(26px + env(safe-area-inset-bottom));font-size:.62rem;letter-spacing:.24em;color:#5f5440;text-transform:uppercase;opacity:0;animation:hiSobe .8s ease 1.7s forwards}
-#hrIntro .hi-topo{position:absolute;top:calc(18px + env(safe-area-inset-top));left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:#8d7b52;opacity:0;animation:hiSobe .7s ease .2s forwards}
-#hrIntro .hi-ver{padding:4px 10px;border-radius:20px;border:1px solid rgba(232,201,106,.35);color:#e8c96a;letter-spacing:.08em;background:rgba(232,201,106,.07)}
-#hrIntro .hi-logo{perspective:600px}
-#hrIntro .hi-foto{animation:hiGiro3d 1.6s cubic-bezier(.2,1,.3,1) .1s both,hiFlutua 4s ease-in-out 1.7s infinite}
-#hrIntro .hi-onda{position:absolute;inset:-4px;border-radius:50%;border:1.5px solid rgba(232,201,106,.5);animation:hiOnda 2.4s ease-out .9s infinite;opacity:0}
-#hrIntro .hi-onda.o2{animation-delay:2.1s}
-#hrIntro .hi-orbita{position:absolute;inset:-22px;animation:hiGira 5s linear infinite}
-#hrIntro .hi-orbita i{position:absolute;width:6px;height:6px;border-radius:50%;background:#f3dc92;box-shadow:0 0 10px 2px rgba(243,220,146,.7);top:50%;left:-3px;margin-top:-3px}
-#hrIntro .hi-orbita i:nth-child(2){left:auto;right:-3px;width:4px;height:4px;opacity:.7}
-#hrIntro .hi-orbita i:nth-child(3){top:-2px;left:50%;margin-left:-2px;width:3px;height:3px;opacity:.5}
-#hrIntro .hi-stats{display:flex;gap:8px;width:min(340px,90vw);margin-top:26px;opacity:0;animation:hiSobe .7s ease 1.55s forwards}
-#hrIntro .hi-st{flex:1;min-width:0;padding:9px 4px 8px;border-radius:14px;border:1px solid rgba(232,201,106,.16);background:linear-gradient(180deg,rgba(232,201,106,.08),rgba(232,201,106,.02));text-align:center}
-#hrIntro .hi-st b{display:block;font-family:'Cormorant Garamond',serif;font-size:1.55rem;line-height:1;color:#f3dc92;font-variant-numeric:tabular-nums}
-#hrIntro .hi-st span{display:block;margin-top:4px;font-size:.5rem;letter-spacing:.04em;color:#9c8a5c;text-transform:uppercase;line-height:1.25}
-#hrIntro .hi-nov{margin-top:16px;display:flex;align-items:center;gap:8px;max-width:86vw;font-size:.74rem;color:#d9c89a;opacity:0;animation:hiSobe .6s ease 1.9s forwards;min-height:20px}
-#hrIntro .hi-nov-tag{flex:0 0 auto;font-size:.56rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#14110c;background:linear-gradient(90deg,#e8c96a,#fff0bd);padding:3px 8px;border-radius:20px}
-#hrIntro .hi-nov-jan{display:block;height:20px;overflow:hidden}
-#hrIntroNov{display:block;animation:hiNovRola 5.2s steps(1,end) 2s infinite}
-#hrIntroNov span{display:block;height:20px;line-height:20px;white-space:nowrap}
-@keyframes hiNovRola{0%{transform:translateY(0)}25%{transform:translateY(-20px)}50%{transform:translateY(-40px)}75%{transform:translateY(-60px)}100%{transform:translateY(-80px)}}
-/* fundo leve: veios e pó dourado só com CSS (anda no processador de vídeo, não trava com o app carregando) */
-#hrIntro .hi-fundo{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-#hrIntro .hi-fundo i{position:absolute;left:-30%;width:160%;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(232,201,106,.35),transparent);will-change:transform;animation:hiVeio 7s ease-in-out infinite alternate}
-#hrIntro .hi-fundo .v1{top:22%;transform:rotate(-8deg)}#hrIntro .hi-fundo .v2{top:58%;animation-duration:9s;transform:rotate(6deg);opacity:.7}#hrIntro .hi-fundo .v3{top:82%;animation-duration:8s;transform:rotate(-4deg);opacity:.5}
-#hrIntro .hi-fundo b{position:absolute;left:0;top:0;width:100%;height:200%;background-image:radial-gradient(1.6px 1.6px at 12% 18%,rgba(243,220,146,.8),transparent),radial-gradient(1.2px 1.2px at 78% 32%,rgba(243,220,146,.7),transparent),radial-gradient(1.8px 1.8px at 40% 66%,rgba(243,220,146,.6),transparent),radial-gradient(1px 1px at 88% 84%,rgba(243,220,146,.8),transparent),radial-gradient(1.4px 1.4px at 25% 92%,rgba(243,220,146,.6),transparent);background-size:100% 50%;will-change:transform;animation:hiPo 14s linear infinite}
-#hrIntro .hi-fundo .p2{animation-duration:19s;opacity:.6;transform:translateX(30%)}#hrIntro .hi-fundo .p3{animation-duration:24s;opacity:.4;left:-20%}
-@keyframes hiVeio{from{transform:translateX(-8%) rotate(-8deg)}to{transform:translateX(8%) rotate(4deg)}}
-@keyframes hiPo{from{transform:translateY(0)}to{transform:translateY(-50%)}}
-#hrIntroBarra{animation:hiBrilhoBarra 1.2s linear infinite,hiCarrega 3.2s cubic-bezier(.3,.6,.3,1) .5s forwards}
-#hrIntro.fim #hrIntroBarra{transform:scaleX(1)!important;transition:transform .25s ease}
+  background:radial-gradient(120% 80% at 50% 38%,#2a2112 0%,#14110c 42%,#070605 100%);font-family:Outfit,sans-serif;color:#fff;transition:opacity .45s ease}
+/* v6: abertura leve — só movimentos que o celular faz na placa de vídeo (girar, crescer, aparecer). Antes eram ~25 animações ao mesmo
+   tempo (reflexo com mistura de cores, anel com máscara, brilho correndo na barra, letras uma a uma, números, novidades) e travava com o app carregando */
+#hrIntro.saindo{opacity:0;pointer-events:none}
+#hrIntro.rapida{transition:opacity .3s ease}
+#hrIntro .hi-logo{position:relative;width:132px;height:132px;display:flex;align-items:center;justify-content:center;animation:hiPop .7s cubic-bezier(.2,1.3,.3,1) both;will-change:transform,opacity}
+#hrIntro .hi-anel{position:absolute;inset:-8px;border-radius:50%;border:2px solid rgba(232,201,106,.14);border-top-color:#e8c96a;border-right-color:rgba(232,201,106,.55);animation:hiGira 1.1s linear infinite;will-change:transform}
+#hrIntro .hi-foto{position:relative;width:118px;height:118px;border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px rgba(232,201,106,.55)}
+#hrIntro .hi-foto img{width:100%;height:100%;object-fit:cover;transform:scale(1.42)}
+#hrIntro .hi-saud{margin-top:28px;font-size:.78rem;letter-spacing:.3em;text-transform:uppercase;color:#bfa565;animation:hiSobe .5s ease .15s both}
+#hrIntroNome{margin-top:8px;font-family:'Cormorant Garamond',serif;font-weight:700;font-size:2.05rem;letter-spacing:.06em;color:#f3dc92;white-space:nowrap;animation:hiSobe .5s ease .25s both}
+#hrIntro .hi-sub{margin-top:2px;font-size:.74rem;letter-spacing:.5em;color:#9c8a5c;text-transform:uppercase;animation:hiSobe .5s ease .35s both}
+#hrIntro .hi-trilho{margin-top:26px;width:min(200px,56vw);height:2px;border-radius:2px;background:rgba(232,201,106,.14);overflow:hidden}
+#hrIntroBarra{height:100%;width:100%;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#8a6d2c,#e8c96a,#fff3c4);animation:hiCarrega 2.4s cubic-bezier(.3,.6,.3,1) .2s forwards;will-change:transform}
+#hrIntro.fim #hrIntroBarra{transform:scaleX(1)!important;transition:transform .2s ease}
+#hrIntro .hi-rodape{position:absolute;bottom:calc(26px + env(safe-area-inset-bottom));font-size:.62rem;letter-spacing:.24em;color:#5f5440;text-transform:uppercase}
+#hrIntro.rapida .hi-logo,#hrIntro.rapida .hi-saud,#hrIntro.rapida #hrIntroNome,#hrIntro.rapida .hi-sub{animation-duration:.01s;animation-delay:0s}
 @keyframes hiCarrega{from{transform:scaleX(0)}to{transform:scaleX(.92)}}
-#hrIntro .hi-trilho{margin-top:22px}
-#hrIntro.rapida .hi-logo,#hrIntro.rapida .hi-foto,#hrIntro.rapida .hi-saud,#hrIntro.rapida .hi-sub,#hrIntro.rapida .hi-trilho,#hrIntro.rapida .hi-rodape,#hrIntro.rapida .hi-topo,#hrIntro.rapida .hi-stats,#hrIntro.rapida .hi-nov{animation-duration:.01s;animation-delay:0s}
-@keyframes hiGiro3d{0%{opacity:0;transform:rotateY(-110deg) scale(.7)}55%{opacity:1}100%{opacity:1;transform:rotateY(0) scale(1)}}
-@keyframes hiFlutua{0%,100%{transform:translateY(0) rotateY(0)}25%{transform:translateY(-4px) rotateY(8deg)}75%{transform:translateY(3px) rotateY(-8deg)}}
-@keyframes hiOnda{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(1.75)}}
-@keyframes hiPop{0%{opacity:0;transform:scale(.55)}100%{opacity:1;transform:scale(1)}}
+@keyframes hiPop{0%{opacity:0;transform:scale(.7)}100%{opacity:1;transform:scale(1)}}
 @keyframes hiGira{to{transform:rotate(360deg)}}
-@keyframes hiPulsa{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
-@keyframes hiReflexo{0%{background-position:150% 0}60%,100%{background-position:-60% 0}}
-@keyframes hiSobe{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes hiLetra{to{opacity:1;transform:none}}
-@keyframes hiBrilhoBarra{to{background-position:-200% 0}}
+@keyframes hiSobe{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 /* entrada das telas e cartões */
 .hr-entrou .sp2-wrap>*{animation:hrCartao .6s cubic-bezier(.2,.9,.25,1) both}
 .hr-entrou .sp2-wrap>*:nth-child(1){animation-delay:.05s}.hr-entrou .sp2-wrap>*:nth-child(2){animation-delay:.12s}.hr-entrou .sp2-wrap>*:nth-child(3){animation-delay:.18s}
@@ -218,23 +178,15 @@
 </head>
 <body>
 <div id="hrIntro" aria-hidden="true">
-  <div class="hi-fundo"><i class="v1"></i><i class="v2"></i><i class="v3"></i><b class="p1"></b><b class="p2"></b><b class="p3"></b></div>
-  <div class="hi-topo"><span id="hrIntroData"></span><span class="hi-ver" id="hrIntroVer">v533</span></div>
-  <div class="hi-logo"><div class="hi-brilho"></div><div class="hi-onda"></div><div class="hi-onda o2"></div><div class="hi-anel"></div><div class="hi-orbita"><i></i><i></i><i></i></div><div class="hi-foto"><img src="icon-512.png" alt=""></div></div>
+  <div class="hi-logo"><div class="hi-anel"></div><div class="hi-foto"><img src="icon-512.png" alt=""></div></div>
   <div class="hi-saud" id="hrIntroSaud">Bem-vindo</div>
   <div id="hrIntroNome">HR Mármores</div>
   <div class="hi-sub">e Granitos</div>
-  <div class="hi-stats">
-    <div class="hi-st"><b data-n="533" id="hrIntroNV">0</b><span>versões da Helena</span></div>
-    <div class="hi-st"><b data-n="640" id="hrIntroNM">0</b><span>melhorias publicadas</span></div>
-    <div class="hi-st"><b data-n="136" id="hrIntroNP">0</b><span>partes do sistema</span></div>
-  </div>
-  <div class="hi-nov"><span class="hi-nov-tag">Novidade</span><span class="hi-nov-jan"><span class="hi-nov-lista" id="hrIntroNov"><span>Helena manda o orçamento com o link</span><span>Boletos com Pix e carnê em PDF</span><span>Cobrança dos boletos todo dia</span><span>Tablet da oficina no ponto</span><span>Helena manda o orçamento com o link</span></span></span></div>
   <div class="hi-trilho"><div id="hrIntroBarra"></div></div>
   <div class="hi-rodape" id="hrIntroRod">Pilão Arcado · Bahia</div>
 </div>
 <script src="app-ritmo.js?v=1"></script>
-<script src="app-entrada.js?v=6"></script>
+<script src="app-entrada.js?v=7"></script>
 <script>
 // Minimal early bootstrap
 window._pendingPg=null;

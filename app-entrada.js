@@ -63,7 +63,7 @@
   // v6: abertura completa só na 1ª vez do dia (antes era a cada vez que o app abria, 3 s travando com o app carregando)
   var rapida = false; try { var _dia = new Date().toDateString(); rapida = sessionStorage.getItem('hr_intro') === '1' || localStorage.getItem('hr_intro_dia') === _dia; sessionStorage.setItem('hr_intro', '1'); localStorage.setItem('hr_intro_dia', _dia); } catch (e) {} // v4: marca já no começo — se o app recarregar sozinho (versão nova) no meio da abertura, ela não começa de novo
   if (rapida) ov.classList.add('rapida');
-  var t0 = Date.now(), MIN = rapida ? 250 : 1600, saiu = false;
+  var t0 = Date.now(), MIN = rapida ? 200 : 1100, saiu = false;
   // v2: versão, data, números do sistema (contando) e as novidades passando
   var VERSAO = 533, DESDE = 'Pilão Arcado · Bahia';
   var NOVIDADES = ['Helena manda o orçamento com o link da página', 'Boletos com Pix e carnê em PDF', 'Cobrança automática dos boletos todo dia', 'Tablet da oficina como relógio de ponto', 'Taxas do Pix e do boleto já no valor final', 'Helena avisa quando não consegue responder'];
@@ -93,7 +93,7 @@
 
   // nome letra a letra
   var nm = document.getElementById('hrIntroNome');
-  if (nm && !rapida) {
+  if (false && nm && !rapida) { // v7: nome aparece inteiro (letra a letra eram 11 animações a mais)
     var txt = nm.textContent; nm.textContent = '';
     for (var i = 0; i < txt.length; i++) { var sp = document.createElement('span'); sp.textContent = txt[i] === ' ' ? ' ' : txt[i]; sp.style.animationDelay = (0.55 + i * 0.045) + 's'; nm.appendChild(sp); }
   }
