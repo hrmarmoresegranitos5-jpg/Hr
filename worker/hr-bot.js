@@ -4308,7 +4308,8 @@ async function chamarIA(env, sistema, historico, pergunta, opts = {}) {
       headers: { 'Authorization': `Bearer ${env.AI_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: modeloOpenAI(opts.model || env.AI_MODEL), ...oaCache('hr-' + (opts.cat || 'geral')),
-        response_format: { type: 'json_object' },
+        // v589: a OpenAI recusa json_object (400) quando o pedido não fala "json" (ex.: resumo matinal em texto)
+        ...(/json/i.test(String(sistema) + JSON.stringify(msgs || [])) ? { response_format: { type: 'json_object' } } : {}),
         messages: [{ role: 'system', content: sistema }, ...msgs],
       }),
     });
@@ -26197,7 +26198,7 @@ async function donoTravadoRotina(env) {
 async function filaReprocessar(env, maxTent = 1) {
   const db = await filaDb(env); if (!db) return 0; const agora = Date.now();
   if (Math.random() < 0.05) await db.prepare('DELETE FROM msg_fila WHERE em < ?').bind(agora - 3 * 86400000).run().catch(() => {});
-  const rs = await db.prepare('SELECT id, m FROM msg_fila WHERE ok = 0 AND tent < ? AND em < ? AND em > ? ORDER BY em LIMIT 3').bind(maxTent, agora - 120000, agora - 45 * 60000).all();
+  const rs = await db.prepare('SELECT id, m FROM msg_fila WHERE ok = 0 AND tent < ? AND em < ? AND em > ? ORDER BY em LIMIT 3').bind(maxTent, agora - 40000, agora - 45 * 60000).all(); // v589: 40 s (o aviso da Meta morre aos 30 s)
   let n = 0;
   for (const x of rs.results || []) {
     const r = await db.prepare('UPDATE msg_fila SET tent = tent + 1 WHERE id = ? AND tent < ?').bind(x.id, maxTent).run(); if (!(r.meta && r.meta.changes)) continue; // outro processo já pegou
@@ -26366,7 +26367,7 @@ async function tratarPayload(env, payload) {
         if (await esperarRajada(env, m).catch(e => { console.log('[RAJ]', e.message); return false; })) { await filaOk(env, m.id); continue; } // v272: veio mensagem mais nova: ela responde por todas
         const t0m = Date.now(); globalThis.__logBuf = [];
         const u8m = ultimos8(m.from); (env._resp = env._resp || {})[u8m] = 0; // v424: "só um instante" se demorar + registro de lentidão
-        const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Só um instante, chefe, já te respondo… ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, 24000) : null;
+        const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Essa está dando mais trabalho, chefe. Já te respondo ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, 24000) : null;
         try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); await rajMarcarResp(env); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} sentryEnviar(env, 'warning', 'Helena lenta: ' + Math.round(ms / 1000) + ' s', { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' }, ms }); lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
         catch (e) {
           console.log('[BOT] erro ao tratar mensagem:', e.message); sentryEnviar(env, 'error', 'Erro ao tratar mensagem: ' + String(e.message).slice(0, 150), { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' } }, e);
@@ -26389,7 +26390,7 @@ async function tratarPayload(env, payload) {
     }
   }
   if (Date.now() - t0p > (temMsg ? 12000 : 20000)) return; // v425: pouco tempo: o resto fica para o agendamento
-  if (!temMsg) await filaReprocessar(env).catch(e => console.log('[FILA]', e.message)); // v288 · v425: reprocesso só em aviso leve (o agendamento também reprocessa)
+  if (!temMsg) await filaReprocessar(env, 2).catch(e => console.log('[FILA]', e.message)); // v589: o worker não tem agendamento (cron): o reprocesso roda aqui, com 2 tentativas, a partir de 40 s
   if (!(await env.HR_KV.get('voz:regional1')) && await travaEnvio(env, 'voz:regional1').catch(() => false)) { await env.HR_KV.put('voz:regional1', '1', { expirationTtl: 90 * 86400 }); await vozCfgSalvar(env, { perfil: 'regional', reescrever: true, emocao: true }, 'dono escolheu a Regional').catch(e => console.log('[VOZ] regional:', e.message)); } // v297: o dono escolheu a Helena Regional
   if (!(await env.HR_KV.get('voz:v3teste2')) && await travaEnvio(env, 'voz:v3teste2').catch(() => false)) { await env.HR_KV.put('voz:v3teste2', '1', { expirationTtl: 30 * 86400 }); await vozVersoesWhatsApp(env, VOZ_MSG_TESTE).catch(e => console.log('[VOZ] versões:', e.message)); } // v296
   await pedirAvaliacoes(env); // sem depender do gatilho agendado: confere quem parou de responder (no máximo a cada 5 minutos)
