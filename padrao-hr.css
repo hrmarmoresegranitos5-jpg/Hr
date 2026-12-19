@@ -1,0 +1,43 @@
+/* padrao-hr.css — camada do Padrão HR por cima do app (19/12/2026)
+   Visual: contraste ≥ 4,5:1, cantos iguais, ícones de linha no menu (nada de emoji no menu),
+   celular: pílula flutuante que encolhe ao rolar, marcador que desliza e ícone que pula (princípio 53);
+   notebook: menu na lateral esquerda mais legível. Desligar: localStorage.hr_padrao_off = '1'. */
+:root{--t3:#a19a90;--t4:#857f76;--r:14px;--hr-c:22px;--hr-i:14px;--hr-p:8px;--hr-ok:#4fbf86;--hr-ouro:#e2c169}
+/* ícones de linha */
+.hr-ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+#nav .mn-ni .ni-i{display:grid;place-items:center;font-size:0!important;line-height:0}
+#nav .mn-ni .ni-l{letter-spacing:.01em}
+/* botões e campos: mesmo canto em tudo */
+.btn,.btn-o,button.bt,.fin-tab,.cfgtab,.chip,.sel{border-radius:var(--hr-i)}
+input,select,textarea{border-radius:var(--hr-i)}
+.modal{border-radius:var(--hr-c)!important}
+/* textos miúdos legíveis */
+.lbl,.sec-lbl,.slbl,.tag-lbl{color:var(--t3)!important}
+@media (max-width:899px){
+  #nav{position:fixed!important;left:10px!important;right:10px!important;bottom:calc(10px + env(safe-area-inset-bottom,0px))!important;top:auto!important;width:auto!important;height:auto!important;
+    display:flex!important;justify-content:space-between;align-items:stretch;gap:0!important;padding:6px!important;overflow:visible!important;border-radius:26px!important;
+    background:rgba(16,14,11,.78)!important;-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+    border:1px solid rgba(226,193,105,.20)!important;box-shadow:0 14px 34px rgba(0,0,0,.55)!important;z-index:900!important;
+    transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
+  #nav.hr-encolhe{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
+  #nav .mn-ni{position:relative;z-index:1;flex:1 1 0!important;min-width:0!important;max-width:none!important;width:auto!important;min-height:52px;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px 0!important;border-radius:20px;background:none!important;box-shadow:none!important;color:#d9d2c4!important}
+  #nav .mn-ni::before,#nav .mn-ni::after{display:none!important}
+  #nav .mn-ni .ni-l{font-size:10.5px!important;font-weight:600;color:inherit!important;opacity:1!important;white-space:nowrap}
+  #nav .mn-ni.on{color:var(--hr-ouro)!important}
+  #nav .hr-marca{position:absolute;z-index:0;top:6px;bottom:6px;left:0;width:0;border-radius:20px;background:linear-gradient(180deg,rgba(226,193,105,.20),rgba(226,193,105,.09));border:1px solid rgba(226,193,105,.35);transition:transform .32s cubic-bezier(.3,1.25,.5,1),width .32s ease;pointer-events:none}
+  #nav .mn-ni.hr-pula .hr-ic{animation:hrPula .34s cubic-bezier(.3,1.6,.5,1)}
+  .pg{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))!important}
+  #fabPlus{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s}
+  body.hr-barra-baixa #fabPlus{transform:translateY(90px) scale(.8);opacity:0;pointer-events:none}
+}
+@media (min-width:900px){
+  #nav .mn-ni{color:#d9d2c4!important;border-radius:var(--hr-i)!important;min-height:44px}
+  #nav .mn-ni .ni-l{color:inherit!important;opacity:1!important;font-weight:600}
+  #nav .mn-ni.on{color:var(--hr-ouro)!important;background:linear-gradient(90deg,rgba(226,193,105,.16),rgba(226,193,105,.04))!important;box-shadow:inset 3px 0 0 var(--hr-ouro)!important}
+  #nav .mn-ni:hover{background:rgba(255,255,255,.04)!important}
+  #nav .hr-marca{display:none}
+}
+@keyframes hrPula{0%{transform:scale(1)}35%{transform:scale(.78) translateY(2px)}70%{transform:scale(1.16) translateY(-3px)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){#nav,#nav .hr-marca,#fabPlus{transition:none!important}#nav .mn-ni.hr-pula .hr-ic{animation:none}}
+/* rótulos em maiúsculas: estavam dourado a 38% e 9 px (ilegíveis) */
+.fcl,.sl,.fin-sec-hd,.sp2-sec,.hm-lbl{color:rgba(226,193,105,.88)!important;font-size:11px!important;letter-spacing:.12em!important;opacity:1!important}
