@@ -39865,10 +39865,10 @@ a{color:inherit}
 header.top{position:sticky;top:0;z-index:40;background:rgba(13,10,5,.82);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line)}
 .top .wrap{display:flex;align-items:center;gap:12px;height:64px}
 .logo{width:42px;height:42px;border-radius:50%;object-fit:cover;border:1px solid var(--line2);background:#000;flex:0 0 42px}
-.marca{line-height:1.05;min-width:0}
-.marca b{font-family:'Cormorant Garamond',serif;font-size:21px;color:var(--gold2);display:block;white-space:nowrap}
+.marca{line-height:1.05;min-width:0;flex:1 1 auto;overflow:hidden}
+.marca b{font-family:'Cormorant Garamond',serif;font-size:21px;color:var(--gold2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .marca small{display:block;font-size:9.5px;letter-spacing:3px;color:var(--t3);text-transform:uppercase;margin-top:3px}
-@media(max-width:430px){.marca b{font-size:17px;white-space:normal}.marca small{display:none}}
+@media(max-width:560px){.marca b{font-size:18px;white-space:normal;line-height:1.05}.marca small{display:none}}
 .top .zap{margin-left:8px;display:flex;align-items:center;gap:7px;background:#25D366;color:#06260f;font-weight:700;font-size:14px;padding:9px 14px;border-radius:30px;text-decoration:none;flex:0 0 auto}
 .zap svg{width:17px;height:17px}
 /* hero */
@@ -39909,7 +39909,7 @@ header.top{position:sticky;top:0;z-index:40;background:rgba(13,10,5,.82);backdro
 .como p{margin:0;color:var(--t2);font-size:14.5px;line-height:1.55}
 .porque{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .porque div{padding:18px;border-radius:14px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line)}
-.porque .ic{font-size:26px;margin-bottom:8px}
+.porque .ic{width:44px;height:44px;display:grid;place-items:center;margin-bottom:10px;border-radius:12px;background:rgba(201,168,76,.10);border:1px solid rgba(201,168,76,.28);color:var(--gold2)}.porque .ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .porque b{display:block;font-size:15px}
 .porque small{color:var(--t3);font-size:13px;line-height:1.45;display:block;margin-top:3px}
 /* progresso */
@@ -40167,10 +40167,10 @@ footer b{color:var(--t2)}
     <h2>Por que a HR</h2>
     <p class="sub">Cuidado do primeiro contato até a instalação.</p>
     <div class="porque">
-      <div><div class="ic">📏</div><b>Visita técnica</b><small>Medimos no local antes de cortar.</small></div>
-      <div><div class="ic">💳</div><b>Até 10× sem juros</b><small>E desconto especial à vista.</small></div>
-      <div><div class="ic">🛡️</div><b>Garantia</b><small>Acompanhamento depois da entrega.</small></div>
-      <div><div class="ic">💎</div><b>Pedras selecionadas</b><small>Granitos, mármores e quartzitos.</small></div>
+      <div><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15.5 15.5 3l5.5 5.5L8.5 21z"/><path d="M7 11.5l2 2M10 8.5l2 2M13 5.5l2 2"/></svg></div><b>Visita técnica</b><small>Medimos no local antes de cortar.</small></div>
+      <div><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M2.5 10h19M6.5 15h4"/></svg></div><b>Até 10× sem juros</b><small>E desconto especial à vista.</small></div>
+      <div><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v6c0 4.4 3.2 7.6 7.5 9 4.3-1.4 7.5-4.6 7.5-9V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/></svg></div><b>Garantia</b><small>Acompanhamento depois da entrega.</small></div>
+      <div><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12l3.5 5L12 20.5 2.5 8.5z"/><path d="M2.5 8.5h19M9 3.5 7.5 8.5 12 20.5l4.5-12L15 3.5"/></svg></div><b>Pedras selecionadas</b><small>Granitos, mármores e quartzitos.</small></div>
     </div>
     <div style="margin-top:26px"><button class="cta" id="comecar2">Montar meu projeto →</button></div>
   </div></div>
