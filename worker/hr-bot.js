@@ -40125,7 +40125,7 @@ footer b{color:var(--t2)}
 .pc-chapa{border-radius:14px;background:#14100a center/cover;box-shadow:0 30px 60px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.08);overflow:hidden;will-change:transform,opacity}
 .pc-chapa::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 47%,transparent 60%);background-size:300% 100%;background-position:var(--lz,130%) 0}
 .pc-peca{overflow:visible;will-change:transform;transform-origin:50% 60%}
-@media(max-width:560px){.top .zap{font-size:0;gap:0;padding:10px;min-width:44px;min-height:44px;justify-content:center}.top .zap svg{width:22px;height:22px}}
+@media(max-width:760px){.top .zap{font-size:0;gap:0;padding:10px;min-width:44px;min-height:44px;justify-content:center}.top .zap svg{width:22px;height:22px}}
 .pc-coz{border-radius:14px;overflow:hidden;box-shadow:0 30px 60px rgba(0,0,0,.5);will-change:opacity}
 .pc-coz svg{width:100%;height:100%;display:block}
 .pc-ilu{position:absolute;left:10px;top:10px;inset:auto;width:auto;height:auto;font-size:11px;font-weight:700;letter-spacing:.5px;background:rgba(13,10,5,.78);color:var(--gold2);border:1px solid var(--line2);border-radius:20px;padding:4px 10px;z-index:3}
@@ -40424,7 +40424,7 @@ footer b{color:var(--t2)}
 @media(min-width:900px) and (prefers-color-scheme:light){.hx-top-nav a{color:#4f4737}}
 .barCapa{display:none!important}
 .hx-vcart{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 12px 0 8px;margin-right:2px;border-radius:20px;background:rgba(212,176,98,.16);color:var(--gold2);font-weight:700;font-size:13px;text-decoration:none;flex:0 0 auto;border:1px solid rgba(212,176,98,.35)}.hx-vcart svg{width:18px;height:18px}
-@media(max-width:560px){.hx-vcart{font-size:0;gap:0;padding:0 10px}}
+@media(max-width:760px){.hx-vcart{font-size:0;gap:0;padding:0 10px}}
 .hx-h2{position:relative}.hx-h2.in::after,.hx-h2::after{content:'';display:block;height:2px;width:0;margin-top:14px;background:linear-gradient(90deg,#d4b062,transparent);transition:width 1.3s .2s cubic-bezier(.2,.7,.2,1)}.hx-h2.in::after{width:84px}
 .hx-sec .hx-olho.hx-rv{transition-delay:0s}.hx-sec .hx-h2.hx-rv{transition-delay:.08s}.hx-sec .hx-lead.hx-rv{transition-delay:.16s}
 @media(prefers-reduced-motion:reduce){
