@@ -390,6 +390,7 @@
   }
   function bboxPeca(pc) {
     if (ehSoleira(pc) && !MINI) return { w: Math.max(5, num(pc.A)), h: Math.max(2, num(pc.p)), mL: 16, mR: 300, mT: 48, mB: 58 }; // v559: vista de cima + perfil ao lado
+    if (oblq(pc) && PLANTA && !MINI) { var bP = bboxOb(pc); return { w: bP.x1 - bP.x0, h: bP.y1 - bP.y0, mL: 120, mR: 130, mT: 215, mB: pc.tipo === 'L' ? 235 : 190 }; } // v597
     if (oblq(pc)) { var b = bboxOb(pc); return { w: b.x1 - b.x0, h: b.y1 - b.y0, mL: 110, mR: 110, mT: pc.reb && pc.reb.on && pc.tipo !== 'prateleira' ? 135 : 78, mB: (pc.tipo === 'L' ? 78 : 30) + 40 }; }
     var A = Math.max(5, num(pc.A)), H = Math.max(5, num(pc.H));
     return pc.tipo === 'nicho' ? { w: A + 2 * nOut(pc), h: H + 2 * nOut(pc), mL: 80, mR: 30, mT: 70, mB: 90 } : { w: A, h: H, mL: 30, mR: 80, mT: 20, mB: 100 };
@@ -499,6 +500,89 @@
     }
     return h;
   }
+  // ═══ v597: PLANTA TÉCNICA (como as marmorarias grandes): pedra branca com contorno preto, parede hachurada,
+  // frontão hachurado, cuba com EIXO (traço-ponto), todas as cotas FORA da pedra em linhas organizadas, perfil da borda ao lado ═══
+  var TEC_K = '#1f1d19', TEC_EIXO = '#b0342a';
+  function tecCorpo(pc, g, R, S, s, it, idx) {
+    var h = '', A = g.A, Y = g.Ymax, m = g.main, L = pc.tipo === 'L', dir = pc.perna !== 'esq', WT = 11, ff = function (v) { return v.toFixed(1); };
+    var rect = function (x0, y0, x1, y1, ext) { var a = S(x0, y1, 0), b = S(x1, y0, 0); return '<rect x="' + ff(a[0]) + '" y="' + ff(a[1]) + '" width="' + ff(Math.max(0.5, b[0] - a[0])) + '" height="' + ff(Math.max(0.5, b[1] - a[1])) + '" ' + ext + '/>'; };
+    var lin = function (p, q, ext) { return '<line x1="' + ff(p[0]) + '" y1="' + ff(p[1]) + '" x2="' + ff(q[0]) + '" y2="' + ff(q[1]) + '" ' + ext + '/>'; };
+    h += '<defs><pattern id="tecHP" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#ebe8e1"/><line x1="0" y1="0" x2="0" y2="8" stroke="#8c867a" stroke-width="1.4"/></pattern><pattern id="tecHF" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="6" height="6" fill="#ddd6c6"/><line x1="0" y1="0" x2="0" y2="6" stroke="#9a8f78" stroke-width="1"/></pattern></defs>';
+    // paredes (por fora da pedra)
+    var paredes = [{ a: [0, Y], b: [A, Y], n: [0, -1] }];
+    if (L) paredes.push(dir ? { a: [A, 0], b: [A, Y], n: [1, 0] } : { a: [0, 0], b: [0, Y], n: [-1, 0] });
+    else { if (pc.frE) paredes.push({ a: [0, 0], b: [0, Y], n: [-1, 0] }); if (pc.frD) paredes.push({ a: [A, 0], b: [A, Y], n: [1, 0] }); }
+    var temPar = function (lado) { return paredes.some(function (w) { return lado === 'E' ? w.n[0] < 0 : lado === 'D' ? w.n[0] > 0 : w.n[1] < 0; }); };
+    paredes.forEach(function (w) { var p = S(w.a[0], w.a[1], 0), q = S(w.b[0], w.b[1], 0), vert = w.n[0] !== 0, e0 = vert ? (temPar('T') ? WT : 0) : 0, eA = !vert && temPar('E') ? WT : 0, eB = !vert && temPar('D') ? WT : 0;
+      var x0 = Math.min(p[0], q[0]) - eA, x1 = Math.max(p[0], q[0]) + eB, y0 = Math.min(p[1], q[1]) - e0, y1 = Math.max(p[1], q[1]);
+      if (vert) { x0 = w.n[0] > 0 ? p[0] : p[0] - WT; x1 = x0 + WT; } else { y0 = p[1] - WT; y1 = p[1]; }
+      h += '<rect x="' + ff(x0) + '" y="' + ff(y0) + '" width="' + ff(x1 - x0) + '" height="' + ff(y1 - y0) + '" fill="url(#tecHP)" stroke="#8c867a" stroke-width="1"/>'; });
+    // pedras
+    g.boxes.filter(function (b) { return b.g === 'slab' && b.k !== 'rebF'; }).forEach(function (b) { h += rect(b.x0, b.y0, b.x1, b.y1, 'fill="' + (b.k === 'rebN' ? '#eef1f4' : '#ffffff') + '" stroke="' + TEC_K + '" stroke-width="2.2"'); });
+    // frontões (hachurados, divididos como vão ser cortados)
+    g.boxes.filter(function (b) { return b.g === 'fr'; }).forEach(function (b) { var ex = Math.max(0, 5 / s - (b.x1 - b.x0)) , ey = Math.max(0, 5 / s - (b.y1 - b.y0)), x0 = b.x0, x1 = b.x1, y0 = b.y0, y1 = b.y1; if (ex) { if (x0 <= 0.01) x1 += ex; else x0 -= ex; } if (ey) y0 -= ey; h += rect(x0, y0, x1, y1, 'fill="url(#tecHF)" stroke="' + TEC_K + '" stroke-width="1.2"'); });
+    // recortes
+    var cb = R.filter(function (r) { return r.t === 'cuba'; })[0], rb = R.filter(function (r) { return r.t === 'reb'; })[0], ck = R.filter(function (r) { return r.t === 'cook'; })[0];
+    R.forEach(function (r) {
+      if (r.t === 'reb' && !r.n) h += rect(r.x0, r.y0, r.x1, r.y1, 'fill="none" stroke="#4d4d55" stroke-width="1.6" stroke-dasharray="9 6"');
+      else if (r.t === 'cook') { h += rect(r.x0, r.y0, r.x1, r.y1, 'fill="#fafafa" stroke="' + TEC_K + '" stroke-width="1.5" rx="3"'); var rw = Math.min(r.x1 - r.x0, r.y1 - r.y0) * 0.17; [[0.28, 0.3], [0.72, 0.3], [0.28, 0.7], [0.72, 0.7]].forEach(function (k) { var c0 = S(r.x0 + (r.x1 - r.x0) * k[0], r.y0 + (r.y1 - r.y0) * k[1], 0); h += '<circle cx="' + ff(c0[0]) + '" cy="' + ff(c0[1]) + '" r="' + ff(rw * s) + '" fill="none" stroke="#6b6b73" stroke-width="1.2"/>'; }); }
+      else if (r.t === 'furo') { var c1 = S(r.cx, r.cy, 0); h += '<circle cx="' + ff(c1[0]) + '" cy="' + ff(c1[1]) + '" r="' + ff(Math.max(3, 1.8 * s)) + '" fill="#fff" stroke="' + TEC_K + '" stroke-width="1.4"/>'; }
+      else if (r.t === 'cuba') {
+        var c2 = S(r.cx, r.cy, 0), rw2 = (r.x1 - r.x0) * s / 2, rh2 = (r.y1 - r.y0) * s / 2, rd = Math.min(4 * s, rw2, rh2);
+        if (r.f === 'redonda' || r.f === 'oval') h += '<ellipse cx="' + ff(c2[0]) + '" cy="' + ff(c2[1]) + '" rx="' + ff(rw2) + '" ry="' + ff(rh2) + '" fill="#f1f3f5" stroke="' + TEC_K + '" stroke-width="1.8"/><ellipse cx="' + ff(c2[0]) + '" cy="' + ff(c2[1]) + '" rx="' + ff(Math.max(2, rw2 - 2.5 * s)) + '" ry="' + ff(Math.max(2, rh2 - 2.5 * s)) + '" fill="none" stroke="#9aa0a8" stroke-width="1"/>';
+        else { h += rect(r.x0, r.y0, r.x1, r.y1, 'fill="#f1f3f5" stroke="' + TEC_K + '" stroke-width="1.8" rx="' + ff(rd) + '"'); if (!/esculp|rampada/.test(r.f)) h += rect(r.x0 + 2.5, r.y0 + 2.5, r.x1 - 2.5, r.y1 - 2.5, 'fill="none" stroke="#9aa0a8" stroke-width="1" rx="' + ff(Math.max(1, rd - 2.5 * s)) + '"'); else { var q0 = S(r.x0, r.y1, 0), q1 = S(r.x1, r.y1, 0), q2 = S(r.x1, r.y0, 0), q3 = S(r.x0, r.y0, 0), dr = S(r.cx, r.f === 'rampada' ? r.y1 - 4 : r.cy, 0); [q0, q1, q2, q3].forEach(function (q) { h += lin(q, dr, 'stroke="#9aa0a8" stroke-width="1"'); }); } }
+        h += '<circle cx="' + ff(c2[0]) + '" cy="' + ff(c2[1]) + '" r="' + ff(Math.max(3, 2.2 * s)) + '" fill="#fff" stroke="#6b6b73" stroke-width="1.2"/>';
+      }
+    });
+    // eixo da cuba (ou da área molhada): traço-ponto, sobe até a cota de cima
+    var alvo = cb || (rb && !rb.n ? rb : null), ex0 = alvo ? (cb ? cb.cx : (rb.x0 + rb.x1) / 2) : 0, ey0 = alvo ? (cb ? cb.cy : (rb.y0 + rb.y1) / 2) : 0, r1 = 46, r2 = 96, r3 = 146, eixoDP = 'stroke="' + TEC_EIXO + '" stroke-width="1.2" stroke-dasharray="16 4 3 4"';
+    if (alvo) { var hw = (alvo.x1 - alvo.x0) / 2 + 6, hy = (alvo.y1 - alvo.y0) / 2 + 6; h += lin(S(ex0 - hw, ey0, 0), S(ex0 + hw, ey0, 0), eixoDP); var top = S(ex0, Y, 0); h += lin(S(ex0, ey0 - hy, 0), [top[0], top[1] - WT - r1 - 8], eixoDP); }
+    // ── cotas por fora ──
+    var fs = 30, fs2 = 26, k = function (kk) { return it ? idx + '|' + kk : null; };
+    var topo = function (x0, x1, d, t, kk, f) { return cota(S(x0, Y, 0), S(x1, Y, 0), [0, -1], WT + d, t, f || fs2, k(kk)); };
+    if (alvo) { var ref = cb ? (!vazio((pc.cuba || {}).x) ? ((pc.cuba || {}).ref === 'dir' ? 'dir' : 'esq') : (A - ex0 < ex0 ? 'dir' : 'esq')) : (pc.reb.ref === 'dir' ? 'dir' : 'esq'), xw = ref === 'dir' ? A : 0;
+      h += topo(Math.min(xw, ex0), Math.max(xw, ex0), r1, f1(Math.abs(ex0 - xw)), 'cubx', fs);
+      var et = S(ex0, Y, 0); h += '<text x="' + ff(et[0] + (ref === 'dir' ? -8 : 8)) + '" y="' + ff(et[1] - WT - r1 - 12) + '" font-size="15" font-weight="700" fill="' + TEC_EIXO + '" text-anchor="' + (ref === 'dir' ? 'end' : 'start') + '" letter-spacing="1">EIXO</text>'; }
+    var xs = []; g.boxes.forEach(function (b) { if (b.g === 'slab' && b.k !== 'rebF' && b.y1 >= Y - 0.5) { xs.push(b.x0, b.x1); } }); xs = xs.map(function (v) { return Math.round(v * 10) / 10; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).sort(function (a, b) { return a - b; });
+    var dS = alvo ? r2 : r1;
+    for (var i = 0; i < xs.length - 1; i++) { var a0 = xs[i], a1 = xs[i + 1], kk = L && pc.emenda === 'perna' ? (Math.abs(a1 - a0 - (m.x1 - m.x0)) < 0.2 ? 'Lf' : 'pB') : xs.length === 2 ? 'A' : null; h += topo(a0, a1, dS, f1(a1 - a0), kk, xs.length === 2 ? fs : fs2); }
+    if (xs.length > 2) h += topo(0, A, dS + 50, f1(A), 'A', fs);
+    // largura na ponta livre
+    var xL = L ? (dir ? 0 : A) : (temPar('E') && !temPar('D') ? A : 0), nL = xL === 0 ? -1 : 1, dL0 = (xL === 0 ? temPar('E') : temPar('D')) ? WT + 34 : 34;
+    h += cota(S(xL, m.y0, 0), S(xL, m.y1, 0), [nL, 0], dL0, f1(m.y1 - m.y0), fs2, k('p'));
+    if (L) { var xP = dir ? A : 0, nP = dir ? 1 : -1, pb = g.boxes.filter(function (b) { return b.k === 'perna'; })[0];
+      if (pc.emenda === 'perna' || pc.emenda === 'inteira') h += cota(S(xP, 0, 0), S(xP, Y, 0), [nP, 0], WT + 34, f1(Y), fs, k('Lp'));
+      else { h += cota(S(xP, 0, 0), S(xP, Y - g.p, 0), [nP, 0], WT + 34, f1(Y - g.p), fs2, k('B')); h += cota(S(xP, Y - g.p, 0), S(xP, Y, 0), [nP, 0], WT + 34, f1(g.p), fs2, k('p')); h += cota(S(xP, 0, 0), S(xP, Y, 0), [nP, 0], WT + 84, f1(Y), fs, k('Lp')); }
+      if (pb) h += cota(S(pb.x0, 0, 0), S(pb.x1, 0, 0), [0, 1], 34, f1(pb.x1 - pb.x0), fs2, k('pB')); }
+    // área molhada: comprimento na frente
+    if (rb) h += cota(S(rb.x0, m.y0, 0), S(rb.x1, m.y0, 0), [0, 1], 34, f1(rb.x1 - rb.x0), fs2, k('rebc'));
+    if (ck && !ck.perna) { var dC = rb ? 84 : 34, xc = ck.cx, pbC = L ? g.boxes.filter(function (b) { return b.k === 'perna'; })[0] : null, bate = !!(pbC && xc > pbC.x0 && 0 < pbC.x1), ladoCima = bate && (!alvo || xc < Math.min(ex0, xw));
+      h += lin(S(ck.x0 - 4, (ck.y0 + ck.y1) / 2, 0), S(ck.x1 + 4, (ck.y0 + ck.y1) / 2, 0), eixoDP);
+      if (!bate) h += lin(S(xc, ck.y0 - 4, 0), [S(xc, 0, 0)[0], S(0, m.y0, 0)[1] + dC + 6], eixoDP) + cota(S(0, m.y0, 0), S(xc, m.y0, 0), [0, 1], dC, f1(xc), fs2, k('cookx'));
+      else if (ladoCima) { var tpc = S(xc, Y, 0); h += lin(S(xc, ck.y1 + 4, 0), [tpc[0], tpc[1] - WT - r1 - 8], eixoDP) + topo(0, xc, r1, f1(xc), 'cookx', fs2); } }
+    // perfil da borda (corte)
+    var pw = 300, alt = function (kk) { return perfilBorda(pc, kk).h; };
+    if (L) { var pbx = g.boxes.filter(function (b) { return b.k === 'perna'; })[0], qx0 = dir ? S(0, 0, 0)[0] : S(pbx.x1, 0, 0)[0] + 40, qx1 = dir ? S(pbx.x0, 0, 0)[0] - 40 : S(A, 0, 0)[0], qy0 = S(0, m.y0, 0)[1] + (rb || (ck && !ck.perna) ? 84 : 30), qy1 = S(0, 0, 0)[1], kq = 5.2;
+      while (kq > 3 && alt(kq) > qy1 - qy0) kq -= 0.4;
+      if (qx1 - qx0 >= pw && alt(kq) <= qy1 - qy0) h += '<g transform="translate(' + ff(dir ? qx0 : qx1 - pw) + ',' + ff(qy0) + ')">' + perfilBorda(pc, kq).svg + '</g>';
+      else { var bt = S(0, 0, 0); h += '<g transform="translate(' + ff(bt[0]) + ',' + ff(bt[1] + 64) + ')">' + perfilBorda(pc, 5.2).svg + '</g>'; } }
+    else { var bt2 = S(0, 0, 0); h += '<g transform="translate(' + ff(bt2[0]) + ',' + ff(bt2[1] + (rb || ck ? 96 : 40)) + ')">' + perfilBorda(pc, 5.2).svg + '</g>'; }
+    return h;
+  }
+  function perfilBorda(pc, k) { // desenho pequeno do corte da borda: espessura, sainha e frontão
+    k = k || 5.2; var T0 = 2, fr = pc.tipo !== 'prateleira' && (pc.frF || pc.frE || pc.frD) ? Math.max(0, num(pc.fr)) : 0, sa = temSaia(pc) ? Math.max(T0, num(pc.saiaAlt)) : T0, D = 30, x0 = 6, top = 30 + fr * k, h = '';
+    var P = function (pts, ext) { return '<polygon points="' + pts.map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ') + '" ' + ext + '/>'; }, st = 'fill="url(#tecHF)" stroke="' + TEC_K + '" stroke-width="1.4" stroke-linejoin="round"', tx = function (x, y, t, an, cor) { return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" font-size="14" fill="' + (cor || '#4a463e') + '" text-anchor="' + (an || 'start') + '" font-weight="600">' + esc(t) + '</text>'; };
+    h += '<text x="0" y="12" font-size="12.5" letter-spacing="2" font-weight="800" fill="#8b877e">PERFIL DA BORDA</text>';
+    var xe = x0 + D * k, yb = top + T0 * k;
+    if (fr) { h += P([[x0, 30], [x0 + T0 * k, 30], [x0 + T0 * k, top], [x0, top]], st); h += tx(x0 + T0 * k + 8, 30 + fr * k / 2 + 5, 'frontão ' + f1(fr)); }
+    if (pc.saia === 'boleada' && temSaia(pc)) h += '<path d="M' + x0 + ' ' + top + 'H' + (xe - sa * k / 2) + 'A' + (sa * k / 2) + ' ' + (sa * k / 2) + ' 0 0 1 ' + (xe - sa * k / 2) + ' ' + (top + sa * k) + 'V' + (top + sa * k - T0 * k) + 'H' + (xe - sa * k / 2) + '" ' + st + '/><path d="M' + x0 + ' ' + top + 'V' + yb + 'H' + (xe - sa * k / 2) + '" fill="none" stroke="' + TEC_K + '" stroke-width="1.4"/>';
+    else if (temSaia(pc)) { h += P([[x0, top], [xe, top], [xe, yb], [x0, yb]], st); var si = xe - T0 * k; h += P([[si, yb], [xe, yb], [xe, top + sa * k], [si, top + sa * k]], st); if (pc.saia === '45') h += '<line x1="' + si + '" y1="' + yb + '" x2="' + xe + '" y2="' + top + '" stroke="' + TEC_K + '" stroke-width="1.4"/><line x1="' + si + '" y1="' + (top + sa * k) + '" x2="' + xe + '" y2="' + (top + sa * k - T0 * k) + '" stroke="' + TEC_K + '" stroke-width="1.4"/>'; }
+    else h += P([[x0, top], [xe, top], [xe, yb], [x0, yb]], st);
+    var nomeS = { reta: 'saia reta', '45': 'saia 45°', boleada: 'boleada', slim: 'slim (2 cm)', nenhuma: 'sem saia' }[pc.saia] || '';
+    h += tx(xe + 8, top + Math.max(T0, sa) * k / 2 + 5, nomeS + (temSaia(pc) ? ' · ' + f1(sa) : ''), 'start', TEC_K);
+    h += tx(x0 + D * k / 2, top + Math.max(T0, sa) * k + 20, 'pedra 2 cm', 'middle');
+    return { svg: h, h: top + Math.max(T0, sa) * k + 26 };
+  }
   function pecaSvg(pc, s, cx0, cy0, idx) { // cx0/cy0: canto sup. esq. da área útil da peça (sem margens)
     var g = geo(pc), P = proj(pc, g), c = KC * sentido(pc), bb = bboxOb(pc), ox = cx0 - bb.x0 * s, oy = cy0 - bb.y0 * s, sw = MINI ? 4 : Math.max(2.6, Math.min(4.6, s * 0.95)), h = '';
     var S = function (x, y, z) { var q = P(x, y, z); return [ox + q[0] * s, oy + q[1] * s]; };
@@ -507,6 +591,7 @@
     var grp = function (gg) { return g.boxes.filter(function (b) { return b.g === gg; }); };
     ordenar(grp('pe'), c).forEach(function (b) { h += caixa(b, P, c, s, ox, oy, sw); });
     var zR = function (r) { var rn = R.filter(function (o) { return o.n; })[0]; return rn && r.t !== 'cook' && r.x0 >= rn.x0 - 1 && r.x1 <= rn.x1 + 1 ? g.rebZ : g.T; };
+    if (PLANTA && !MINI) h += tecCorpo(pc, g, R, S, s, it, idx); else {
     var lajes = ordenar(grp('slab'), c); lajes.sort(function (a, b) { var o = { rebN: 0, rebF: 2 }; return (o[a.k] != null ? o[a.k] : 1) - (o[b.k] != null ? o[b.k] : 1); }); // a pedra do rebaixo (mais baixa) primeiro
     lajes.forEach(function (b) { h += caixa(b, P, c, s, ox, oy, sw); if (b.k === 'main') R.forEach(function (r) { h += recorteSvg(r, P, s, ox, oy, g.T, sw * 0.85); }); });
     if (g.rebZ !== g.T) R.forEach(function (r) { if (!r.n) h += recorteSvg(r, P, s, ox, oy, zR(r), sw * 0.85); });
@@ -533,7 +618,6 @@
     }
     var pedraF = pc.tipo === 'L' && pc.emenda === 'perna'; // v594: perna até a parede → a medida de cima é só a pedra da pia (ex.: 286), sem a perna
     h += cota(S(g.main.x0, g.Ymax, zTop), S(g.main.x1, g.Ymax, zTop), [0, -1], d2, f1(g.main.x1 - g.main.x0), fs, it && idx + (pedraF ? '|Lf' : '|A'));
-    h += setaCentro(pc, g, R, S, it ? idx : -1);
     var fora = function (a, b, sx) { var vx = b[0] - a[0], vy = b[1] - a[1], L0 = Math.hypot(vx, vy) || 1, n0 = [vy / L0, -vx / L0]; if (n0[0] * sx < 0) n0 = [-n0[0], -n0[1]]; return n0; };
     if (rbs && !rbs.n) { // v589: largura da área molhada (rebaixo americano), na lateral do rebaixo que tem mais pedra livre
       var cbR = R.filter(function (r) { return r.t === 'cuba'; })[0], ladoD = (g.main.x1 - rbs.x1) >= (rbs.x0 - g.main.x0), xr = ladoD ? rbs.x1 : rbs.x0, ra = S(xr, rbs.y0, g.T), rb2 = S(xr, rbs.y1, g.T);
@@ -553,6 +637,7 @@
     }
     if ((pc.pe === 'dir' || pc.pe === 'esq') && !MINI && !PLANTA) { var dirP = pc.pe === 'dir', xpz = dirP ? g.A : 0, ypz = dirP ? g.yAt.d : g.yAt.e, pa = Math.max(10, num(pc.peAlt, 90)); h += cota(S(xpz, ypz, g.T - pa), S(xpz, ypz, g.T), [dirP ? 1 : -1, 0], (dirP === sentido(pc) > 0 ? KC * g.p * s : 0) + 28, f1(pa), fs2, it && idx + '|peAlt'); }
     if (frH && !MINI && !PLANTA) { var xf = sentido(pc) > 0 ? g.A : 0, h1 = S(xf, g.Ymax, g.T), h2 = S(xf, g.Ymax, zTop); h += cota(h1, h2, [sentido(pc) > 0 ? 1 : -1, 0], 26, f1(frH), 24, it && idx + '|fr'); }
+    }
     if (it && pc.tipo === 'L' && !MINI) { var pB1 = g.boxes.filter(function (b) { return b.k === 'perna'; })[0], T1 = g.T; if (pB1) h += '<g data-rc="' + idx + '|perna" style="cursor:pointer">' + poly([S(pB1.x0, pB1.y0, T1), S(pB1.x1, pB1.y0, T1), S(pB1.x1, pB1.y1, T1), S(pB1.x0, pB1.y1, T1)], 'fill="#e8c96a" fill-opacity=".001" stroke="none"') + '</g>'; } // v579: tocar na perna vira o L
     if (it) { // áreas de arrastar: cuba, rebaixo e cooktop
       R.forEach(function (r) {
@@ -887,7 +972,7 @@
   function rotuloPeca(pc) { return oblq(pc) ? (pc.tipo === 'L' ? f1(num(pc.A)) + ' + ' + f1(num(pc.B)) + ' × ' + f1(num(pc.p)) : f1(num(pc.A)) + ' × ' + f1(num(pc.p))) : f1(num(pc.A)) + ' × ' + f1(num(pc.H)); }
   function folhaSvg(d) {
     var CLI = !!(d && d.paraCliente); // v42: versão LIMPA para o cliente (sem lista de corte nem m² de pedra)
-    nClip = 0; TOM = tomDe(d.material); PLANTA = d.vista === 'planta';
+    nClip = 0; TOM = tomDe(d.material); PLANTA = (d.vista || 'planta') === 'planta'; // v597: planta técnica é o padrão
     var M = 30, W = FW - 2 * M, ESC = '#1f1d19', CIN = '#8b877e', LIN = '#e3e0d8', OURO = '#c9a84c', h = '';
     h += '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + FW + ' ' + FH + '" width="' + FW + '" height="' + FH + '" font-family="' + FONTE + '">';
     h += '<defs><filter id="sombra" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#000" flood-opacity=".16"/></filter><linearGradient id="faixa" x1="0" x2="1"><stop offset="0" stop-color="#1b1813"/><stop offset="1" stop-color="#2a251c"/></linearGradient></defs>';
@@ -972,7 +1057,7 @@
     if (ps.length) {
       var ay = y0 + 14, aH = (lcH ? yl - 10 : OS ? yTopo - 10 : notH ? yn - 10 : yf - 14) - ay, Lay = layout(ps, M + 10, ay, W - 20, aH);
       ps.forEach(function (pc, i) {
-        var o = Lay[i], b = bboxPeca(pc); h += ehSoleira(pc) ? '<g>' + soleiraSvg(pc, o.s, o.x, o.y, i, { n: i + 1, varias: varias, t: nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : '') }) + '</g>' : '<g filter="url(#sombra)">' + (oblq(pc) ? pecaSvg(pc, o.s, o.x, o.y, i) : frenteSvg(pc, o.s, o.x, o.y, i)) + '</g>';
+        var o = Lay[i], b = bboxPeca(pc); h += ehSoleira(pc) ? '<g>' + soleiraSvg(pc, o.s, o.x, o.y, i, { n: i + 1, varias: varias, t: nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : '') }) + '</g>' : (PLANTA ? '<g>' : '<g filter="url(#sombra)">') + (oblq(pc) ? pecaSvg(pc, o.s, o.x, o.y, i) : frenteSvg(pc, o.s, o.x, o.y, i)) + '</g>';
         if (!MINI && !ehSoleira(pc)) { var cx = o.x + b.w * o.s / 2, ty = o.y + b.h * o.s + b.mB - 12, tt = nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : ''), tw = tt.length * 10.5 + (varias ? 56 : 30);
           h += '<rect x="' + (cx - tw / 2).toFixed(1) + '" y="' + (ty - 21).toFixed(1) + '" width="' + tw.toFixed(1) + '" height="30" rx="15" fill="' + ESC + '"/>';
           if (varias) h += '<circle cx="' + (cx - tw / 2 + 15).toFixed(1) + '" cy="' + (ty - 6).toFixed(1) + '" r="10" fill="' + OURO + '"/>' + T(cx - tw / 2 + 15, ty - 1.5, String(i + 1), 13, 'middle', ESC, ' font-weight="800"');
@@ -1385,7 +1470,7 @@
     var ps = st.d.pecas, t = TIPOS[pc.tipo] || {}, h = '<div class="des-sec des-selpc" data-pc="' + i + '">';
     if (ps.length > 1) h += '<div class="des-tabs">' + ps.map(function (q, j) { return '<button type="button" data-selpc="' + j + '" class="' + (j === i ? 'on' : '') + '">' + (j + 1) + '. ' + esc(nomePeca(q)) + '</button>'; }).join('') + '</div>';
     h += '<div class="des-pc-h" style="cursor:default"><span style="font-size:1.1rem">' + (t.ic || '▬') + '</span><b>' + esc(nomePeca(pc)) + '</b><button class="des-x" data-dup="' + i + '" style="border-color:rgba(201,168,76,.35);color:#e8c96a">⧉ Duplicar</button><button class="des-x" data-rmpc="' + i + '">🗑</button></div>';
-    h += '<span class="des-l" style="margin-top:4px">Folha</span><div class="des-ch" style="margin-top:4px">' + [['3d', '🧊 3D'], ['planta', '📐 Planta (de cima)']].map(function (v) { var on = (st.d.vista || '3d') === v[0]; return '<button type="button" data-vistaf="' + v[0] + '" class="' + (on ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div>';
+    h += '<span class="des-l" style="margin-top:4px">Folha</span><div class="des-ch" style="margin-top:4px">' + [['planta', '📐 Planta técnica'], ['3d', '🧊 3D']].map(function (v) { var on = (st.d.vista || 'planta') === v[0]; return '<button type="button" data-vistaf="' + v[0] + '" class="' + (on ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div>';
     if (!oblq(pc)) { h += '<div class="des-g">' + campoN('A', 'Largura', pc.A) + campoN('H', 'Altura', pc.H) + (pc.tipo === 'nicho' ? campoN('prof', 'Profund.', pc.prof) : campoN('qtd', 'Qtd.', pc.qtd)) + '</div><div class="des-dica">👆 Toque num <b>número</b> do desenho para mudar a medida.</div>'; return h + '</div>'; }
     // ── 📏 medidas: sempre à vista ──
     if (pc.tipo === 'L') {
@@ -1860,7 +1945,7 @@
   }
   function ferramentasHtml() {
     var d = st.d, rs = resumo(d);
-    return '<div class="des-sec"><h4>🛠️ Ferramentas</h4><span class="des-l">Vista da folha</span><div class="des-ch">' + [['3d', '🧊 3D'], ['planta', '📐 Planta (de cima)']].map(function (v) { var on = (d.vista || '3d') === v[0]; return '<button type="button" data-vistaf="' + v[0] + '" class="' + (on ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div>'
+    return '<div class="des-sec"><h4>🛠️ Ferramentas</h4><span class="des-l">Vista da folha</span><div class="des-ch">' + [['planta', '📐 Planta técnica'], ['3d', '🧊 3D']].map(function (v) { var on = (d.vista || 'planta') === v[0]; return '<button type="button" data-vistaf="' + v[0] + '" class="' + (on ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div>'
       + '<div class="des-g" style="margin-top:9px"><div class="des-res"><b>' + f1(Math.round(rs.m2 * 100) / 100) + '</b><span>m² de pedra</span></div><div class="des-res"><b>' + f1(Math.round(rs.saia * 10) / 10) + '</b><span>m de sainha</span></div><div class="des-res"><b>' + f1(Math.round(rs.fr * 10) / 10) + '</b><span>m de frontão</span></div></div>'
       + '<button class="des-bt des-bt2" data-acao="planoc" style="margin-top:9px">🪚 Plano de corte nas chapas</button></div>';
   }
@@ -1923,6 +2008,7 @@
       if (cbx) { var cc0 = pc.cuba, rf = !vazio(cc0.x) ? (cc0.ref === 'dir' ? 'dir' : 'esq') : (gx.A - cbx.cx < cbx.cx ? 'dir' : 'esq'); pedirNum('Centro da cuba a partir do canto da parede (' + (rf === 'dir' ? 'direito' : 'esquerdo') + ')', Math.round((rf === 'dir' ? gx.A - cbx.cx : cbx.cx) * 10) / 10, function (v) { cc0.ref = rf; cc0.x = v; if (pc.reb && pc.reb.on) pc.reb.x = ''; desenharCv(); atualizarPainel(); }); }
       else if (rbx) { var rr0 = pc.reb, rc0 = rbx.x1 - rbx.x0, rf2 = rr0.ref === 'dir' ? 'dir' : 'esq'; pedirNum('Centro da área molhada a partir do canto ' + (rf2 === 'dir' ? 'direito' : 'esquerdo'), Math.round((rf2 === 'dir' ? gx.A - (rbx.x0 + rbx.x1) / 2 : (rbx.x0 + rbx.x1) / 2) * 10) / 10, function (v) { rr0.ref = rf2; rr0.x = Math.max(0, v - rc0 / 2); desenharCv(); atualizarPainel(); }); }
       return; }
+    if (k === 'cookx') { pedirNum('Centro do cooktop a partir do canto esquerdo', num(pc.cook.x, 0) || Math.round(recortes(pc, geo(pc)).filter(function (r) { return r.t === 'cook'; })[0].cx), function (v) { pc.cook.x = v; desenharCv(); atualizarPainel(); }); return; } // v597
     if (k === 'Lp') { pedirNum('Pedra da perna — ' + nomePeca(pc), num(pc.B) + num(pc.p), function (v) { pc.B = Math.max(5, v - num(pc.p)); desenharCv(); atualizarPainel(); }); return; } // v593
     if (/^(rx0|rx1|rebc)$/.test(k)) { // medidas da área molhada
       var g = geo(pc), rb = recortes(pc, g).filter(function (r) { return r.t === 'reb'; })[0]; if (!rb) return;
