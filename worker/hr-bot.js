@@ -40186,6 +40186,7 @@ footer b{color:var(--t2)}
 /* ── abertura ── */
 .hx-abre{position:fixed;inset:0;z-index:9998;background:radial-gradient(80% 60% at 50% 40%,#231b0c,#0b0906 70%);display:grid;place-items:center;cursor:pointer;transition:opacity .45s ease,visibility .45s}
 .hx-abre.sai{opacity:0;visibility:hidden}
+.hx-abre[hidden]{display:none!important}
 .hx-abre .ab{display:flex;flex-direction:column;align-items:center;gap:18px}
 .hx-abre .an{position:relative;width:132px;height:132px}
 .hx-abre .an img{position:absolute;inset:14px;width:104px;height:104px;border-radius:50%;object-fit:cover;transform:scale(.7);opacity:0;animation:hxLogo .7s .25s cubic-bezier(.2,1.3,.4,1) forwards}
@@ -41782,6 +41783,7 @@ a{color:inherit;text-decoration:none}button{font:inherit;color:inherit}
 /* abertura */
 .ab{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:var(--bg);cursor:pointer;transition:opacity .5s ease,visibility .5s}
 .ab.sai{opacity:0;visibility:hidden}
+.ab[hidden]{display:none!important}
 .ab .c{text-align:center}
 .ab .sel{position:relative;width:104px;height:104px;margin:0 auto}
 .ab .sel svg{position:absolute;inset:0;width:104px;height:104px;transform:rotate(-90deg)}
