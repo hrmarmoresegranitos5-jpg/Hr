@@ -94,6 +94,9 @@
           if (pc.frF) bx.push({ k: 'frF', g: 'fr', x0: 0, x1: A, y0: Ymax - fe, y1: Ymax, z0: T, z1: T + fr });
           if (lat) { bx.push({ k: kl, g: 'fr', x0: xl0, x1: xl1, y0: 0, y1: Ymax - p, z0: T, z1: T + fr }); bx.push({ k: kl, g: 'fr', x0: xl0, x1: xl1, y0: Ymax - p, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr }); }
         }
+        var FRMAX = 220; // v600: frontão até 2,20 sai INTEIRO (sem emenda no encontro das bancadas); maior que isso, parte no encontro
+        ['frF', kl].forEach(function (kk) { var L0 = bx.filter(function (b) { return b.g === 'fr' && (b.k === kk || (kk === 'frF' && b.k === 'frP')); }); if (L0.length !== 2) return; var a = L0[0], b2 = L0[1], hor = kk === 'frF', tam = hor ? Math.max(a.x1, b2.x1) - Math.min(a.x0, b2.x0) : Math.max(a.y1, b2.y1) - Math.min(a.y0, b2.y0); if (tam > FRMAX) return;
+          if (hor) { a.x0 = Math.min(a.x0, b2.x0); a.x1 = Math.max(a.x1, b2.x1); } else { a.y0 = Math.min(a.y0, b2.y0); a.y1 = Math.max(a.y1, b2.y1); } a.k = kk; a.inteiro = true; bx.splice(bx.indexOf(b2), 1); });
         var lo = dL ? pc.frE : pc.frD; if (lo) bx.push({ k: dL ? 'frE' : 'frD', g: 'fr', x0: dL ? 0 : A - fe, x1: dL ? fe : A, y0: Ymax - p, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr });
       } else {
       if (pc.frF) bx.push({ k: 'frF', g: 'fr', x0: 0, x1: A, y0: Ymax - fe, y1: Ymax, z0: T, z1: T + fr });
@@ -1115,7 +1118,7 @@
       if (b.k === 'rebF') return;
       if (inteira && b.g === 'slab' && (b.k === 'main' || b.k === 'perna')) return;
       if (b.g === 'slab') add((b.em ? '' : '') + (b.k === 'rebN' ? 'Pedra do rebaixo' : b.k === 'tE' ? 'Tampo à esquerda do rebaixo' : b.k === 'tD' ? 'Tampo à direita do rebaixo' : pc.tipo === 'L' ? (b.k === 'main' ? 'Bancada (parte maior)' : 'Bancada (perna do L)') : nm) + (b.em ? ' – parte ' + b.em : ''), 'bancada', b.x1 - b.x0, b.y1 - b.y0);
-      if (b.g === 'fr') add(b.k === 'frM' ? 'Frontão da área molhada' : 'Frontão', 'frontao', Math.max(b.x1 - b.x0, b.y1 - b.y0), b.z1 - b.z0);
+      if (b.g === 'fr') add(b.k === 'frM' ? 'Frontão da área molhada' : b.inteiro ? 'Frontão inteiro (sem emenda)' : 'Frontão', 'frontao', Math.max(b.x1 - b.x0, b.y1 - b.y0), b.z1 - b.z0);
       if (b.g === 'pe') add('Pé estrutural', 'outro', b.z1 - b.z0, b.y1 - b.y0);
     });
     if (temSaia(pc)) {
