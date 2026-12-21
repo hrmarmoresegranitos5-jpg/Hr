@@ -515,7 +515,7 @@
     }
     if (pc.tipo === 'L') {
       var dir = pc.perna !== 'esq', xo = dir ? g.A : 0, zo = g.T + (num(pc.fr) > 0 && (dir ? pc.frD : pc.frE) ? num(pc.fr) : 0), a1 = S(xo, 0, zo), a2 = S(xo, g.Ymax - g.p, zo);
-      h += cota(a1, a2, [dir ? 1 : -1, 0], 22, f1(num(pc.B)), fs, it && idx + '|B');
+      if (pc.emenda === 'perna') { a2 = S(xo, g.Ymax, zo); h += cota(a1, a2, [dir ? 1 : -1, 0], 22, f1(num(pc.B) + g.p), fs, it && idx + '|Lp'); } else h += cota(a1, a2, [dir ? 1 : -1, 0], 22, f1(num(pc.B)), fs, it && idx + '|B'); // v593: perna até a parede → mostra a pedra da perna inteira
       var xe = dir ? 0 : g.A, ze = g.T + (num(pc.fr) > 0 && (dir ? pc.frE : pc.frD) ? num(pc.fr) : 0), b1 = S(xe, g.Ymax - g.p, ze), b2 = S(xe, g.Ymax, ze);
       h += cota(b1, b2, [dir ? -1 : 1, 0], 22, f1(g.p), fs2, it && idx + '|p');
       var pB = Math.min(g.A - 5, num(pc.pB, g.p)), f0 = S(dir ? g.A - pB : 0, 0, 0), f2 = S(dir ? g.A : pB, 0, 0);
@@ -1284,6 +1284,8 @@
     + '.des-bt{min-height:48px;transition:transform 120ms ease}.des-sec{padding:14px!important;border-radius:16px!important}.des-sec h4{font-size:.8rem!important}.des-dica{font-size:.84rem!important}.des-pc{font-size:.9rem!important;padding:7px 0!important}'
     + '.des-av{font-size:.88rem!important;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.des-fix{margin-left:auto;min-height:40px;padding:8px 12px;border-radius:10px;border:none;background:#fbbf24;color:#1a1408;font-weight:800;font-size:.85rem;cursor:pointer}'
     + '.des-dupla .des-bt{font-size:.88rem;padding:12px 6px}.des-dupla .des-bt.on{border-color:#e8c96a}.des-bt-add{border-style:dashed!important}.des-cli{padding:10px 12px!important}'
+    + '.des-gps{margin-top:10px;display:flex;flex-direction:column;gap:8px}.des-gp{border:1px solid rgba(201,168,76,.22);border-radius:14px;background:rgba(0,0,0,.18);overflow:hidden}.des-gp.ab{border-color:rgba(232,201,106,.55)}.des-gph{all:unset;box-sizing:border-box;width:100%;min-height:52px;padding:10px 12px;display:flex;align-items:center;gap:10px;cursor:pointer}.des-gph:focus-visible{outline:2px solid #e8c96a}.des-gpi{font-size:1.15rem;width:26px;text-align:center}.des-gpt{font-weight:800;color:#efe6cf;font-size:.92rem;white-space:nowrap}.des-gpr{flex:1;min-width:0;text-align:right;color:#e8c96a;font-size:.8rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.des-gp.off .des-gpr{color:#8a8170;font-weight:600}.des-gpc{color:#c9a84c}.des-gpb{padding:2px 12px 12px;animation:desGp .18s ease}@keyframes desGp{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}'
+    + '.des-g:has(.des-nf),.des-g2:has(.des-nf){grid-template-columns:repeat(auto-fit,minmax(150px,1fr))!important}.des-nr{display:flex;align-items:stretch;gap:4px}.des-nr .des-i{text-align:center;min-width:48px;flex:1;font-weight:700}.des-nb{flex:none;width:44px;min-height:44px;border-radius:10px;border:1px solid rgba(201,168,76,.3);background:#16130e;color:#e8c96a;font-size:1.2rem;font-weight:800;cursor:pointer}.des-nb:active{transform:scale(.94)}'
     + '.des-mais summary{min-height:48px}.des-mod{min-height:44px}@media(prefers-reduced-motion:reduce){#hrDes *{transition:none!important}}';
   function icoP2D(z) { return '<svg width="' + z + '" height="' + z + '" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:-0.2em;flex:none"><defs><linearGradient id="gP2D" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3dc8f"/><stop offset="1" stop-color="#b8923a"/></linearGradient></defs><rect width="48" height="48" rx="12" fill="#14161c" stroke="rgba(201,168,76,.45)"/><path d="M11 37V12l25 25z" fill="none" stroke="url(#gP2D)" stroke-width="3" stroke-linejoin="round"/><path d="M16.5 31.5v-8l8 8z" fill="none" stroke="url(#gP2D)" stroke-width="2" stroke-linejoin="round"/><path d="M11 18h3M11 24h3M11 30h3" stroke="url(#gP2D)" stroke-width="1.8" stroke-linecap="round"/><text x="35" y="20" text-anchor="middle" font-family="Outfit,Arial,sans-serif" font-weight="800" font-size="13" fill="url(#gP2D)">2D</text></svg>'; }
   function css() { if (document.getElementById('hrDesCss2')) return; var o = document.getElementById('hrDesCss'); if (o) o.remove(); var s = document.createElement('style'); s.id = 'hrDesCss2'; s.textContent = CSS; document.head.appendChild(s); }
@@ -1348,52 +1350,75 @@
           h += '<div class="des-g">' + campo('cook.w', 'Cooktop: comp.', pc.cook.w, true) + campo('cook.h', 'Largura', pc.cook.h, true) + (naP ? campo('cook.y', 'Centro a (da ponta da perna)', pc.cook.y, true, 'na ponta') : campo('cook.x', 'Centro a (do canto esq.)', pc.cook.x, true, 'à esquerda')) + '</div>'; }
     return h;
   }
-  function barraPeca(pc, i) { // a peça escolhida: medidas, acabamento e detalhes, tudo curto
-    var ps = st.d.pecas, t = TIPOS[pc.tipo] || {}, h = '<div class="des-sec des-selpc" data-pc="' + i + '">', mais = ''; // v579: o que é pouco usado fica em "Mais opções"
+  // v593: painel da peça em grupos (Medidas · Acabamento · Frontão · Cuba · Rebaixo · Cooktop · Pé · Emenda), cada um com o resumo do que está escolhido
+  function campoN(k, rot, v, ph) { return '<div class="des-nf"><span class="des-l">' + rot + '</span><div class="des-nr"><button type="button" class="des-nb" data-step="' + k + '|-1" aria-label="Diminuir">−</button><input class="des-i" data-f="' + k + '" value="' + esc(v == null ? '' : v) + '" inputmode="decimal"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '><button type="button" class="des-nb" data-step="' + k + '|1" aria-label="Aumentar">+</button></div></div>'; }
+  function lPeca(pc) { var A = num(pc.A), B = num(pc.B), p = num(pc.p), pB = num(pc.pB, p); return pc.emenda === 'perna' ? { f: A - pB, p: B + p } : pc.emenda === 'inteira' ? { f: A, p: B + p } : { f: A, p: B }; } // medida de cada pedra como o cortador mede
+  function grupo(id, ic, tit, res, corpo, on) { var ab = !!(st.gp && st.gp[id]); return '<div class="des-gp' + (ab ? ' ab' : '') + (on === false ? ' off' : '') + '"><button type="button" class="des-gph" data-gp="' + id + '"><span class="des-gpi">' + ic + '</span><span class="des-gpt">' + tit + '</span><span class="des-gpr">' + esc(res) + '</span><span class="des-gpc">' + (ab ? '▾' : '▸') + '</span></button>' + (ab ? '<div class="des-gpb">' + corpo + '</div>' : '') + '</div>'; }
+  function barraPeca(pc, i) {
+    var ps = st.d.pecas, t = TIPOS[pc.tipo] || {}, h = '<div class="des-sec des-selpc" data-pc="' + i + '">';
     if (ps.length > 1) h += '<div class="des-tabs">' + ps.map(function (q, j) { return '<button type="button" data-selpc="' + j + '" class="' + (j === i ? 'on' : '') + '">' + (j + 1) + '. ' + esc(nomePeca(q)) + '</button>'; }).join('') + '</div>';
     h += '<div class="des-pc-h" style="cursor:default"><span style="font-size:1.1rem">' + (t.ic || '▬') + '</span><b>' + esc(nomePeca(pc)) + '</b><button class="des-x" data-dup="' + i + '" style="border-color:rgba(201,168,76,.35);color:#e8c96a">⧉ Duplicar</button><button class="des-x" data-rmpc="' + i + '">🗑</button></div>';
-    if (oblq(pc)) {
-      if (pc.tipo === 'L') h += '<div class="des-g4">' + campo('A', 'Fundo', pc.A, true) + campo('B', 'Perna', pc.B, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>'; if (pc.tipo === 'L') { h += cantoLHtml(pc); mais += '<span class="des-l" style="margin-top:8px">Lado da perna (ou toque na perna no desenho)</span>' + chips('perna', pc.perna, [['esq', '⌙ Esquerda'], ['dir', '⌐ Direita']]); } // v578 (v587: à vista, fora de "Mais opções" — o Sr. Hangel não achava como encostar a perna na parede)
-      else h += '<div class="des-g">' + campo('A', 'Comprimento', pc.A, true) + campo('p', 'Largura', pc.p, true) + campo('qtd', 'Qtd.', pc.qtd, true) + '</div>';
-      if (ehSoleira(pc)) { var la2 = ladosAcab(pc);
-        h += '<span class="des-l" style="margin-top:10px">Acabamento da lateral</span>' + chips('acabTipo', pc.acabTipo || 'reto', ACABS);
-        h += '<span class="des-l" style="margin-top:8px">Quais laterais têm acabamento</span><div class="des-ch">' + [['fr', ehPeitoril(pc) ? 'Dentro (comprida)' : 'Frente (comprida)'], ['fd', ehPeitoril(pc) ? 'Fora (comprida)' : 'Fundo (comprida)'], ['esq', 'Cabeça esq.'], ['dir', 'Cabeça dir.']].map(function (o) { var on = la2.indexOf(o[0]) >= 0; return '<button type="button" data-acl="' + o[0] + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + o[1] + '</button>'; }).join('') + '</div>';
-        if (ehPeitoril(pc)) { h += '<span class="des-l" style="margin-top:10px">Tipo de peitoril</span>' + chips('ret', pc.ret || 'nao', [['nao', 'Reto'], ['fundo', 'Com retenção (janela de vidro)'], ['frente', 'P/ portal de madeira']]);
-          if (pc.ret && pc.ret !== 'nao') h += '<div class="des-g2">' + campo('retL', 'Largura da parte alta (cm)', pc.retL != null && pc.retL !== '' ? pc.retL : Math.round(Math.max(8, num(pc.p)) / 3), true) + campo('retS', 'Encaixe embaixo (cm)', pc.retS != null && pc.retS !== '' ? pc.retS : 2, true) + '</div><div class="des-g2">' + (pc.ret === 'frente' ? '<div><span class="des-l">Furinhos p/ água</span><div class="des-ch" style="margin-top:0"><button type="button" data-tg="furos" class="' + (pc.furos !== false ? 'on' : '') + '">' + (pc.furos !== false ? '✓ Com furinhos' : 'Sem furinhos') + '</button></div></div>' : '<div></div>') + '</div>';
-          h += '<span class="des-l" style="margin-top:10px">Sainha / pingadeira na frente</span>' + chips('saia', pc.saia, SAIAS); }
-      } else
-      h += '<span class="des-l" style="margin-top:10px">Acabamento</span>' + chips('saia', pc.saia, SAIAS);
-      if (ehSoleira(pc) && !ehPeitoril(pc)) {} else if (pc.saia === 'slim') mais += '<div class="des-dica">Slim: só a espessura da pedra (2 cm), sem sainha.</div>';
-      else if (pc.saia !== 'nenhuma') mais += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('saiaAlt', 'Altura da sainha', pc.saiaAlt, true) + '<div class="des-dica" style="align-self:end">' + (pc.saia === '45' ? 'Padrão da 45°: 6 cm' : 'Pode mudar a altura') + '</div></div>';
-      if ((!ehSoleira(pc) || ehPeitoril(pc)) && pc.saia !== 'nenhuma' && pc.saia !== 'slim') mais += '<span class="des-l" style="margin-top:8px">Sainha em quais bordas</span><div class="des-ch">' + ['F', 'E', 'D'].map(function (l) { var on = ladoSaia(pc, l); return '<button type="button" data-lado="' + l + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + { F: 'Frente', E: 'Lado esquerdo', D: 'Lado direito' }[l] + '</button>'; }).join('') + '</div>';
-      if (pc.tipo !== 'prateleira') {
-        var c = pc.cuba || {}, tem = c.tipo && c.tipo !== 'nenhuma', am = ambDe(pc);
-        mais += '<span class="des-l" style="margin-top:10px">Ambiente</span>' + chips('amb', am, pc.tipo === 'L' ? [['cozinha', '🍳 Cozinha']] : [['cozinha', '🍳 Pia de cozinha'], ['balcao', 'Balcão / ilha'], ['banheiro', '🚿 Lavatório']]);
-        if (am !== 'balcao') {
-          h += '<span class="des-l" style="margin-top:10px">Detalhes</span><div class="des-ch">' + '<button type="button" data-cubaon="1" class="' + (tem ? 'on' : '') + '">' + (tem ? '✓ ' : '') + 'Cuba</button>' + (am === 'cozinha' ? lig('reb.on', pc.reb && pc.reb.on, 'Rebaixo') + lig('cook.on', pc.cook && pc.cook.on, 'Cooktop') : '') + '</div>';
-          if (tem) {
-            mais += '<span class="des-l" style="margin-top:10px">Cuba</span>' + chips('cuba.tipo', c.tipo, am === 'banheiro' ? CUBAS.slice(1) : [['retangular', 'Inox retangular'], ['redonda', 'Inox redonda'], ['esculpida', 'Esculpida']]);
-            if (!/esculp|rampada/.test(c.tipo)) mais += chips('cuba.inst', c.inst, am === 'banheiro' ? [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor']] : [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor'], ['flush', 'Flush']]);
-            if (am === 'banheiro' && c.inst === 'sobrepor' && !/esculp|rampada/.test(c.tipo)) mais += '<div class="des-dica">De sobrepor: só furo do ralo e furo da torneira.</div>';
-            mais += '<div class="des-g2">' + campo('cuba.x', 'Centro da cuba a (cm)', c.x, true, pc.reb && pc.reb.on ? 'no rebaixo' : 'no meio') + '<div><span class="des-l">Medido do canto</span>' + chips('cuba.ref', c.ref === 'dir' ? 'dir' : 'esq', [['esq', 'Esquerdo'], ['dir', 'Direito']]) + '</div></div>';
-            mais += '<span class="des-l" style="margin-top:8px">Furos de torneira (atrás da cuba)</span>' + chips('torn', torneiras(pc), [[0, 'Nenhum'], [1, '1 furo'], [2, '2 furos'], [3, '3 furos']]);
-          }
-          if (am === 'cozinha') mais += rebHtml(pc) + cookHtml(pc);
-        }
-        mais += '<span class="des-l" style="margin-top:10px">Frontão</span><div class="des-ch">' + lig('frF', pc.frF, 'Fundo') + lig('frE', pc.frE, 'Esquerdo') + lig('frD', pc.frD, 'Direito') + '</div>';
-        if (pc.frF || pc.frE || pc.frD) mais += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('fr', 'Altura do frontão', pc.fr, true) + '<div></div></div>';
-        if (am !== 'banheiro' || pc.pe !== 'nenhum') mais += '<span class="des-l" style="margin-top:10px">Pé estrutural</span>' + chips('pe', pc.pe, [['nenhum', 'Sem pé'], ['esq', 'Esquerdo'], ['dir', 'Direito']]);
-        if (pc.pe !== 'nenhum') mais += '<div class="des-g" style="grid-template-columns:1fr 2fr">' + campo('peAlt', 'Altura do pé', pc.peAlt, true) + '<div></div></div>';
-        h += '<div class="des-dica">👆 No desenho: <b>arraste</b> a cuba, o rebaixo e o cooktop · puxe a <b>⟷</b> da ponta para esticar · toque na <b>borda</b> para pôr ou tirar frontão e sainha' + (pc.tipo === 'L' ? ' · toque na <b>perna</b> para virar o L' : '') + ' · toque num <b>número</b> para digitar a medida.</div>';
-      } else h += '<div class="des-dica">👆 Toque num <b>número</b> do desenho para mudar a medida.</div>';
-    } else {
-      h += '<div class="des-g">' + campo('A', 'Largura', pc.A, true) + campo('H', 'Altura', pc.H, true) + (pc.tipo === 'nicho' ? campo('prof', 'Profund.', pc.prof, true) : campo('qtd', 'Qtd.', pc.qtd, true)) + '</div>';
+    h += '<span class="des-l" style="margin-top:4px">Folha</span><div class="des-ch" style="margin-top:4px">' + [['3d', '🧊 3D'], ['planta', '📐 Planta (de cima)']].map(function (v) { var on = (st.d.vista || '3d') === v[0]; return '<button type="button" data-vistaf="' + v[0] + '" class="' + (on ? 'on' : '') + '">' + v[1] + '</button>'; }).join('') + '</div>';
+    if (!oblq(pc)) { h += '<div class="des-g">' + campoN('A', 'Largura', pc.A) + campoN('H', 'Altura', pc.H) + (pc.tipo === 'nicho' ? campoN('prof', 'Profund.', pc.prof) : campoN('qtd', 'Qtd.', pc.qtd)) + '</div><div class="des-dica">👆 Toque num <b>número</b> do desenho para mudar a medida.</div>'; return h + '</div>'; }
+    // ── 📏 medidas: sempre à vista ──
+    if (pc.tipo === 'L') {
+      var lp = lPeca(pc);
+      h += '<span class="des-l" style="margin-top:10px">Lado da perna</span>' + chips('perna', pc.perna, [['esq', '⌙ Esquerda'], ['dir', '⌐ Direita']]) + cantoLHtml(pc);
+      h += '<div class="des-g2">' + campoN('_Lf', pc.emenda === 'inteira' ? 'Fundo (por fora)' : 'Pedra do fundo', f1(lp.f).replace(',', '.')) + campoN('_Lp', pc.emenda === 'inteira' ? 'Perna (por fora)' : 'Pedra da perna', f1(lp.p).replace(',', '.')) + '</div>';
+      h += '<div class="des-g">' + campoN('p', 'Largura do fundo', pc.p) + campoN('pB', 'Largura da perna', pc.pB != null && pc.pB !== '' ? pc.pB : pc.p) + campoN('qtd', 'Qtd.', pc.qtd) + '</div>';
+      h += '<div class="des-dica">Por fora: ' + f1(num(pc.A)) + ' × ' + f1(num(pc.B) + num(pc.p)) + ' cm. Digite o tamanho de cada pedra, como na trena.</div>';
+    } else h += '<div class="des-g">' + campoN('A', 'Comprimento', pc.A) + campoN('p', 'Largura', pc.p) + campoN('qtd', 'Qtd.', pc.qtd) + '</div>';
+    if (ehSoleira(pc)) { // soleira/peitoril: como era
+      var la2 = ladosAcab(pc), s = '';
+      s += '<span class="des-l" style="margin-top:10px">Acabamento da lateral</span>' + chips('acabTipo', pc.acabTipo || 'reto', ACABS);
+      s += '<span class="des-l" style="margin-top:8px">Quais laterais têm acabamento</span><div class="des-ch">' + [['fr', ehPeitoril(pc) ? 'Dentro (comprida)' : 'Frente (comprida)'], ['fd', ehPeitoril(pc) ? 'Fora (comprida)' : 'Fundo (comprida)'], ['esq', 'Cabeça esq.'], ['dir', 'Cabeça dir.']].map(function (o) { var on = la2.indexOf(o[0]) >= 0; return '<button type="button" data-acl="' + o[0] + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + o[1] + '</button>'; }).join('') + '</div>';
+      if (ehPeitoril(pc)) { s += '<span class="des-l" style="margin-top:10px">Tipo de peitoril</span>' + chips('ret', pc.ret || 'nao', [['nao', 'Reto'], ['fundo', 'Com retenção (janela de vidro)'], ['frente', 'P/ portal de madeira']]);
+        if (pc.ret && pc.ret !== 'nao') s += '<div class="des-g2">' + campoN('retL', 'Largura da parte alta', pc.retL != null && pc.retL !== '' ? pc.retL : Math.round(Math.max(8, num(pc.p)) / 3)) + campoN('retS', 'Encaixe embaixo', pc.retS != null && pc.retS !== '' ? pc.retS : 2) + '</div>' + (pc.ret === 'frente' ? '<div class="des-ch"><button type="button" data-tg="furos" class="' + (pc.furos !== false ? 'on' : '') + '">' + (pc.furos !== false ? '✓ Com furinhos p/ água' : 'Sem furinhos p/ água') + '</button></div>' : '');
+        s += '<span class="des-l" style="margin-top:10px">Sainha / pingadeira na frente</span>' + chips('saia', pc.saia, SAIAS); }
+      h += grupo('acab', '✨', 'Acabamento', ({ reto: 'Reto polido', boleado: 'Boleado', chanfrado: 'Chanfrado' }[pc.acabTipo || 'reto']) + ' · ' + la2.length + ' lado(s)', s);
+      h += grupo('obs', '📝', 'Observação', pc.obs || 'nenhuma', '<input class="des-i" data-f="obs" value="' + esc(pc.obs || '') + '" placeholder="ex.: furo para dreno">');
+      h += avisosHtml(pc); return h + '</div>';
     }
-    if (oblq(pc)) mais += '<div class="des-g" style="grid-template-columns:1fr 1fr;margin-top:10px">' + campo('emX', 'Emenda a (cm do canto esq.)', pc.emX, true, 'sem emenda') + '<div class="des-dica" style="align-self:end">Chapa ' + chapa().c + '×' + chapa().l + '</div></div>';
-    if (mais) h += '<details class="des-mais"' + (window.__desMais ? ' open' : '') + ' ontoggle="window.__desMais=this.open"><summary style="margin-top:12px;padding:12px;border-radius:12px;border:1px solid rgba(201,168,76,.35);color:#e8c96a;font-weight:800;cursor:pointer;list-style:none;text-align:center">⚙️ Mais opções (frontão, cuba, canto do L…)</summary>' + mais + '</details>';
-    h += avisos(pc).map(function (a) { var chp = /tamanho da chapa/.test(a) && oblq(pc) && !(num(pc.emX) > 0); return '<div class="des-av">⚠️ ' + esc(chp ? a.replace(/: coloque uma emenda.*$/, '.') : a) + (chp ? '<button type="button" class="des-fix" data-acao="emeio">✂️ Pôr emenda no meio</button>' : '') + '</div>'; }).join('');
+    var tS = { reta: 'Reta', slim: 'Slim', '45': 'Em 45°', boleada: 'Boleada', nenhuma: 'Sem saia' }[pc.saia] || pc.saia, comS = pc.saia !== 'nenhuma' && pc.saia !== 'slim';
+    var bS = comS ? ['F', 'E', 'D'].filter(function (l) { return ladoSaia(pc, l); }).map(function (l) { return { F: 'frente', E: 'esq.', D: 'dir.' }[l]; }) : [];
+    var s1 = chips('saia', pc.saia, SAIAS);
+    if (pc.saia === 'slim') s1 += '<div class="des-dica">Slim: só a espessura da pedra (2 cm), sem sainha.</div>';
+    else if (comS) s1 += '<div class="des-g2">' + campoN('saiaAlt', 'Altura da sainha (cm)', pc.saiaAlt) + '<div class="des-dica" style="align-self:end">' + (pc.saia === '45' ? 'Padrão da 45°: 6 cm' : 'Padrão: 4 cm') + '</div></div><span class="des-l" style="margin-top:8px">Sainha em quais bordas</span><div class="des-ch">' + ['F', 'E', 'D'].map(function (l) { var on = ladoSaia(pc, l); return '<button type="button" data-lado="' + l + '" class="' + (on ? 'on' : '') + '">' + (on ? '✓ ' : '') + { F: 'Frente', E: 'Lado esquerdo', D: 'Lado direito' }[l] + '</button>'; }).join('') + '</div>';
+    h += '<div class="des-gps">' + grupo('acab', '✨', 'Acabamento / sainha', tS + (comS ? ' ' + f1(num(pc.saiaAlt)) + ' cm · ' + bS.join(', ') : ''), s1);
+    if (pc.tipo !== 'prateleira') {
+      var frs = [pc.frF && 'fundo', pc.frE && 'esq.', pc.frD && 'dir.'].filter(Boolean);
+      h += grupo('fr', '🧱', 'Frontão', frs.length ? frs.join(' + ') + ' · ' + f1(num(pc.fr)) + ' cm' : 'Sem frontão', '<div class="des-ch">' + lig('frF', pc.frF, 'Fundo') + lig('frE', pc.frE, 'Esquerdo') + lig('frD', pc.frD, 'Direito') + '</div>' + (frs.length ? '<div class="des-g2">' + campoN('fr', 'Altura do frontão (cm)', pc.fr) + '<div></div></div>' : ''), frs.length > 0);
+      var c = pc.cuba || {}, tem = c.tipo && c.tipo !== 'nenhuma', am = ambDe(pc);
+      if (am !== 'balcao') {
+        var sc = '<div class="des-ch"><button type="button" data-cubaon="1" class="' + (tem ? 'on' : '') + '">' + (tem ? '✓ Tem cuba' : 'Sem cuba — tocar para pôr') + '</button></div>';
+        if (tem) {
+          sc += '<span class="des-l" style="margin-top:9px">Tipo</span>' + chips('cuba.tipo', c.tipo, am === 'banheiro' ? CUBAS.slice(1) : [['retangular', 'Inox retangular'], ['redonda', 'Inox redonda'], ['esculpida', 'Esculpida']]);
+          if (!/esculp|rampada/.test(c.tipo)) sc += '<span class="des-l" style="margin-top:9px">Instalação</span>' + chips('cuba.inst', c.inst, am === 'banheiro' ? [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor']] : [['embutida', 'De embutir'], ['sobrepor', 'De sobrepor'], ['flush', 'Flush']]);
+          if (am === 'banheiro' && c.inst === 'sobrepor' && !/esculp|rampada/.test(c.tipo)) sc += '<div class="des-dica">De sobrepor: só furo do ralo e furo da torneira.</div>';
+          sc += '<div class="des-g2">' + campoN('cuba.w', c.tipo === 'redonda' ? 'Diâmetro' : 'Comprimento da cuba', c.w) + (c.tipo === 'redonda' ? '<div></div>' : campoN('cuba.h', 'Largura da cuba', c.h)) + '</div>';
+          sc += '<span class="des-l" style="margin-top:9px">Centro da cuba medido do canto</span>' + chips('cuba.ref', c.ref === 'dir' ? 'dir' : 'esq', [['esq', '◧ Esquerdo'], ['dir', '◨ Direito']]);
+          sc += '<div class="des-g2">' + campoN('cuba.x', 'Centro a (cm do canto)', c.x, pc.reb && pc.reb.on ? 'no rebaixo' : 'no meio') + campoN('cuba.fy', 'Centro a (cm da frente)', c.fy, 'no meio') + '</div>';
+          sc += '<span class="des-l" style="margin-top:9px">Furos de torneira (atrás da cuba)</span>' + chips('torn', torneiras(pc), [[0, 'Nenhum'], [1, '1 furo'], [2, '2 furos'], [3, '3 furos']]);
+        }
+        var cTxt = tem ? ({ retangular: 'Retangular', redonda: 'Redonda', oval: 'Oval', esculpida: 'Esculpida', rampada: 'Rampada' }[c.tipo] || c.tipo) + (!/esculp|rampada/.test(c.tipo) ? ' ' + ({ embutida: 'embutir', sobrepor: 'sobrepor', flush: 'flush' }[c.inst] || '') : '') + ' · ' + (c.x !== '' && c.x != null ? 'centro ' + f1(num(c.x)) + ' do canto ' + (c.ref === 'dir' ? 'dir.' : 'esq.') : 'no meio') : 'Sem cuba';
+        h += grupo('cuba', '🚰', 'Cuba', cTxt, sc, !!tem);
+        if (am === 'cozinha') {
+          var rb = pc.reb || {}, ck = pc.cook || {};
+          h += grupo('reb', '💧', 'Rebaixo', rb.on ? (rb.tipo === 'normal' ? 'Normal' : 'Americano') + ' ' + f1(num(rb.c)) + (rb.tipo === 'normal' ? '' : '×' + f1(num(rb.l))) : 'Sem rebaixo', '<div class="des-ch">' + lig('reb.on', rb.on, rb.on ? 'Tem rebaixo' : 'Sem rebaixo — tocar para pôr') + '</div>' + rebHtml(pc), !!rb.on);
+          h += grupo('cook', '🔥', 'Cooktop', ck.on ? f1(num(ck.w)) + '×' + f1(num(ck.h)) + (pc.tipo === 'L' && ck.lado === 'perna' ? ' · na perna' : '') : 'Sem cooktop', '<div class="des-ch">' + lig('cook.on', ck.on, ck.on ? 'Tem cooktop' : 'Sem cooktop — tocar para pôr') + '</div>' + cookHtml(pc), !!ck.on);
+        }
+      }
+      var sp = chips('pe', pc.pe, [['nenhum', 'Sem pé'], ['esq', 'Esquerdo'], ['dir', 'Direito']]) + (pc.pe !== 'nenhum' ? '<div class="des-g2">' + campoN('peAlt', 'Altura do pé (cm)', pc.peAlt) + '<div></div></div>' : '');
+      h += grupo('pe', '🦵', 'Pé estrutural', pc.pe === 'nenhum' ? 'Sem pé' : (pc.pe === 'esq' ? 'Esquerdo' : 'Direito') + ' · ' + f1(num(pc.peAlt)) + ' cm', sp, pc.pe !== 'nenhum');
+      if (pc.tipo !== 'L') h += grupo('amb', '🏠', 'Ambiente', { cozinha: 'Pia de cozinha', balcao: 'Balcão / ilha', banheiro: 'Lavatório' }[am] || am, chips('amb', am, [['cozinha', '🍳 Pia de cozinha'], ['balcao', 'Balcão / ilha'], ['banheiro', '🚿 Lavatório']]));
+    }
+    h += grupo('em', '✂️', 'Emenda', num(pc.emX) > 0 ? 'a ' + f1(num(pc.emX)) + ' cm do canto esq.' : 'Sem emenda', '<div class="des-g2">' + campoN('emX', 'Emenda a (cm do canto esq.)', pc.emX, 'sem emenda') + '<div class="des-dica" style="align-self:end">Chapa ' + chapa().c + '×' + chapa().l + '</div></div>');
+    h += grupo('obs', '📝', 'Observação desta peça', pc.obs || 'nenhuma', '<input class="des-i" data-f="obs" value="' + esc(pc.obs || '') + '" placeholder="ex.: válvula oculta, nicho para papel">') + '</div>';
+    h += '<div class="des-dica">👆 No desenho: <b>arraste</b> a cuba, o rebaixo e o cooktop · puxe a <b>⟷</b> da ponta para esticar · toque na <b>borda</b> para pôr ou tirar frontão e sainha' + (pc.tipo === 'L' ? ' · toque na <b>perna</b> para virar o L' : '') + ' · toque num <b>número</b> para digitar a medida.</div>';
+    h += avisosHtml(pc);
     return h + '</div>';
   }
+  function avisosHtml(pc) { return avisos(pc).map(function (a) { var chp = /tamanho da chapa/.test(a) && oblq(pc) && !(num(pc.emX) > 0); return '<div class="des-av">⚠️ ' + esc(chp ? a.replace(/: coloque uma emenda.*$/, '.') : a) + (chp ? '<button type="button" class="des-fix" data-acao="emeio">✂️ Pôr emenda no meio</button>' : '') + '</div>'; }).join(''); }
   // ═══ v583: AMBIENTE ESTILO PROMOB — 1) tamanho e piso  2) paredes (com régua, altura de cada parede; mureta de balcão)  3) módulos  ·  planta e 3D de girar ═══
   var AMB = { modo: '3d', sel: -1, selP: -1, yaw: -0.55, pit: 0.62, zoom: 1, ferr: null, tool: 'sel' };
   var ALT_BANC = 90, PISOS = { porcelanato: ['Porcelanato claro', [205, 200, 190], [190, 184, 172]], cimento: ['Cimento queimado', [128, 126, 122], [118, 116, 112]], madeira: ['Madeira', [150, 110, 72], [138, 100, 64]], escuro: ['Porcelanato escuro', [70, 68, 72], [62, 60, 64]] };
@@ -1866,6 +1891,7 @@
       pedirNum('Largura do rebaixo (área molhada)', Math.round((rl0.y1 - rl0.y0) * 10) / 10, function (v) { pc.reb.l = v; desenharCv(); atualizarPainel(); });
       return;
     }
+    if (k === 'Lp') { pedirNum('Pedra da perna — ' + nomePeca(pc), num(pc.B) + num(pc.p), function (v) { pc.B = Math.max(5, v - num(pc.p)); desenharCv(); atualizarPainel(); }); return; } // v593
     if (/^(rx0|rx1|rebc)$/.test(k)) { // medidas da área molhada
       var g = geo(pc), rb = recortes(pc, g).filter(function (r) { return r.t === 'reb'; })[0]; if (!rb) return;
       var at = k === 'rx0' ? rb.x0 : k === 'rebc' ? rb.x1 - rb.x0 : g.A - rb.x1;
@@ -1965,7 +1991,10 @@
   function pcDe(el) { var p = el.closest('[data-pc]'); return p ? st.d.pecas[+p.getAttribute('data-pc')] : null; }
   function setK(o, k, v) { var ps = k.split('.'); if (ps.length === 2) { o[ps[0]] = o[ps[0]] || {}; o[ps[0]][ps[1]] = v; } else o[k] = v; }
   function getK(o, k) { var ps = k.split('.'); return ps.length === 2 ? (o[ps[0]] || {})[ps[1]] : o[k]; }
-  function lerCampo(el) { var k = el.getAttribute('data-f'), pc = pcDe(el); setK(pc || st.d, k, el.value); if (!pc && k === 'cliente') { var sub = document.getElementById('desSub'); if (sub) sub.textContent = el.value || 'Novo projeto'; } }
+  function lerCampo(el) { var k = el.getAttribute('data-f'), pc = pcDe(el);
+    if (pc && (k === '_Lf' || k === '_Lp')) { var v = num(el.value, NaN); if (!isFinite(v) || v <= 0) return; var p0 = num(pc.p), pB0 = num(pc.pB, p0); // v593: o Sr. Hangel digita o tamanho de cada pedra
+      if (k === '_Lf') pc.A = pc.emenda === 'perna' ? v + pB0 : v; else pc.B = Math.max(5, pc.emenda === 'principal' || !pc.emenda ? v : v - p0); return; }
+    setK(pc || st.d, k, el.value); if (!pc && k === 'cliente') { var sub = document.getElementById('desSub'); if (sub) sub.textContent = el.value || 'Novo projeto'; } }
   function zoom() {
     var z = document.createElement('div'); z.id = 'hrDesZoom'; z.innerHTML = '<button class="fx">✕ Fechar</button><div class="in">' + folhaSvg(st.d) + '</div>'; document.body.appendChild(z);
     var inn = z.querySelector('.in'), sv = inn.querySelector('svg'), W = innerWidth, H = innerHeight, k0 = Math.min(W / FW, H / FH), t = { k: k0, x: (W - FW * k0) / 2, y: (H - FH * k0) / 2 }, pts = {}, ini = null, ult = 0;
@@ -2067,6 +2096,8 @@
       var d = st.d, a = e.target.closest('[data-acao]'), ch = e.target.closest('[data-ch]'), tg = e.target.closest('[data-tg]'), ad = e.target.closest('[data-addpc]'), rm = e.target.closest('[data-rmpc]'), dp = e.target.closest('[data-dup]'), ap = e.target.closest('[data-abrepc]'), ab = e.target.closest('[data-abre]');
       var acl = e.target.closest('[data-acl]'); if (acl) { var pa = pcDe(acl), ka = acl.getAttribute('data-acl'), La = ladosAcab(pa).slice(), ia = La.indexOf(ka); if (ia >= 0) La.splice(ia, 1); else La.push(ka); pa.acabLados = La; desenharCv(); atualizarPainel(); return; }
       var ld = e.target.closest('[data-lado]'); if (ld) { var pl0 = pcDe(ld), lk = ld.getAttribute('data-lado'); pl0['b' + lk] = !ladoSaia(pl0, lk); desenharCv(); atualizarPainel(); return; }
+      var gpb = e.target.closest('[data-gp]'); if (gpb) { st.gp = st.gp || {}; var gk = gpb.getAttribute('data-gp'); st.gp[gk] = !st.gp[gk]; atualizarPainel(); return; } // v593
+      var stp = e.target.closest('[data-step]'); if (stp) { var sk = stp.getAttribute('data-step').split('|'), inpS = stp.parentNode.querySelector('input'); if (inpS) { var passo = /^(A|B|_Lf|_Lp|emX|cuba\.x|reb\.x|cook\.x|cook\.y)$/.test(sk[0]) ? 5 : 1, base0 = num(inpS.value, NaN); if (!isFinite(base0)) { inpS.focus(); return; } var nv = Math.max(sk[0] === 'qtd' ? 1 : 0, Math.round((base0 + passo * +sk[1]) * 10) / 10); inpS.value = String(nv); lerCampo(inpS); desenharCv(); atualizarPainel(); autoSalvar(); } return; }
       var vf = e.target.closest('[data-vistaf]'); if (vf) { st.d.vista = vf.getAttribute('data-vistaf'); desenharCv(); atualizarPainel(); return; }
       var gp = e.target.closest('[data-grp]'); if (gp) { st.grp = gp.getAttribute('data-grp'); atualizarPainel(); return; }
       var md = e.target.closest('[data-mod]'); if (md) { d.pecas.push(MODS[+md.getAttribute('data-mod')].f()); st.sel = d.pecas.length - 1; st.add = false; desenharCv(); atualizarPainel(); var cvv = document.getElementById('desCv'); if (cvv && innerWidth < 900) cvv.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
