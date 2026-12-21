@@ -2392,7 +2392,7 @@
       if (k3 === 'apagar') { if (confirm('Apagar este desenho?')) { apagar(d.id); st.tela = 'lista'; render(); } return; }
       if (k3 === 'salvar') { guardar(d); aviso('Projeto salvo'); return; }
       if (k3 === 'enviar') { guardar(d); menuEnviar(); return; } // v588
-      if (k3 === 'png') { guardar(d); var nPg = paginas(d).length, idsP = []; for (var q9 = 0; q9 < nPg; q9++) idsP.push(q9); Promise.all(idsP.map(function (pi) { return pngDe(d, nPg > 1 ? pi : null); })).then(function (bs) { var fs0 = bs.map(function (b, pi) { var nome = 'Projeto ' + (d.cliente || 'HR') + (nPg > 1 ? ' - folha ' + (pi + 1) : '') + '.png'; return new File([b], nome, { type: 'image/png' }); }); if (navigator.canShare && navigator.canShare({ files: fs0 })) return navigator.share({ files: fs0, title: fs0[0].name }).catch(function () {}); fs0.forEach(function (f) { var u2 = URL.createObjectURL(f), l = document.createElement('a'); l.href = u2; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u2); }, 4000); }); }).catch(function (er) { aviso('' + er.message); }); return; } // v598: uma imagem por folha
+      if (k3 === 'png') { guardar(d); var nPg = paginas(d).length, idsP = []; for (var q9 = 0; q9 < nPg; q9++) idsP.push(q9); Promise.all(idsP.map(function (pi) { return pngDe(d, nPg > 1 ? pi : null); })).then(function (bs) { entregar(bs.map(function (b, pi) { return new File([b], nomeArq(d, 'png', nPg > 1 ? pi + 1 : 0), { type: 'image/png' }); }), nPg > 1 ? nPg + ' imagens prontas' : 'Imagem pronta'); }).catch(function (er) { aviso('' + er.message); }); return; } // v598: uma imagem por folha
       if (k3 === 'prod') { guardar(d); enviarProducao(); return; }
       if (k3 === 'cli') { guardar(d); enviarAoCliente(d); return; } // v42: ficha técnica LIMPA para o cliente
       if (k3 === 'func') { guardar(d); enviarAoFuncionario(d); return; }
@@ -2475,6 +2475,23 @@
     if (!t) try { (CLDB.get() || []).some(function (c) { if (c && c.tel && semAc(c.nome || '') === n) { t = c.tel; return true; } return false; }); } catch (e) {}
     return String(t || '').replace(/\D/g, '');
   }
+  // v608: nome certo no arquivo e entrega por toque (o Android perde o nome quando o app baixa sozinho depois de gerar — vinha "downloadfile.pdf")
+  function nomeArq(d, ext, folha) { var base = ['Projeto 2D', d.cliente || '', (d.pecas || []).length === 1 ? nomePeca(d.pecas[0]) : ''].filter(Boolean).join(' - ').replace(/[^\w\u00C0-\u017F .-]+/g, ' ').replace(/\s+/g, ' ').trim(); return base + (folha ? ' - folha ' + folha : '') + '.' + ext; }
+  function entregar(files, tit) {
+    var v = document.getElementById('desEntrega'); if (v) v.remove(); var o = document.createElement('div'); o.id = 'desEntrega'; o.className = 'des-num'; var pdf = /pdf$/.test(files[0].type);
+    var podeShare = !!(navigator.canShare && navigator.canShare({ files: files }));
+    o.innerHTML = '<div class="cx" style="background:var(--hs1);color:var(--ht);border-top:1.5px solid var(--hbd2)"><div style="display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.05rem;margin-bottom:4px">' + ic('check') + ' ' + esc(tit) + '</div><div style="color:var(--ht3);font-size:.84rem;margin-bottom:12px;word-break:break-word">' + files.map(function (f) { return esc(f.name); }).join('<br>') + '</div>'
+      + (podeShare ? '<button type="button" class="des-bt" data-en="share" style="margin:0 0 8px">' + ic('enviar') + ' Compartilhar (WhatsApp, Drive, imprimir…)</button>' : '')
+      + '<button type="button" class="des-bt des-bt2" data-en="salvar" style="margin:0 0 8px">' + ic('salvar') + ' Salvar no aparelho</button>'
+      + (pdf ? '<button type="button" class="des-bt des-bt2" data-en="abrir" style="margin:0 0 8px">' + ic('impressora') + ' Abrir para imprimir</button>' : '')
+      + '<button type="button" class="des-bt des-bt2" data-en="x" style="margin:0">Fechar</button></div>';
+    document.body.appendChild(o);
+    o.addEventListener('click', function (e) { var b = e.target.closest('[data-en]'); if (e.target === o) return o.remove(); if (!b) return; var k = b.getAttribute('data-en');
+      if (k === 'x') return o.remove();
+      if (k === 'share') { navigator.share({ files: files, title: files[0].name }).then(function () { o.remove(); }).catch(function () {}); return; }
+      if (k === 'abrir') { var u = URL.createObjectURL(files[0]); window.open(u, '_blank'); setTimeout(function () { URL.revokeObjectURL(u); }, 60000); return; }
+      files.forEach(function (f) { var u2 = URL.createObjectURL(f), l = document.createElement('a'); l.href = u2; l.download = f.name; l.rel = 'noopener'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u2); }, 60000); }); aviso('Salvo em Downloads: ' + files[0].name); });
+  }
   // v471: ficha técnica em PDF A4 (folha inteira, pronta para imprimir)
   function pdfA4(d) {
     aviso('Gerando o PDF A4…');
@@ -2482,9 +2499,8 @@
       var nP = paginas(d).length, lst = []; for (var pi = 0; pi < nP; pi++) lst.push(pi);
       Promise.all(lst.map(function (pi) { return pngDe(d, pi).then(function (bl) { return new Promise(function (ok) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.readAsDataURL(bl); }); }); })).then(function (dus) {
         var pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }); dus.forEach(function (du, pi) { if (pi) pdf.addPage(); pdf.addImage(du, 'PNG', 0, 0, 210, 297, undefined, 'FAST'); });
-        var nome = 'Ficha_tecnica_' + String(d.cliente || 'HR').replace(/[^\w]+/g, '_') + '.pdf', blob = pdf.output('blob'), f = new File([blob], nome, { type: 'application/pdf' });
-        if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function () {});
-        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+        var nome = nomeArq(d, 'pdf'), blob = pdf.output('blob');
+        entregar([new File([blob], nome, { type: 'application/pdf' })], 'PDF A4 pronto');
       }).catch(function (e) { aviso('Não gerei o PDF: ' + e.message); });
     };
     if (window.jspdf && window.jspdf.jsPDF) return faz();
