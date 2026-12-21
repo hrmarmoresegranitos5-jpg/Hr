@@ -390,7 +390,7 @@
   }
   function bboxPeca(pc) {
     if (ehSoleira(pc) && !MINI) return { w: Math.max(5, num(pc.A)), h: Math.max(2, num(pc.p)), mL: 16, mR: 300, mT: 48, mB: 58 }; // v559: vista de cima + perfil ao lado
-    if (oblq(pc) && PLANTA && !MINI) { var bP = bboxOb(pc); return { w: bP.x1 - bP.x0, h: bP.y1 - bP.y0, mL: 120, mR: 130, mT: 215, mB: pc.tipo === 'L' ? 235 : 190 }; } // v597
+    if (oblq(pc) && PLANTA && !MINI) { var bP = bboxOb(pc); return { w: bP.x1 - bP.x0, h: bP.y1 - bP.y0, mL: 120, mR: 130, mT: 215, mB: pc.tipo === 'L' ? 235 : 220 }; } // v597
     if (oblq(pc)) { var b = bboxOb(pc); return { w: b.x1 - b.x0, h: b.y1 - b.y0, mL: 110, mR: 110, mT: pc.reb && pc.reb.on && pc.tipo !== 'prateleira' ? 135 : 78, mB: (pc.tipo === 'L' ? 78 : 30) + 40 }; }
     var A = Math.max(5, num(pc.A)), H = Math.max(5, num(pc.H));
     return pc.tipo === 'nicho' ? { w: A + 2 * nOut(pc), h: H + 2 * nOut(pc), mL: 80, mR: 30, mT: 70, mB: 90 } : { w: A, h: H, mL: 30, mR: 80, mT: 20, mB: 100 };
@@ -570,7 +570,7 @@
     return h;
   }
   function perfilBorda(pc, k) { // desenho pequeno do corte da borda: espessura, sainha e frontão
-    k = k || 5.2; var T0 = 2, fr = pc.tipo !== 'prateleira' && (pc.frF || pc.frE || pc.frD) ? Math.max(0, num(pc.fr)) : 0, sa = temSaia(pc) ? Math.max(T0, num(pc.saiaAlt)) : T0, D = 30, x0 = 6, top = 30 + fr * k, h = '';
+    var T0 = 2, fr = pc.tipo !== 'prateleira' && (pc.frF || pc.frE || pc.frD) ? Math.max(0, num(pc.fr)) : 0, sa = temSaia(pc) ? Math.max(T0, num(pc.saiaAlt)) : T0; k = Math.min(k || 5.2, 92 / Math.max(1, fr + sa)); var D = 30, x0 = 6, top = 30 + fr * k, h = '';
     var P = function (pts, ext) { return '<polygon points="' + pts.map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ') + '" ' + ext + '/>'; }, st = 'fill="url(#tecHF)" stroke="' + TEC_K + '" stroke-width="1.4" stroke-linejoin="round"', tx = function (x, y, t, an, cor) { return '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" font-size="14" fill="' + (cor || '#4a463e') + '" text-anchor="' + (an || 'start') + '" font-weight="600">' + esc(t) + '</text>'; };
     h += '<text x="0" y="12" font-size="12.5" letter-spacing="2" font-weight="800" fill="#8b877e">PERFIL DA BORDA</text>';
     var xe = x0 + D * k, yb = top + T0 * k;
@@ -875,8 +875,8 @@
     { g: 'outro', n: 'Prateleira', f: mod('prateleira', function (p) { p.frF = false; }) },
     { g: 'outro', n: 'Nicho', f: mod('nicho') }
   ];
-  function miniSvg(pc) {
-    var cl = CLP; MINI = true; PLANTA = false; CLP = 'hrm' + (++nMini) + '_'; var h = ''; TOM = tomDe('');
+  function miniSvg(pc, mat) {
+    var cl = CLP; MINI = true; PLANTA = false; CLP = 'hrm' + (++nMini) + '_'; var h = ''; TOM = tomDe(mat || '');
     try {
       if (oblq(pc)) { var bb = bboxOb(pc), w = bb.x1 - bb.x0, hh = bb.y1 - bb.y0, pd = Math.max(w, hh) * 0.07; h = '<svg viewBox="' + (-pd).toFixed(1) + ' ' + (-pd).toFixed(1) + ' ' + (w + 2 * pd).toFixed(1) + ' ' + (hh + 2 * pd).toFixed(1) + '">' + pecaSvg(pc, 1, 0, 0, -1) + '</svg>'; }
       else { var A = num(pc.A), H = num(pc.H), fw = pc.tipo === 'nicho' ? A + 2 * nOut(pc) : A, fh = pc.tipo === 'nicho' ? H + 2 * nOut(pc) : H; h = '<svg viewBox="-6 -6 ' + (fw + 12) + ' ' + (fh + 12) + '">' + frenteSvg(pc, 1, 0, 0, -1) + '</svg>'; }
@@ -970,7 +970,20 @@
     return out;
   }
   function rotuloPeca(pc) { return oblq(pc) ? (pc.tipo === 'L' ? f1(num(pc.A)) + ' + ' + f1(num(pc.B)) + ' × ' + f1(num(pc.p)) : f1(num(pc.A)) + ' × ' + f1(num(pc.p))) : f1(num(pc.A)) + ' × ' + f1(num(pc.H)); }
-  function folhaSvg(d) {
+  // v598: projeto profissional em folhas A4 — até 2 peças por folha; cada folha com a planta técnica em cima e o 3D pequeno embaixo
+  var GAPF = 40;
+  function paginas(d) { var ps = d.pecas || [], pg = [], cur = [], peso = 0; ps.forEach(function (pc, i) { if (!pc) return; var w = pc.tipo === 'L' ? 2 : oblq(pc) && !ehSoleira(pc) ? 1 : 0.5; if (cur.length && peso + w > 2) { pg.push(cur); cur = []; peso = 0; } cur.push(i); peso += w; }); if (cur.length || !pg.length) pg.push(cur); return pg; }
+  function alturaFolhas(d) { var n = paginas(d).length; return FH * n + GAPF * (n - 1); }
+  function folhaSvg(d, so) { // so = número da folha (0, 1…) para desenhar só ela; sem ele, todas empilhadas
+    var pgs = paginas(d), tot = (d.pecas || []).length;
+    var uma = function (k) { var gi = pgs[k], dp = Object.assign({}, d, { pecas: gi.map(function (i) { return d.pecas[i]; }) }); return folhaPag(dp, gi, k + 1, pgs.length, tot); };
+    if (so != null) return uma(Math.max(0, Math.min(pgs.length - 1, so)));
+    if (pgs.length === 1) return uma(0);
+    var HT = alturaFolhas(d), h = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + FW + ' ' + HT + '" width="' + FW + '" height="' + HT + '"><rect width="' + FW + '" height="' + HT + '" fill="#d9d6cf"/>';
+    pgs.forEach(function (g0, k) { h += uma(k).replace('<svg ', '<svg x="0" y="' + (k * (FH + GAPF)) + '" '); });
+    return h + '</svg>';
+  }
+  function folhaPag(d, gi, pgN, pgT, tot) {
     var CLI = !!(d && d.paraCliente); // v42: versão LIMPA para o cliente (sem lista de corte nem m² de pedra)
     nClip = 0; TOM = tomDe(d.material); PLANTA = (d.vista || 'planta') === 'planta'; // v597: planta técnica é o padrão
     var M = 30, W = FW - 2 * M, ESC = '#1f1d19', CIN = '#8b877e', LIN = '#e3e0d8', OURO = '#c9a84c', h = '';
@@ -987,7 +1000,7 @@
     h += lg || ('<rect x="' + (M + 26) + '" y="' + (y0 + 26) + '" width="76" height="76" rx="10" fill="none" stroke="' + OURO + '" stroke-width="2.5"/>' + T(M + 64, y0 + 78, 'HR', 38, 'middle', OURO, ' font-weight="800" letter-spacing="1"'));
     h += T(M + 142, y0 + 62, 'MÁRMORES E GRANITOS', 30, 'start', '#f4efe2', ' font-weight="700" letter-spacing="3"');
     var OS = !CLI && d.os ? d.os : null; // v471: ficha técnica / ordem de produção (A4, padrão de marmoraria)
-    h += T(M + 142, y0 + 94, OS ? 'FICHA TÉCNICA · ORDEM DE PRODUÇÃO' : 'Projeto 2D sob medida', 19, 'start', OURO, ' letter-spacing="1"' + (OS ? ' font-weight="700"' : ''));
+    h += T(M + 142, y0 + 94, (OS ? 'FICHA TÉCNICA · ORDEM DE PRODUÇÃO' : 'Projeto 2D sob medida') + (pgT > 1 ? '  ·  Folha ' + pgN + ' de ' + pgT : ''), 19, 'start', OURO, ' letter-spacing="1"' + (OS ? ' font-weight="700"' : ''));
     var dt = new Date(d.em || Date.now()), dtx = ('0' + dt.getDate()).slice(-2) + '/' + ('0' + (dt.getMonth() + 1)).slice(-2) + '/' + dt.getFullYear(), nro = String(d.id || '').replace(/\D/g, '').slice(-5) || '—';
     var xr = M + W - 26; h += lbl(xr, y0 + 44, 'Projeto nº', 'end', '#a39a86') + T(xr, y0 + 68, nro, 20, 'end', '#f4efe2', ' font-weight="700"') + lbl(xr, y0 + 94, 'Data', 'end', '#a39a86') + T(xr, y0 + 116, dtx, 18, 'end', '#f4efe2', ' font-weight="600"');
     y0 += HH + 22;
@@ -1011,8 +1024,8 @@
     // observações
     var NP = notasPorPeca(d).map(function (o) { return OS ? { n: o.n, nome: o.nome, itens: o.itens.filter(function (t) { return !/^acabamento\b/i.test(t); }) } : o; }).filter(function (o) { return o.itens.length; }), gerais = vazio(d.obs) ? [] : String(d.obs).split(/\n+/).filter(function (x) { return x.trim(); });
     if (OS) gerais = gerais.filter(function (g) { g = g.trim(); return !/^Servi[cç]os do or[cç]amento:/i.test(g) && !/^(Instala[cç][aã]o|Fixa[cç][aã]o):/i.test(g) && !/^(peitoril|soleira|peitoris|soleiras)[^:]*: sem (sainha|front)/i.test(g); }); // v587: o acabamento já aparece no desenho; peitoril sem sainha é o normal
-    var varias = (d.pecas || []).length > 1, blocos = [];
-    NP.forEach(function (o) { blocos.push({ n: varias ? String(o.n) : '•', tit: varias ? o.nome : '', ls: quebra(o.itens.join(' · '), 88) }); });
+    var varias = (tot || (d.pecas || []).length) > 1, blocos = [];
+    NP.forEach(function (o) { blocos.push({ n: varias ? String(gi ? gi[o.n - 1] + 1 : o.n) : '•', tit: varias ? o.nome : '', ls: quebra(o.itens.join(' · '), 88) }); });
     gerais.forEach(function (g) { blocos.push({ n: '•', tit: '', ls: quebra(g.trim(), 88) }); });
     var nl = 0, lhn = 24, bl2 = []; blocos.forEach(function (b) { if (nl >= 10) return; var ls = b.ls.slice(0, 10 - nl); nl += ls.length; bl2.push({ n: b.n, tit: b.tit, ls: ls }); });
     var sigH = OS ? 112 : 0, ySig = yf - 14 - sigH, base = OS ? ySig : yf;
@@ -1055,14 +1068,17 @@
     // desenho
     var ps = (d.pecas || []).filter(function (pc) { return pc; }); ps.forEach(solNorm);
     if (ps.length) {
-      var ay = y0 + 14, aH = (lcH ? yl - 10 : OS ? yTopo - 10 : notH ? yn - 10 : yf - 14) - ay, Lay = layout(ps, M + 10, ay, W - 20, aH);
+      var ay = y0 + 14, aH = (lcH ? yl - 10 : OS ? yTopo - 10 : notH ? yn - 10 : yf - 14) - ay, ps3 = PLANTA ? ps.filter(function (pc) { return oblq(pc) && !ehSoleira(pc); }) : [], h3 = ps3.length ? Math.min(250, Math.max(170, aH * 0.24)) : 0; aH -= h3 ? h3 + 12 : 0; var Lay = layout(ps, M + 10, ay, W - 20, aH);
       ps.forEach(function (pc, i) {
-        var o = Lay[i], b = bboxPeca(pc); h += ehSoleira(pc) ? '<g>' + soleiraSvg(pc, o.s, o.x, o.y, i, { n: i + 1, varias: varias, t: nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : '') }) + '</g>' : (PLANTA ? '<g>' : '<g filter="url(#sombra)">') + (oblq(pc) ? pecaSvg(pc, o.s, o.x, o.y, i) : frenteSvg(pc, o.s, o.x, o.y, i)) + '</g>';
+        var o = Lay[i], b = bboxPeca(pc); h += ehSoleira(pc) ? '<g>' + soleiraSvg(pc, o.s, o.x, o.y, gi ? gi[i] : i, { n: (gi ? gi[i] : i) + 1, varias: varias, t: nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : '') }) + '</g>' : (PLANTA ? '<g>' : '<g filter="url(#sombra)">') + (oblq(pc) ? pecaSvg(pc, o.s, o.x, o.y, gi ? gi[i] : i) : frenteSvg(pc, o.s, o.x, o.y, gi ? gi[i] : i)) + '</g>';
         if (!MINI && !ehSoleira(pc)) { var cx = o.x + b.w * o.s / 2, ty = o.y + b.h * o.s + b.mB - 12, tt = nomePeca(pc) + (num(pc.qtd) > 1 ? '  ×' + num(pc.qtd) : ''), tw = tt.length * 10.5 + (varias ? 56 : 30);
           h += '<rect x="' + (cx - tw / 2).toFixed(1) + '" y="' + (ty - 21).toFixed(1) + '" width="' + tw.toFixed(1) + '" height="30" rx="15" fill="' + ESC + '"/>';
-          if (varias) h += '<circle cx="' + (cx - tw / 2 + 15).toFixed(1) + '" cy="' + (ty - 6).toFixed(1) + '" r="10" fill="' + OURO + '"/>' + T(cx - tw / 2 + 15, ty - 1.5, String(i + 1), 13, 'middle', ESC, ' font-weight="800"');
+          if (varias) h += '<circle cx="' + (cx - tw / 2 + 15).toFixed(1) + '" cy="' + (ty - 6).toFixed(1) + '" r="10" fill="' + OURO + '"/>' + T(cx - tw / 2 + 15, ty - 1.5, String((gi ? gi[i] : i) + 1), 13, 'middle', ESC, ' font-weight="800"');
           h += T(cx + (varias ? 12 : 0), ty, tt, 16.5, 'middle', '#f4efe2', ' font-weight="700" letter-spacing=".5"'); }
       });
+      if (h3) { var y3 = ay + aH + 12, P0 = PLANTA, T0 = TOM; h += cartao(M, y3, W, h3) + lbl(M + 18, y3 + 26, 'Vista em 3D · ilustrativa');
+        var wc = (W - 36) / ps3.length; ps3.forEach(function (pc, k) { var mv = ''; try { mv = miniSvg(pc, d.material); } catch (e) {} PLANTA = P0; TOM = T0; if (mv) h += mv.replace('<svg ', '<svg x="' + (M + 18 + k * wc).toFixed(1) + '" y="' + (y3 + 36).toFixed(1) + '" width="' + (wc - 10).toFixed(1) + '" height="' + (h3 - 48).toFixed(1) + '" preserveAspectRatio="xMidYMid meet" '); });
+        PLANTA = P0; TOM = T0; }
     } else h += T(FW / 2, (y0 + yf) / 2, 'Escolha um módulo para começar', 24, 'middle', CIN);
     if (PLANTA) h += T(M + W, y0 + 34, 'VISTA DE CIMA (PLANTA)', 12.5, 'end', CIN, ' letter-spacing="2" font-weight="700"');
     PLANTA = false;
@@ -1111,10 +1127,10 @@
       pecas: corte(pc).map(function (p) { return { qtd: p.qtd, comp_cm: p.c, larg_cm: p.l, rot: p.nome, tipoP: p.tipo }; }) };
   }
 
-  function pngDe(d) {
+  function pngDe(d, so) {
     return new Promise(function (ok, erro) {
-      var svg = folhaSvg(d), img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-      img.onload = function () { var c = document.createElement('canvas'); c.width = FW * 2; c.height = FH * 2; var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(function (b) { b ? ok(b) : erro(new Error('Falha ao gerar a imagem')); }, 'image/png'); };
+      var svg = folhaSvg(d, so), img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+      img.onload = function () { var c = document.createElement('canvas'); var HT = so != null ? FH : alturaFolhas(d); c.width = FW * 2; c.height = HT * 2; var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(function (b) { b ? ok(b) : erro(new Error('Falha ao gerar a imagem')); }, 'image/png'); };
       img.onerror = function () { URL.revokeObjectURL(url); erro(new Error('Falha ao desenhar')); };
       img.src = url;
     });
@@ -1399,7 +1415,7 @@
     + '.des-gps{margin-top:10px;display:flex;flex-direction:column;gap:8px}.des-gp{border:1px solid rgba(201,168,76,.22);border-radius:14px;background:rgba(0,0,0,.18);overflow:hidden}.des-gp.ab{border-color:rgba(232,201,106,.55)}.des-gph{all:unset;box-sizing:border-box;width:100%;min-height:52px;padding:10px 12px;display:flex;align-items:center;gap:10px;cursor:pointer}.des-gph:focus-visible{outline:2px solid #e8c96a}.des-gpi{font-size:1.15rem;width:26px;text-align:center}.des-gpt{font-weight:800;color:#efe6cf;font-size:.92rem;white-space:nowrap}.des-gpr{flex:1;min-width:0;text-align:right;color:#e8c96a;font-size:.8rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.des-gp.off .des-gpr{color:#8a8170;font-weight:600}.des-gpc{color:#c9a84c}.des-gpb{padding:2px 12px 12px;animation:desGp .18s ease}@keyframes desGp{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}'
     + '.des-g:has(.des-nf),.des-g2:has(.des-nf){grid-template-columns:repeat(auto-fit,minmax(150px,1fr))!important}.des-nr{display:flex;align-items:stretch;gap:4px}.des-nr .des-i{text-align:center;min-width:48px;flex:1;font-weight:700}.des-nb{flex:none;width:44px;min-height:44px;border-radius:10px;border:1px solid rgba(201,168,76,.3);background:#16130e;color:#e8c96a;font-size:1.2rem;font-weight:800;cursor:pointer}.des-nb:active{transform:scale(.94)}'
     + '.des-mais summary{min-height:48px}.des-mod{min-height:44px}@media(prefers-reduced-motion:reduce){#hrDes *{transition:none!important}}';
-  function icoP2D(z) { return '<svg width="' + z + '" height="' + z + '" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:-0.2em;flex:none"><defs><linearGradient id="gP2D" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3dc8f"/><stop offset="1" stop-color="#b8923a"/></linearGradient></defs><rect width="48" height="48" rx="12" fill="#14161c" stroke="rgba(201,168,76,.45)"/><path d="M11 37V12l25 25z" fill="none" stroke="url(#gP2D)" stroke-width="3" stroke-linejoin="round"/><path d="M16.5 31.5v-8l8 8z" fill="none" stroke="url(#gP2D)" stroke-width="2" stroke-linejoin="round"/><path d="M11 18h3M11 24h3M11 30h3" stroke="url(#gP2D)" stroke-width="1.8" stroke-linecap="round"/><text x="35" y="20" text-anchor="middle" font-family="Outfit,Arial,sans-serif" font-weight="800" font-size="13" fill="url(#gP2D)">2D</text></svg>'; }
+  function icoP2D(z) { return '<svg width="' + z + '" height="' + z + '" viewBox="0 0 48 48" aria-hidden="true" style="vertical-align:-0.2em;flex:none"><defs><linearGradient id="gHRS" x1="9" y1="0" x2="41" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6C7BFF"/><stop offset=".4" stop-color="#6C7BFF"/><stop offset=".6" stop-color="#4FC3A1"/><stop offset="1" stop-color="#4FC3A1"/></linearGradient></defs><rect width="48" height="48" rx="12" fill="#12151d" stroke="rgba(108,123,255,.35)"/><g transform="translate(9.2 14.4) scale(.1335)"><rect x="0" y="0" width="42" height="150" rx="4" fill="url(#gHRS)"/><path fill="url(#gHRS)" fill-rule="evenodd" d="M88 0H174A47 47 0 0 1 174 94H126V146Q126 150 122 150H88Q84 150 84 146V4Q84 0 88 0Z M162 26A21 21 0 1 0 162.01 26Z"/><path fill="url(#gHRS)" d="M146 94H188L236 150H192Z"/><path d="M46 108L162 47" stroke="#12151d" stroke-width="22" stroke-linecap="round"/><path d="M46 108L162 47" stroke="url(#gHRS)" stroke-width="11" stroke-linecap="round"/><circle cx="46" cy="108" r="12.5" fill="#6C7BFF" stroke="#12151d" stroke-width="5"/><circle cx="162" cy="47" r="11.5" fill="#12151d" stroke="#4FC3A1" stroke-width="8"/></g></svg>'; } // v598: marca da HR Smart
   function css() { if (document.getElementById('hrDesCss2')) return; var o = document.getElementById('hrDesCss'); if (o) o.remove(); var s = document.createElement('style'); s.id = 'hrDesCss2'; s.textContent = CSS; document.head.appendChild(s); }
   function campo(k, rot, v, n, ph) { return '<div><span class="des-l">' + rot + '</span><input class="des-i" data-f="' + k + '" value="' + esc(v == null ? '' : v) + '"' + (n ? ' inputmode="decimal"' : '') + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></div>'; }
   function chips(k, v, ops) { return '<div class="des-ch">' + ops.map(function (o) { return '<button type="button" data-ch="' + k + '" data-v="' + esc(o[0]) + '" class="' + (String(v) === String(o[0]) ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>'; }
@@ -2115,8 +2131,8 @@
     setK(pc || st.d, k, el.value); if (!pc && k === 'cliente') { var sub = document.getElementById('desSub'); if (sub) sub.textContent = el.value || 'Novo projeto'; } }
   function zoom() {
     var z = document.createElement('div'); z.id = 'hrDesZoom'; z.innerHTML = '<button class="fx">✕ Fechar</button><div class="in">' + folhaSvg(st.d) + '</div>'; document.body.appendChild(z);
-    var inn = z.querySelector('.in'), sv = inn.querySelector('svg'), W = innerWidth, H = innerHeight, k0 = Math.min(W / FW, H / FH), t = { k: k0, x: (W - FW * k0) / 2, y: (H - FH * k0) / 2 }, pts = {}, ini = null, ult = 0;
-    sv.setAttribute('width', FW); sv.setAttribute('height', FH);
+    var inn = z.querySelector('.in'), sv = inn.querySelector('svg'), W = innerWidth, H = innerHeight, FHz = alturaFolhas(st.d), k0 = Math.min(W / FW, H / FHz), t = { k: k0, x: (W - FW * k0) / 2, y: (H - FH * k0) / 2 }, pts = {}, ini = null, ult = 0;
+    sv.setAttribute('width', FW); sv.setAttribute('height', FHz);
     var ap = function () { inn.style.transform = 'translate(' + t.x + 'px,' + t.y + 'px) scale(' + t.k + ')'; }; ap();
     var est = function () { var l = Object.keys(pts).map(function (k) { return pts[k]; }); if (!l.length) return null; var cx = l.reduce(function (s, p) { return s + p.x; }, 0) / l.length, cy = l.reduce(function (s, p) { return s + p.y; }, 0) / l.length, dd = l.length > 1 ? Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y) : 0; return { cx: cx, cy: cy, d: dd, n: l.length, t: { k: t.k, x: t.x, y: t.y } }; };
     z.addEventListener('pointerdown', function (e) { if (e.target.closest('.fx')) return; pts[e.pointerId] = { x: e.clientX, y: e.clientY }; ini = est(); try { z.setPointerCapture(e.pointerId); } catch (er) {} var ag = Date.now(); if (ag - ult < 300 && ini.n === 1) { var nk = t.k > k0 * 1.5 ? k0 : k0 * 3; t.x = e.clientX - (e.clientX - t.x) * nk / t.k; t.y = e.clientY - (e.clientY - t.y) * nk / t.k; t.k = nk; if (nk === k0) { t.x = (W - FW * k0) / 2; t.y = (H - FH * k0) / 2; } ap(); } ult = ag; });
@@ -2253,7 +2269,7 @@
       if (k3 === 'apagar') { if (confirm('Apagar este desenho?')) { apagar(d.id); st.tela = 'lista'; render(); } return; }
       if (k3 === 'salvar') { guardar(d); aviso('💾 Projeto salvo'); return; }
       if (k3 === 'enviar') { guardar(d); menuEnviar(); return; } // v588
-      if (k3 === 'png') { guardar(d); pngDe(d).then(function (b) { var nome = 'Projeto ' + (d.cliente || 'HR') + '.png', f = new File([b], nome, { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function () {}); var u2 = URL.createObjectURL(b), l = document.createElement('a'); l.href = u2; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u2); }, 4000); }).catch(function (er) { aviso('⚠️ ' + er.message); }); return; }
+      if (k3 === 'png') { guardar(d); var nPg = paginas(d).length, idsP = []; for (var q9 = 0; q9 < nPg; q9++) idsP.push(q9); Promise.all(idsP.map(function (pi) { return pngDe(d, nPg > 1 ? pi : null); })).then(function (bs) { var fs0 = bs.map(function (b, pi) { var nome = 'Projeto ' + (d.cliente || 'HR') + (nPg > 1 ? ' - folha ' + (pi + 1) : '') + '.png'; return new File([b], nome, { type: 'image/png' }); }); if (navigator.canShare && navigator.canShare({ files: fs0 })) return navigator.share({ files: fs0, title: fs0[0].name }).catch(function () {}); fs0.forEach(function (f) { var u2 = URL.createObjectURL(f), l = document.createElement('a'); l.href = u2; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u2); }, 4000); }); }).catch(function (er) { aviso('⚠️ ' + er.message); }); return; } // v598: uma imagem por folha
       if (k3 === 'prod') { guardar(d); enviarProducao(); return; }
       if (k3 === 'cli') { guardar(d); enviarAoCliente(d); return; } // v42: ficha técnica LIMPA para o cliente
       if (k3 === 'func') { guardar(d); enviarAoFuncionario(d); return; }
@@ -2301,7 +2317,7 @@
     function jpgDe(d) {
       return new Promise(function (ok, erro) {
         var svg = folhaSvg(d), img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-        img.onload = function () { var c = document.createElement('canvas'); c.width = Math.round(FW * 1.4); c.height = Math.round(FH * 1.4); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.88).split(',')[1] || ''); };
+        img.onload = function () { var c = document.createElement('canvas'); c.width = Math.round(FW * 1.4); c.height = Math.round(alturaFolhas(d) * 1.4); var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.88).split(',')[1] || ''); };
         img.onerror = function () { URL.revokeObjectURL(url); erro(new Error('desenho')); };
         img.src = url;
       });
@@ -2340,8 +2356,9 @@
   function pdfA4(d) {
     aviso('Gerando o PDF A4…');
     var faz = function () {
-      pngDe(d).then(function (bl) { return new Promise(function (ok) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.readAsDataURL(bl); }); }).then(function (du) {
-        var pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }); pdf.addImage(du, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+      var nP = paginas(d).length, lst = []; for (var pi = 0; pi < nP; pi++) lst.push(pi);
+      Promise.all(lst.map(function (pi) { return pngDe(d, pi).then(function (bl) { return new Promise(function (ok) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.readAsDataURL(bl); }); }); })).then(function (dus) {
+        var pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }); dus.forEach(function (du, pi) { if (pi) pdf.addPage(); pdf.addImage(du, 'PNG', 0, 0, 210, 297, undefined, 'FAST'); });
         var nome = 'Ficha_tecnica_' + String(d.cliente || 'HR').replace(/[^\w]+/g, '_') + '.pdf', blob = pdf.output('blob'), f = new File([blob], nome, { type: 'application/pdf' });
         if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function () {});
         var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
@@ -2389,5 +2406,5 @@
       }).catch(function (er) { aviso('Não enviei: ' + er.message); });
     });
   }
-  window.abrirDesenho = abrir; window.__hrDesTeste = { paginacaoSvg: paginacaoSvg, planoCorte: planoCorte, pecasDoPedido: pecasDoPedido, MODS: MODS, miniSvg: miniSvg, folhaSvg: folhaSvg, novo: novo, novaPeca: novaPeca, corte: corte, itemProducao: itemProducao, notas: notas, descAuto: descAuto, interpretar: interpretar, textoDoOrcamento: textoDoOrcamento, entendi: entendi, avisos: avisos, migrar: migrar, st: st, guardar: guardar };
+  window.abrirDesenho = abrir; window.__hrDesTeste = { paginas: paginas, paginacaoSvg: paginacaoSvg, planoCorte: planoCorte, pecasDoPedido: pecasDoPedido, MODS: MODS, miniSvg: miniSvg, folhaSvg: folhaSvg, novo: novo, novaPeca: novaPeca, corte: corte, itemProducao: itemProducao, notas: notas, descAuto: descAuto, interpretar: interpretar, textoDoOrcamento: textoDoOrcamento, entendi: entendi, avisos: avisos, migrar: migrar, st: st, guardar: guardar };
 })();
