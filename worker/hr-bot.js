@@ -17026,6 +17026,7 @@ async function siteDominio(req, env, ctx, url) {
   if ((p === '/' || p === '/index.html') && !url.searchParams.get('c')) return new Response(await homeComDados(env, HOME_HTML.split('__OGI__').join('https://' + dom + '/portfolio/img/logo/1')), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v433
   if (p === '/projeto') return new Response(PORTFOLIO_HTML.replace('content="/portfolio/img/logo/1"', 'content="https://' + dom + '/portfolio/img/logo/1"'), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   if (p === '/' || p === '/index.html') return new Response(PORTFOLIO_HTML.replace('content="/portfolio/img/logo/1"', 'content="https://' + dom + '/portfolio/img/logo/1"'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v360d: o domínio abre direto o site novo (monte o seu projeto)
+  if (p === '/cartao' || p === '/cartao/') return new Response(CARTAO_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v614
   if (!(/^\/(img\/[\w.-]+|bot\.json|robots\.txt|favicon\.ico)$/.test(p))) return null; // o resto (álbum, catálogo, ponto...) é o próprio bot
   const r = await fetch(SITE_ORIGEM + (p === '/' ? '/' : p), { cf: { cacheTtl: 300, cacheEverything: true } });
   const h = new Headers(r.headers); h.delete('x-github-request-id'); h.set('Cache-Control', 'public, max-age=300');
@@ -40338,10 +40339,13 @@ footer b{color:var(--t2)}
 .hx-obras{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 @media(min-width:800px){.hx-obras{grid-template-columns:repeat(4,1fr);gap:14px}}
 .hx-ob{position:relative;border-radius:var(--r2);overflow:hidden;aspect-ratio:3/4;cursor:pointer;background:#111;border:1px solid var(--hl)}
-.hx-ob:first-child{grid-column:span 2;aspect-ratio:4/3.4}
+.hx-ob:first-child{grid-column:span 2;aspect-ratio:4/4.2}
 @media(min-width:800px){.hx-ob:first-child{grid-row:span 2;aspect-ratio:auto}}
-.hx-ob div{position:absolute;inset:0;background:center/cover;transition:transform 1.2s cubic-bezier(.2,.7,.2,1)}
-@media(hover:hover){.hx-ob:hover div{transform:scale(1.06)}}
+.hx-ob .bg{position:absolute;inset:-30px;background:center/cover;filter:blur(22px) brightness(.55)}
+.hx-ob .fg{position:absolute;inset:0;background:center/contain no-repeat;transition:transform 1.2s cubic-bezier(.2,.7,.2,1)}
+.hx-ob p .pd{display:inline-block;font-size:11px;font-weight:800;color:#1a1200;background:#e6cc7e;border-radius:20px;padding:2px 8px;margin-bottom:5px}
+.hx-ob p{display:block!important;-webkit-line-clamp:unset!important}
+@media(hover:hover){.hx-ob:hover .fg{transform:scale(1.04)}}
 .hx-ob::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.85))}
 .hx-ob p{position:absolute;left:12px;right:12px;bottom:11px;margin:0;z-index:2;color:#fff;font-size:13.5px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .hx-ob em{position:absolute;right:10px;top:10px;z-index:2;font-style:normal;font-size:11.5px;font-weight:700;color:#fff;background:rgba(0,0,0,.55);border-radius:20px;padding:3px 9px;backdrop-filter:blur(6px)}
@@ -40419,6 +40423,10 @@ footer b{color:var(--t2)}
 @media(min-width:900px){body.hxc .hx-top-nav{display:flex;gap:4px;margin-left:auto}.hx-top-nav a{min-height:40px;display:flex;align-items:center;padding:0 12px;border-radius:20px;text-decoration:none;color:var(--t2);font-size:14px;font-weight:600}.hx-top-nav a:hover{color:var(--gold2)}}
 @media(min-width:900px) and (prefers-color-scheme:light){.hx-top-nav a{color:#4f4737}}
 .barCapa{display:none!important}
+.hx-vcart{display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 12px 0 8px;margin-right:2px;border-radius:20px;background:rgba(212,176,98,.16);color:var(--gold2);font-weight:700;font-size:13px;text-decoration:none;flex:0 0 auto;border:1px solid rgba(212,176,98,.35)}.hx-vcart svg{width:18px;height:18px}
+@media(max-width:420px){.hx-vcart{font-size:0;gap:0;padding:0 10px}}
+.hx-h2{position:relative}.hx-h2.in::after,.hx-h2::after{content:'';display:block;height:2px;width:0;margin-top:14px;background:linear-gradient(90deg,#d4b062,transparent);transition:width 1.3s .2s cubic-bezier(.2,.7,.2,1)}.hx-h2.in::after{width:84px}
+.hx-sec .hx-olho.hx-rv{transition-delay:0s}.hx-sec .hx-h2.hx-rv{transition-delay:.08s}.hx-sec .hx-lead.hx-rv{transition-delay:.16s}
 @media(prefers-reduced-motion:reduce){
  .hx-rv{opacity:1;transform:none;transition:none}.hx-fundo div,.hx-hero::after,.hx-h1 i,.hx-bt.ouro::after,.hx-fx,.hx-status i,.hx-desce::after,.hx-dots button.on::after{animation:none}
  .hx-h1 .ln span{transform:none;transition:none}.hx-ac svg .tr{stroke-dashoffset:0;transition:none}.hx-bar div i,.hx-rc .mt i{transition:none}
@@ -40803,6 +40811,7 @@ footer b{color:var(--t2)}
 
   // ═══ navegação ═══
   function ir(id){
+    if(!ir.pop&&atual!==id)try{history.pushState({hxp:id},'')}catch(e){}
     atual=id;
     document.querySelectorAll('section.passo').forEach(function(s){s.classList.toggle('on',s.id===id)});
     $('capa').hidden=true;document.body.classList.remove('hxc');if($('barCapa'))$('barCapa').classList.remove('on');$('prog').hidden=id==='p-fim';if($('zapFlut'))$('zapFlut').hidden=true;$('barra').hidden=id==='p-fim';
@@ -40834,7 +40843,7 @@ footer b{color:var(--t2)}
   function pr(){return !!(D&&D.preco)}
   function atualizarBarra(){
     var e=etapas(),i=e.map(function(x){return x[0]}).indexOf(atual),av=$('avancar'),info='';
-    $('voltar').style.visibility=i>0?'visible':'hidden';av.textContent='Continuar';
+    $('voltar').style.visibility=atual==='p-fim'?'hidden':'visible';$('voltar').setAttribute('aria-label',i>0?'Voltar':'Voltar ao início');av.textContent='Continuar';
     if(atual==='p-amb'){av.disabled=!S.amb;info=S.amb?'<b>'+esc(amb().n)+'</b>':'Escolha um ambiente';}
     else if(atual==='p-pedra'){av.disabled=!S.pedra;info=S.pedra?'<b>'+esc(S.pedra.nm)+'</b>'+(S.pedra.pr&&pr()?' · '+brl(S.pedra.pr)+'/m²':''):'Toque em uma pedra';}
     else if(atual==='p-cuba'){av.disabled=!(S.cuba||S.cubaOp);info=S.cuba?'<b>'+esc(S.cuba.nm)+'</b>'+(S.cuba.pr&&pr()?' · '+brl(S.cuba.pr):''):S.cubaOp?'<b>'+esc(S.cubaOp)+'</b>':'Escolha uma opção';}
@@ -40843,7 +40852,7 @@ footer b{color:var(--t2)}
     else if(atual==='p-dados'){av.disabled=false;info='Tudo certo?';av.textContent='Enviar projeto';}
     $('info').innerHTML=info;
   }
-  $('voltar').onclick=function(){var e=etapas().map(function(x){return x[0]}),i=e.indexOf(atual);if(i>0)ir(e[i-1]);};
+  $('voltar').onclick=function(){var e=etapas().map(function(x){return x[0]}),i=e.indexOf(atual);if(i>0)ir(e[i-1]);else irCapa();};
   $('avancar').onclick=function(){if(atual==='p-dados')return enviar();var e=etapas().map(function(x){return x[0]}),i=e.indexOf(atual);if(i<e.length-1)ir(e[i+1]);};
 
   // ═══ ambientes ═══
@@ -41276,15 +41285,13 @@ footer b{color:var(--t2)}
     $('hxAcab').innerHTML=l.slice(0,8).map(function(x){return '<div class="hx-ac"><svg viewBox="0 0 200 74" aria-hidden="true">'+(HX_SVG[x.k]||'<rect class="pd" x="20" y="22" width="160" height="24" rx="3"/><path class="tr" d="M20 22h160v24H20z"/>')+'</svg><b>'+esc(x.n)+'</b><p>'+esc(x.d||'')+'</p></div>'}).join('');
     Array.prototype.forEach.call($('hxAcab').children,hxVer);}
   // ── obras: destaques estilo stories + grade ──
-  function hxObras(){var GR=gruposObras();if(!GR.length)return;$('hxObras').hidden=false;
-    var idx=GR.map(function(g,i){return i}),bom=function(g){return !/^obra (entregue|de )/i.test(g.t)};idx.sort(function(a,b){return bom(GR[b])-bom(GR[a])});
-    var vid={};(D.obras||[]).forEach(function(o){if(o.v||o.ig)vid[o.obra]=1});
-    var chave={};(D.obras||[]).forEach(function(o){if(chave[o.obra]===undefined){for(var i=0;i<GR.length;i++)if(GR[i].fotos.indexOf(o.id)>=0){chave[o.obra]=i;break;}}});
-    var st=Object.keys(vid).map(function(k){return chave[k]}).filter(function(i){return i!==undefined}).slice(0,10);
-    $('hxStories').innerHTML=st.map(function(i){var g=GR[i];return '<button class="hx-st" data-g="'+i+'"><i><b style="background-image:url('+img('obra',g.fotos[0])+')"></b></i><span>'+esc(g.t.replace(/[!…]+$/,''))+'</span></button>'}).join('');
-    $('hxStories').hidden=!st.length;
-    $('obrasCapa').innerHTML=idx.slice(0,7).map(function(i){var g=GR[i];return '<div class="hx-ob" role="button" tabindex="0" data-g="'+i+'"><div style="background-image:url('+img('obra',g.fotos[0])+')"></div>'+(g.fotos.length>1?'<em>📷 '+g.fotos.length+'</em>':'')+'<p>'+esc(g.t)+'</p></div>'}).join('');
-    $('hxStories').onclick=function(e){$('obrasCapa').onclick(e)};}
+  function hxObras(){var GR=gruposObras(),ok=[];GR.forEach(function(g,i){var p=g.pedra&&D.pedras.filter(function(x){return x.id===g.pedra})[0];if(p&&g.fotos.length)ok.push({i:i,g:g,p:p});});
+    if(!ok.length){$('hxObras').hidden=true;$('hxNav').querySelector('[data-s=hxObras]').hidden=true;return;}$('hxObras').hidden=false;
+    var tit=function(g){return String(g.t||'').replace(/[!…]+$/,'').replace(/\\.\\.\\.$/,'')};
+    $('hxStories').innerHTML=ok.slice(0,12).map(function(x){return '<button class="hx-st" data-g="'+x.i+'"><i><b style="background-image:url('+img('obra',x.g.fotos[0])+')"></b></i><span>'+esc(x.p.nm)+'</span></button>'}).join('');
+    $('obrasCapa').innerHTML=ok.slice(0,8).map(function(x){var u=img('obra',x.g.fotos[0]);return '<div class="hx-ob" role="button" tabindex="0" data-g="'+x.i+'"><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(x.g.fotos.length>1?'<em>📷 '+x.g.fotos.length+'</em>':'<em>▶ vídeo</em>')+'<p><span class="pd">'+esc(x.p.nm)+'</span>'+esc(tit(x.g))+'</p></div>'}).join('');
+    $('hxStories').onclick=function(e){$('obrasCapa').onclick(e)};
+    $('obrasCapa').onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();this.onclick(e);}};}
   // ── comparar materiais ──
   function hxCmp(){var M=[['Granito','O mais usado em cozinha: duro, aguenta calor e o dia a dia. Tem muitas cores.',[90,75,90]],['Mármore','Veios marcantes e toque nobre. Mais delicado: risca e mancha com mais facilidade e pede selagem.',[40,35,60]],['Quartzito','Parece mármore, mas é muito duro. Ótimo para quem quer beleza e resistência.',[95,70,90]],['Ultracompacto','Superfície industrial quase sem poros: não mancha e dispensa selagem.',[90,95,95]]];
     var min={};D.pedras.forEach(function(p){var t=tipoDe(p);if(p.pr&&(!min[t]||p.pr<min[t]))min[t]=p.pr});
@@ -41324,6 +41331,21 @@ footer b{color:var(--t2)}
   var hxRaf=0;function hxRolou(){if(hxRaf)return;hxRaf=requestAnimationFrame(function(){hxRaf=0;if($('capa').hidden)return;hxNavAtual();hxProc();});}
   window.addEventListener('scroll',hxRolou,{passive:true});window.addEventListener('resize',hxRolou);
   $('verPedras').onclick=function(){var t=$('hxPedras');if(t)t.scrollIntoView({behavior:HX.calmo?'auto':'smooth'});};
+
+  // ── v614: voltar ao início, botão voltar do celular, voltar ao cartão ──
+  function irCapa(){if(!ir.pop)try{history.pushState({hxp:''},'')}catch(e){}
+    atual='';document.querySelectorAll('section.passo').forEach(function(x){x.classList.remove('on')});$('capa').hidden=false;$('prog').hidden=true;$('barra').hidden=true;
+    document.body.classList.add('hxc');if($('zapFlut')&&D&&D.whatsapp)$('zapFlut').hidden=false;window.scrollTo({top:0,behavior:'instant'});hxRolou();}
+  try{history.replaceState({hxp:''},'')}catch(e){}
+  window.addEventListener('popstate',function(e){var st=e.state||{};ir.pop=1;try{if(st.hxp)ir(st.hxp);else if(atual)irCapa();}finally{ir.pop=0;}if($('fundo')&&$('fundo').classList.contains('on'))fechar();});
+  (function(){var h=document.querySelector('header.top');if(!h)return;Array.prototype.forEach.call(h.querySelectorAll('.logo,.marca'),function(el){el.style.cursor='pointer';el.setAttribute('role','link');el.setAttribute('aria-label','Início');el.onclick=function(){irCapa()};});
+    var de='';try{var ref=document.referrer||'';if(/[?&]de=cartao/.test(location.search))de=ref&&/cartao|hr-nfc/.test(ref)?ref:'/cartao';else if(/hr-nfc\\.pages\\.dev|\\/cartao/.test(ref))de=ref;if(de)sessionStorage.setItem('hx_cartao',de);de=sessionStorage.getItem('hx_cartao')||'';}catch(e){}
+    if(de){var a=document.createElement('a');a.href=de;a.className='hx-vcart';a.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Cartão';var w=h.querySelector('.wrap');w.insertBefore(a,w.firstChild);}})();
+  // parallax do topo e inclinação dos cartões ao tocar
+  (function(){if(HX.calmo)return;var hw=document.querySelector('.hx-hero .hx-w'),fd=$('hxFundo');
+    window.addEventListener('scroll',function(){if($('capa').hidden)return;var y=window.pageYOffset;if(y>innerHeight*1.2)return;hw.style.transform='translate3d(0,'+(y*.28)+'px,0)';hw.style.opacity=String(Math.max(0,1-y/(innerHeight*.75)));fd.style.transform='translate3d(0,'+(y*.45)+'px,0)';},{passive:true});
+    function tilt(e){var c=e.target.closest&&e.target.closest('.hx-pc,.hx-rc,.hx-mt,.hx-pg');if(!c)return;var r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;c.style.transform='perspective(700px) rotateX('+(-y*7)+'deg) rotateY('+(x*9)+'deg) translateY(-3px)';c.style.transition='transform .08s';clearTimeout(c._t);c._t=setTimeout(function(){c.style.transition='transform .6s cubic-bezier(.2,.7,.2,1)';c.style.transform='';},420);}
+    document.getElementById('capa').addEventListener('pointermove',tilt,{passive:true});})();
   function hxDesenhar(){
     var com=D.pedras.filter(function(p){return p.foto}),l=com.filter(function(p){return p.top}).concat(com.filter(function(p){return !p.top}));
     var claras=l.filter(function(p){return tom(p)==='claro'}),escuras=l.filter(function(p){return tom(p)!=='claro'}),mix=[];for(var i=0;i<l.length;i++){if(escuras[i])mix.push(escuras[i]);if(claras[i])mix.push(claras[i]);}
@@ -41693,6 +41715,292 @@ async function lojaPedidoStatus(env, url) {
   return new Response(JSON.stringify({ ok: true, pago: !!lk.pago, nome: String(lk.cli || '').split(' ')[0], itens: lk.itens || [], total: lk.valor, entrega: lk.ent, url: lk.pago ? '' : lk.url }), { headers: cab });
 }
 // v433: PÁGINA INICIAL institucional (o monte-o-seu-projeto foi para /projeto)
+// v614: cartão digital da HR (NFC) — /cartao
+const CARTAO_HTML = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HR Mármores e Granitos · Cartão digital</title>
+<meta name="description" content="WhatsApp, Instagram, localização, Pix, Wi-Fi e as pedras da HR Mármores e Granitos, em Pilão Arcado – BA.">
+<meta name="theme-color" content="#0b0906" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f0e6" media="(prefers-color-scheme: light)">
+<meta property="og:title" content="HR Mármores e Granitos">
+<meta property="og:description" content="Cartão digital: WhatsApp, Instagram, localização, Pix e Wi-Fi.">
+<meta property="og:image" content="/portfolio/img/logo/1">
+<link rel="icon" href="/portfolio/img/logo/1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--b:#0b0906;--s:#16120b;--s2:#1f190f;--i:#f6f1e7;--m:#bdb29c;--m2:#8d826d;--g:#d4b062;--g2:#f0d892;--gt:#e3c77d;--l:rgba(212,176,98,.16);--l2:rgba(212,176,98,.34);--ok:#47c17a;--no:#e07a5f;--sh:0 20px 50px rgba(0,0,0,.45)}
+@media(prefers-color-scheme:light){:root{--b:#f5f0e6;--s:#fff;--s2:#efe8da;--i:#17130c;--m:#4f4737;--m2:#6e6553;--g:#a57b25;--g2:#7a5814;--gt:#7a5814;--l:rgba(120,90,30,.15);--l2:rgba(120,90,30,.3);--ok:#1f8a4c;--no:#b4492c;--sh:0 18px 44px rgba(60,40,10,.14)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--b);color:var(--i);font-family:Outfit,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--g);outline-offset:3px}
+.w{max-width:520px;margin:0 auto;padding:0 18px}
+.serif{font-family:'Cormorant Garamond',Georgia,serif}
+/* abertura */
+.ab{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:radial-gradient(70% 50% at 50% 45%,#2a2010,#0b0906 72%);cursor:pointer;transition:opacity .45s,visibility .45s}
+.ab.sai{opacity:0;visibility:hidden}
+.ab .on{position:absolute;left:50%;top:45%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid #d4b062;opacity:0;animation:onda 1.6s cubic-bezier(.2,.7,.2,1) infinite}
+.ab .on:nth-child(2){animation-delay:.35s}.ab .on:nth-child(3){animation-delay:.7s}
+@keyframes onda{0%{transform:scale(.6);opacity:.9}100%{transform:scale(3.2);opacity:0}}
+.ab .c{position:relative;text-align:center;margin-top:-6vh}
+.ab img{width:110px;height:110px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px #d4b062,0 20px 60px rgba(212,176,98,.35);transform:scale(.5);opacity:0;animation:pop .7s .15s cubic-bezier(.2,1.5,.4,1) forwards}
+.ab b{display:block;margin-top:18px;font-family:'Cormorant Garamond',serif;font-size:28px;color:#f0d892;opacity:0;transform:translateY(12px);animation:sobe .6s .5s ease forwards}
+.ab small{display:block;font-size:11px;letter-spacing:4px;text-transform:uppercase;color:#bdb29c;margin-top:4px;opacity:0;animation:sobe .6s .7s ease forwards}
+@keyframes pop{to{transform:none;opacity:1}}@keyframes sobe{to{opacity:1;transform:none}}
+/* topo */
+.topo{position:relative;padding:22px 0 8px;overflow:hidden}
+.topo::before{content:'';position:absolute;inset:-40% -20% auto;height:420px;background:radial-gradient(50% 50% at 50% 50%,rgba(212,176,98,.22),transparent 70%);pointer-events:none}
+.cartao{position:relative;border-radius:24px;aspect-ratio:1.62/1;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.08);background:#0b0906;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.7,.2,1);color:#fff;isolation:isolate}
+.cartao .pd{position:absolute;inset:-10%;background:#111 center/cover;z-index:-2;animation:deriva 24s ease-in-out infinite alternate}
+@keyframes deriva{from{transform:scale(1.05) translate3d(-2%,1%,0)}to{transform:scale(1.18) translate3d(2%,-2%,0)}}
+.cartao::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(135deg,rgba(8,6,3,.25),rgba(8,6,3,.85) 70%)}
+.cartao::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,235,180,.28) 46%,rgba(255,255,255,.06) 52%,transparent 62%);background-size:300% 100%;background-position:var(--lx,130%) 0;animation:luz 6s ease-in-out infinite}
+@keyframes luz{0%,15%{background-position:130% 0}70%,100%{background-position:-70% 0}}
+.cartao .ct{position:absolute;inset:0;padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between}
+.cartao .lg{display:flex;align-items:center;gap:12px}
+.cartao .lg img{width:54px;height:54px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #d4b062}
+.cartao .lg b{font-family:'Cormorant Garamond',serif;font-size:24px;line-height:1;color:#f0d892}
+.cartao .lg small{display:block;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,.72);margin-top:4px}
+.cartao .lin{font-family:'Cormorant Garamond',serif;font-size:clamp(22px,6.4vw,30px);line-height:1.05;font-weight:700}
+.cartao .lin i{color:#f0d892}
+.cartao .nfc{position:absolute;right:18px;top:18px;width:30px;height:30px;opacity:.8}
+.st{display:inline-flex;align-items:center;gap:9px;margin:16px 0 0;font-weight:600;font-size:14px;padding:9px 14px;border-radius:30px;background:var(--s);border:1px solid var(--l)}
+.st i{width:9px;height:9px;border-radius:50%;background:var(--ok);animation:pulso 2s infinite}
+.st.fe i{background:var(--no);animation:none}
+@keyframes pulso{0%{box-shadow:0 0 0 0 rgba(71,193,122,.6)}70%{box-shadow:0 0 0 9px rgba(71,193,122,0)}100%{box-shadow:0 0 0 0 rgba(71,193,122,0)}}
+/* ações */
+.zapg{display:flex;align-items:center;justify-content:center;gap:10px;min-height:60px;margin-top:16px;border-radius:30px;background:#25d366;color:#06260f;font-weight:800;font-size:17px;box-shadow:0 14px 34px rgba(37,211,102,.28);position:relative;overflow:hidden}
+.zapg::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);transform:translateX(-130%);animation:br 4.5s ease-in-out infinite}
+@keyframes br{0%,70%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+.zapg svg{width:24px;height:24px}
+.grade{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.ac{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:92px;padding:12px 6px;border-radius:20px;background:var(--s);border:1px solid var(--l);font-weight:700;font-size:13px;text-align:center;cursor:pointer;opacity:0;transform:translateY(16px) scale(.96);transition:opacity .5s,transform .5s cubic-bezier(.2,.7,.2,1),border-color .2s}
+.ac.in{opacity:1;transform:none}
+.ac:active{transform:scale(.95)}
+.ac .ic{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;background:var(--s2);color:var(--gt)}
+.ac .ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ac.ig .ic{background:radial-gradient(circle at 30% 110%,#fdf497 0%,#fd5949 45%,#d6249f 60%,#285aeb 90%);color:#fff}
+.ac.pix .ic{background:#32bcad;color:#fff}.ac.wifi .ic{background:#3d7bd9;color:#fff}
+.ac.mapa .ic{background:#ea4335;color:#fff}
+/* seções */
+.sec{padding:34px 0 6px}
+.olho{font-size:11.5px;letter-spacing:3px;text-transform:uppercase;color:var(--gt);font-weight:700}
+.h2{font-family:'Cormorant Garamond',serif;font-size:34px;line-height:1.02;margin:6px 0 6px;font-weight:700}
+.h2 i{color:var(--gt)}
+.ld{color:var(--m);font-size:15px;line-height:1.5;margin:0 0 16px}
+.site{display:block;position:relative;border-radius:22px;overflow:hidden;min-height:170px;padding:20px;color:#fff;isolation:isolate;box-shadow:var(--sh)}
+.site .f{position:absolute;inset:0;z-index:-2;display:grid;grid-template-columns:repeat(4,1fr)}
+.site .f div{background:#222 center/cover;animation:deriva 20s ease-in-out infinite alternate}
+.site::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(8,6,3,.92),rgba(8,6,3,.45))}
+.site b{display:block;font-family:'Cormorant Garamond',serif;font-size:28px;line-height:1.05;max-width:230px}
+.site p{margin:8px 0 14px;color:rgba(255,255,255,.8);font-size:14px;max-width:240px}
+.site span{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 20px;border-radius:30px;background:linear-gradient(135deg,#f3dc95,#d4b062 55%,#b38a33);color:#1a1200;font-weight:800}
+.trilho{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -18px;padding:4px 18px 8px}
+.trilho::-webkit-scrollbar{display:none}
+.pd2{flex:0 0 46%;max-width:200px;scroll-snap-align:start;border-radius:18px;overflow:hidden;background:var(--s);border:1px solid var(--l)}
+.pd2 div{aspect-ratio:1/1;background:#222 center/cover}
+.pd2 b{display:block;padding:10px 12px 0;font-size:14.5px}
+.pd2 small{display:block;padding:2px 12px 12px;color:var(--gt);font-weight:700;font-size:13px}
+.ob{flex:0 0 62%;max-width:260px;scroll-snap-align:start;border-radius:18px;overflow:hidden;position:relative;aspect-ratio:3/4;background:#111}
+.ob .bg{position:absolute;inset:-30px;background:center/cover;filter:blur(20px) brightness(.5)}
+.ob .fg{position:absolute;inset:0;background:center/contain no-repeat}
+.ob::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(0,0,0,.85))}
+.ob p{position:absolute;left:12px;right:12px;bottom:10px;margin:0;z-index:2;color:#fff;font-size:13px;font-weight:600;line-height:1.3}
+.ob p em{display:inline-block;font-style:normal;font-size:11px;font-weight:800;color:#1a1200;background:#e6cc7e;border-radius:20px;padding:2px 8px;margin-bottom:5px}
+.ob .v{position:absolute;right:10px;top:10px;z-index:2;font-size:11.5px;font-weight:700;color:#fff;background:rgba(0,0,0,.55);border-radius:20px;padding:3px 9px}
+.prq{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.prq div{background:var(--s);border:1px solid var(--l);border-radius:18px;padding:16px 14px}
+.prq b{display:block;font-family:'Cormorant Garamond',serif;font-size:30px;color:var(--gt);line-height:1}
+.prq span{display:block;font-size:13px;color:var(--m);margin-top:5px;line-height:1.35}
+.hr{background:var(--s);border:1px solid var(--l);border-radius:20px;padding:6px 16px}
+.hr div{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px dashed var(--l);font-size:14.5px;color:var(--m)}
+.hr div:last-child{border:0}.hr div.hj{color:var(--i);font-weight:700}
+.mp{margin-top:12px;border-radius:20px;overflow:hidden;border:1px solid var(--l);height:220px;background:var(--s)}
+.mp iframe{width:100%;height:100%;border:0}
+.end{display:flex;gap:10px;margin-top:12px}
+.end a{flex:1;display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:16px;font-weight:700;background:var(--s);border:1.5px solid var(--l2)}
+.end a.p{background:linear-gradient(135deg,#f3dc95,#d4b062 55%,#b38a33);color:#1a1200;border:0}
+.vers{text-align:center;padding:34px 10px 10px;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:20px;color:var(--m);line-height:1.35}
+.vers small{display:block;font-family:Outfit,sans-serif;font-style:normal;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--gt);margin-top:8px}
+footer{text-align:center;color:var(--m2);font-size:12.5px;line-height:1.7;padding:20px 0 calc(40px + env(safe-area-inset-bottom))}
+.rv{opacity:0;transform:translateY(24px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}.rv.in{opacity:1;transform:none}
+/* folha (Pix, Wi-Fi) */
+.fu{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}
+.fu.on{opacity:1;visibility:visible}
+.fo{position:fixed;left:0;right:0;bottom:0;z-index:61;max-height:92vh;overflow:auto;background:var(--b);border-radius:26px 26px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.8,.2,1);max-width:560px;margin:0 auto;border:1px solid var(--l)}
+.fo.on{transform:none}
+.fo .pg{width:42px;height:5px;border-radius:5px;background:var(--l2);margin:0 auto 14px}
+.fo h3{font-family:'Cormorant Garamond',serif;font-size:30px;margin:0 0 4px}
+.fo .x{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:50%;border:0;background:var(--s2);font-size:20px;cursor:pointer}
+.qr{display:block;width:210px;height:210px;margin:16px auto 8px;background:#fff;border-radius:18px;padding:12px}
+.qr svg,.qr img{width:100%;height:100%;display:block}
+.qtx{text-align:center;font-size:12.5px;color:var(--m2);margin:0 0 14px}
+.lin2{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:16px;background:var(--s);border:1px solid var(--l);margin-bottom:10px}
+.lin2 span{font-size:12px;color:var(--m2);display:block}.lin2 b{font-size:16px;word-break:break-all}
+.cp{flex:0 0 auto;min-height:44px;padding:0 16px;border-radius:22px;border:0;background:linear-gradient(135deg,#f3dc95,#d4b062 55%,#b38a33);color:#1a1200;font-weight:800;cursor:pointer}
+.big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;border-radius:28px;border:0;font-weight:800;font-size:16px;cursor:pointer;margin-top:6px}
+.big.o{background:linear-gradient(135deg,#f3dc95,#d4b062 55%,#b38a33);color:#1a1200}.big.z{background:#25d366;color:#06260f}.big.l{background:var(--s);border:1.5px solid var(--l2);color:var(--i)}
+.passos{margin:4px 0 12px;padding:0;list-style:none;counter-reset:n}
+.passos li{counter-increment:n;position:relative;padding:6px 0 6px 34px;font-size:14.5px;color:var(--m);line-height:1.4}
+.passos li::before{content:counter(n);position:absolute;left:0;top:5px;width:24px;height:24px;border-radius:50%;background:var(--s2);color:var(--gt);font-weight:800;font-size:12px;display:grid;place-items:center}
+.toast{position:fixed;left:50%;bottom:28px;z-index:80;opacity:0;visibility:hidden;transform:translate(-50%,140%);background:#1f8a4c;color:#fff;font-weight:700;padding:13px 20px;border-radius:30px;box-shadow:0 12px 30px rgba(0,0,0,.35);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}
+@media(prefers-reduced-motion:reduce){.ab .on,.cartao .pd,.cartao::after,.zapg::after,.st i,.site .f div{animation:none}.ac,.rv{opacity:1;transform:none;transition:none}.fo,.fu,.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="ab" id="ab" hidden aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><div class="c"><img src="/portfolio/img/logo/1" alt=""><b>HR Mármores e Granitos</b><small>Pedra natural sob medida</small></div></div>
+
+<header class="topo"><div class="w">
+  <div class="cartao" id="cartao">
+    <div class="pd" id="cPd"></div>
+    <svg class="nfc" viewBox="0 0 24 24" fill="none" stroke="#f0d892" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 7c2 3 2 7 0 10M12 5c3 4 3 10 0 14M16 3c4 5 4 13 0 18"/></svg>
+    <div class="ct">
+      <div class="lg"><img src="/portfolio/img/logo/1" alt=""><div><b>HR Mármores<br>e Granitos</b><small>Pilão Arcado · BA</small></div></div>
+      <div class="lin">Pedra natural,<br>feita <i>sob medida</i></div>
+    </div>
+  </div>
+  <div class="st" id="st" hidden><i></i><span></span></div>
+  <a class="zapg" id="zap" href="https://wa.me/557481378409?text=Ol%C3%A1!%20Vim%20pelo%20cart%C3%A3o%20da%20HR%20e%20quero%20um%20or%C3%A7amento." target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.1.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>Pedir orçamento no WhatsApp</a>
+  <div class="grade" id="grade">
+    <a class="ac" href="tel:+5574991484460"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span>Ligar</a>
+    <a class="ac ig" href="https://instagram.com/hrmarmoregranito" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6" fill="currentColor"/></svg></span>Instagram</a>
+    <a class="ac mapa" id="aMapa" href="#" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span>Como chegar</a>
+    <button class="ac pix" id="aPix"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l3.5 3.5L12 10 8.5 6.5zM12 14l3.5 3.5L12 21l-3.5-3.5zM3 12l3.5-3.5L10 12l-3.5 3.5zM14 12l3.5-3.5L21 12l-3.5 3.5z"/></svg></span>Pix</button>
+    <button class="ac wifi" id="aWifi"><span class="ic"><svg viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg></span>Wi-Fi</button>
+    <a class="ac" href="/projeto?de=cartao"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 3.5h12l3.5 5L12 20.5 2.5 8.5z"/><path d="M2.5 8.5h19"/></svg></span>Ver pedras</a>
+    <button class="ac" id="aSalvar"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0M19 3v6M16 6h6"/></svg></span>Salvar contato</button>
+    <button class="ac" id="aComp"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg></span>Compartilhar</button>
+    <a class="ac" href="mailto:hrmarmoresgranitos@gmail.com?subject=Or%C3%A7amento%20HR"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg></span>E-mail</a>
+  </div>
+</div></header>
+
+<main class="w">
+  <section class="sec rv">
+    <a class="site" href="/projeto?de=cartao"><div class="f" id="sF"></div><b>Monte o seu projeto no site</b><p>Escolha a pedra, veja como fica e receba o orçamento pelo WhatsApp.</p><span>Abrir o site →</span></a>
+  </section>
+
+  <section class="sec rv" id="sPedras" hidden>
+    <div class="olho">Catálogo</div><h2 class="h2">Pedras em <i>destaque</i></h2><p class="ld" id="pLd">As mais escolhidas. Preço do m² da pedra.</p>
+    <div class="trilho" id="pedras"></div>
+  </section>
+
+  <section class="sec rv" id="sObras" hidden>
+    <div class="olho">Obras reais</div><h2 class="h2">Feito pela <i>HR</i></h2><p class="ld">Toque para ver o vídeo no Instagram.</p>
+    <div class="trilho" id="obras"></div>
+  </section>
+
+  <section class="sec rv">
+    <div class="olho">Por que a HR</div><h2 class="h2">Cuidado do começo <i>ao fim</i></h2>
+    <div class="prq"><div><b>1 ano</b><span>de garantia no serviço instalado pela nossa equipe</span></div><div><b id="nPm">10×</b><span>sem juros no cartão de crédito</span></div><div><b>✓</b><span>Visita técnica para medir antes de cortar</span></div><div><b id="nPd">30</b><span>pedras no catálogo, com preço do m²</span></div></div>
+  </section>
+
+  <section class="sec rv">
+    <div class="olho">Loja</div><h2 class="h2">Horário e <i>endereço</i></h2><p class="ld" id="eTx">Av. Dep. Rodolfo Queiroz, 653 — Centro · Pilão Arcado — BA</p>
+    <div class="hr" id="hr"></div>
+    <div class="mp" id="mp"></div>
+    <div class="end"><a class="p" id="eMapa" href="#" target="_blank" rel="noopener">Como chegar</a><a href="tel:+5574991484460">Ligar</a></div>
+  </section>
+
+  <p class="vers rv">“Tudo o que fizerem, façam de todo o coração, como para o Senhor.”<small>Colossenses 3:23</small></p>
+</main>
+<footer class="w">HR Mármores e Granitos<br>CNPJ 64.639.182/0001-28<br>(74) 99148-4460 · hrmarmoresgranitos@gmail.com</footer>
+
+<div class="fu" id="fu"></div>
+<div class="fo" id="fo" role="dialog" aria-modal="true" aria-labelledby="foT"><div class="pg"></div><button class="x" id="foX" aria-label="Fechar">✕</button><div id="foC"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var WIFI={nome:'HR mármores e granitos',senha:'marmores'};
+  var PIX={chave:'64639182000128',ver:'64.639.182/0001-28',nome:'HR MARMORES E GRANITOS',cidade:'PILAO ARCADO'};
+  var ZAP='557481378409';
+  var calmo=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function brl(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
+  // abertura: ondas de NFC, uma vez por visita, toque pula
+  (function(){var a=$('ab'),ja=false;try{ja=sessionStorage.getItem('hrc_ab')==='1';sessionStorage.setItem('hrc_ab','1')}catch(e){}
+    function sai(){a.classList.add('sai');setTimeout(function(){a.hidden=true},450);entra();}
+    if(ja||calmo){a.hidden=true;entra();return;}a.hidden=false;a.onclick=sai;setTimeout(sai,1500);})();
+  function entra(){Array.prototype.forEach.call(document.querySelectorAll('.ac'),function(b,i){setTimeout(function(){b.classList.add('in')},calmo?0:80+i*55)});}
+  // revelar ao rolar
+  var io='IntersectionObserver' in window&&!calmo?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12}):null;
+  Array.prototype.forEach.call(document.querySelectorAll('.rv'),function(el){if(io)io.observe(el);else el.classList.add('in')});
+  // cartão inclina com o dedo e com o celular
+  (function(){if(calmo)return;var c=$('cartao');function mv(x,y){c.style.transform='perspective(900px) rotateX('+(-y*10)+'deg) rotateY('+(x*12)+'deg)';c.style.setProperty('--lx',(50-x*120)+'%');}
+    c.addEventListener('pointermove',function(e){var r=c.getBoundingClientRect();mv((e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5)});
+    c.addEventListener('pointerleave',function(){c.style.transform='';});
+    window.addEventListener('deviceorientation',function(e){if(e.gamma==null)return;mv(Math.max(-.5,Math.min(.5,e.gamma/40)),Math.max(-.5,Math.min(.5,(e.beta-45)/50)))},{passive:true});})();
+  // aviso
+  var tT;function toast(t){var el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(tT);tT=setTimeout(function(){el.classList.remove('on')},2200);}
+  function copiar(t,msg){function ok(){toast(msg||'Copiado ✓')}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,function(){velho()});else velho();
+    function velho(){var ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){prompt('Copie:',t)}document.body.removeChild(ta);}}
+  // folha
+  var volta=null;function abrir(h){volta=document.activeElement;$('foC').innerHTML=h;$('fu').classList.add('on');$('fo').classList.add('on');document.body.style.overflow='hidden';setTimeout(function(){$('foX').focus()},50);}
+  function fechar(){$('fu').classList.remove('on');$('fo').classList.remove('on');document.body.style.overflow='';if(volta&&volta.focus)volta.focus();}
+  $('fu').onclick=fechar;$('foX').onclick=fechar;document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar()});
+  function qr(txt){try{var q=qrcode(0,'M');q.addData(unescape(encodeURIComponent(txt)));q.make();return q.createSvgTag({cellSize:4,margin:0,scalable:true});}catch(e){return '<div style="color:#333;font-size:13px;text-align:center;padding-top:80px">QR indisponível</div>'}}
+  // Pix "copia e cola" sem valor (o cliente digita o valor no banco)
+  function crc16(s){var c=0xFFFF;for(var i=0;i<s.length;i++){c^=s.charCodeAt(i)<<8;for(var j=0;j<8;j++)c=c&0x8000?(c<<1)^0x1021:c<<1;c&=0xFFFF;}return ('0000'+c.toString(16).toUpperCase()).slice(-4);}
+  function f(id,v){return id+('0'+v.length).slice(-2)+v}
+  function brcode(){var mai=f('00','br.gov.bcb.pix')+f('01',PIX.chave);var s=f('00','01')+f('26',mai)+f('52','0000')+f('53','986')+f('58','BR')+f('59',PIX.nome)+f('60',PIX.cidade)+f('62',f('05','***'))+'6304';return s+crc16(s);}
+  $('aPix').onclick=function(){var cod=brcode();
+    abrir('<h3 id="foT">Pagar com Pix</h3><p style="color:var(--m);margin:0 0 6px">Favorecido: <b style="color:var(--i)">HR Mármores e Granitos</b></p>'
+      +'<div class="lin2"><div><span>Chave Pix (CNPJ)</span><b>'+PIX.ver+'</b></div><button class="cp" id="cpK">Copiar</button></div>'
+      +'<button class="big o" id="cpC">Copiar Pix copia e cola</button>'
+      +'<div class="qr" aria-label="QR Code do Pix">'+qr(cod)+'</div><p class="qtx">No banco, escolha "Pix copia e cola" ou leia o QR e digite o valor combinado.</p>'
+      +'<ol class="passos"><li>Confira se o favorecido é HR Mármores e Granitos.</li><li>Digite o valor que combinamos com você.</li><li>Mande o comprovante no WhatsApp para darmos baixa.</li></ol>'
+      +'<a class="big z" target="_blank" rel="noopener" href="https://wa.me/'+ZAP+'?text='+encodeURIComponent('Olá! Fiz um Pix para a HR, segue o comprovante.')+'">Enviar comprovante no WhatsApp</a>');
+    $('cpK').onclick=function(){copiar(PIX.chave,'Chave Pix copiada ✓')};$('cpC').onclick=function(){copiar(cod,'Pix copia e cola copiado ✓')};};
+  $('aWifi').onclick=function(){var and=/android/i.test(navigator.userAgent),wf='WIFI:T:WPA;S:'+WIFI.nome.replace(/([\\\\;,:"])/g,'\\\\$1')+';P:'+WIFI.senha.replace(/([\\\\;,:"])/g,'\\\\$1')+';;';
+    abrir('<h3 id="foT">Wi-Fi da loja</h3><p style="color:var(--m);margin:0 0 12px">Conecte em 2 toques.</p>'
+      +'<div class="lin2"><div><span>Rede</span><b>'+esc(WIFI.nome)+'</b></div></div>'
+      +'<div class="lin2"><div><span>Senha</span><b>'+esc(WIFI.senha)+'</b></div><button class="cp" id="cpW">Copiar</button></div>'
+      +'<ol class="passos"><li>Toque em <b>Copiar</b> a senha.</li><li>Abra o Wi-Fi do celular e escolha <b>'+esc(WIFI.nome)+'</b>.</li><li>Cole a senha e pronto.</li></ol>'
+      +(and?'<a class="big o" href="intent:#Intent;action=android.settings.WIFI_SETTINGS;end">Abrir o Wi-Fi do celular</a>':'')
+      +'<div class="qr" aria-label="QR Code do Wi-Fi">'+qr(wf)+'</div><p class="qtx">Outro celular? Aponte a câmera para este QR e toque em Conectar.</p>');
+    $('cpW').onclick=function(){copiar(WIFI.senha,'Senha copiada ✓')};};
+  $('aSalvar').onclick=function(){var v=['BEGIN:VCARD','VERSION:3.0','N:;HR Mármores e Granitos;;;','FN:HR Mármores e Granitos','ORG:HR Mármores e Granitos','TEL;TYPE=CELL,VOICE:+5574991484460','TEL;TYPE=CELL:+'+ZAP,'EMAIL:hrmarmoresgranitos@gmail.com','URL:https://hrmarmoresegranitos.com.br','ADR;TYPE=WORK:;;'+(window.__end||'Av. Dep. Rodolfo Queiroz, 653 — Centro')+';Pilão Arcado;BA;;Brasil','NOTE:Mármores e granitos sob medida. Instagram @hrmarmoregranito','END:VCARD'].join('\\r\\n');
+    var b=new Blob([v],{type:'text/vcard;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='HR Marmores e Granitos.vcf';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove()},1500);toast('Contato pronto para salvar ✓');};
+  $('aComp').onclick=function(){var d={title:'HR Mármores e Granitos',text:'Mármores e granitos sob medida em Pilão Arcado',url:location.origin+'/cartao'};if(navigator.share)navigator.share(d).catch(function(){});else copiar(d.url,'Link copiado ✓');};
+  // horário ao vivo
+  var DIAS=['dom','seg','ter','qua','qui','sex','sab'],NOMES=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+  function sem(s){return String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase()}
+  function horarios(txt){var w=[null,null,null,null,null,null,null];sem(txt).split('|').forEach(function(g){var m=g.match(/([a-z]{3})\\s*(?:[-–a]\\s*([a-z]{3}))?[^0-9]*?(\\d{1,2})(?:[h:](\\d{2}))?\\s*h?\\s*(?:as|a|-|–)\\s*(\\d{1,2})(?:[h:](\\d{2}))?/);if(!m)return;var d1=DIAS.indexOf(m[1]),d2=m[2]?DIAS.indexOf(m[2]):d1;if(d1<0||d2<0)return;var a=(+m[3])*60+(+(m[4]||0)),b=(+m[5])*60+(+(m[6]||0));for(var d=d1;;d=(d+1)%7){w[d]=[a,b];if(d===d2)break;}});return w.some(Boolean)?w:null;}
+  function agora(){try{var o={};new Intl.DateTimeFormat('en-US',{timeZone:'America/Bahia',weekday:'short',hour:'numeric',minute:'numeric',hour12:false}).formatToParts(new Date()).forEach(function(x){o[x.type]=x.value});return {d:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(o.weekday),m:(+o.hour%24)*60+(+o.minute)}}catch(e){var n=new Date();return {d:n.getDay(),m:n.getHours()*60+n.getMinutes()}}}
+  function hh(m){var h=Math.floor(m/60),x=m%60;return h+'h'+(x?('0'+x).slice(-2):'')}
+  function status(w){if(!w)return null;var a=agora(),h=w[a.d];if(h&&a.m>=h[0]&&a.m<h[1]){var f2=h[1]-a.m;return {ab:1,tx:f2<=60?'Aberto agora · fecha em '+f2+' min':'Aberto agora · até '+hh(h[1])}}
+    if(h&&a.m<h[0])return {ab:0,tx:'Fechado agora · abre hoje às '+hh(h[0])};for(var i=1;i<=7;i++){var d=(a.d+i)%7;if(w[d])return {ab:0,tx:'Fechado agora · abre '+(i===1?'amanhã':NOMES[d].toLowerCase())+' às '+hh(w[d][0])}}return null;}
+  function loja(e){var end=[e.end,e.cidade].filter(Boolean).join(' · ');window.__end=e.end;$('eTx').textContent=end;var q=encodeURIComponent([e.end,e.cidade].filter(Boolean).join(', '));var u='https://www.google.com/maps/search/?api=1&query='+q;$('aMapa').href=u;$('eMapa').href=u;
+    $('mp').innerHTML='<iframe loading="lazy" title="Mapa da loja" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q='+q+'&z=16&output=embed"></iframe>';
+    var w=horarios(e.horario),s=status(w),a=agora();if(s){$('st').hidden=false;$('st').classList.toggle('fe',!s.ab);$('st').querySelector('span').textContent=s.tx;}
+    $('hr').innerHTML=w?[1,2,3,4,5,6,0].map(function(d){var h=w[d];return '<div class="'+(d===a.d?'hj':'')+'"><span>'+NOMES[d]+(d===a.d?' (hoje)':'')+'</span><span>'+(h?hh(h[0])+' às '+hh(h[1]):'Fechado')+'</span></div>'}).join(''):'<div><span>'+esc(e.horario||'')+'</span></div>';}
+  loja({end:'Av. Dep. Rodolfo Queiroz, 653 — Centro',cidade:'Pilão Arcado — BA',horario:'Seg–Sex: 7h às 17h | Sáb: 7h às 11h'});
+  // dados do catálogo (pedras, obras, loja)
+  fetch('/portfolio/catalogo').then(function(r){return r.json()}).then(function(D){
+    if(D.whatsapp&&D.whatsapp!==ZAP){ZAP=D.whatsapp;$('zap').href='https://wa.me/'+ZAP+'?text='+encodeURIComponent('Olá! Vim pelo cartão da HR e quero um orçamento.');}
+    if(D.emp&&D.emp.end)loja(D.emp);
+    var img=function(g,id){return '/portfolio/img/'+g+'/'+encodeURIComponent(id)};
+    var ps=(D.pedras||[]).filter(function(p){return p.foto}),top=ps.filter(function(p){return p.top}).concat(ps.filter(function(p){return !p.top}));
+    if(top[0])$('cPd').style.backgroundImage='url('+img('pedra',top[0].id)+')';
+    $('sF').innerHTML=top.slice(0,4).map(function(p){return '<div style="background-image:url('+img('pedra',p.id)+')"></div>'}).join('');
+    $('nPd').textContent=ps.length;if(D.parcMax)$('nPm').textContent=D.parcMax+'×';
+    if(top.length){$('sPedras').hidden=false;$('pedras').innerHTML=top.slice(0,10).map(function(p){return '<a class="pd2" href="/projeto?de=cartao"><div style="background-image:url('+img('pedra',p.id)+')"></div><b>'+esc(p.nm)+'</b><small>'+(D.preco&&p.pr?brl(p.pr)+'/m²':esc(p.cat||''))+'</small></a>'}).join('');}
+    var gr={},ok=[];(D.obras||[]).forEach(function(o){var p=o.pedra&&ps.filter(function(x){return x.id===o.pedra})[0];if(!p)return;if(!gr[o.obra]){gr[o.obra]={o:o,p:p,n:0};ok.push(gr[o.obra]);}gr[o.obra].n++;});
+    if(ok.length){$('sObras').hidden=false;$('obras').innerHTML=ok.slice(0,10).map(function(x){var u=img('obra',x.o.id),t=String(x.o.t||'').replace(/[!…]+$/,'');var tag=x.o.ig?'a':'div';return '<'+tag+' class="ob"'+(x.o.ig?' href="'+esc(x.o.ig)+'" target="_blank" rel="noopener"':'')+'><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(x.o.v?'<span class="v">▶ vídeo</span>':'')+'<p><em>'+esc(x.p.nm)+'</em><br>'+esc(t)+'</p></'+tag+'>'}).join('');}
+  }).catch(function(){});
+})();
+</script>
+</body>
+</html>
+`;
 const HOME_HTML = `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -43433,6 +43741,7 @@ export default {
     if (url.pathname === '/loja/pedido' && req.method === 'POST') return lojaPedido(req, env, ctx, url); // v432: compra pela loja
     if (/^\/loja\/pedido\/lk-[\w-]+\/status$/.test(url.pathname)) return lojaPedidoStatus(env, url);
     if (/^\/(loja|cubas|acessorios)(\/|$)/.test(url.pathname) && req.method === 'GET') { if (!url.pathname.startsWith('/loja')) return Response.redirect(url.origin + (url.pathname.startsWith('/cubas') ? '/loja' : '/loja/acessorios'), 302); return rotaLoja(env, url); } // v431
+    if ((url.pathname === '/cartao' || url.pathname === '/cartao/') && req.method === 'GET') return new Response(CARTAO_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v614
     if (url.pathname === '/portfolio' || url.pathname.startsWith('/portfolio/')) return rotaPortfolio(req, env, ctx, url);
     if (url.pathname === '/obras' || url.pathname === '/obras/' || url.pathname === '/obras/dados') return rotaAlbumObras(req, comKV(env), ctx, url); // v89: álbum de serviços feitos
     if (url.pathname.startsWith('/relatorio/')) { const r = await rotaRelatorio(req, comKV(env), url); if (r) return r; } // v91
