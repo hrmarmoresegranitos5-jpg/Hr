@@ -40580,7 +40580,7 @@ footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
     <div class="hx-sim hx-rv">
       <div><label>Pedra</label><div class="hx-simp" id="hxSimP" role="group" aria-label="Pedra"></div></div>
       <div><label for="hxComp">Comprimento <span class="vl" id="hxCompV">2,00 m</span></label><input type="range" id="hxComp" min="0.5" max="6" step="0.05" value="2"></div>
-      <div><label>Profundidade</label><div class="hx-seg" id="hxProf"><button data-v="0.5">50 cm</button><button data-v="0.6" class="on">60 cm</button><button data-v="0.7">70 cm</button><button data-v="0.9">90 cm</button></div></div>
+      <div><label>O que vai fazer?</label><div class="hx-seg" id="hxAmbS"><button data-v="coz" class="on">Cozinha ou pia</button><button data-v="lav">Lavatório</button></div></div><div><label>Profundidade</label><div class="hx-seg" id="hxProf"><button data-v="0.5">50 cm</button><button data-v="0.6" class="on">60 cm</button><button data-v="0.7">70 cm</button><button data-v="0.9">90 cm</button></div></div>
       <div><label>Junto com</label><div class="hx-seg" id="hxFront"><button data-v="0">Só o tampo</button><button data-v="0.1" class="on">+ frontão 10 cm</button></div></div>
       <div class="cl2">
         <div class="hx-tampo" aria-hidden="true"><div id="hxTampo"></div><span id="hxTampoTx"></span></div>
@@ -41222,7 +41222,7 @@ footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
   // números do topo contam até o valor
   function contar(){if(PC.calmo)return;Array.prototype.forEach.call(document.querySelectorAll('#numeros b'),function(el){var m=el.textContent.match(/^(\\d+)(.*)$/);if(!m)return;var fim=+m[1],suf=m[2],t0=performance.now();(function f(t){var k=pcLim((t-t0)/1200);el.textContent=Math.round(fim*(1-Math.pow(1-k,3)))+suf;if(k<1)requestAnimationFrame(f);})(t0);});}
   // ═══ v613: capa nova da HR (hx) ═══
-  var HX={calmo:!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),heroI:0,heroT:0,heroPausa:0,filtro:'',ord:'top',todas:false,sim:{p:null,c:2,pf:.6,fr:.1},q:{amb:'',mov:'',pri:''},io:null,nav:[],ultY:0};
+  var HX={calmo:!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),heroI:0,heroT:0,heroPausa:0,filtro:'',ord:'top',todas:false,sim:{p:null,c:2,pf:.6,fr:.1,amb:'coz'},q:{amb:'',mov:'',pri:''},io:null,nav:[],ultY:0};
   document.body.classList.add('hxc');
   // abertura (princípio 55): ≤1,6 s, tocar pula, uma vez por sessão
   (function(){var a=$('hxAbre');var ja=false;try{ja=sessionStorage.getItem('hx_ab')==='1';sessionStorage.setItem('hx_ab','1');}catch(e){}
@@ -41325,12 +41325,19 @@ footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
     $('hxCompV').textContent=hxNum(s.c,2)+' m';
     var t=$('hxTampo');t.style.width=(18+78*(s.c/6))+'%';t.style.height=(34+30*(s.pf/.9))+'px';t.style.backgroundImage='url('+img('pedra',p.id)+')';
     $('hxTampoTx').textContent=hxNum(s.c,2)+' m × '+Math.round(s.pf*100)+' cm';
-    $('hxTot').innerHTML='<div class="l"><span>Área de pedra</span><b>'+hxNum(m2,2)+' m²</b></div><div class="l"><span>'+esc(p.nm)+'</span><b>'+brl(p.pr)+'/m²</b></div>'
+    var fx=D.faixa&&D.faixa[s.amb||'coz'],arr=function(v){return Math.round(v/50)*50},rs0=function(v){return 'R$ '+Math.round(v).toLocaleString('pt-BR')};
+    var cab='<div class="l"><span>Área de pedra</span><b>'+hxNum(m2,2)+' m²</b></div><div class="l"><span>'+esc(p.nm)+'</span><b>'+brl(p.pr)+'/m²</b></div>';
+    if(fx){var a=arr(tot*fx.min),b=arr(tot*fx.max);
+      $('hxTot').innerHTML=cab+'<div class="l"><span>Só a pedra</span><b>'+brl(tot)+'</b></div>'
+        +'<div style="margin-top:10px;font-size:13px;color:var(--hm);font-weight:700">Projeto completo, instalado</div><div class="g" style="font-size:clamp(28px,8vw,42px);white-space:nowrap">'+rs0(a)+' <small style="font-size:.55em;color:var(--hm)">a</small> '+rs0(b)+'</div>'
+        +(pm>1?'<div><span class="pz">ou até '+pm+'× sem juros no cartão</span></div>':'')
+        +'<p class="hx-obs">Com sainha, frontão, cuba, rebaixo, recortes e instalação. A faixa vem de '+fx.n+' '+(s.amb==='lav'?'lavatórios':'cozinhas')+' que orçamos nos últimos meses. O valor exato depende do que você escolher e sai no orçamento, sem compromisso. A medida é conferida na visita técnica.</p>';
+    }else $('hxTot').innerHTML=cab
       +'<div style="margin-top:6px;font-size:13px;color:var(--hm)">Só a pedra</div><div class="g">'+brl(tot)+'</div>'
       +(pm>1?'<div><span class="pz">ou '+pm+'× de '+brl(tot/pm)+' sem juros</span></div>':'')
-      +'<p class="hx-obs">Estimativa só da pedra pelo preço do m². Borda, recortes, cuba e instalação entram no orçamento completo, sem compromisso. A medida final é conferida na visita técnica.</p>';}
+      +'<p class="hx-obs">Este valor é só da pedra. Sainha, frontão, cuba, rebaixo, recorte do cooktop e instalação entram à parte, no orçamento completo, sem compromisso.</p>';}
   $('hxComp').oninput=function(){HX.sim.c=+this.value;hxSim();};
-  [['hxProf','pf'],['hxFront','fr']].forEach(function(x){$(x[0]).onclick=function(e){var b=e.target.closest('[data-v]');if(!b)return;HX.sim[x[1]]=+b.getAttribute('data-v');Array.prototype.forEach.call(this.children,function(y){y.classList.toggle('on',y===b)});hxSim();};});
+  [['hxProf','pf'],['hxFront','fr'],['hxAmbS','amb']].forEach(function(x){$(x[0]).onclick=function(e){var b=e.target.closest('[data-v]');if(!b)return;HX.sim[x[1]]=x[1]==='amb'?b.getAttribute('data-v'):+b.getAttribute('data-v');if(x[1]==='amb'){var pf=HX.sim.amb==='lav'?.5:.6,bp=$('hxProf').querySelector('[data-v="'+pf+'"]');if(bp){HX.sim.pf=pf;Array.prototype.forEach.call($('hxProf').children,function(y){y.classList.toggle('on',y===bp)});}if(HX.sim.amb==='lav'&&HX.sim.c>1.6){HX.sim.c=1.2;$('hxComp').value=1.2;}}Array.prototype.forEach.call(this.children,function(y){y.classList.toggle('on',y===b)});hxSim();};});
   $('hxSimPedir').onclick=function(){var p=HX.sim.p;if(!p)return;if(!S.amb)S.amb='cozinha';S.comp=hxNum(HX.sim.c,2);S.larg=String(Math.round(HX.sim.pf*100));salvar();detalhe('pedra',p);};
   // ── acabamentos com desenho que se traça ──
   var HX_SVG={s45:'<rect class="pd" x="20" y="20" width="160" height="16" rx="2"/><path class="tr" d="M20 20h160v16l-14 14H20z"/><path class="tr" d="M166 50V36"/>',
@@ -42725,6 +42732,25 @@ async function siteObras(env, pedras) {
     return { id: i.id, cat: i.cat || '', legenda: caso(leg).slice(0, 220), t: tit, pedra: pid, ig: i.ig || '', v: i.video ? 1 : 0, obra: i.obraId || ('s' + diaDe(i.em || 0) + '|' + normaliza(leg).slice(0, 40)), em: i.em || 0 }; // fotos antigas sem obra: mesmo dia + mesma legenda = mesma obra
   }).reverse();
 }
+// v618: quanto o projeto COMPLETO (sainha, frontão, cuba, rebaixo, recortes, instalação) costuma sair em relação só à pedra,
+//   tirado dos orçamentos REAIS do app (snapshot): valor à vista ÷ (m² × preço do m² da pedra). Só números juntos, nada de cliente.
+async function siteFaixaCompleta(env, pedras) {
+  const snap = JSON.parse((await env.HR_KV.get('cfg:snapshot')) || 'null');
+  const orc = (snap && snap.dados && snap.dados.orcamentos) || [];
+  const prDe = {}; for (const p of pedras) if (p && p.nm && p.pr > 0) prDe[normaliza(p.nm)] = p.pr;
+  const grupos = { coz: [], lav: [] };
+  for (const o of orc) {
+    const t = normaliza(o.projeto || ''), m2 = Number(o.m2) || 0, v = Number(o.valor) || 0;
+    const g = /lavat|banheiro|lavabo/.test(t) ? 'lav' : /cozinha|pia|bancada|ilha|gourmet|balcao/.test(t) ? 'coz' : '';
+    if (!g || m2 < 0.3 || v <= 0) continue;
+    const pr = prDe[normaliza(o.material || '')]; if (!pr) continue;
+    const r = v / (m2 * pr); if (r >= 1.1 && r <= 6) grupos[g].push(r);
+  }
+  const q = (l, f) => { const i = (l.length - 1) * f, a = Math.floor(i), b = Math.ceil(i); return l[a] + (l[b] - l[a]) * (i - a); };
+  const out = {};
+  for (const [g, l] of Object.entries(grupos)) { if (l.length < 4) continue; l.sort((a, b) => a - b); out[g] = { n: l.length, min: Math.round(q(l, 0.25) * 100) / 100, max: Math.round(q(l, 0.75) * 100) / 100 }; }
+  return Object.keys(out).length ? out : null;
+}
 async function siteCatalogo(env, ctx, url) {
   const cab = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
   const cat = await siteLerCatalogo(env);
@@ -42760,6 +42786,7 @@ async function siteCatalogo(env, ctx, url) {
   try { corpo.taxas = await taxasCartao(env); corpo.parcMax = cartaoMaxParc(env); } catch (_) {} // v432: parcelas da loja
   try { corpo.obras = await siteObras(env, pedras); } catch (_) { corpo.obras = []; }
   try { corpo.detalhes = await siteDetalhes(env); } catch (_) { corpo.detalhes = []; } // v359
+  try { const fx = await siteFaixaCompleta(env, pedras); if (fx) corpo.faixa = fx; } catch (_) {} // v618
   const tok = url && String(url.searchParams.get('c') || '').replace(/[^a-z0-9]/gi, '');
   if (tok) { try { const x = JSON.parse((await env.HR_KV.get('site:tok:' + tok)) || 'null'); if (x) corpo.cliente = { nome: x.nome || '', tel: String(x.tel).replace(/^55/, '') }; } catch (_) {} }
   return new Response(JSON.stringify(corpo), { headers: cab });
