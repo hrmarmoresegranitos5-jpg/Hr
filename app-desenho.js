@@ -120,11 +120,11 @@
   }
   function recortes(pc, g) {
     var m = g.main, L = [], A = g.A, p = g.p, am0 = ambDe(pc), c = am0 === 'balcao' ? {} : pc.cuba || {}, rb = am0 === 'cozinha' ? pc.reb || {} : {}, ck = am0 === 'cozinha' ? pc.cook || {} : {};
-    var xRef = function (v, ref) { return ref === 'dir' ? A - v : v; };
+    var xRef = function (v, ref) { return ref === 'dir' ? m.x1 - v : m.x0 + v; }; // v594: do canto da PEDRA do fundo (sem os 60 da perna quando ela vai até a parede)
     var meioX = (m.x0 + m.x1) / 2, rebR = null;
     if (rb.on && oblq(pc) && pc.tipo !== 'prateleira') {
       var nrm = rebNormal(pc), rc = Math.min(m.x1 - m.x0 - (nrm ? 10 : 6), Math.max(10, num(rb.c, 120))), rl = Math.min(p - 4, Math.max(10, num(rb.l, 48))), rx0, mg = nrm ? 0 : 3;
-      if (!vazio(rb.x)) rx0 = rb.ref === 'dir' ? A - num(rb.x) - rc : num(rb.x); // v590: início medido do canto direito ou esquerdo
+      if (!vazio(rb.x)) rx0 = rb.ref === 'dir' ? m.x1 - num(rb.x) - rc : m.x0 + num(rb.x); // v590: início medido do canto direito ou esquerdo
       else rx0 = c.tipo !== 'nenhuma' && !vazio(c.x) ? xRef(num(c.x), c.ref) - rc / 2 : meioX - rc / 2;
       rx0 = Math.max(m.x0 + mg, Math.min(rx0, m.x1 - mg - rc));
       if (nrm) { if (rx0 - m.x0 < 3) rx0 = m.x0; if (m.x1 - rx0 - rc < 3) rx0 = m.x1 - rc; }
@@ -147,7 +147,7 @@
         ky = Math.max(pb.y0 + 3 + kw / 2, Math.min(ky, pb.y1 - 3 - kw / 2));
         L.push({ t: 'cook', perna: true, x0: pcx - kh / 2, x1: pcx + kh / 2, y0: ky - kw / 2, y1: ky + kw / 2, cx: pcx, cy: ky, pb: pb });
       } else {
-        var kx = !vazio(ck.x) ? num(ck.x) : m.x0 + 20 + kw / 2;
+        var kx = !vazio(ck.x) ? m.x0 + num(ck.x) : m.x0 + 20 + kw / 2;
         L.push({ t: 'cook', x0: kx - kw / 2, x1: kx + kw / 2, y0: (m.y0 + m.y1) / 2 - kh / 2, y1: (m.y0 + m.y1) / 2 + kh / 2, cx: kx });
       }
     }
@@ -417,6 +417,19 @@
     else { mx = (o1[0] + o2[0]) / 2 + n[0] * (fs * 0.55); my = (o1[1] + o2[1]) / 2 + n[1] * (fs * 0.55) + fs * 0.35; }
     return h + (Math.abs(ang) < 1 ? dimTxt(mx, my, t, fs, 'middle', key) : '<g transform="rotate(' + ang.toFixed(1) + ' ' + mx.toFixed(1) + ' ' + (my - fs * 0.35).toFixed(1) + ')">' + dimTxt(mx, my, t, fs, 'middle', key) + '</g>');
   }
+  function setaCentro(pc, g, R, S, idx) { // v594: setinha do canto até o centro da cuba (ou da área molhada), em cima da pedra
+    if (MINI || !oblq(pc)) return ''; var m = g.main, cb = R.filter(function (r) { return r.t === 'cuba'; })[0], rb = R.filter(function (r) { return r.t === 'reb'; })[0], alvo = cb || rb; if (!alvo) return '';
+    var cx = cb ? cb.cx : (rb.x0 + rb.x1) / 2, c = pc.cuba || {}, ref = cb ? (!vazio(c.x) ? (c.ref === 'dir' ? 'dir' : 'esq') : (m.x1 - cx < cx - m.x0 ? 'dir' : 'esq')) : (pc.reb.ref === 'dir' ? 'dir' : 'esq');
+    var xe = ref === 'dir' ? m.x1 : m.x0, dist = Math.abs(cx - xe); if (dist < 3) return '';
+    var y = Math.max(m.y0 + 4, (m.y0 + alvo.y0) / 2), z = g.T + 0.2, a = S(xe, y, z), b = S(cx, y, z), vx = b[0] - a[0], vy = b[1] - a[1], L0 = Math.hypot(vx, vy) || 1, u = [vx / L0, vy / L0], n = [-u[1], u[0]], k = 13;
+    var cor = '#ffd54a', h = '<g pointer-events="none"><line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '" stroke="#1a1408" stroke-width="6" stroke-linecap="round"/><line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '" stroke="' + cor + '" stroke-width="3"/>';
+    [[a, 1], [b, -1]].forEach(function (q) { var p0 = q[0], sg = q[1]; h += poly([p0, [p0[0] + sg * u[0] * k + n[0] * k * 0.5, p0[1] + sg * u[1] * k + n[1] * k * 0.5], [p0[0] + sg * u[0] * k - n[0] * k * 0.5, p0[1] + sg * u[1] * k - n[1] * k * 0.5]], 'fill="' + cor + '" stroke="#1a1408" stroke-width="1.5"'); });
+    var cc = S(cx, cb ? cb.cy : (rb.y0 + rb.y1) / 2, z); h += '<line x1="' + b[0].toFixed(1) + '" y1="' + b[1].toFixed(1) + '" x2="' + cc[0].toFixed(1) + '" y2="' + cc[1].toFixed(1) + '" stroke="' + cor + '" stroke-width="2" stroke-dasharray="6 5"/><circle cx="' + cc[0].toFixed(1) + '" cy="' + cc[1].toFixed(1) + '" r="5" fill="' + cor + '" stroke="#1a1408" stroke-width="1.5"/></g>';
+    var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2 - 12, t = f1(dist), fsz = 30, ang = Math.atan2(u[1], u[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+    var tx = '<text x="' + mx.toFixed(1) + '" y="' + my.toFixed(1) + '" font-size="' + fsz + '" font-weight="800" text-anchor="middle" fill="#ffffff" stroke="#1a1408" stroke-width="5" paint-order="stroke" transform="rotate(' + ang.toFixed(1) + ' ' + mx.toFixed(1) + ' ' + my.toFixed(1) + ')">' + t + '</text>';
+    if (INTER && idx >= 0) tx = '<g data-dim="' + idx + '|cubx" style="cursor:pointer">' + tx + '</g>';
+    return h + tx;
+  }
   function antes(a, b, c) { // a fica atrás de b?
     var yov = a.y0 < b.y1 && b.y0 < a.y1;
     if (!yov) return a.y0 >= b.y1;
@@ -497,16 +510,18 @@
     // medidas no estilo de projeto de arquiteto: linha de cota com linhas de chamada e tracinhos, número verde em cima
     var fs = 36, fs2 = 30, frH = num(pc.fr) > 0 && pc.frF && pc.tipo !== 'prateleira' ? num(pc.fr) : 0, zTop = g.T + frH;
     var rbs = R.filter(function (r) { return r.t === 'reb'; })[0], cortes = [];
-    if (rbs) { if (rbs.x0 > 0.5) cortes.push(rbs.x0); if (g.A - rbs.x1 > 0.5) cortes.push(rbs.x1); }
+    if (rbs) { if (rbs.x0 - g.main.x0 > 0.5) cortes.push(rbs.x0); if (g.main.x1 - rbs.x1 > 0.5) cortes.push(rbs.x1); }
     var temPar = cortes.length > 0, d1 = 34, d2 = temPar ? 92 : 34;
     if (temPar) {
-      var xs = [0].concat(cortes, [g.A]);
+      var xs = [g.main.x0].concat(cortes, [g.main.x1]);
       for (var ci = 0; ci < xs.length - 1; ci++) {
         var a0 = xs[ci], a1x = xs[ci + 1], kk = a0 === rbs.x0 ? 'rebc' : a1x === rbs.x0 ? 'rx0' : 'rx1';
         h += cota(S(a0, g.Ymax, zTop), S(a1x, g.Ymax, zTop), [0, -1], d1, f1(a1x - a0), fs2, it && idx + '|' + kk);
       }
     }
-    h += cota(S(0, g.Ymax, zTop), S(g.A, g.Ymax, zTop), [0, -1], d2, f1(g.A), fs, it && idx + '|A');
+    var pedraF = pc.tipo === 'L' && pc.emenda === 'perna'; // v594: perna até a parede → a medida de cima é só a pedra da pia (ex.: 286), sem a perna
+    h += cota(S(g.main.x0, g.Ymax, zTop), S(g.main.x1, g.Ymax, zTop), [0, -1], d2, f1(g.main.x1 - g.main.x0), fs, it && idx + (pedraF ? '|Lf' : '|A'));
+    h += setaCentro(pc, g, R, S, it ? idx : -1);
     var fora = function (a, b, sx) { var vx = b[0] - a[0], vy = b[1] - a[1], L0 = Math.hypot(vx, vy) || 1, n0 = [vy / L0, -vx / L0]; if (n0[0] * sx < 0) n0 = [-n0[0], -n0[1]]; return n0; };
     if (rbs && !rbs.n) { // v589: largura da área molhada (rebaixo americano), na lateral do rebaixo que tem mais pedra livre
       var cbR = R.filter(function (r) { return r.t === 'cuba'; })[0], ladoD = (g.main.x1 - rbs.x1) >= (rbs.x0 - g.main.x0), xr = ladoD ? rbs.x1 : rbs.x0, ra = S(xr, rbs.y0, g.T), rb2 = S(xr, rbs.y1, g.T);
@@ -805,10 +820,10 @@
       if (!oblq(pc)) return;
       var g = geo(pc), R = recortes(pc, g), pre = varias ? nomePeca(pc) + ': ' : '', n = [];
       var cb = R.filter(function (r) { return r.t === 'cuba'; })[0], rb = R.filter(function (r) { return r.t === 'reb'; })[0], ck = R.filter(function (r) { return r.t === 'cook'; })[0], c = pc.cuba || {};
-      if (rb && rb.n) { var np = 1 + (rb.x0 - g.main.x0 > 0.5 ? 1 : 0) + (g.main.x1 - rb.x1 > 0.5 ? 1 : 0); n.push('Rebaixo normal de ' + f1(rb.x1 - rb.x0) + ', início a ' + (pc.reb.ref === 'dir' ? f1(g.A - rb.x1) + ' do canto direito' : f1(rb.x0) + ' do canto esquerdo') + ', cortado até a sainha (' + np + ' pedras)'); if (num(pc.fr) > 0 && pc.frF) n.push('Frontão dividido na área molhada, lá com ' + f1(num(pc.fr) + REB_DESCE) + 'cm'); }
-      else if (rb) n.push('Rebaixo americano ' + f1(rb.x1 - rb.x0) + 'x' + f1(rb.y1 - rb.y0) + ', início a ' + (pc.reb.ref === 'dir' ? f1(g.A - rb.x1) + ' do canto direito' : f1(rb.x0) + ' do canto esquerdo'));
+      if (rb && rb.n) { var np = 1 + (rb.x0 - g.main.x0 > 0.5 ? 1 : 0) + (g.main.x1 - rb.x1 > 0.5 ? 1 : 0); n.push('Rebaixo normal de ' + f1(rb.x1 - rb.x0) + ', início a ' + (pc.reb.ref === 'dir' ? f1(g.main.x1 - rb.x1) + ' do canto direito' : f1(rb.x0 - g.main.x0) + ' do canto esquerdo') + ', cortado até a sainha (' + np + ' pedras)'); if (num(pc.fr) > 0 && pc.frF) n.push('Frontão dividido na área molhada, lá com ' + f1(num(pc.fr) + REB_DESCE) + 'cm'); }
+      else if (rb) { var rcx = (rb.x0 + rb.x1) / 2, rD = cb && !vazio(c.x) ? c.ref === 'dir' : pc.reb.ref === 'dir'; n.push('Área molhada (rebaixo americano) ' + f1(rb.x1 - rb.x0) + 'x' + f1(rb.y1 - rb.y0) + ', centro a ' + f1(rD ? g.main.x1 - rcx : rcx - g.main.x0) + ' do canto ' + (rD ? 'direito' : 'esquerdo')); } // v594: área molhada pelo centro
       if (cb) {
-        var dsq = c.ref === 'dir' ? g.A - cb.cx : cb.cx, lado = c.ref === 'dir' ? 'direito' : 'esquerdo';
+        var dsq = c.ref === 'dir' ? g.main.x1 - cb.cx : cb.cx - g.main.x0, lado = c.ref === 'dir' ? 'direito' : 'esquerdo';
         if (rb && vazio(c.x)) n.push('Cuba no centro do rebaixo');
         else if (!vazio(c.x) || pc.tipo === 'L' || g.A > 100) n.push('Centro da cuba: ' + f1(dsq) + ' do canto ' + lado);
         if (cb.apoio) n.push('Cuba de sobrepor: só furo do ralo e furo da torneira (sem recorte)');
@@ -1891,12 +1906,17 @@
       pedirNum('Largura do rebaixo (área molhada)', Math.round((rl0.y1 - rl0.y0) * 10) / 10, function (v) { pc.reb.l = v; desenharCv(); atualizarPainel(); });
       return;
     }
+    if (k === 'Lf') { pedirNum('Pedra da pia (fundo) — ' + nomePeca(pc), Math.round((num(pc.A) - num(pc.pB, num(pc.p))) * 10) / 10, function (v) { pc.A = v + num(pc.pB, num(pc.p)); desenharCv(); atualizarPainel(); }); return; } // v594
+    if (k === 'cubx') { var gx = geo(pc), Rx = recortes(pc, gx), cbx = Rx.filter(function (r) { return r.t === 'cuba'; })[0], rbx = Rx.filter(function (r) { return r.t === 'reb'; })[0], mx0 = gx.main;
+      if (cbx) { var cc0 = pc.cuba, rf = !vazio(cc0.x) ? (cc0.ref === 'dir' ? 'dir' : 'esq') : (mx0.x1 - cbx.cx < cbx.cx - mx0.x0 ? 'dir' : 'esq'); pedirNum('Centro da cuba a partir do canto ' + (rf === 'dir' ? 'direito' : 'esquerdo'), Math.round((rf === 'dir' ? mx0.x1 - cbx.cx : cbx.cx - mx0.x0) * 10) / 10, function (v) { cc0.ref = rf; cc0.x = v; if (pc.reb && pc.reb.on) pc.reb.x = ''; desenharCv(); atualizarPainel(); }); }
+      else if (rbx) { var rr0 = pc.reb, rc0 = rbx.x1 - rbx.x0, rf2 = rr0.ref === 'dir' ? 'dir' : 'esq'; pedirNum('Centro da área molhada a partir do canto ' + (rf2 === 'dir' ? 'direito' : 'esquerdo'), Math.round((rf2 === 'dir' ? mx0.x1 - (rbx.x0 + rbx.x1) / 2 : (rbx.x0 + rbx.x1) / 2 - mx0.x0) * 10) / 10, function (v) { rr0.ref = rf2; rr0.x = Math.max(0, v - rc0 / 2); desenharCv(); atualizarPainel(); }); }
+      return; }
     if (k === 'Lp') { pedirNum('Pedra da perna — ' + nomePeca(pc), num(pc.B) + num(pc.p), function (v) { pc.B = Math.max(5, v - num(pc.p)); desenharCv(); atualizarPainel(); }); return; } // v593
     if (/^(rx0|rx1|rebc)$/.test(k)) { // medidas da área molhada
       var g = geo(pc), rb = recortes(pc, g).filter(function (r) { return r.t === 'reb'; })[0]; if (!rb) return;
-      var at = k === 'rx0' ? rb.x0 : k === 'rebc' ? rb.x1 - rb.x0 : g.A - rb.x1;
+      var at = k === 'rx0' ? rb.x0 - g.main.x0 : k === 'rebc' ? rb.x1 - rb.x0 : g.main.x1 - rb.x1;
       pedirNum(k === 'rx0' ? 'Da esquerda até o rebaixo' : k === 'rebc' ? 'Comprimento do rebaixo (área molhada)' : 'Do rebaixo até a direita', Math.round(at * 10) / 10, function (v) {
-        if (k === 'rx0') { pc.reb.ref = 'esq'; pc.reb.x = v; } else if (k === 'rebc') { pc.reb.c = v; if (pc.reb.ref === 'dir') pc.reb.x = g.A - rb.x1; else pc.reb.x = rb.x0; } else { pc.reb.ref = 'dir'; pc.reb.x = v; }
+        if (k === 'rx0') { pc.reb.ref = 'esq'; pc.reb.x = v; } else if (k === 'rebc') { pc.reb.c = v; if (pc.reb.ref === 'dir') pc.reb.x = g.main.x1 - rb.x1; else pc.reb.x = rb.x0 - g.main.x0; } else { pc.reb.ref = 'dir'; pc.reb.x = v; }
         var c = pc.cuba || {}, cb = recortes(pc, g).filter(function (r) { return r.t === 'cuba'; })[0]; if (cb && cb.cx > rb.x0 && cb.cx < rb.x1) c.x = ''; // a cuba acompanha o rebaixo desenharCv(); atualizarPainel();
       });
       return;
@@ -1909,10 +1929,10 @@
     var pc = st.d.pecas[a.i], g = geo(pc), m = g.main, c = pc.cuba || {}, cl = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }, v = a.ini + dx, t;
     if (a.t === 'hA') { var sg = pc.tipo === 'L' && pc.perna !== 'esq' ? -1 : 1; v = Math.round(Math.max(30, Math.min(600, a.ini + sg * dx))); pc.A = v; return (pc.tipo === 'L' ? 'Fundo: ' : 'Comprimento: ') + f1(v) + ' cm'; } // v579: esticar
     if (a.t === 'hB') { v = Math.round(Math.max(20, Math.min(500, a.ini - dx))); pc.B = v; return 'Perna: ' + f1(v) + ' cm'; }
-    if (a.t === 'cuba') { var w2 = num(c.w, 40) / 2; v = Math.round(cl(v, m.x0 + 3 + w2, m.x1 - 3 - w2)); if (c.ref === 'dir') { c.x = Math.round(g.A - v); t = 'Cuba: centro a ' + f1(c.x) + ' cm do canto direito'; } else { c.ref = 'esq'; c.x = v; t = 'Cuba: centro a ' + f1(v) + ' cm do canto esquerdo'; } }
-    else if (a.t === 'reb') { var rc = Math.max(10, num(pc.reb.c, 120)), mg = rebNormal(pc) ? 0 : 3; v = Math.round(cl(v, m.x0 + mg, m.x1 - mg - rc)); if (mg === 0) { if (v - m.x0 < 3) v = m.x0; if (m.x1 - v - rc < 3) v = m.x1 - rc; } if (pc.reb.ref === 'dir') { pc.reb.x = Math.round(g.A - v - rc); t = 'Rebaixo: começa a ' + f1(pc.reb.x) + ' cm do canto direito'; } else { pc.reb.x = v; t = 'Rebaixo: começa a ' + f1(v) + ' cm do canto esquerdo'; } if (a.cIni != null) { var ncx = Math.round(a.cIni + (v - a.ini)); c.x = c.ref === 'dir' ? Math.round(g.A - ncx) : ncx; } }
+    if (a.t === 'cuba') { var w2 = num(c.w, 40) / 2; v = Math.round(cl(v, m.x0 + 3 + w2, m.x1 - 3 - w2)); if (c.ref === 'dir') { c.x = Math.round(m.x1 - v); t = 'Cuba: centro a ' + f1(c.x) + ' cm do canto direito'; } else { c.ref = 'esq'; c.x = Math.round(v - m.x0); t = 'Cuba: centro a ' + f1(c.x) + ' cm do canto esquerdo'; } }
+    else if (a.t === 'reb') { var rc = Math.max(10, num(pc.reb.c, 120)), mg = rebNormal(pc) ? 0 : 3; v = Math.round(cl(v, m.x0 + mg, m.x1 - mg - rc)); if (mg === 0) { if (v - m.x0 < 3) v = m.x0; if (m.x1 - v - rc < 3) v = m.x1 - rc; } if (pc.reb.ref === 'dir') { pc.reb.x = Math.round(m.x1 - v - rc); t = 'Rebaixo: começa a ' + f1(pc.reb.x) + ' cm do canto direito'; } else { pc.reb.x = Math.round(v - m.x0); t = 'Rebaixo: começa a ' + f1(pc.reb.x) + ' cm do canto esquerdo'; } if (a.cIni != null) { var ncx = Math.round(a.cIni + (v - a.ini)); c.x = c.ref === 'dir' ? Math.round(m.x1 - ncx) : Math.round(ncx - m.x0); } }
     else if (pc.cook.lado === 'perna' && pc.tipo === 'L') { var pb = pernaBox(pc, g.A, g.p), k3 = Math.max(10, num(pc.cook.w, 56)) / 2; v = Math.round(cl(v, pb.y0 + 3 + k3, pb.y1 - 3 - k3)); pc.cook.y = v - pb.y0; t = 'Cooktop: centro a ' + f1(v - pb.y0) + ' cm da ponta da perna'; }
-    else { var k2 = Math.max(10, num(pc.cook.w, 56)) / 2; v = Math.round(cl(v, m.x0 + 3 + k2, m.x1 - 3 - k2)); pc.cook.x = v; t = 'Cooktop: centro a ' + f1(v) + ' cm do canto esquerdo'; }
+    else { var k2 = Math.max(10, num(pc.cook.w, 56)) / 2; v = Math.round(cl(v, m.x0 + 3 + k2, m.x1 - 3 - k2)); pc.cook.x = Math.round(v - m.x0); t = 'Cooktop: centro a ' + f1(pc.cook.x) + ' cm do canto esquerdo'; }
     return t;
   }
   function tocarPeca(a) { // v579: tocar na perna vira o L; tocar na borda liga/desliga frontão e sainha
