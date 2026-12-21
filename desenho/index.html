@@ -29,9 +29,9 @@
 <body>
 <div id="carregando"><img src="hrsmart-192.png" alt=""><div>Desenho 2D</div></div>
 <div id="toastApp"></div>
-<button id="ligBtn" onclick="abrirLigar()">🔗 Ligar à Helena</button>
+<button id="ligBtn" onclick="abrirLigar()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg> Ligar à Helena</button>
 <div id="ligarMd"><div class="cx">
-  <h3>🔗 Ligar este tablet à Helena</h3>
+  <h3>Ligar este tablet à Helena</h3>
   <ol>
     <li>No WhatsApp da Helena, mande: <b>convite</b></li>
     <li>Ela responde com um código de 6 letras (vale 30 minutos).</li>
@@ -69,7 +69,7 @@
       .then(function(r){ return r.json(); })
       .then(function(j){
         bt.disabled=false; bt.textContent='Ligar';
-        if(j && j.ok && j.token){ _saveBotCfg({url:BOT_URL,key:j.token}); fecharLigar(); atualizarBotao(); toast('✅ Tablet ligado à Helena'); }
+        if(j && j.ok && j.token){ _saveBotCfg({url:BOT_URL,key:j.token}); fecharLigar(); atualizarBotao(); toast('Tablet ligado à Helena'); }
         else msg.textContent=(j && j.error) || 'Não deu certo. Peça outro código.';
       }).catch(function(){ bt.disabled=false; bt.textContent='Ligar'; msg.textContent='Sem internet agora. Tente de novo.'; });
   }
@@ -90,7 +90,7 @@
   #ligOk{background:#c9a84c;color:#1a1408}
   #ligNao{background:transparent;color:#9a917e;border:1px solid #3a3226!important}
 </style>
-<script src="../app-desenho.js?v=603"></script>
+<script src="../app-desenho.js?v=604"></script>
 <script>
   (function(){
     var c=document.getElementById('carregando');
