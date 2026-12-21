@@ -40432,6 +40432,44 @@ footer b{color:var(--t2)}
  .hx-h1 .ln span{transform:none;transition:none}.hx-ac svg .tr{stroke-dashoffset:0;transition:none}.hx-bar div i,.hx-rc .mt i{transition:none}
  .hx-pc,.hx-rc{animation:none}.hx-nav,.hx-nav .mk{transition:none}
 }
+/* v615: site claro (marfim, branco e dourado) e ícones de linha no lugar dos emojis */
+:root{--bg:#ebe4d8;--bg2:#f3eee5;--card:#fffdf9;--card2:#f7f1e6;--line:rgba(140,110,50,.18);--line2:rgba(170,135,60,.45);--gold:#c4a15b;--gold2:#8a6520;--gold3:#a8842f;--tx:#1d1a16;--t2:#544b3e;--t3:#7b705e;--sh:0 10px 28px rgba(70,50,20,.10)}
+html,body,body.hxc{background:var(--bg)}
+header.top,body.hxc header.top{background:rgba(235,228,216,.92)!important;border-bottom:1px solid var(--line)!important}
+.marca b,body.hxc .marca b{color:#8a6520!important}.marca small,body.hxc .marca small{color:#7b705e!important}
+header.top a[href$="/loja"]{color:#8a6520!important;border-color:var(--line2)!important}
+.amb .ic{width:60px;height:60px;margin:0 auto 10px;border-radius:18px;display:grid;place-items:center;background:linear-gradient(145deg,#f6ecd6,#efe1c1);color:#9a7428;font-size:0;filter:none}
+.amb .ic svg{width:30px;height:30px}
+.amb.sel .ic{background:linear-gradient(135deg,#f3dc95,#c4a15b);color:#1a1200}
+.ajuda .ai{display:inline-block;width:16px;height:16px;margin-right:8px;vertical-align:-2px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.4 7L21 11l-6.6 2L12 20l-2.4-7L3 11l6.6-2z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l2.4 7L21 11l-6.6 2L12 20l-2.4-7L3 11l6.6-2z'/%3E%3C/svg%3E") center/contain no-repeat}
+.quiz .ops button span{display:grid;place-items:center;width:28px;height:28px;margin-bottom:6px;color:#9a7428;font-size:0}
+.quiz .ops button span svg{width:24px;height:24px}
+.quiz .ops button span .qd{display:block;width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.quiz .ops button.sel{background:#f6ecd6!important;color:var(--tx)!important}
+nav.prog{background:rgba(235,228,216,.94)!important}
+.barra{background:rgba(243,238,229,.97)!important;border-top:1px solid var(--line)!important}
+.folha{background:var(--bg2)!important;color:var(--tx)}
+.tag{background:rgba(255,253,249,.92)!important;color:#5b4a2a!important;border:1px solid var(--line2)!important}
+.tag.rec{background:linear-gradient(135deg,#f3dc95,#c4a15b)!important;color:#1a1200!important}
+/* capa clara sempre (o Hangel pediu o site claro) */
+#capa{--hb:#ebe4d8;--hs:#fffdf9;--hs2:#f4ecdc;--hi:#1d1a16;--hm:#544b3e;--hm2:#7b705e;--hg:#b8923a;--hg2:#8a6520;--hgt:#8a6520;--hl:rgba(140,110,50,.18);--hl2:rgba(170,135,60,.45);--hsh:0 12px 30px rgba(70,50,20,.10);--hok:#2f8a55;--hno:#b4492c}
+.hx-hero{color:#1d1a16;background:#ebe4d8}
+.hx-hero::before{background:linear-gradient(180deg,rgba(235,228,216,.10) 0%,rgba(235,228,216,.30) 30%,rgba(235,228,216,.86) 58%,#ebe4d8 86%)}
+.hx-hero p.sb{color:#3f382e}
+.hx-h1 i{background:linear-gradient(100deg,#8a6520,#c9a24a 30%,#8a6520 55%,#c9a24a 80%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
+.hx-status{background:rgba(255,253,249,.88);border-color:rgba(140,110,50,.2);color:#1d1a16}
+.hx-bt.vid{background:rgba(255,253,249,.8);color:#1d1a16;border-color:rgba(170,135,60,.45)}
+.hx-pedrinhas{border-top-color:rgba(140,110,50,.2)}
+.hx-pedrinhas .lb{color:#7b705e}.hx-pedrinhas .lb b{color:#1d1a16}.hx-pedrinhas .lb em{color:#8a6520}
+.hx-dots button{border-color:rgba(255,255,255,.9);box-shadow:0 4px 12px rgba(70,50,20,.18)}
+.hx-dots button.on{border-color:#b8923a}.hx-dots button.on::after{border-top-color:#b8923a}
+.hx-desce{border-color:rgba(70,50,20,.35)}
+.hx-nav nav{background:rgba(255,253,249,.92);border-color:rgba(170,135,60,.4);box-shadow:0 14px 34px rgba(70,50,20,.18)}
+.hx-nav a{color:#544b3e}
+.hx-abre{background:radial-gradient(80% 60% at 50% 40%,#f6efe2,#ebe4d8 72%)}
+.hx-abre .nm{color:#8a6520}.hx-abre .nm small{color:#7b705e}
+.hx-top-nav a{color:#544b3e!important}
+footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
 </style>
 </head>
 <body>
@@ -40622,7 +40660,7 @@ footer b{color:var(--t2)}
     <p class="st">Toque na pedra para ver de perto, <b>obras reais</b> e uma simulação no seu ambiente.</p>
     <div class="ferr">
       <input class="busca" id="buscaPedra" placeholder="Buscar pedra…" autocomplete="off">
-      <button class="ajuda" id="abrirQuiz">✨ Me ajude a escolher</button>
+      <button class="ajuda" id="abrirQuiz"><span class="ai"></span>Me ajude a escolher</button>
     </div>
     <div class="chips cores" id="catPedra"></div>
     <div class="ferr" style="flex-wrap:nowrap"><select class="ordem" id="tipoPedra" style="flex:1;min-width:0"></select>
@@ -40666,7 +40704,7 @@ footer b{color:var(--t2)}
       </div>
       <div class="lado">
         <div class="cartao" style="margin-bottom:18px" id="cartEst">
-          <h3>📐 Medidas (se souber)</h3>
+          <h3>Medidas (se souber)</h3>
           <div class="medidas">
             <div class="campo"><label for="fComp">Comprimento (m)</label><input id="fComp" inputmode="decimal" placeholder="ex.: 2,10"></div>
             <div class="campo"><label for="fLarg">Largura (cm)</label><input id="fLarg" inputmode="decimal" placeholder="ex.: 60"></div>
@@ -40674,7 +40712,7 @@ footer b{color:var(--t2)}
           <div class="est"><div class="obs" style="margin-top:0">Não sabe? Pode deixar em branco: a gente mede na visita técnica. Se tiver fotos ou o projeto do marceneiro, mande no WhatsApp.</div></div>
         </div>
         <div class="cartao">
-          <h3>👤 Seus dados</h3>
+          <h3>Seus dados</h3>
           <div class="form">
             <div class="campo" id="cNome"><label for="fNome">Seu nome</label><input id="fNome" autocomplete="name" maxlength="60"></div>
             <div class="campo" id="cTel"><label for="fTel">Seu WhatsApp (com DDD)</label><input id="fTel" inputmode="tel" autocomplete="tel" placeholder="(74) 9 9999-9999" maxlength="20"></div>
@@ -40718,16 +40756,17 @@ footer b{color:var(--t2)}
   var brl=function(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})};
   var semAc=function(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')};
   var num=function(v){v=parseFloat(String(v||'').replace(',','.'));return isFinite(v)&&v>0?v:0};
+  var ICO={coz:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18v1.5A7.5 7.5 0 0 1 13.5 20h-3A7.5 7.5 0 0 1 3 12.5z"/><path d="M8 4.5c0 1.5-1 2-1 3.5M12 4.5c0 1.5-1 2-1 3.5M16 4.5c0 1.5-1 2-1 3.5"/></svg>',ban:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h18v1a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z"/><path d="M12 13V7.5A3.5 3.5 0 0 1 15.5 4H17"/></svg>',lav:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="8.5" rx="5" ry="5.5"/><path d="M5 18.5h14M8 18.5V21M16 18.5V21"/></svg>',area:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-2 11H6z"/><path d="M8 9V7a4 4 0 0 1 8 0v2M9 13v3M15 13v3"/></svg>',chur:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c3 3.8 5 6.3 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-5 .2 1.8 1 2.8 2 3 0-3 .2-5.3 1-8z"/></svg>',esc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h5v-4h4v-4h4V8h5"/></svg>',sol:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4h12v17M3 21h18"/><circle cx="15" cy="12.5" r=".9" fill="currentColor"/></svg>',piso:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></svg>',out:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.1 6.1L20 11l-5.9 2L12 19l-2.1-6L4 11l5.9-1.9z"/></svg>',moeda:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6.5V8M12 16v1.5"/></svg>',bal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M5 20h14M6 8h12M6 8l-3 6a3 3 0 0 0 6 0zM18 8l-3 6a3 3 0 0 0 6 0z"/></svg>',dia:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h12l3.5 5L12 20.5 2.5 8.5z"/><path d="M2.5 8.5h19"/></svg>',leve:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h18v1a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM7 9c0-2 1.5-3 3-3"/></svg>'};
   var AMBS=[
-    {k:'cozinha',ic:'🍳',n:'Cozinha',d:'Bancada e pia',cuba:'coz',larg:60,cena:'coz'},
-    {k:'banheiro',ic:'🚿',n:'Banheiro',d:'Bancada e lavatório',cuba:'lav',larg:50,cena:'lav'},
-    {k:'lavabo',ic:'🪞',n:'Lavabo',d:'Bancada e cuba',cuba:'lav',larg:45,cena:'lav'},
-    {k:'area_servico',ic:'🧺',n:'Área de serviço',d:'Bancada e tanque',cuba:'coz',larg:60,cena:'coz'},
-    {k:'varanda',ic:'🔥',n:'Churrasqueira',d:'Bancada e nicho',larg:60,cena:'coz'},
-    {k:'escada',ic:'🪜',n:'Escada',d:'Degraus e espelhos',larg:30,cena:'esc'},
-    {k:'soleira',ic:'🚪',n:'Soleira / Peitoril',d:'Portas e janelas',larg:15,cena:'sol'},
-    {k:'piso',ic:'⬜',n:'Piso / Revestimento',d:'Pisos e paredes',larg:100,cena:'piso'},
-    {k:'outro',ic:'✨',n:'Outro',d:'Conte pra gente',larg:60,cena:'placa'}
+    {k:'cozinha',ic:ICO.coz,n:'Cozinha',d:'Bancada e pia',cuba:'coz',larg:60,cena:'coz'},
+    {k:'banheiro',ic:ICO.ban,n:'Banheiro',d:'Bancada e lavatório',cuba:'lav',larg:50,cena:'lav'},
+    {k:'lavabo',ic:ICO.lav,n:'Lavabo',d:'Bancada e cuba',cuba:'lav',larg:45,cena:'lav'},
+    {k:'area_servico',ic:ICO.area,n:'Área de serviço',d:'Bancada e tanque',cuba:'coz',larg:60,cena:'coz'},
+    {k:'varanda',ic:ICO.chur,n:'Churrasqueira',d:'Bancada e nicho',larg:60,cena:'coz'},
+    {k:'escada',ic:ICO.esc,n:'Escada',d:'Degraus e espelhos',larg:30,cena:'esc'},
+    {k:'soleira',ic:ICO.sol,n:'Soleira / Peitoril',d:'Portas e janelas',larg:15,cena:'sol'},
+    {k:'piso',ic:ICO.piso,n:'Piso / Revestimento',d:'Pisos e paredes',larg:100,cena:'piso'},
+    {k:'outro',ic:ICO.out,n:'Outro',d:'Conte pra gente',larg:60,cena:'placa'}
   ];
   var D=null, S={viuAcess:0,borda:'',extras:{},viuAcab:0,amb:'',pedra:null,cuba:null,cubaOp:'',acess:{},catP:'',buscaP:'',tipoC:'',ordem:'',rec:null,comp:'',larg:''};
   try{var sv=JSON.parse(localStorage.getItem('hr_site_proj2')||'null');if(sv&&sv.amb!==undefined)S=Object.assign(S,sv);}catch(e){}
@@ -40891,7 +40930,7 @@ footer b{color:var(--t2)}
   function cardPedra(p){
     var sel=S.pedra&&S.pedra.id===p.id,rec=S.rec&&S.rec.indexOf(p.id)>=0;
     var nob=obrasDe(p).length;
-    return '<div class="prod'+(sel?' sel':'')+'" data-p="'+esc(p.id)+'"><div class="ck">✓</div>'+(rec?'<span class="tag rec">✨ Indicada pra você</span>':nob?'<span class="tag">📸 '+nob+' obra'+(nob>1?'s':'')+' real'+(nob>1?'is':'')+'</span>':p.top?'<span class="tag">★ Mais escolhida</span>':'')
+    return '<div class="prod'+(sel?' sel':'')+'" data-p="'+esc(p.id)+'"><div class="ck">✓</div>'+(rec?'<span class="tag rec">Indicada pra você</span>':nob?'<span class="tag">'+nob+' obra'+(nob>1?'s':'')+(nob>1?' reais':' real')+'</span>':p.top?'<span class="tag">★ Mais escolhida</span>':'')
       +'<div class="ft'+(p.foto?'':' vazio')+'" '+(p.foto?'style="background-image:url(\\''+img('pedra',p.id)+'\\')"':'')+'>'+(p.foto?'':'◆<small>Foto em breve</small>')+'</div>'
       +'<div class="inf"><div class="nm">'+esc(p.nm)+'</div><div class="ct">'+esc([p.cat,p.fin].filter(Boolean).join(' · '))+'</div>'
       +(pr()&&p.pr?'<div class="pr">'+brl(p.pr)+' <small>/m²</small></div>':'')+'</div></div>';
@@ -40900,7 +40939,7 @@ footer b{color:var(--t2)}
     if(!D)return;
     var tem={},tipos=[];D.pedras.forEach(function(p){tem[corDe(p)]=(tem[corDe(p)]||0)+1;var tp=tipoDe(p);if(tipos.indexOf(tp)<0)tipos.push(tp);});
     if(S.catP&&S.catP!=='__rec'&&!CORES.some(function(c){return c[0]===S.catP}))S.catP='';
-    $('catPedra').innerHTML=(S.rec?'<button class="chip rec'+(S.catP==='__rec'?' on':'')+'" data-c="__rec">✨ Indicadas pra você</button>':'')
+    $('catPedra').innerHTML=(S.rec?'<button class="chip rec'+(S.catP==='__rec'?' on':'')+'" data-c="__rec">Indicadas pra você</button>':'')
       +'<button class="chip'+(!S.catP?' on':'')+'" data-c="">Todas</button>'+CORES.filter(function(c){return tem[c[0]]}).map(function(c){return '<button class="chip'+(S.catP===c[0]?' on':'')+'" data-c="'+c[0]+'"><i style="background:'+c[2]+'"></i>'+c[1]+' <small style="opacity:.6">'+tem[c[0]]+'</small></button>'}).join('');
     $('tipoPedra').innerHTML='<option value="">Todos os tipos</option>'+tipos.sort().map(function(t){return '<option'+(S.tipoP===t?' selected':'')+'>'+t+'</option>'}).join('');
     $('ordem').value=S.ordem||'';
@@ -40916,9 +40955,9 @@ footer b{color:var(--t2)}
   // ═══ "Me ajude a escolher" ═══
   var QZ={tom:'',uso:'',faixa:''};
   function abrirQuiz(){
-    var Qs=[['tom','Qual tom combina com o seu ambiente?',[['claro','🤍','Claro'],['escuro','🖤','Escuro'],['neutro','🩶','Cinza / bege'],['','✨','Tanto faz']]],
-      ['uso','Como vai ser o uso?',[['pesado','🍳','Uso pesado (cozinha do dia a dia)'],['leve','🛁','Uso leve / decorativo']]],
-      ['faixa','Quanto quer investir?',[['eco','💰','Mais econômico'],['meio','⚖️','Equilíbrio'],['top','💎','Mais sofisticado']]]];
+    var Qs=[['tom','Qual tom combina com o seu ambiente?',[['claro','<i class="qd" style="background:#f3efe6"></i>','Claro'],['escuro','<i class="qd" style="background:#151515"></i>','Escuro'],['neutro','<i class="qd" style="background:#a9a39a"></i>','Cinza / bege'],['',ICO.out,'Tanto faz']]],
+      ['uso','Como vai ser o uso?',[['pesado',ICO.coz,'Uso pesado (cozinha do dia a dia)'],['leve',ICO.leve,'Uso leve / decorativo']]],
+      ['faixa','Quanto quer investir?',[['eco',ICO.moeda,'Mais econômico'],['meio',ICO.bal,'Equilíbrio'],['top',ICO.dia,'Mais sofisticado']]]];
     $('folha').innerHTML='<div class="quiz" style="position:relative"><button class="x" id="fx" style="position:absolute;top:14px;right:14px">✕</button><h3>Vamos achar a sua pedra</h3><div style="color:var(--t2)">3 perguntas rápidas.</div>'
       +Qs.map(function(q){return '<div class="q"><b>'+q[1]+'</b><div class="ops">'+q[2].map(function(o){return '<button data-q="'+q[0]+'" data-v="'+o[0]+'" class="'+(QZ[q[0]]===o[0]&&QZ['_'+q[0]]?'sel':'')+'"><span>'+o[1]+'</span>'+o[2]+'</button>'}).join('')+'</div></div>'}).join('')
       +'<button class="bt ouro" id="qok" style="width:100%;margin-top:20px">Ver as indicadas</button></div>';
@@ -40976,7 +41015,7 @@ footer b{color:var(--t2)}
       ?'<div class="vis"><div data-v="foto" class="fg" style="background-image:url(\\''+img(g,it.id)+'\\')"></div>'
         +(obs.length?'<div data-v="obras" hidden><div class="galeria">'+obs.map(function(o,i){return '<figure><div'+(o.v?' class="vd"':'')+' style="background-image:url(\\''+img('obra',o.id)+'\\')"></div><span class="cont">'+(i+1)+'/'+obs.length+'</span>'+(o.ig?'<a class="play" href="'+esc(o.ig)+'" target="_blank" rel="noopener">▶ '+(o.v?'Ver o vídeo':'Ver no Instagram')+'</a>':'')+(o.legenda?'<figcaption>'+esc(o.legenda)+'</figcaption>':'')+'</figure>'}).join('')+'</div></div>':'')
         +'<div data-v="cena" hidden>'+cena(a.cena,img(g,it.id),!!(S.cuba||S.cubaOp==='Já tenho a cuba'))+'</div>'
-        +'<div class="abas"><button data-a="foto" class="on">Foto</button>'+(obs.length?'<button data-a="obras">📸 Obras reais ('+obs.length+')</button>':'')+'<button data-a="cena">Simulação</button></div><button class="x" id="fx">✕</button></div>'
+        +'<div class="abas"><button data-a="foto" class="on">Foto</button>'+(obs.length?'<button data-a="obras">Obras reais ('+obs.length+')</button>':'')+'<button data-a="cena">Simulação</button></div><button class="x" id="fx">✕</button></div>'
       :'<div class="vis"><div class="fg'+(ehP?'':' claro')+'" style="'+(it.foto?'background-image:url(\\''+img(g,it.id)+'\\')':'')+'"></div><button class="x" id="fx">✕</button></div>';
     var pills=[];if(ehP){var t=tom(it);pills.push(t==='claro'?'Tom claro':t==='escuro'?'Tom escuro':'Tom neutro');if(/granito/i.test(it.cat))pills.push('Alta resistência');if(it.top)pills.push('★ Mais escolhida');}
     var parc=pr()&&it.pr&&!ehP?'<div class="px">ou 10× de '+brl(it.pr/10)+' sem juros</div>':'';
@@ -41024,7 +41063,7 @@ footer b{color:var(--t2)}
   function desenharResumo(){
     var a=amb(),h='';
     function lin(ic,fot,rot,nm,v,ir){return '<div class="lin"><div class="mini" '+(fot?'style="background-image:url(\\''+fot+'\\')"':'')+'>'+(fot?'':ic)+'</div><div class="tx"><small>'+rot+'</small><b>'+esc(nm)+'</b>'+(v?'<span class="v">'+v+'</span>':'')+'</div>'+(ir?'<button data-ir="'+ir+'">trocar</button>':'')+'</div>'}
-    h+=lin(a?a.ic:'✨','','Ambiente',a?a.n:'—','','p-amb');
+    h+=lin(a?a.ic:ICO.out,'','Ambiente',a?a.n:'—','','p-amb');
     if(S.pedra)h+=lin('◆',S.pedra.foto?img('pedra',S.pedra.id):'','Pedra',S.pedra.nm,pr()&&S.pedra.pr?brl(S.pedra.pr)+'/m²':'','p-pedra');
     if(temAcab()){var bd=(D.detalhes||[]).filter(function(x){return x.k===S.borda})[0],exs=(D.detalhes||[]).filter(function(x){return S.extras&&S.extras[x.k]});
       h+=lin('▭',bd&&bd.fotos&&bd.fotos[0]?img('obra',bd.fotos[0]):'','Acabamento',[bd?bd.n:'A definir na visita'].concat(exs.map(function(x){return x.n})).join(' · '),'','p-acab');}
@@ -41348,7 +41387,7 @@ footer b{color:var(--t2)}
     document.getElementById('capa').addEventListener('pointermove',tilt,{passive:true});})();
   function hxDesenhar(){
     var com=D.pedras.filter(function(p){return p.foto}),l=com.filter(function(p){return p.top}).concat(com.filter(function(p){return !p.top}));
-    var claras=l.filter(function(p){return tom(p)==='claro'}),escuras=l.filter(function(p){return tom(p)!=='claro'}),mix=[];for(var i=0;i<l.length;i++){if(escuras[i])mix.push(escuras[i]);if(claras[i])mix.push(claras[i]);}
+    var claras=l.filter(function(p){return tom(p)==='claro'}),escuras=l.filter(function(p){return tom(p)!=='claro'}),mix=[];for(var i=0;i<l.length;i++){if(claras[i])mix.push(claras[i]);if(escuras[i])mix.push(escuras[i]);}
     hxHero(mix);hxFaixa(l);hxNums();hxQs();hxRec();hxCat();hxSimP(l);hxAcab();hxObras();hxCmp();hxPag();hxVisite();desenharCena();
     if(D.whatsapp)$('hxZapFim').href='https://wa.me/'+D.whatsapp+'?text='+encodeURIComponent('Olá! Vim pelo site da HR e quero um orçamento.');else $('hxZapFim').hidden=true;
     Array.prototype.forEach.call(document.querySelectorAll('#capa .hx-rv'),hxVer);
@@ -41721,194 +41760,296 @@ const CARTAO_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>HR Mármores e Granitos · Cartão digital</title>
-<meta name="description" content="WhatsApp, Instagram, localização, Pix, Wi-Fi e as pedras da HR Mármores e Granitos, em Pilão Arcado – BA.">
-<meta name="theme-color" content="#0b0906" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f5f0e6" media="(prefers-color-scheme: light)">
+<title>HR Mármores e Granitos | Mármores e granitos do corte ao acabamento</title>
+<meta name="description" content="Cartão digital da HR Mármores e Granitos: WhatsApp, Instagram, localização, Pix, Wi-Fi e as nossas pedras. Pilão Arcado – BA.">
+<meta name="theme-color" content="#ebe4d8">
 <meta property="og:title" content="HR Mármores e Granitos">
-<meta property="og:description" content="Cartão digital: WhatsApp, Instagram, localização, Pix e Wi-Fi.">
+<meta property="og:description" content="Mármores e granitos do corte ao acabamento. Pilão Arcado – BA.">
 <meta property="og:image" content="/portfolio/img/logo/1">
 <link rel="icon" href="/portfolio/img/logo/1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--b:#0b0906;--s:#16120b;--s2:#1f190f;--i:#f6f1e7;--m:#bdb29c;--m2:#8d826d;--g:#d4b062;--g2:#f0d892;--gt:#e3c77d;--l:rgba(212,176,98,.16);--l2:rgba(212,176,98,.34);--ok:#47c17a;--no:#e07a5f;--sh:0 20px 50px rgba(0,0,0,.45)}
-@media(prefers-color-scheme:light){:root{--b:#f5f0e6;--s:#fff;--s2:#efe8da;--i:#17130c;--m:#4f4737;--m2:#6e6553;--g:#a57b25;--g2:#7a5814;--gt:#7a5814;--l:rgba(120,90,30,.15);--l2:rgba(120,90,30,.3);--ok:#1f8a4c;--no:#b4492c;--sh:0 18px 44px rgba(60,40,10,.14)}}
+:root{--bg:#ebe4d8;--bg2:#f3eee5;--card:#fffdf9;--ink:#1d1a16;--m:#5e5649;--m2:#857b6b;--g:#c4a15b;--g2:#9a7428;--gl:#e6d2a2;--l:rgba(140,110,50,.18);--l2:rgba(170,135,60,.55);--ok:#2f8a55;--no:#b4492c;--sh:0 10px 28px rgba(70,50,20,.10)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--b);color:var(--i);font-family:Outfit,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;opacity:.35;background-image:radial-gradient(rgba(120,95,50,.08) 1px,transparent 1px);background-size:4px 4px;z-index:0}
 a{color:inherit;text-decoration:none}button{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--g);outline-offset:3px}
-.w{max-width:520px;margin:0 auto;padding:0 18px}
+.w{position:relative;z-index:1;max-width:520px;margin:0 auto;padding:0 20px}
 .serif{font-family:'Cormorant Garamond',Georgia,serif}
 /* abertura */
-.ab{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:radial-gradient(70% 50% at 50% 45%,#2a2010,#0b0906 72%);cursor:pointer;transition:opacity .45s,visibility .45s}
+.ab{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:var(--bg);cursor:pointer;transition:opacity .5s ease,visibility .5s}
 .ab.sai{opacity:0;visibility:hidden}
-.ab .on{position:absolute;left:50%;top:45%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid #d4b062;opacity:0;animation:onda 1.6s cubic-bezier(.2,.7,.2,1) infinite}
-.ab .on:nth-child(2){animation-delay:.35s}.ab .on:nth-child(3){animation-delay:.7s}
-@keyframes onda{0%{transform:scale(.6);opacity:.9}100%{transform:scale(3.2);opacity:0}}
-.ab .c{position:relative;text-align:center;margin-top:-6vh}
-.ab img{width:110px;height:110px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 3px #d4b062,0 20px 60px rgba(212,176,98,.35);transform:scale(.5);opacity:0;animation:pop .7s .15s cubic-bezier(.2,1.5,.4,1) forwards}
-.ab b{display:block;margin-top:18px;font-family:'Cormorant Garamond',serif;font-size:28px;color:#f0d892;opacity:0;transform:translateY(12px);animation:sobe .6s .5s ease forwards}
-.ab small{display:block;font-size:11px;letter-spacing:4px;text-transform:uppercase;color:#bdb29c;margin-top:4px;opacity:0;animation:sobe .6s .7s ease forwards}
-@keyframes pop{to{transform:none;opacity:1}}@keyframes sobe{to{opacity:1;transform:none}}
+.ab .c{text-align:center}
+.ab .sel{position:relative;width:104px;height:104px;margin:0 auto}
+.ab .sel svg{position:absolute;inset:0;width:104px;height:104px;transform:rotate(-90deg)}
+.ab .sel circle{fill:none;stroke:var(--g);stroke-width:2;stroke-dasharray:314;stroke-dashoffset:314;animation:anel 1s cubic-bezier(.6,0,.2,1) forwards;stroke-linecap:round}
+.ab .sel b{position:absolute;inset:14px;border-radius:22px;background:linear-gradient(145deg,#2a2622,#111);display:grid;place-items:center;font-family:'Cormorant Garamond',serif;font-size:34px;color:var(--gl);transform:scale(.6);opacity:0;animation:pop .7s .25s cubic-bezier(.2,1.4,.4,1) forwards;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.ab .nm{margin-top:20px;font-family:'Cormorant Garamond',serif;font-size:20px;letter-spacing:6px;color:var(--ink);opacity:0;animation:sobe .7s .6s ease forwards}
+.ab .sb{margin-top:6px;font-size:11px;letter-spacing:4px;color:var(--g2);font-weight:700;opacity:0;animation:sobe .7s .8s ease forwards}
+@keyframes anel{to{stroke-dashoffset:0}}@keyframes pop{to{transform:none;opacity:1}}@keyframes sobe{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* entrada em cascata */
+.en{opacity:0;transform:translateY(22px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
+.en.in{opacity:1;transform:none}
 /* topo */
-.topo{position:relative;padding:22px 0 8px;overflow:hidden}
-.topo::before{content:'';position:absolute;inset:-40% -20% auto;height:420px;background:radial-gradient(50% 50% at 50% 50%,rgba(212,176,98,.22),transparent 70%);pointer-events:none}
-.cartao{position:relative;border-radius:24px;aspect-ratio:1.62/1;overflow:hidden;box-shadow:0 30px 70px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.08);background:#0b0906;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.7,.2,1);color:#fff;isolation:isolate}
-.cartao .pd{position:absolute;inset:-10%;background:#111 center/cover;z-index:-2;animation:deriva 24s ease-in-out infinite alternate}
-@keyframes deriva{from{transform:scale(1.05) translate3d(-2%,1%,0)}to{transform:scale(1.18) translate3d(2%,-2%,0)}}
-.cartao::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(135deg,rgba(8,6,3,.25),rgba(8,6,3,.85) 70%)}
-.cartao::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,235,180,.28) 46%,rgba(255,255,255,.06) 52%,transparent 62%);background-size:300% 100%;background-position:var(--lx,130%) 0;animation:luz 6s ease-in-out infinite}
-@keyframes luz{0%,15%{background-position:130% 0}70%,100%{background-position:-70% 0}}
-.cartao .ct{position:absolute;inset:0;padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between}
-.cartao .lg{display:flex;align-items:center;gap:12px}
-.cartao .lg img{width:54px;height:54px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #d4b062}
-.cartao .lg b{font-family:'Cormorant Garamond',serif;font-size:24px;line-height:1;color:#f0d892}
-.cartao .lg small{display:block;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:rgba(255,255,255,.72);margin-top:4px}
-.cartao .lin{font-family:'Cormorant Garamond',serif;font-size:clamp(22px,6.4vw,30px);line-height:1.05;font-weight:700}
-.cartao .lin i{color:#f0d892}
-.cartao .nfc{position:absolute;right:18px;top:18px;width:30px;height:30px;opacity:.8}
-.st{display:inline-flex;align-items:center;gap:9px;margin:16px 0 0;font-weight:600;font-size:14px;padding:9px 14px;border-radius:30px;background:var(--s);border:1px solid var(--l)}
-.st i{width:9px;height:9px;border-radius:50%;background:var(--ok);animation:pulso 2s infinite}
-.st.fe i{background:var(--no);animation:none}
-@keyframes pulso{0%{box-shadow:0 0 0 0 rgba(71,193,122,.6)}70%{box-shadow:0 0 0 9px rgba(71,193,122,0)}100%{box-shadow:0 0 0 0 rgba(71,193,122,0)}}
-/* ações */
-.zapg{display:flex;align-items:center;justify-content:center;gap:10px;min-height:60px;margin-top:16px;border-radius:30px;background:#25d366;color:#06260f;font-weight:800;font-size:17px;box-shadow:0 14px 34px rgba(37,211,102,.28);position:relative;overflow:hidden}
-.zapg::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);transform:translateX(-130%);animation:br 4.5s ease-in-out infinite}
-@keyframes br{0%,70%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
-.zapg svg{width:24px;height:24px}
-.grade{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
-.ac{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:92px;padding:12px 6px;border-radius:20px;background:var(--s);border:1px solid var(--l);font-weight:700;font-size:13px;text-align:center;cursor:pointer;opacity:0;transform:translateY(16px) scale(.96);transition:opacity .5s,transform .5s cubic-bezier(.2,.7,.2,1),border-color .2s}
-.ac.in{opacity:1;transform:none}
-.ac:active{transform:scale(.95)}
-.ac .ic{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;background:var(--s2);color:var(--gt)}
-.ac .ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.ac.ig .ic{background:radial-gradient(circle at 30% 110%,#fdf497 0%,#fd5949 45%,#d6249f 60%,#285aeb 90%);color:#fff}
-.ac.pix .ic{background:#32bcad;color:#fff}.ac.wifi .ic{background:#3d7bd9;color:#fff}
-.ac.mapa .ic{background:#ea4335;color:#fff}
-/* seções */
-.sec{padding:34px 0 6px}
-.olho{font-size:11.5px;letter-spacing:3px;text-transform:uppercase;color:var(--gt);font-weight:700}
-.h2{font-family:'Cormorant Garamond',serif;font-size:34px;line-height:1.02;margin:6px 0 6px;font-weight:700}
-.h2 i{color:var(--gt)}
-.ld{color:var(--m);font-size:15px;line-height:1.5;margin:0 0 16px}
-.site{display:block;position:relative;border-radius:22px;overflow:hidden;min-height:170px;padding:20px;color:#fff;isolation:isolate;box-shadow:var(--sh)}
-.site .f{position:absolute;inset:0;z-index:-2;display:grid;grid-template-columns:repeat(4,1fr)}
-.site .f div{background:#222 center/cover;animation:deriva 20s ease-in-out infinite alternate}
-.site::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(8,6,3,.92),rgba(8,6,3,.45))}
-.site b{display:block;font-family:'Cormorant Garamond',serif;font-size:28px;line-height:1.05;max-width:230px}
-.site p{margin:8px 0 14px;color:rgba(255,255,255,.8);font-size:14px;max-width:240px}
-.site span{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 20px;border-radius:30px;background:linear-gradient(135deg,#f3dc95,#d4b062 55%,#b38a33);color:#1a1200;font-weight:800}
-.trilho{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -18px;padding:4px 18px 8px}
-.trilho::-webkit-scrollbar{display:none}
-.pd2{flex:0 0 46%;max-width:200px;scroll-snap-align:start;border-radius:18px;overflow:hidden;background:var(--s);border:1px solid var(--l)}
-.pd2 div{aspect-ratio:1/1;background:#222 center/cover}
-.pd2 b{display:block;padding:10px 12px 0;font-size:14.5px}
-.pd2 small{display:block;padding:2px 12px 12px;color:var(--gt);font-weight:700;font-size:13px}
-.ob{flex:0 0 62%;max-width:260px;scroll-snap-align:start;border-radius:18px;overflow:hidden;position:relative;aspect-ratio:3/4;background:#111}
-.ob .bg{position:absolute;inset:-30px;background:center/cover;filter:blur(20px) brightness(.5)}
+.mar{display:flex;align-items:center;justify-content:center;gap:12px;padding:26px 0 18px}
+.mar b{width:34px;height:34px;border-radius:9px;background:linear-gradient(145deg,#2a2622,#111);display:grid;place-items:center;font-family:'Cormorant Garamond',serif;font-size:15px;color:var(--gl);box-shadow:0 0 0 1.5px var(--g)}
+.mar span{font-family:'Cormorant Garamond',serif;font-size:15px;letter-spacing:4px;font-weight:600;white-space:nowrap}
+.moldura{position:relative;padding:9px;border-radius:34px;background:linear-gradient(135deg,#e9d6a6,#c49b52 35%,#f1e1b8 55%,#b98d43 80%,#e3cc95);box-shadow:0 26px 50px rgba(70,50,20,.22);transform-style:preserve-3d;transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.moldura::after{content:'';position:absolute;inset:0;border-radius:34px;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.55) 48%,transparent 60%);background-size:300% 100%;animation:brilho 5.5s ease-in-out infinite;mix-blend-mode:soft-light}
+@keyframes brilho{0%,25%{background-position:130% 0}80%,100%{background-position:-70% 0}}
+.cena{position:relative;border-radius:26px;overflow:hidden;aspect-ratio:16/10;background:#121214}
+.cena svg{position:absolute;inset:0;width:100%;height:100%}
+.cena .tx{position:absolute;left:0;top:0;bottom:0;width:58%;padding:24px 22px;display:flex;flex-direction:column;justify-content:center;background:linear-gradient(90deg,rgba(10,10,12,.92) 40%,rgba(10,10,12,0));color:#fff}
+.cena .tx .hrt{font-family:'Cormorant Garamond',serif;font-size:clamp(46px,14vw,66px);line-height:.9;color:#efd9a4;font-weight:600}
+.cena .tx i{display:block;width:62%;height:2px;background:linear-gradient(90deg,#d7b56c,rgba(215,181,108,.2));margin:10px 0 12px}
+.cena .tx .mg{font-family:'Cormorant Garamond',serif;font-size:clamp(14px,4.2vw,19px);letter-spacing:4px;line-height:1.25;font-weight:600}
+.cena .tx .ci{font-size:10px;letter-spacing:2px;white-space:nowrap;color:#d7b56c;font-weight:800;margin-top:12px}
+.h1{text-align:center;font-family:'Cormorant Garamond',serif;font-weight:600;font-size:clamp(34px,9.6vw,44px);line-height:1.05;margin:26px 0 0}
+.h1 em{font-style:italic;font-weight:500}
+.fio{width:64px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--g),transparent);margin:16px auto}
+.sub{text-align:center;color:var(--m);font-size:17px;line-height:1.55;margin:0 auto 16px;max-width:320px}
+.st{display:flex;align-items:center;gap:10px;width:max-content;max-width:100%;margin:0 auto 20px;background:#fff;border-radius:30px;padding:9px 18px 9px 12px;font-weight:700;font-size:14.5px;box-shadow:var(--sh)}
+.st i{width:14px;height:14px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(47,138,85,.18);animation:pul 2s infinite}
+.st.fe i{background:var(--no);box-shadow:0 0 0 4px rgba(180,73,44,.18);animation:none}
+@keyframes pul{50%{box-shadow:0 0 0 7px rgba(47,138,85,.08)}}
+.pil{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:10px;min-height:60px;margin-top:12px;border-radius:40px;background:linear-gradient(100deg,#3a3a3e,#151517 70%);color:#fff;font-weight:800;font-size:16px;letter-spacing:3.5px;text-transform:uppercase;box-shadow:0 12px 26px rgba(20,15,8,.28);border:0;width:100%;cursor:pointer}
+.pil::after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);transform:translateX(-130%);animation:corre 4.8s ease-in-out infinite}
+.pil.b2::after{animation-delay:2.4s}
+@keyframes corre{0%,70%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+.pil svg{width:20px;height:20px}
+.h2{text-align:center;font-family:'Cormorant Garamond',serif;font-weight:600;font-size:32px;line-height:1.08;margin:6px 0 0}
+.h2 em{font-style:italic;font-weight:500}
+.olho{text-align:center;font-size:12px;letter-spacing:5px;text-transform:uppercase;color:var(--g2);font-weight:800}
+.sec{padding:40px 0 4px}
+.sec .sub{margin-top:4px}
+/* plataformas */
+.pl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.tl{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:118px;border-radius:24px;background:var(--card);box-shadow:var(--sh);font-size:16px;font-weight:600;color:#2a2622;border:0;cursor:pointer;padding:16px 8px;isolation:isolate}
+.tl svg{width:34px;height:34px;fill:none;stroke:var(--g);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:transform .35s cubic-bezier(.2,1.6,.4,1)}
+.tl.lg{grid-column:1/-1}
+.tl .on{position:absolute;z-index:-1;border-radius:50%;background:#f0e7d8;transform:scale(0);pointer-events:none;animation:onda .7s ease-out forwards}
+@keyframes onda{to{transform:scale(1);opacity:0}}
+.tl:active svg{transform:scale(1.15)}
+.tl small{display:block;font-size:11.5px;color:var(--m2);font-weight:600;margin-top:-6px}
+.ol{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.ol button{min-height:54px;border-radius:30px;border:1.5px solid var(--l2);background:transparent;font-weight:800;font-size:15.5px;color:#2a2622;cursor:pointer}
+/* números */
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px}
+.nums div{background:var(--card);border-radius:20px;padding:16px 8px;text-align:center;box-shadow:var(--sh)}
+.nums b{display:block;font-family:'Cormorant Garamond',serif;font-size:36px;color:var(--g2);line-height:1}
+.nums span{display:block;font-size:12px;color:var(--m);margin-top:6px;line-height:1.3}
+/* o que fazemos */
+.faz{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.faz div{background:var(--card);border-radius:22px;padding:18px 14px;box-shadow:var(--sh)}
+.faz svg{width:30px;height:30px;fill:none;stroke:var(--g);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.faz b{display:block;font-size:15px;margin-top:8px}
+.faz p{margin:4px 0 0;font-size:13px;color:var(--m);line-height:1.4}
+/* pedras e obras */
+.tri{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:20px -20px 0;padding:4px 20px 12px}
+.tri::-webkit-scrollbar{display:none}
+.pd{flex:0 0 44%;max-width:200px;scroll-snap-align:start;background:var(--card);border-radius:22px;overflow:hidden;box-shadow:var(--sh)}
+.pd div{aspect-ratio:1/1;background:#ddd center/cover}
+.pd b{display:block;padding:10px 12px 0;font-size:14.5px}
+.pd small{display:block;padding:2px 12px 12px;color:var(--g2);font-weight:800;font-size:13px}
+.ob{flex:0 0 60%;max-width:250px;scroll-snap-align:start;border-radius:22px;overflow:hidden;position:relative;aspect-ratio:3/4;background:#222;box-shadow:var(--sh)}
+.ob .bg{position:absolute;inset:-30px;background:center/cover;filter:blur(20px) brightness(.55)}
 .ob .fg{position:absolute;inset:0;background:center/contain no-repeat}
 .ob::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(0,0,0,.85))}
-.ob p{position:absolute;left:12px;right:12px;bottom:10px;margin:0;z-index:2;color:#fff;font-size:13px;font-weight:600;line-height:1.3}
-.ob p em{display:inline-block;font-style:normal;font-size:11px;font-weight:800;color:#1a1200;background:#e6cc7e;border-radius:20px;padding:2px 8px;margin-bottom:5px}
-.ob .v{position:absolute;right:10px;top:10px;z-index:2;font-size:11.5px;font-weight:700;color:#fff;background:rgba(0,0,0,.55);border-radius:20px;padding:3px 9px}
-.prq{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.prq div{background:var(--s);border:1px solid var(--l);border-radius:18px;padding:16px 14px}
-.prq b{display:block;font-family:'Cormorant Garamond',serif;font-size:30px;color:var(--gt);line-height:1}
-.prq span{display:block;font-size:13px;color:var(--m);margin-top:5px;line-height:1.35}
-.hr{background:var(--s);border:1px solid var(--l);border-radius:20px;padding:6px 16px}
-.hr div{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px dashed var(--l);font-size:14.5px;color:var(--m)}
-.hr div:last-child{border:0}.hr div.hj{color:var(--i);font-weight:700}
-.mp{margin-top:12px;border-radius:20px;overflow:hidden;border:1px solid var(--l);height:220px;background:var(--s)}
-.mp iframe{width:100%;height:100%;border:0}
-.end{display:flex;gap:10px;margin-top:12px}
-.end a{flex:1;display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:16px;font-weight:700;background:var(--s);border:1.5px solid var(--l2)}
-.end a.p{background:linear-gradient(135deg,#f3dc95,#d4b062 55%,#b38a33);color:#1a1200;border:0}
-.vers{text-align:center;padding:34px 10px 10px;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:20px;color:var(--m);line-height:1.35}
-.vers small{display:block;font-family:Outfit,sans-serif;font-style:normal;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--gt);margin-top:8px}
-footer{text-align:center;color:var(--m2);font-size:12.5px;line-height:1.7;padding:20px 0 calc(40px + env(safe-area-inset-bottom))}
-.rv{opacity:0;transform:translateY(24px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}.rv.in{opacity:1;transform:none}
-/* folha (Pix, Wi-Fi) */
-.fu{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}
+.ob p{position:absolute;left:12px;right:12px;bottom:10px;margin:0;z-index:2;color:#fff;font-size:13px;font-weight:700;line-height:1.3}
+.ob p em{display:inline-block;font-style:normal;font-size:11px;font-weight:800;color:#1a1200;background:#e6d2a2;border-radius:20px;padding:2px 9px;margin-bottom:5px}
+.ob .v{position:absolute;right:10px;top:10px;z-index:2;font-size:11.5px;font-weight:800;color:#fff;background:rgba(0,0,0,.55);border-radius:20px;padding:3px 10px}
+/* horário */
+.hr{background:var(--card);border-radius:22px;padding:6px 18px;margin-top:20px;box-shadow:var(--sh)}
+.hr div{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px dashed var(--l);font-size:15px;color:var(--m)}
+.hr div:last-child{border:0}.hr div.hj{color:var(--ink);font-weight:800}
+.mp{margin-top:12px;border-radius:22px;overflow:hidden;height:210px;background:#e3dccf;box-shadow:var(--sh)}
+.mp iframe{width:100%;height:100%;border:0;filter:sepia(.15)}
+/* pagamento */
+.pag{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.pag div{background:var(--card);border-radius:22px;padding:16px 14px;box-shadow:var(--sh)}
+.pag b{display:block;font-size:15px}.pag p{margin:4px 0 0;font-size:13px;color:var(--m);line-height:1.4}
+.pag .d{background:linear-gradient(140deg,#2a2622,#111);color:#fff}.pag .d p{color:#d9cdb5}.pag .d b{color:#efd9a4}
+/* dúvidas */
+.fq{display:grid;gap:10px;margin-top:20px}
+.fq details{background:var(--card);border-radius:18px;box-shadow:var(--sh);overflow:hidden}
+.fq summary{list-style:none;cursor:pointer;min-height:56px;display:flex;align-items:center;padding:14px 50px 14px 18px;font-weight:800;position:relative}
+.fq summary::-webkit-details-marker{display:none}
+.fq summary::after{content:'+';position:absolute;right:18px;font-size:24px;color:var(--g2);transition:transform .3s}
+.fq details[open] summary::after{transform:rotate(45deg)}
+.fq p{margin:0;padding:0 18px 16px;color:var(--m);line-height:1.55;font-size:14.5px}
+.vers{text-align:center;padding:40px 10px 6px;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:21px;color:var(--m);line-height:1.4}
+.vers small{display:block;font-family:Nunito,sans-serif;font-style:normal;font-size:12px;letter-spacing:3px;text-transform:uppercase;color:var(--g2);margin-top:8px;font-weight:800}
+footer{position:relative;z-index:1;text-align:center;color:var(--m2);font-size:13px;line-height:1.8;padding:18px 20px calc(96px + env(safe-area-inset-bottom))}
+footer a{color:var(--ink);font-weight:700}
+.zf{position:fixed;right:16px;bottom:18px;z-index:40;width:60px;height:60px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#2a2622,#111);box-shadow:0 0 0 2px var(--g),0 12px 26px rgba(0,0,0,.3);color:#efd9a4;transform:scale(0);transition:transform .45s cubic-bezier(.2,1.4,.4,1)}
+.zf.on{transform:none}.zf svg{width:28px;height:28px}
+/* folha */
+.fu{position:fixed;inset:0;z-index:60;background:rgba(30,22,10,.45);backdrop-filter:blur(3px);opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}
 .fu.on{opacity:1;visibility:visible}
-.fo{position:fixed;left:0;right:0;bottom:0;z-index:61;max-height:92vh;overflow:auto;background:var(--b);border-radius:26px 26px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.8,.2,1);max-width:560px;margin:0 auto;border:1px solid var(--l)}
+.fo{position:fixed;left:0;right:0;bottom:0;z-index:61;max-height:92vh;overflow:auto;background:var(--bg2);border-radius:28px 28px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.8,.2,1);max-width:560px;margin:0 auto}
 .fo.on{transform:none}
-.fo .pg{width:42px;height:5px;border-radius:5px;background:var(--l2);margin:0 auto 14px}
-.fo h3{font-family:'Cormorant Garamond',serif;font-size:30px;margin:0 0 4px}
-.fo .x{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:50%;border:0;background:var(--s2);font-size:20px;cursor:pointer}
-.qr{display:block;width:210px;height:210px;margin:16px auto 8px;background:#fff;border-radius:18px;padding:12px}
-.qr svg,.qr img{width:100%;height:100%;display:block}
+.fo .pg{width:44px;height:5px;border-radius:5px;background:var(--l2);margin:0 auto 14px}
+.fo h3{font-family:'Cormorant Garamond',serif;font-size:32px;margin:0 0 4px;font-weight:600}
+.fo .x{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:50%;border:0;background:var(--card);font-size:20px;cursor:pointer;box-shadow:var(--sh)}
+.qr{display:block;width:210px;height:210px;margin:16px auto 8px;background:#fff;border-radius:20px;padding:12px;box-shadow:var(--sh)}
+.qr svg{width:100%;height:100%;display:block}
 .qtx{text-align:center;font-size:12.5px;color:var(--m2);margin:0 0 14px}
-.lin2{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:16px;background:var(--s);border:1px solid var(--l);margin-bottom:10px}
-.lin2 span{font-size:12px;color:var(--m2);display:block}.lin2 b{font-size:16px;word-break:break-all}
-.cp{flex:0 0 auto;min-height:44px;padding:0 16px;border-radius:22px;border:0;background:linear-gradient(135deg,#f3dc95,#d4b062 55%,#b38a33);color:#1a1200;font-weight:800;cursor:pointer}
-.big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;border-radius:28px;border:0;font-weight:800;font-size:16px;cursor:pointer;margin-top:6px}
-.big.o{background:linear-gradient(135deg,#f3dc95,#d4b062 55%,#b38a33);color:#1a1200}.big.z{background:#25d366;color:#06260f}.big.l{background:var(--s);border:1.5px solid var(--l2);color:var(--i)}
-.passos{margin:4px 0 12px;padding:0;list-style:none;counter-reset:n}
-.passos li{counter-increment:n;position:relative;padding:6px 0 6px 34px;font-size:14.5px;color:var(--m);line-height:1.4}
-.passos li::before{content:counter(n);position:absolute;left:0;top:5px;width:24px;height:24px;border-radius:50%;background:var(--s2);color:var(--gt);font-weight:800;font-size:12px;display:grid;place-items:center}
-.toast{position:fixed;left:50%;bottom:28px;z-index:80;opacity:0;visibility:hidden;transform:translate(-50%,140%);background:#1f8a4c;color:#fff;font-weight:700;padding:13px 20px;border-radius:30px;box-shadow:0 12px 30px rgba(0,0,0,.35);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.ln{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:18px;background:var(--card);box-shadow:var(--sh);margin-bottom:10px}
+.ln span{font-size:12px;color:var(--m2);display:block}.ln b{font-size:16.5px;word-break:break-all}
+.cp{flex:0 0 auto;min-height:44px;padding:0 18px;border-radius:24px;border:0;background:linear-gradient(100deg,#3a3a3e,#151517);color:#fff;font-weight:800;cursor:pointer}
+.big{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:56px;border-radius:30px;border:0;font-weight:800;font-size:15.5px;cursor:pointer;margin-top:6px;letter-spacing:.3px}
+.big.p{background:linear-gradient(100deg,#3a3a3e,#151517);color:#fff}.big.z{background:#25d366;color:#06260f}
+.ps{margin:4px 0 12px;padding:0;list-style:none;counter-reset:n}
+.ps li{counter-increment:n;position:relative;padding:6px 0 6px 34px;font-size:15px;color:var(--m);line-height:1.4}
+.ps li::before{content:counter(n);position:absolute;left:0;top:5px;width:24px;height:24px;border-radius:50%;background:#fff;color:var(--g2);font-weight:800;font-size:12px;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px var(--l2)}
+.toast{position:fixed;left:50%;bottom:28px;z-index:80;opacity:0;visibility:hidden;transform:translate(-50%,140%);background:#1d1a16;color:#efd9a4;font-weight:800;padding:13px 22px;border-radius:30px;box-shadow:0 12px 30px rgba(0,0,0,.3);transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .35s}
 .toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}
-@media(prefers-reduced-motion:reduce){.ab .on,.cartao .pd,.cartao::after,.zapg::after,.st i,.site .f div{animation:none}.ac,.rv{opacity:1;transform:none;transition:none}.fo,.fu,.toast{transition:none}}
+/* animação da oficina */
+.sv-serra{transform-origin:318px 132px;animation:gira 1.1s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+.sv-luz{animation:luz 3.2s ease-in-out infinite}.sv-luz.b{animation-delay:1.3s}
+@keyframes luz{50%{opacity:.55}}
+.sv-gota{animation:gota 1s linear infinite;opacity:0}
+@keyframes gota{0%{opacity:.9;transform:translate(0,0)}100%{opacity:0;transform:translate(var(--dx),var(--dy))}}
+.sv-braco{transform-origin:282px 158px;animation:braco 2.4s ease-in-out infinite}
+@keyframes braco{50%{transform:rotate(-9deg)}}
+.sv-acena{transform-origin:178px 120px;animation:acena 1.6s ease-in-out infinite}
+@keyframes acena{50%{transform:rotate(-22deg)}}
+.sv-placa{animation:placa 7s ease-in-out infinite}
+@keyframes placa{0%,100%{transform:translateX(0)}50%{transform:translateX(-14px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.en{opacity:1;transform:none}}
 </style>
 </head>
 <body>
-<div class="ab" id="ab" hidden aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><div class="c"><img src="/portfolio/img/logo/1" alt=""><b>HR Mármores e Granitos</b><small>Pedra natural sob medida</small></div></div>
-
-<header class="topo"><div class="w">
-  <div class="cartao" id="cartao">
-    <div class="pd" id="cPd"></div>
-    <svg class="nfc" viewBox="0 0 24 24" fill="none" stroke="#f0d892" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 7c2 3 2 7 0 10M12 5c3 4 3 10 0 14M16 3c4 5 4 13 0 18"/></svg>
-    <div class="ct">
-      <div class="lg"><img src="/portfolio/img/logo/1" alt=""><div><b>HR Mármores<br>e Granitos</b><small>Pilão Arcado · BA</small></div></div>
-      <div class="lin">Pedra natural,<br>feita <i>sob medida</i></div>
-    </div>
-  </div>
-  <div class="st" id="st" hidden><i></i><span></span></div>
-  <a class="zapg" id="zap" href="https://wa.me/557481378409?text=Ol%C3%A1!%20Vim%20pelo%20cart%C3%A3o%20da%20HR%20e%20quero%20um%20or%C3%A7amento." target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.1.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>Pedir orçamento no WhatsApp</a>
-  <div class="grade" id="grade">
-    <a class="ac" href="tel:+5574991484460"><span class="ic"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></span>Ligar</a>
-    <a class="ac ig" href="https://instagram.com/hrmarmoregranito" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6" fill="currentColor"/></svg></span>Instagram</a>
-    <a class="ac mapa" id="aMapa" href="#" target="_blank" rel="noopener"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span>Como chegar</a>
-    <button class="ac pix" id="aPix"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l3.5 3.5L12 10 8.5 6.5zM12 14l3.5 3.5L12 21l-3.5-3.5zM3 12l3.5-3.5L10 12l-3.5 3.5zM14 12l3.5-3.5L21 12l-3.5 3.5z"/></svg></span>Pix</button>
-    <button class="ac wifi" id="aWifi"><span class="ic"><svg viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg></span>Wi-Fi</button>
-    <a class="ac" href="/projeto?de=cartao"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6 3.5h12l3.5 5L12 20.5 2.5 8.5z"/><path d="M2.5 8.5h19"/></svg></span>Ver pedras</a>
-    <button class="ac" id="aSalvar"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0M19 3v6M16 6h6"/></svg></span>Salvar contato</button>
-    <button class="ac" id="aComp"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg></span>Compartilhar</button>
-    <a class="ac" href="mailto:hrmarmoresgranitos@gmail.com?subject=Or%C3%A7amento%20HR"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg></span>E-mail</a>
-  </div>
-</div></header>
+<div class="ab" id="ab" hidden aria-hidden="true"><div class="c"><div class="sel"><svg viewBox="0 0 104 104"><circle cx="52" cy="52" r="50"/></svg><b>HR</b></div><div class="nm">HR MÁRMORES E GRANITOS</div><div class="sb">PILÃO ARCADO · BA</div></div></div>
 
 <main class="w">
-  <section class="sec rv">
-    <a class="site" href="/projeto?de=cartao"><div class="f" id="sF"></div><b>Monte o seu projeto no site</b><p>Escolha a pedra, veja como fica e receba o orçamento pelo WhatsApp.</p><span>Abrir o site →</span></a>
+  <div class="mar en"><b>HR</b><span>HR MÁRMORES E GRANITOS</span></div>
+
+  <div class="moldura en" id="moldura"><div class="cena" role="img" aria-label="Ilustração da oficina da HR com a equipe cortando e polindo pedra">
+    <svg viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="fd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26262a"/><stop offset="1" stop-color="#121214"/></linearGradient>
+        <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3dc9a" stop-opacity=".55"/><stop offset="1" stop-color="#f3dc9a" stop-opacity="0"/></linearGradient>
+        <linearGradient id="chapa" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a5a5e"/><stop offset="1" stop-color="#2e2e32"/></linearGradient>
+        <pattern id="gran" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#d9d6cf"/><circle cx="3" cy="3" r="1.2" fill="#8b8780"/><circle cx="9" cy="7" r=".9" fill="#5d5a55"/><circle cx="5" cy="10" r=".7" fill="#a8a49c"/></pattern>
+        <filter id="gr"><feTurbulence baseFrequency=".9" numOctaves="1" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .06 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+      </defs>
+      <rect width="480" height="300" fill="url(#fd)"/>
+      <rect y="232" width="480" height="68" fill="#18181b"/>
+      <rect width="480" height="300" filter="url(#gr)"/>
+      <!-- chapas encostadas -->
+      <g opacity=".9"><path d="M60 230 L84 92 L104 92 L84 230Z" fill="url(#chapa)"/><path d="M92 230 L118 86 L140 86 L116 230Z" fill="#46464b"/><path d="M128 230 L150 100 L168 100 L150 230Z" fill="#3a3a3f"/></g>
+      <!-- teto, viga e luzes -->
+      <rect x="0" y="10" width="480" height="8" fill="#2f2f33"/>
+      <path d="M150 18 h170" stroke="#d7b56c" stroke-width="1.2" opacity=".5"/>
+      <g class="sv-luz"><path d="M196 18 v14" stroke="#3a3a3e" stroke-width="2"/><path d="M184 32 h24 l-4 8 h-16z" fill="#3a3a3e"/><path d="M188 40 h16 l40 120 h-96z" fill="url(#cone)"/><ellipse cx="196" cy="41" rx="9" ry="3" fill="#ffe8a8"/></g>
+      <g class="sv-luz b"><path d="M360 18 v14" stroke="#3a3a3e" stroke-width="2"/><path d="M348 32 h24 l-4 8 h-16z" fill="#3a3a3e"/><path d="M352 40 h16 l40 120 h-96z" fill="url(#cone)"/><ellipse cx="360" cy="41" rx="9" ry="3" fill="#ffe8a8"/></g>
+      <!-- quadros na parede -->
+      <rect x="222" y="44" width="70" height="26" rx="2" fill="#c8b48a" opacity=".55"/><path d="M245 44v26M268 44v26" stroke="#1d1d20" stroke-width="2"/>
+      <!-- ajudante acenando -->
+      <g><circle cx="168" cy="104" r="8" fill="#c79a74"/><path d="M160 100 a8 7 0 0 1 16 0z" fill="#9aa2a8"/><rect x="158" y="113" width="20" height="30" rx="4" fill="#4f7a5a"/><rect x="160" y="143" width="7" height="28" fill="#2f3a46"/><rect x="169" y="143" width="7" height="28" fill="#2f3a46"/><g class="sv-acena"><path d="M176 118 l12 -16" stroke="#c79a74" stroke-width="5" stroke-linecap="round"/></g></g>
+      <!-- painel -->
+      <rect x="238" y="112" width="20" height="30" rx="3" fill="#2c2c30"/><rect x="241" y="116" width="14" height="8" rx="1" fill="#6ee7a0" opacity=".8"/><circle cx="244" cy="132" r="2" fill="#ef5350"/><circle cx="250" cy="132" r="2" fill="#ffca28"/>
+      <!-- ponte da serra -->
+      <rect x="262" y="86" width="12" height="150" fill="#3b3b40"/><rect x="430" y="86" width="12" height="150" fill="#3b3b40"/>
+      <rect x="252" y="80" width="200" height="12" rx="2" fill="#56565c"/><path d="M252 86 h200" stroke="#d7b56c" stroke-width="1" opacity=".6"/>
+      <rect x="302" y="92" width="32" height="22" rx="3" fill="#47474d"/>
+      <g class="sv-serra"><circle cx="318" cy="132" r="22" fill="#e8e8ea" stroke="#9a9aa0" stroke-width="2"/><g stroke="#9a9aa0" stroke-width="1.5"><path d="M318 110v44M296 132h44M302 116l32 32M334 116l-32 32"/></g><circle cx="318" cy="132" r="5" fill="#d7b56c"/></g>
+      <!-- mesa e chapa sendo cortada -->
+      <rect x="268" y="152" width="170" height="10" fill="url(#gran)"/>
+      <g class="sv-placa"><rect x="276" y="150" width="150" height="6" fill="#efede8" opacity=".9"/></g>
+      <rect x="268" y="162" width="170" height="8" fill="#2b2b2f"/>
+      <!-- água -->
+      <g fill="#cfe9ff"><circle class="sv-gota" cx="300" cy="150" r="1.6" style="--dx:-16px;--dy:-10px"/><circle class="sv-gota" cx="302" cy="150" r="1.2" style="--dx:-22px;--dy:-4px;animation-delay:.3s"/><circle class="sv-gota" cx="304" cy="149" r="1.4" style="--dx:-12px;--dy:-16px;animation-delay:.6s"/><circle class="sv-gota" cx="300" cy="151" r="1" style="--dx:-26px;--dy:-12px;animation-delay:.15s"/></g>
+      <!-- operador -->
+      <g><circle cx="272" cy="146" r="10" fill="#c79a74"/><path d="M261 142 a11 10 0 0 1 22 0z" fill="#f2f2f2"/><rect x="258" y="141" width="28" height="3" rx="1.5" fill="#f2f2f2"/><rect x="256" y="158" width="34" height="44" rx="6" fill="#e8892c"/><path d="M256 176 h34M256 186 h34" stroke="#f4e6c8" stroke-width="3" opacity=".9"/><rect x="259" y="202" width="11" height="34" fill="#2f3a46"/><rect x="274" y="202" width="11" height="34" fill="#2f3a46"/><g class="sv-braco"><path d="M284 164 l18 -8" stroke="#c79a74" stroke-width="6" stroke-linecap="round"/></g></g>
+      <!-- polidor na bancada da direita -->
+      <rect x="362" y="200" width="96" height="8" fill="#b8b2a6"/><path d="M372 208 l-6 28M448 208 l6 28" stroke="#3b3b40" stroke-width="4"/>
+      <g><rect x="388" y="186" width="24" height="12" rx="4" fill="#2f5aa8"/><circle cx="394" cy="200" r="4" fill="#d7b56c"/><circle cx="406" cy="200" r="4" fill="#d7b56c"/></g>
+      <g><circle cx="430" cy="166" r="9" fill="#c79a74"/><path d="M421 163 a9 9 0 0 1 18 0z" fill="#f4c430"/><rect x="420" y="176" width="22" height="26" rx="5" fill="#8a6a4f"/><path d="M420 186 l-14 8" stroke="#c79a74" stroke-width="5" stroke-linecap="round"/></g>
+    </svg>
+    <div class="tx"><div class="hrt">HR</div><i></i><div class="mg">MÁRMORES<br>E GRANITOS</div><div class="ci">PILÃO ARCADO · BA</div></div>
+  </div></div>
+
+  <h1 class="h1 en">Mármores e granitos <em>do corte ao acabamento</em></h1>
+  <div class="fio en"></div>
+  <p class="sub en">Excelência em mármore para transformar ambientes.</p>
+  <div class="st en" id="st" hidden><i></i><span></span></div>
+  <a class="pil en" href="/projeto?de=cartao">Ver portfólio</a>
+  <a class="pil b2 en" id="zap" href="https://wa.me/557481378409?text=Ol%C3%A1!%20Vim%20pelo%20cart%C3%A3o%20digital%20da%20HR%20M%C3%A1rmores%20e%20Granitos%20e%20gostaria%20de%20um%20or%C3%A7amento." target="_blank" rel="noopener">Pedir orçamento</a>
+
+  <section class="sec">
+    <h2 class="h2 en">Acesse nossas plataformas</h2>
+    <div class="pl">
+      <a class="tl en" href="https://instagram.com/hrmarmoregranito" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r=".7" fill="currentColor"/></svg>Instagram</a>
+      <a class="tl en" id="tZap" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M4 20l1.2-4A8 8 0 1 1 8 19z"/><path d="M9 9.5c.3 2 2.5 4.3 4.6 4.8l1.2-1.2 1.8.9-.6 1.8c-3.5.4-8-4-7.6-7.5l1.8-.6.9 1.8z"/></svg>WhatsApp</a>
+      <a class="tl en" id="tMapa" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg>Localização</a>
+      <a class="tl en" href="tel:+5574991484460"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>Ligar</a>
+      <button class="tl en" id="tPix"><svg viewBox="0 0 24 24"><path d="M12 3l3.6 3.6L12 10.2 8.4 6.6zM12 13.8l3.6 3.6L12 21l-3.6-3.6zM3 12l3.6-3.6L10.2 12l-3.6 3.6zM13.8 12l3.6-3.6L21 12l-3.6 3.6z"/></svg>Pix<small>copiar chave</small></button>
+      <button class="tl en" id="tWifi"><svg viewBox="0 0 24 24"><path d="M2.5 8.5a14 14 0 0 1 19 0M5.5 12a9.5 9.5 0 0 1 13 0M8.7 15.4a5 5 0 0 1 6.6 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>Wi-Fi<small>conectar</small></button>
+      <a class="tl lg en" href="mailto:hrmarmoresgranitos@gmail.com?subject=Or%C3%A7amento%20%E2%80%93%20HR%20M%C3%A1rmores%20e%20Granitos"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5 12 13l8.5-6.5"/></svg>E-mail</a>
+    </div>
+    <div class="ol en"><button id="bSalvar">Salvar contato</button><button id="bComp">Compartilhar</button></div>
   </section>
 
-  <section class="sec rv" id="sPedras" hidden>
-    <div class="olho">Catálogo</div><h2 class="h2">Pedras em <i>destaque</i></h2><p class="ld" id="pLd">As mais escolhidas. Preço do m² da pedra.</p>
-    <div class="trilho" id="pedras"></div>
+  <section class="sec">
+    <div class="olho en">Quem somos</div><h2 class="h2 en">A HR</h2><div class="fio en"></div>
+    <p class="sub en">HR Mármores e Granitos · Pilão Arcado – BA. Oficina própria: do corte ao polimento e à instalação.</p>
+    <div class="nums en"><div><b data-n="30" id="nPd">30</b><span>pedras no catálogo</span></div><div><b data-n="1" data-s=" ano">1 ano</b><span>de garantia na instalação</span></div><div><b data-n="10" data-s="×" id="nPm">10×</b><span>sem juros no cartão</span></div></div>
   </section>
 
-  <section class="sec rv" id="sObras" hidden>
-    <div class="olho">Obras reais</div><h2 class="h2">Feito pela <i>HR</i></h2><p class="ld">Toque para ver o vídeo no Instagram.</p>
-    <div class="trilho" id="obras"></div>
+  <section class="sec">
+    <div class="olho en">Nosso trabalho</div><h2 class="h2 en">O que fazemos</h2><div class="fio en"></div>
+    <div class="faz">
+      <div class="en"><svg viewBox="0 0 24 24"><path d="M3 10h18v3H3zM5 13v7M19 13v7"/><path d="M14 10V6a2 2 0 0 1 4 0"/></svg><b>Bancadas de cozinha</b><p>Granito, mármore e quartzito sob medida.</p></div>
+      <div class="en"><svg viewBox="0 0 24 24"><path d="M3 12h18v1a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z"/><path d="M12 12V7a3 3 0 0 1 3-3h2"/></svg><b>Pias e lavatórios</b><p>Cubas esculpidas e recortes precisos.</p></div>
+      <div class="en"><svg viewBox="0 0 24 24"><path d="M3 20h5v-4h4v-4h4V8h5"/></svg><b>Escadas e soleiras</b><p>Degraus, pisos e peitoris em pedra.</p></div>
+      <div class="en"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M6 12v8M18 12v8M9 16h6"/></svg><b>Ilhas e balcões</b><p>Bancadas gourmet com acabamento fino.</p></div>
+    </div>
   </section>
 
-  <section class="sec rv">
-    <div class="olho">Por que a HR</div><h2 class="h2">Cuidado do começo <i>ao fim</i></h2>
-    <div class="prq"><div><b>1 ano</b><span>de garantia no serviço instalado pela nossa equipe</span></div><div><b id="nPm">10×</b><span>sem juros no cartão de crédito</span></div><div><b>✓</b><span>Visita técnica para medir antes de cortar</span></div><div><b id="nPd">30</b><span>pedras no catálogo, com preço do m²</span></div></div>
+  <section class="sec" id="sPed" hidden>
+    <div class="olho en">Catálogo</div><h2 class="h2 en">Pedras em <em>destaque</em></h2><div class="fio en"></div>
+    <p class="sub en">Preço do m² da pedra. Toque para montar o seu projeto.</p>
+    <div class="tri" id="ped"></div>
   </section>
 
-  <section class="sec rv">
-    <div class="olho">Loja</div><h2 class="h2">Horário e <i>endereço</i></h2><p class="ld" id="eTx">Av. Dep. Rodolfo Queiroz, 653 — Centro · Pilão Arcado — BA</p>
-    <div class="hr" id="hr"></div>
-    <div class="mp" id="mp"></div>
-    <div class="end"><a class="p" id="eMapa" href="#" target="_blank" rel="noopener">Como chegar</a><a href="tel:+5574991484460">Ligar</a></div>
+  <section class="sec" id="sObr" hidden>
+    <div class="olho en">Portfólio</div><h2 class="h2 en">Nossos <em>trabalhos</em></h2><div class="fio en"></div>
+    <p class="sub en">Toque para ver o vídeo no Instagram.</p>
+    <div class="tri" id="obr"></div>
   </section>
 
-  <p class="vers rv">“Tudo o que fizerem, façam de todo o coração, como para o Senhor.”<small>Colossenses 3:23</small></p>
+  <section class="sec">
+    <div class="olho en">Pagamento</div><h2 class="h2 en">Formas de <em>pagamento</em></h2><div class="fio en"></div>
+    <div class="pag"><div class="en"><b>Pix</b><p>Chave CNPJ. Toque em Pix lá em cima para copiar.</p></div><div class="d en"><b>Cartão em até <span id="pPm">10</span>×</b><p>Sem juros, no crédito.</p></div><div class="en"><b>Dinheiro</b><p>Na loja, com recibo.</p></div><div class="en"><b>À vista</b><p>Desconto especial no orçamento.</p></div></div>
+  </section>
+
+  <section class="sec">
+    <div class="olho en">Visite a loja</div><h2 class="h2 en">Horário e <em>endereço</em></h2><div class="fio en"></div>
+    <p class="sub en" id="eTx">Av. Dep. Rodolfo Queiroz, 653 — Centro · Pilão Arcado — BA</p>
+    <div class="hr en" id="hr"></div>
+    <div class="mp en" id="mp"></div>
+  </section>
+
+  <section class="sec">
+    <div class="olho en">Dúvidas</div><h2 class="h2 en">Perguntas <em>frequentes</em></h2><div class="fio en"></div>
+    <div class="fq en">
+      <details><summary>Como peço um orçamento?</summary><p>Toque em "Pedir orçamento" e fale com a gente no WhatsApp, ou monte o seu projeto no site em "Ver portfólio". A medição final é feita no local.</p></details>
+      <details><summary>Vocês medem no local?</summary><p>Sim. Antes de cortar, a nossa equipe faz a visita técnica para conferir as medidas.</p></details>
+      <details><summary>Tem garantia?</summary><p>Sim: 1 ano no serviço instalado pela nossa equipe, cobrindo erro de fabricação e de instalação.</p></details>
+      <details><summary>Como cuidar da pedra?</summary><p>No dia a dia, pano úmido com detergente neutro. Evite produtos ácidos e abrasivos. Em mármore e pedras claras, limpe logo café, vinho e óleo.</p></details>
+    </div>
+  </section>
+
+  <p class="vers en">“Tudo o que fizerem, façam de todo o coração, como para o Senhor.”<small>Colossenses 3:23</small></p>
 </main>
-<footer class="w">HR Mármores e Granitos<br>CNPJ 64.639.182/0001-28<br>(74) 99148-4460 · hrmarmoresgranitos@gmail.com</footer>
+<footer><a href="tel:+5574991484460">(74) 99148-4460</a><br><a href="mailto:hrmarmoresgranitos@gmail.com">hrmarmoresgranitos@gmail.com</a><br>CNPJ 64.639.182/0001-28<br>© 2026 HR Mármores e Granitos · Pilão Arcado – BA</footer>
+<a class="zf" id="zf" href="#" target="_blank" rel="noopener" aria-label="Pedir orçamento no WhatsApp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1.2-4A8 8 0 1 1 8 19z"/><path d="M9 9.5c.3 2 2.5 4.3 4.6 4.8l1.2-1.2 1.8.9-.6 1.8c-3.5.4-8-4-7.6-7.5l1.8-.6.9 1.8z"/></svg></a>
 
 <div class="fu" id="fu"></div>
 <div class="fo" id="fo" role="dialog" aria-modal="true" aria-labelledby="foT"><div class="pg"></div><button class="x" id="foX" aria-label="Fechar">✕</button><div id="foC"></div></div>
@@ -41920,81 +42061,82 @@ footer{text-align:center;color:var(--m2);font-size:12.5px;line-height:1.7;paddin
   var $=function(i){return document.getElementById(i)};
   var WIFI={nome:'HR mármores e granitos',senha:'marmores'};
   var PIX={chave:'64639182000128',ver:'64.639.182/0001-28',nome:'HR MARMORES E GRANITOS',cidade:'PILAO ARCADO'};
-  var ZAP='557481378409';
+  var ZAP='557481378409',MSG='Olá! Vim pelo cartão digital da HR Mármores e Granitos e gostaria de um orçamento.';
   var calmo=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
   function brl(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
-  // abertura: ondas de NFC, uma vez por visita, toque pula
+  function zapLinks(){var u='https://wa.me/'+ZAP+'?text='+encodeURIComponent(MSG);$('zap').href=u;$('tZap').href=u;$('zf').href=u;}
+  zapLinks();
+  // entrada: selo HR com anel dourado; depois o conteúdo sobe em cascata
+  var io='IntersectionObserver' in window&&!calmo?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.1}):null;
+  function cascata(){var els=document.querySelectorAll('.en'),vh=innerHeight,k=0;Array.prototype.forEach.call(els,function(el){if(calmo||!io){el.classList.add('in');return;}var r=el.getBoundingClientRect();if(r.top<vh){el.style.transitionDelay=(k++*70)+'ms';el.classList.add('in');setTimeout(function(){el.style.transitionDelay=''},1500);}else io.observe(el);});}
   (function(){var a=$('ab'),ja=false;try{ja=sessionStorage.getItem('hrc_ab')==='1';sessionStorage.setItem('hrc_ab','1')}catch(e){}
-    function sai(){a.classList.add('sai');setTimeout(function(){a.hidden=true},450);entra();}
-    if(ja||calmo){a.hidden=true;entra();return;}a.hidden=false;a.onclick=sai;setTimeout(sai,1500);})();
-  function entra(){Array.prototype.forEach.call(document.querySelectorAll('.ac'),function(b,i){setTimeout(function(){b.classList.add('in')},calmo?0:80+i*55)});}
-  // revelar ao rolar
-  var io='IntersectionObserver' in window&&!calmo?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}})},{threshold:.12}):null;
-  Array.prototype.forEach.call(document.querySelectorAll('.rv'),function(el){if(io)io.observe(el);else el.classList.add('in')});
-  // cartão inclina com o dedo e com o celular
-  (function(){if(calmo)return;var c=$('cartao');function mv(x,y){c.style.transform='perspective(900px) rotateX('+(-y*10)+'deg) rotateY('+(x*12)+'deg)';c.style.setProperty('--lx',(50-x*120)+'%');}
-    c.addEventListener('pointermove',function(e){var r=c.getBoundingClientRect();mv((e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5)});
-    c.addEventListener('pointerleave',function(){c.style.transform='';});
-    window.addEventListener('deviceorientation',function(e){if(e.gamma==null)return;mv(Math.max(-.5,Math.min(.5,e.gamma/40)),Math.max(-.5,Math.min(.5,(e.beta-45)/50)))},{passive:true});})();
+    function sai(){if(a.classList.contains('sai'))return;a.classList.add('sai');setTimeout(function(){a.hidden=true},500);cascata();}
+    if(ja||calmo){a.hidden=true;cascata();return;}a.hidden=false;a.onclick=sai;setTimeout(sai,1500);})();
+  // moldura inclina com o celular e com o dedo
+  (function(){if(calmo)return;var m=$('moldura');function mv(x,y){m.style.transform='perspective(900px) rotateX('+(-y*8)+'deg) rotateY('+(x*10)+'deg)';}
+    m.addEventListener('pointermove',function(e){var r=m.getBoundingClientRect();mv((e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5)});m.addEventListener('pointerleave',function(){m.style.transform=''});
+    window.addEventListener('deviceorientation',function(e){if(e.gamma==null)return;mv(Math.max(-.5,Math.min(.5,e.gamma/45)),Math.max(-.5,Math.min(.5,(e.beta-45)/60)))},{passive:true});})();
+  // ondinha ao tocar nos botões
+  document.addEventListener('pointerdown',function(e){var t=e.target.closest&&e.target.closest('.tl');if(!t||calmo)return;var r=t.getBoundingClientRect(),d=Math.max(r.width,r.height)*2.2,s=document.createElement('span');s.className='on';s.style.width=s.style.height=d+'px';s.style.left=(e.clientX-r.left-d/2)+'px';s.style.top=(e.clientY-r.top-d/2)+'px';t.appendChild(s);setTimeout(function(){s.remove()},750);});
+  // botão flutuante aparece depois do topo
+  window.addEventListener('scroll',function(){$('zf').classList.toggle('on',window.pageYOffset>innerHeight*.8)},{passive:true});
+  // números contando
+  (function(){var n=document.querySelector('.nums');if(!n||calmo||!('IntersectionObserver' in window))return;var o=new IntersectionObserver(function(es){if(!es[0].isIntersecting)return;o.disconnect();Array.prototype.forEach.call(n.querySelectorAll('b'),function(b){var f=+b.getAttribute('data-n'),s=b.getAttribute('data-s')||'',t0=performance.now();(function st(t){var k=Math.min(1,(t-t0)/1300);b.textContent=Math.round(f*(1-Math.pow(1-k,3)))+s;if(k<1)requestAnimationFrame(st)})(t0)})},{threshold:.4});o.observe(n);})();
   // aviso
   var tT;function toast(t){var el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(tT);tT=setTimeout(function(){el.classList.remove('on')},2200);}
   function copiar(t,msg){function ok(){toast(msg||'Copiado ✓')}
-    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,function(){velho()});else velho();
-    function velho(){var ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){prompt('Copie:',t)}document.body.removeChild(ta);}}
-  // folha
+    function velho(){var ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){prompt('Copie:',t)}document.body.removeChild(ta);}
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,velho);else velho();}
   var volta=null;function abrir(h){volta=document.activeElement;$('foC').innerHTML=h;$('fu').classList.add('on');$('fo').classList.add('on');document.body.style.overflow='hidden';setTimeout(function(){$('foX').focus()},50);}
   function fechar(){$('fu').classList.remove('on');$('fo').classList.remove('on');document.body.style.overflow='';if(volta&&volta.focus)volta.focus();}
   $('fu').onclick=fechar;$('foX').onclick=fechar;document.addEventListener('keydown',function(e){if(e.key==='Escape')fechar()});
   function qr(txt){try{var q=qrcode(0,'M');q.addData(unescape(encodeURIComponent(txt)));q.make();return q.createSvgTag({cellSize:4,margin:0,scalable:true});}catch(e){return '<div style="color:#333;font-size:13px;text-align:center;padding-top:80px">QR indisponível</div>'}}
-  // Pix "copia e cola" sem valor (o cliente digita o valor no banco)
   function crc16(s){var c=0xFFFF;for(var i=0;i<s.length;i++){c^=s.charCodeAt(i)<<8;for(var j=0;j<8;j++)c=c&0x8000?(c<<1)^0x1021:c<<1;c&=0xFFFF;}return ('0000'+c.toString(16).toUpperCase()).slice(-4);}
   function f(id,v){return id+('0'+v.length).slice(-2)+v}
   function brcode(){var mai=f('00','br.gov.bcb.pix')+f('01',PIX.chave);var s=f('00','01')+f('26',mai)+f('52','0000')+f('53','986')+f('58','BR')+f('59',PIX.nome)+f('60',PIX.cidade)+f('62',f('05','***'))+'6304';return s+crc16(s);}
-  $('aPix').onclick=function(){var cod=brcode();
-    abrir('<h3 id="foT">Pagar com Pix</h3><p style="color:var(--m);margin:0 0 6px">Favorecido: <b style="color:var(--i)">HR Mármores e Granitos</b></p>'
-      +'<div class="lin2"><div><span>Chave Pix (CNPJ)</span><b>'+PIX.ver+'</b></div><button class="cp" id="cpK">Copiar</button></div>'
-      +'<button class="big o" id="cpC">Copiar Pix copia e cola</button>'
+  $('tPix').onclick=function(){var cod=brcode();
+    abrir('<h3 id="foT">Pagar com Pix</h3><p style="color:var(--m);margin:0 0 10px">Favorecido: <b style="color:var(--ink)">HR Mármores e Granitos</b></p>'
+      +'<div class="ln"><div><span>Chave Pix (CNPJ)</span><b>'+PIX.ver+'</b></div><button class="cp" id="cpK">Copiar</button></div>'
+      +'<button class="big p" id="cpC">Copiar Pix copia e cola</button>'
       +'<div class="qr" aria-label="QR Code do Pix">'+qr(cod)+'</div><p class="qtx">No banco, escolha "Pix copia e cola" ou leia o QR e digite o valor combinado.</p>'
-      +'<ol class="passos"><li>Confira se o favorecido é HR Mármores e Granitos.</li><li>Digite o valor que combinamos com você.</li><li>Mande o comprovante no WhatsApp para darmos baixa.</li></ol>'
+      +'<ol class="ps"><li>Confira se o favorecido é HR Mármores e Granitos.</li><li>Digite o valor que combinamos com você.</li><li>Mande o comprovante no WhatsApp.</li></ol>'
       +'<a class="big z" target="_blank" rel="noopener" href="https://wa.me/'+ZAP+'?text='+encodeURIComponent('Olá! Fiz um Pix para a HR, segue o comprovante.')+'">Enviar comprovante no WhatsApp</a>');
     $('cpK').onclick=function(){copiar(PIX.chave,'Chave Pix copiada ✓')};$('cpC').onclick=function(){copiar(cod,'Pix copia e cola copiado ✓')};};
-  $('aWifi').onclick=function(){var and=/android/i.test(navigator.userAgent),wf='WIFI:T:WPA;S:'+WIFI.nome.replace(/([\\\\;,:"])/g,'\\\\$1')+';P:'+WIFI.senha.replace(/([\\\\;,:"])/g,'\\\\$1')+';;';
-    abrir('<h3 id="foT">Wi-Fi da loja</h3><p style="color:var(--m);margin:0 0 12px">Conecte em 2 toques.</p>'
-      +'<div class="lin2"><div><span>Rede</span><b>'+esc(WIFI.nome)+'</b></div></div>'
-      +'<div class="lin2"><div><span>Senha</span><b>'+esc(WIFI.senha)+'</b></div><button class="cp" id="cpW">Copiar</button></div>'
-      +'<ol class="passos"><li>Toque em <b>Copiar</b> a senha.</li><li>Abra o Wi-Fi do celular e escolha <b>'+esc(WIFI.nome)+'</b>.</li><li>Cole a senha e pronto.</li></ol>'
-      +(and?'<a class="big o" href="intent:#Intent;action=android.settings.WIFI_SETTINGS;end">Abrir o Wi-Fi do celular</a>':'')
+  $('tWifi').onclick=function(){var and=/android/i.test(navigator.userAgent),e2=function(v){return v.replace(/([\\\\;,:"])/g,'\\\\$1')},wf='WIFI:T:WPA;S:'+e2(WIFI.nome)+';P:'+e2(WIFI.senha)+';;';
+    abrir('<h3 id="foT">Wi-Fi da loja</h3><p style="color:var(--m);margin:0 0 12px">Seja bem-vindo. Conecte em 2 toques.</p>'
+      +'<div class="ln"><div><span>Rede</span><b>'+esc(WIFI.nome)+'</b></div></div>'
+      +'<div class="ln"><div><span>Senha</span><b>'+esc(WIFI.senha)+'</b></div><button class="cp" id="cpW">Copiar</button></div>'
+      +'<ol class="ps"><li>Toque em <b>Copiar</b> a senha.</li><li>Abra o Wi-Fi do celular e escolha <b>'+esc(WIFI.nome)+'</b>.</li><li>Cole a senha e pronto.</li></ol>'
+      +(and?'<a class="big p" href="intent:#Intent;action=android.settings.WIFI_SETTINGS;end">Abrir o Wi-Fi do celular</a>':'')
       +'<div class="qr" aria-label="QR Code do Wi-Fi">'+qr(wf)+'</div><p class="qtx">Outro celular? Aponte a câmera para este QR e toque em Conectar.</p>');
     $('cpW').onclick=function(){copiar(WIFI.senha,'Senha copiada ✓')};};
-  $('aSalvar').onclick=function(){var v=['BEGIN:VCARD','VERSION:3.0','N:;HR Mármores e Granitos;;;','FN:HR Mármores e Granitos','ORG:HR Mármores e Granitos','TEL;TYPE=CELL,VOICE:+5574991484460','TEL;TYPE=CELL:+'+ZAP,'EMAIL:hrmarmoresgranitos@gmail.com','URL:https://hrmarmoresegranitos.com.br','ADR;TYPE=WORK:;;'+(window.__end||'Av. Dep. Rodolfo Queiroz, 653 — Centro')+';Pilão Arcado;BA;;Brasil','NOTE:Mármores e granitos sob medida. Instagram @hrmarmoregranito','END:VCARD'].join('\\r\\n');
+  $('bSalvar').onclick=function(){var v=['BEGIN:VCARD','VERSION:3.0','N:;HR Mármores e Granitos;;;','FN:HR Mármores e Granitos','ORG:HR Mármores e Granitos','TEL;TYPE=CELL,VOICE:+5574991484460','TEL;TYPE=CELL:+'+ZAP,'EMAIL:hrmarmoresgranitos@gmail.com','URL:https://hrmarmoresegranitos.com.br','ADR;TYPE=WORK:;;'+(window.__end||'Av. Dep. Rodolfo Queiroz, 653 — Centro')+';Pilão Arcado;BA;;Brasil','NOTE:Mármores e granitos do corte ao acabamento. Instagram @hrmarmoregranito','END:VCARD'].join('\\r\\n');
     var b=new Blob([v],{type:'text/vcard;charset=utf-8'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='HR Marmores e Granitos.vcf';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove()},1500);toast('Contato pronto para salvar ✓');};
-  $('aComp').onclick=function(){var d={title:'HR Mármores e Granitos',text:'Mármores e granitos sob medida em Pilão Arcado',url:location.origin+'/cartao'};if(navigator.share)navigator.share(d).catch(function(){});else copiar(d.url,'Link copiado ✓');};
+  $('bComp').onclick=function(){var d={title:'HR Mármores e Granitos',text:'Mármores e granitos do corte ao acabamento',url:location.href.split('#')[0]};if(navigator.share)navigator.share(d).catch(function(){});else copiar(d.url,'Link copiado ✓');};
   // horário ao vivo
   var DIAS=['dom','seg','ter','qua','qui','sex','sab'],NOMES=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
   function sem(s){return String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase()}
   function horarios(txt){var w=[null,null,null,null,null,null,null];sem(txt).split('|').forEach(function(g){var m=g.match(/([a-z]{3})\\s*(?:[-–a]\\s*([a-z]{3}))?[^0-9]*?(\\d{1,2})(?:[h:](\\d{2}))?\\s*h?\\s*(?:as|a|-|–)\\s*(\\d{1,2})(?:[h:](\\d{2}))?/);if(!m)return;var d1=DIAS.indexOf(m[1]),d2=m[2]?DIAS.indexOf(m[2]):d1;if(d1<0||d2<0)return;var a=(+m[3])*60+(+(m[4]||0)),b=(+m[5])*60+(+(m[6]||0));for(var d=d1;;d=(d+1)%7){w[d]=[a,b];if(d===d2)break;}});return w.some(Boolean)?w:null;}
   function agora(){try{var o={};new Intl.DateTimeFormat('en-US',{timeZone:'America/Bahia',weekday:'short',hour:'numeric',minute:'numeric',hour12:false}).formatToParts(new Date()).forEach(function(x){o[x.type]=x.value});return {d:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(o.weekday),m:(+o.hour%24)*60+(+o.minute)}}catch(e){var n=new Date();return {d:n.getDay(),m:n.getHours()*60+n.getMinutes()}}}
   function hh(m){var h=Math.floor(m/60),x=m%60;return h+'h'+(x?('0'+x).slice(-2):'')}
-  function status(w){if(!w)return null;var a=agora(),h=w[a.d];if(h&&a.m>=h[0]&&a.m<h[1]){var f2=h[1]-a.m;return {ab:1,tx:f2<=60?'Aberto agora · fecha em '+f2+' min':'Aberto agora · até '+hh(h[1])}}
+  function status(w){if(!w)return null;var a=agora(),h=w[a.d];if(h&&a.m>=h[0]&&a.m<h[1]){var f2=h[1]-a.m;return {ab:1,tx:f2<=60?'Aberto agora · fecha em '+f2+' min':'Aberto agora · fecha às '+hh(h[1])}}
     if(h&&a.m<h[0])return {ab:0,tx:'Fechado agora · abre hoje às '+hh(h[0])};for(var i=1;i<=7;i++){var d=(a.d+i)%7;if(w[d])return {ab:0,tx:'Fechado agora · abre '+(i===1?'amanhã':NOMES[d].toLowerCase())+' às '+hh(w[d][0])}}return null;}
-  function loja(e){var end=[e.end,e.cidade].filter(Boolean).join(' · ');window.__end=e.end;$('eTx').textContent=end;var q=encodeURIComponent([e.end,e.cidade].filter(Boolean).join(', '));var u='https://www.google.com/maps/search/?api=1&query='+q;$('aMapa').href=u;$('eMapa').href=u;
+  function loja(e){window.__end=e.end;$('eTx').textContent=[e.end,e.cidade].filter(Boolean).join(' · ');var q=encodeURIComponent([e.end,e.cidade].filter(Boolean).join(', '));$('tMapa').href='https://www.google.com/maps/search/?api=1&query='+q;
     $('mp').innerHTML='<iframe loading="lazy" title="Mapa da loja" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q='+q+'&z=16&output=embed"></iframe>';
     var w=horarios(e.horario),s=status(w),a=agora();if(s){$('st').hidden=false;$('st').classList.toggle('fe',!s.ab);$('st').querySelector('span').textContent=s.tx;}
     $('hr').innerHTML=w?[1,2,3,4,5,6,0].map(function(d){var h=w[d];return '<div class="'+(d===a.d?'hj':'')+'"><span>'+NOMES[d]+(d===a.d?' (hoje)':'')+'</span><span>'+(h?hh(h[0])+' às '+hh(h[1]):'Fechado')+'</span></div>'}).join(''):'<div><span>'+esc(e.horario||'')+'</span></div>';}
   loja({end:'Av. Dep. Rodolfo Queiroz, 653 — Centro',cidade:'Pilão Arcado — BA',horario:'Seg–Sex: 7h às 17h | Sáb: 7h às 11h'});
-  // dados do catálogo (pedras, obras, loja)
   fetch('/portfolio/catalogo').then(function(r){return r.json()}).then(function(D){
-    if(D.whatsapp&&D.whatsapp!==ZAP){ZAP=D.whatsapp;$('zap').href='https://wa.me/'+ZAP+'?text='+encodeURIComponent('Olá! Vim pelo cartão da HR e quero um orçamento.');}
+    if(D.whatsapp){ZAP=D.whatsapp;zapLinks();}
     if(D.emp&&D.emp.end)loja(D.emp);
     var img=function(g,id){return '/portfolio/img/'+g+'/'+encodeURIComponent(id)};
     var ps=(D.pedras||[]).filter(function(p){return p.foto}),top=ps.filter(function(p){return p.top}).concat(ps.filter(function(p){return !p.top}));
-    if(top[0])$('cPd').style.backgroundImage='url('+img('pedra',top[0].id)+')';
-    $('sF').innerHTML=top.slice(0,4).map(function(p){return '<div style="background-image:url('+img('pedra',p.id)+')"></div>'}).join('');
-    $('nPd').textContent=ps.length;if(D.parcMax)$('nPm').textContent=D.parcMax+'×';
-    if(top.length){$('sPedras').hidden=false;$('pedras').innerHTML=top.slice(0,10).map(function(p){return '<a class="pd2" href="/projeto?de=cartao"><div style="background-image:url('+img('pedra',p.id)+')"></div><b>'+esc(p.nm)+'</b><small>'+(D.preco&&p.pr?brl(p.pr)+'/m²':esc(p.cat||''))+'</small></a>'}).join('');}
-    var gr={},ok=[];(D.obras||[]).forEach(function(o){var p=o.pedra&&ps.filter(function(x){return x.id===o.pedra})[0];if(!p)return;if(!gr[o.obra]){gr[o.obra]={o:o,p:p,n:0};ok.push(gr[o.obra]);}gr[o.obra].n++;});
-    if(ok.length){$('sObras').hidden=false;$('obras').innerHTML=ok.slice(0,10).map(function(x){var u=img('obra',x.o.id),t=String(x.o.t||'').replace(/[!…]+$/,'');var tag=x.o.ig?'a':'div';return '<'+tag+' class="ob"'+(x.o.ig?' href="'+esc(x.o.ig)+'" target="_blank" rel="noopener"':'')+'><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(x.o.v?'<span class="v">▶ vídeo</span>':'')+'<p><em>'+esc(x.p.nm)+'</em><br>'+esc(t)+'</p></'+tag+'>'}).join('');}
+    $('nPd').setAttribute('data-n',ps.length);$('nPd').textContent=ps.length;if(D.parcMax){$('nPm').setAttribute('data-n',D.parcMax);$('nPm').textContent=D.parcMax+'×';$('pPm').textContent=D.parcMax;}
+    if(top.length){$('sPed').hidden=false;$('ped').innerHTML=top.slice(0,10).map(function(p){return '<a class="pd" href="/projeto?de=cartao"><div style="background-image:url('+img('pedra',p.id)+')"></div><b>'+esc(p.nm)+'</b><small>'+(D.preco&&p.pr?brl(p.pr)+'/m²':esc(p.cat||''))+'</small></a>'}).join('');}
+    var gr={},ok=[];(D.obras||[]).forEach(function(o){var p=o.pedra&&ps.filter(function(x){return x.id===o.pedra})[0];if(!p)return;if(!gr[o.obra]){gr[o.obra]={o:o,p:p};ok.push(gr[o.obra]);}});
+    if(ok.length){$('sObr').hidden=false;$('obr').innerHTML=ok.slice(0,10).map(function(x){var u=img('obra',x.o.id),t=String(x.o.t||'').replace(/[!…]+$/,''),tag=x.o.ig?'a':'div';return '<'+tag+' class="ob"'+(x.o.ig?' href="'+esc(x.o.ig)+'" target="_blank" rel="noopener"':'')+'><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(x.o.v?'<span class="v">▶ vídeo</span>':'')+'<p><em>'+esc(x.p.nm)+'</em><br>'+esc(t)+'</p></'+tag+'>'}).join('');}
+    Array.prototype.forEach.call(document.querySelectorAll('#sPed .en,#sObr .en'),function(el){if(io)io.observe(el);else el.classList.add('in')});
   }).catch(function(){});
 })();
 </script>
