@@ -40105,6 +40105,52 @@ footer b{color:var(--t2)}
 .obra span{position:absolute;left:10px;right:10px;bottom:9px;z-index:2;font-size:12.5px;line-height:1.3}
 .ola{background:linear-gradient(135deg,rgba(201,168,76,.16),rgba(201,168,76,.04));border:1px solid var(--line2);border-radius:14px;padding:12px 14px;margin-bottom:18px;color:var(--t2);font-size:14.5px}
 .ola b{color:var(--gold2)}
+/* v612: cena "da chapa à sua cozinha" (princípio 54) + topo vivo + barra de ação */
+.hero .brilho{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,240,200,.16) 48%,rgba(255,255,255,.04) 52%,transparent 62%);background-size:300% 100%;animation:hBrilho 7s ease-in-out infinite}
+@keyframes hBrilho{0%,15%{background-position:120% 0}70%,100%{background-position:-60% 0}}
+.mosaico div{opacity:0;transform:translateY(18px) scale(1.04);transition:opacity .9s ease,transform 1.2s cubic-bezier(.2,.7,.2,1)}
+.mosaico.on div{opacity:1;transform:none}
+.mosaico.on div:nth-child(2){transition-delay:.12s}.mosaico.on div:nth-child(3){transition-delay:.24s}.mosaico.on div:nth-child(4){transition-delay:.36s}.mosaico.on div:nth-child(5){transition-delay:.48s}.mosaico.on div:nth-child(6){transition-delay:.6s}
+.cenaChapa{position:relative;height:340vh;border-bottom:1px solid var(--line);background:radial-gradient(120% 60% at 50% 0%,#1d170c 0%,var(--bg) 70%)}
+.cenaChapa[hidden]{display:none}
+.palco{position:sticky;top:64px;height:calc(100vh - 64px);height:calc(100svh - 64px);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:14px 0 16px;overflow:hidden}
+.palco .wrap{width:100%;display:flex;flex-direction:column;gap:14px;min-height:0;flex:1;justify-content:center}
+.pc-olho{font-size:11.5px;letter-spacing:3px;text-transform:uppercase;color:var(--gold2);font-weight:600}
+.pc-tit{font-family:'Cormorant Garamond',serif;font-size:clamp(30px,7.5vw,50px);line-height:1;margin:4px 0 0;font-weight:700;min-height:1em;transition:opacity .35s,transform .35s}
+.pc-sub{color:var(--t2);font-size:15.5px;margin:6px 0 0;min-height:2.6em;line-height:1.4;transition:opacity .35s}
+.pc-tit.troca,.pc-sub.troca{opacity:0;transform:translateY(10px)}
+.pc-vis{position:relative;width:100%;max-width:560px;margin:0 auto;aspect-ratio:480/330;flex:0 1 auto;max-height:44vh;max-height:44svh}
+.pc-vis>*{position:absolute;inset:0;width:100%;height:100%}
+.pc-chapa{border-radius:14px;background:#14100a center/cover;box-shadow:0 30px 60px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.08);overflow:hidden;will-change:transform,opacity}
+.pc-chapa::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 47%,transparent 60%);background-size:300% 100%;background-position:var(--lz,130%) 0}
+.pc-peca{overflow:visible;will-change:transform;transform-origin:50% 60%}
+@media(max-width:420px){.top .zap{font-size:0;gap:0;padding:10px;min-width:44px;min-height:44px;justify-content:center}.top .zap svg{width:22px;height:22px}}
+.pc-coz{border-radius:14px;overflow:hidden;box-shadow:0 30px 60px rgba(0,0,0,.5);will-change:opacity}
+.pc-coz svg{width:100%;height:100%;display:block}
+.pc-ilu{position:absolute;left:10px;top:10px;inset:auto;width:auto;height:auto;font-size:11px;font-weight:700;letter-spacing:.5px;background:rgba(13,10,5,.78);color:var(--gold2);border:1px solid var(--line2);border-radius:20px;padding:4px 10px;z-index:3}
+.pc-nome{position:absolute;inset:auto;left:auto;right:10px;bottom:10px;width:auto;height:auto;z-index:3;background:rgba(13,10,5,.8);border:1px solid var(--line2);border-radius:20px;padding:5px 12px;font-size:12.5px;font-weight:700;color:var(--tx);backdrop-filter:blur(6px)}
+.pc-nome small{color:var(--gold2);font-weight:600;margin-left:6px}
+.pc-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -20px;padding:2px 20px 4px}
+.pc-chips::-webkit-scrollbar{display:none}
+.pc-chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 14px 6px 6px;border-radius:30px;border:1.5px solid var(--line);background:var(--card);color:var(--t2);font-size:14px;font-weight:600;cursor:pointer;transition:border-color .2s,background .2s,color .2s}
+.pc-chip i{width:34px;height:34px;border-radius:50%;background:#14100a center/cover;box-shadow:inset 0 0 0 1px rgba(255,255,255,.15);flex:0 0 34px}
+.pc-chip.on{border-color:var(--gold);color:var(--tx);background:#2a2210}
+.pc-pe{display:flex;gap:10px;align-items:center}
+.pc-pe .cta{flex:1;min-height:56px;padding:14px 18px;font-size:16px}
+.pc-ctl{flex:0 0 auto;min-width:56px;min-height:56px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--tx);font-weight:600;font-size:14px;cursor:pointer;padding:0 14px}
+.cenaChapa.estatica{height:auto}
+.cenaChapa.estatica .palco{position:relative;top:0;height:auto;padding:48px 0}
+.cenaChapa.estatica .pc-ctl{display:none}
+@media(min-width:900px){
+ .palco .wrap{display:grid;grid-template-columns:42% 1fr;grid-template-rows:auto auto auto;column-gap:40px;align-content:center}
+ .pc-txt{grid-column:1;grid-row:1}.pc-vis{grid-column:2;grid-row:1/4;max-height:62vh;align-self:center}
+ .pc-chips{grid-column:1;grid-row:2;flex-wrap:wrap;margin:0;padding:0}.pc-pe{grid-column:1;grid-row:3}
+}
+.barCapa{position:fixed;left:16px;right:88px;bottom:18px;z-index:39;transform:translateY(130%);transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+.barCapa.on{transform:none}
+.barCapa .cta{width:100%;min-height:58px;padding:12px 18px;border-radius:30px;font-size:16px;box-shadow:0 12px 34px rgba(0,0,0,.55)}
+@media(min-width:720px){.barCapa{display:none}}
+@media (prefers-reduced-motion:reduce){.hero .brilho{animation:none;opacity:0}.mosaico div{opacity:1;transform:none;transition:none}.pc-tit,.pc-sub,.barCapa{transition:none}}
 </style>
 </head>
 <body>
@@ -40117,7 +40163,7 @@ footer b{color:var(--t2)}
 
 <div id="capa">
   <div class="hero">
-    <div class="mosaico" id="mosaico"></div>
+    <div class="mosaico" id="mosaico"></div><div class="brilho" aria-hidden="true"></div>
     <div class="wrap">
       <div class="selo">✦ Marmoraria em <span id="cidadeSelo">Pilão Arcado</span></div>
       <h1>A pedra certa<br>para o seu <i class="ouro-tx">projeto</i></h1>
@@ -40129,6 +40175,32 @@ footer b{color:var(--t2)}
       <div class="numeros" id="numeros"></div>
     </div>
   </div>
+
+  <section class="cenaChapa" id="cenaChapa" hidden aria-label="Da chapa à sua cozinha">
+    <div class="palco"><div class="wrap">
+      <div class="pc-txt">
+        <div class="pc-olho">Da chapa à sua cozinha</div>
+        <h2 class="pc-tit" id="pcTit">Começa na chapa</h2>
+        <p class="pc-sub" id="pcSub">Pedra natural, escolhida chapa por chapa.</p>
+      </div>
+      <div class="pc-vis" id="pcVis">
+        <div class="pc-coz" id="pcCoz" aria-hidden="true"></div>
+        <div class="pc-chapa" id="pcChapa" aria-hidden="true"></div>
+        <svg class="pc-peca" id="pcPeca" viewBox="0 0 480 330" aria-hidden="true"><defs><pattern id="pcPat" patternUnits="userSpaceOnUse" width="480" height="330"><image id="pcPatImg" href="" x="0" y="0" width="480" height="330" preserveAspectRatio="xMidYMid slice"/></pattern><linearGradient id="pcLuz" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".25"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient></defs>
+          <path id="pcFill" d="M70 80 H410 V250 H300 V150 H70 Z M150 96 h80 v30 h-80 Z" fill="url(#pcPat)" fill-rule="evenodd" opacity="0"/>
+          <path id="pcLuzP" d="M70 80 H410 V250 H300 V150 H70 Z M150 96 h80 v30 h-80 Z" fill="url(#pcLuz)" fill-rule="evenodd" opacity="0"/>
+          <path id="pcCorte" d="M70 80 H410 V250 H300 V150 H70 Z M150 96 h80 v30 h-80 Z" fill="none" stroke="#e6cc7e" stroke-width="3" stroke-dasharray="1000" stroke-dashoffset="1000" pathLength="1000" stroke-linejoin="round"/>
+        </svg>
+        <span class="pc-ilu" id="pcIlu" style="opacity:0">Ilustração</span>
+        <span class="pc-nome" id="pcNome"></span>
+      </div>
+      <div class="pc-chips" id="pcChips" role="group" aria-label="Escolha a pedra"></div>
+      <div class="pc-pe">
+        <button class="cta" id="pcPedir">Pedir orçamento desta pedra</button>
+        <button class="pc-ctl" id="pcPlay" aria-label="Assistir">▶ Assistir</button>
+      </div>
+    </div></div>
+  </section>
 
   <div class="bloco"><div class="wrap">
     <h2>Pedras em destaque</h2>
@@ -40270,6 +40342,7 @@ footer b{color:var(--t2)}
 
 <footer><div class="wrap" id="rodape"></div></footer>
 <a class="zapflut" id="zapFlut" href="#" target="_blank" rel="noopener" aria-label="WhatsApp" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.6 12.3c-.2.6-1.2 1.2-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.3-3.8-4.4-4-.1-.2-1.1-1.4-1.1-2.7s.7-1.9.9-2.2c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.5 1.9 1 .9 1.9 1.2 2.2 1.3.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.8.9c.3.1.5.2.5.3.1.1.1.6-.1 1.2z"/></svg></a>
+<div class="barCapa" id="barCapa" aria-hidden="true"><button class="cta" id="barComecar" tabindex="-1">Montar meu projeto →</button></div>
 
 <div class="barra" id="barra" hidden><div class="wrap">
   <button class="bt sec" id="voltar">←</button>
@@ -40381,7 +40454,7 @@ footer b{color:var(--t2)}
   function ir(id){
     atual=id;
     document.querySelectorAll('section.passo').forEach(function(s){s.classList.toggle('on',s.id===id)});
-    $('capa').hidden=true;$('prog').hidden=id==='p-fim';if($('zapFlut'))$('zapFlut').hidden=true;$('barra').hidden=id==='p-fim';
+    $('capa').hidden=true;if($('barCapa'))$('barCapa').classList.remove('on');$('prog').hidden=id==='p-fim';if($('zapFlut'))$('zapFlut').hidden=true;$('barra').hidden=id==='p-fim';
     if(id==='p-cuba')desenharCubas();
     if(id==='p-acab'){desenharAcab();S.viuAcab=1;salvar();}
     if(id==='p-acess'){desenharAcess();S.viuAcess=1;salvar();}
@@ -40660,6 +40733,7 @@ footer b{color:var(--t2)}
         +'<iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q='+q+'&z=16&output=embed"></iframe>'
         +'<div class="bts"><a class="mapa" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+q+'">Como chegar</a>'+(D.whatsapp?'<a class="zap" target="_blank" rel="noopener" href="https://wa.me/'+D.whatsapp+'">Chamar no WhatsApp</a>':'')+'</div>';}
     $('numeros').innerHTML='<div><b>'+D.pedras.length+'</b>pedras</div><div><b>'+Object.keys(cats).length+'</b>tipos</div><div><b>10×</b>sem juros</div>';
+    desenharCena();contar();
   }
   function fotoInteira(u,qt){return '<div class="ph"><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(qt||'')+'</div>'}
   function gruposObras(){var m={},l=[];(D.obras||[]).forEach(function(o){var g=m[o.obra];if(!g){g=m[o.obra]={t:o.t||o.legenda||'Obra entregue',d:o.legenda||'',pedra:o.pedra,fotos:[]};l.push(g);}g.fotos.push(o.id);if(!g.pedra&&o.pedra)g.pedra=o.pedra;});return l;}
@@ -40673,6 +40747,79 @@ footer b{color:var(--t2)}
     $('fundo').classList.add('on');$('fx').onclick=fechar;$('fok').onclick=function(){fechar();ir(S.amb?'p-pedra':'p-amb')};};
   $('destaques').onclick=function(ev){var b=ev.target.closest('[data-p]');if(!b)return;var p=D.pedras.filter(function(x){return x.id===b.getAttribute('data-p')})[0];if(p){if(!S.amb)S.amb='cozinha';detalhe('pedra',p);}};
 
+  // ═══ v612: cena "da chapa à sua cozinha" (princípio 54) ═══
+  var PC={p:null,lista:[],ini:false,raf:0,play:0,calmo:!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),pose:-1};
+  var PC_POSES=[['Começa na chapa','Pedra natural, escolhida chapa por chapa.'],['Corte sob medida','Medimos no local e cortamos na nossa oficina.'],['Acabamento e polimento','Borda, rebaixo e brilho feitos com cuidado.'],['Pronta na sua cozinha','Troque a pedra e veja como fica.']];
+  function pcLim(v){return v<0?0:v>1?1:v}
+  function pcT(p,a,b){return pcLim((p-a)/(b-a))}
+  function pcS(t){return t*t*(3-2*t)}
+  function pcPedra(p){
+    if(!p)return;PC.p=p;var u=img('pedra',p.id);
+    $('pcChapa').style.backgroundImage='url('+u+')';
+    $('pcPatImg').setAttribute('href',u);
+    $('pcCoz').innerHTML=cena('coz',u,true);
+    $('pcNome').innerHTML=esc(p.nm)+(pr()&&p.pr?'<small>'+brl(p.pr)+'/m²</small>':'');
+    Array.prototype.forEach.call($('pcChips').children,function(b){var on=b.getAttribute('data-p')===p.id;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')});
+  }
+  function desenharCena(){
+    var com=D.pedras.filter(function(p){return p.foto});
+    var l=com.filter(function(p){return p.top}).concat(com.filter(function(p){return !p.top}));
+    var lista=l.slice(0,8);
+    if(lista.length<2){$('cenaChapa').hidden=true;return;}
+    PC.lista=lista;$('cenaChapa').hidden=false;
+    $('pcChips').innerHTML=lista.map(function(p){return '<button class="pc-chip" data-p="'+esc(p.id)+'" aria-pressed="false"><i style="background-image:url('+img('pedra',p.id)+')"></i>'+esc(p.nm)+'</button>'}).join('');
+    pcPedra(PC.p&&lista.indexOf(PC.p)>=0?PC.p:lista[0]);
+    if(PC.calmo){$('cenaChapa').classList.add('estatica');pcPose(1);}
+    if(!PC.ini){PC.ini=true;window.addEventListener('scroll',pcPedirQuadro,{passive:true});window.addEventListener('resize',pcPedirQuadro);}
+    pcPedirQuadro();
+  }
+  function pcProg(){
+    if(PC.calmo)return 1;
+    var s=$('cenaChapa'),st=s.querySelector('.palco');var r=s.getBoundingClientRect();var den=s.offsetHeight-st.offsetHeight;
+    if(den<=0)return 1;return pcLim((64-r.top)/den);
+  }
+  function pcPedirQuadro(){if(PC.raf||$('cenaChapa').hidden||$('capa').hidden)return;PC.raf=requestAnimationFrame(function(){PC.raf=0;pcPose(pcProg());barCapa();});}
+  function pcPose(p){
+    var a=pcS(pcT(p,0,.3)),b=pcS(pcT(p,.08,.36)),c=pcS(pcT(p,.32,.6)),d=pcS(pcT(p,.6,.86));
+    var ch=$('pcChapa');
+    ch.style.transform='scale('+(.94+.06*a)+')';
+    ch.style.opacity=String((1-.88*c)*(1-d));
+    ch.style.setProperty('--lz',(130-160*pcT(p,.36,.6))+'%');
+    $('pcCorte').style.strokeDashoffset=String(1000*(1-b));
+    $('pcCorte').style.opacity=String(1-c*.7-d*.3);
+    $('pcFill').setAttribute('opacity',String(c));$('pcLuzP').setAttribute('opacity',String(c*.9));
+    $('pcPeca').style.transform='translateY('+(24*c)+'px) scale('+(1+.03*c)+')';$('pcPeca').style.filter=c>.02?'drop-shadow(0 '+(14*c)+'px '+(18*c)+'px rgba(0,0,0,.7))':'none';
+    $('pcPeca').style.opacity=String(1-d);
+    $('pcCoz').style.opacity=String(d);$('pcIlu').style.opacity=String(d);
+    var k=p<.18?0:p<.46?1:p<.74?2:3;
+    if(k!==PC.pose){PC.pose=k;var t=$('pcTit'),s=$('pcSub');
+      if(PC.calmo||k<0){t.textContent=PC_POSES[k][0];s.textContent=PC_POSES[k][1];}
+      else{t.classList.add('troca');s.classList.add('troca');setTimeout(function(){t.textContent=PC_POSES[PC.pose][0];s.textContent=PC_POSES[PC.pose][1];t.classList.remove('troca');s.classList.remove('troca');},180);}}
+  }
+  // Assistir / Pausar / Rever: só rola a página depois do toque, e para no primeiro gesto da pessoa
+  function pcParar(){if(PC.play){cancelAnimationFrame(PC.play);PC.play=0;}$('pcPlay').textContent=pcProg()>=.99?'↺ Rever':'▶ Assistir';$('pcPlay').setAttribute('aria-label',pcProg()>=.99?'Rever':'Assistir');}
+  function pcAssistir(){
+    if(PC.play){pcParar();return;}
+    var s=$('cenaChapa'),st=s.querySelector('.palco'),topo=s.getBoundingClientRect().top+window.pageYOffset-64,den=s.offsetHeight-st.offsetHeight;
+    var p0=pcProg();if(p0>=.99)p0=0;var dur=10500*(1-p0),t0=performance.now();
+    $('pcPlay').textContent='❚❚ Pausar';$('pcPlay').setAttribute('aria-label','Pausar');
+    (function passo(t){var f=pcLim((t-t0)/Math.max(dur,1));var y=topo+den*(p0+(1-p0)*f);if(window.__lenis){try{window.__lenis.scrollTo(y,{immediate:true})}catch(e){window.scrollTo({top:y,behavior:'instant'})}}else window.scrollTo({top:y,behavior:'instant'});if(f<1)PC.play=requestAnimationFrame(passo);else{PC.play=0;pcParar();}})(t0);
+  }
+  ['wheel','touchstart','keydown'].forEach(function(ev){window.addEventListener(ev,function(e){if(PC.play&&!(e.target&&e.target.id==='pcPlay'))pcParar();},{passive:true})});
+  document.addEventListener('visibilitychange',function(){if(document.hidden&&PC.play)pcParar();});
+  $('pcPlay').onclick=pcAssistir;
+  $('pcChips').onclick=function(e){var b=e.target.closest('[data-p]');if(!b)return;var p=PC.lista.filter(function(x){return x.id===b.getAttribute('data-p')})[0];if(p)pcPedra(p);};
+  $('pcPedir').onclick=function(){if(PC.play)pcParar();if(!PC.p)return;if(!S.amb)S.amb='cozinha';detalhe('pedra',PC.p);};
+  // barra "Montar meu projeto" no celular: aparece depois do topo, some dentro da cena (ela já tem o botão) e fora da capa
+  function barCapa(){
+    var b=$('barCapa');if(!b)return;var h=document.querySelector('.hero');var cn=$('cenaChapa').getBoundingClientRect();
+    var mostra=!$('capa').hidden&&h&&h.getBoundingClientRect().bottom<0&&!(cn.top<innerHeight*.5&&cn.bottom>innerHeight*.5);
+    b.classList.toggle('on',!!mostra);b.setAttribute('aria-hidden',mostra?'false':'true');$('barComecar').tabIndex=mostra?0:-1;
+  }
+  window.addEventListener('scroll',function(){if(!PC.raf)barCapa();},{passive:true});
+  $('barComecar').onclick=function(){ir(S.amb?'p-pedra':'p-amb');};
+  // números do topo contam até o valor
+  function contar(){if(PC.calmo)return;Array.prototype.forEach.call(document.querySelectorAll('#numeros b'),function(el){var m=el.textContent.match(/^(\\d+)(.*)$/);if(!m)return;var fim=+m[1],suf=m[2],t0=performance.now();(function f(t){var k=pcLim((t-t0)/1200);el.textContent=Math.round(fim*(1-Math.pow(1-k,3)))+suf;if(k<1)requestAnimationFrame(f);})(t0);});}
   try{var cli=JSON.parse(localStorage.getItem('hr_site_cli')||'null');if(cli){$('fNome').value=cli.nome||'';$('fTel').value=cli.tel||'';$('fCidade').value=cli.cidade||'';}}catch(e){}
   desenharAmbs();
   fetch('/portfolio/catalogo'+(TOK?'?c='+TOK:'')).then(function(r){return r.json()}).then(function(j){
@@ -40740,7 +40887,7 @@ html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!
   // rolagem suave (Lenis) só no computador; no celular a rolagem nativa já é suave
   if (window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches) {
     var s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/lenis@1.1.14/dist/lenis.min.js'; s.async=true;
-    s.onload=function(){ try{ var l=new Lenis({lerp:.09, smoothWheel:true, prevent:function(n){ return !!(n.closest && n.closest('.trilho,[role=dialog],.modal,.md,.galeria,textarea,select')); }}); (function raf(t){ l.raf(t); requestAnimationFrame(raf); })(performance.now()); l.on('scroll', prog); }catch(e){} };
+    s.onload=function(){ try{ var l=window.__lenis=new Lenis({lerp:.09, smoothWheel:true, prevent:function(n){ return !!(n.closest && n.closest('.trilho,[role=dialog],.modal,.md,.galeria,textarea,select')); }}); (function raf(t){ l.raf(t); requestAnimationFrame(raf); })(performance.now()); l.on('scroll', prog); }catch(e){} };
     document.head.appendChild(s);
   }
 })();
