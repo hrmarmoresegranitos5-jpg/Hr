@@ -29407,16 +29407,8 @@ async function igRenovarUrls(env, o) {
   o.midias.forEach((x, i) => { const f = filhos[i]; if (f && f.media_url) x.url = f.media_url; });
   o.urlEm = Date.now(); await acvGravar(env, o);
 }
-async function igImportarAntigos(env, max) {
-  let cur = await env.HR_KV.get('ig:imp:cur');
-  if (cur === 'fim') return { novos: 0, resta: false };
-  const campos = 'id,caption,media_type,media_product_type,permalink,timestamp,thumbnail_url,media_url,children{media_type,media_url,thumbnail_url}';
-  let novos = 0, url = cur || `/me/media?fields=${campos}&limit=25`;
-  while (url && novos < max) {
-    const j = await igApi(env, url);
-    for (const m of (j.data || [])) {
-      if (novos >= max) break;
-      if (await env.HR_KV.get('ig:imp:' + m.id)) continue;
+// v616: um post do Instagram vira obra (fotos/capas no álbum do site; vídeos tocam no site pelo /portfolio/vid)
+async function igImportarUm(env, m) {
       await env.HR_KV.put('ig:imp:' + m.id, '1', { expirationTtl: 400 * 86400 });
       const quando = Date.parse(m.timestamp) || Date.now();
       const filhos = m.media_type === 'CAROUSEL_ALBUM' && m.children ? m.children.data.slice(0, 10) : [m];
@@ -29427,7 +29419,30 @@ async function igImportarAntigos(env, max) {
         const u = f.media_type === 'VIDEO' ? (f.thumbnail_url || m.thumbnail_url) : f.media_url; if (!u) continue;
         try { const r = await fetch(u); if (!r.ok) continue; const buf = await r.arrayBuffer(); if (buf.byteLength < 2000 || buf.byteLength > 1300 * 1024) continue; o.midias[i].pf = await acvPortfolioAdd(env, o, buf, 'image/jpeg', quando, { video: f.media_type === 'VIDEO' }); } catch (_) {}
       }
-      await acvGravar(env, o); novos++;
+      await acvGravar(env, o);
+}
+const IG_CAMPOS_MIDIA = 'id,caption,media_type,media_product_type,permalink,timestamp,thumbnail_url,media_url,children{media_type,media_url,thumbnail_url}';
+// v616: posts NOVOS do Instagram entram no site sozinhos (confere a cada 30 min; antes só os antigos entravam, uma vez)
+async function igImportarNovos(env) {
+  if (await env.HR_KV.get('ig:novos:tick')) return 0;
+  await env.HR_KV.put('ig:novos:tick', '1', { expirationTtl: 1800 });
+  const j = await igApi(env, `/me/media?fields=${IG_CAMPOS_MIDIA}&limit=12`);
+  let n = 0;
+  for (const m of (j.data || [])) { if (n >= 4) break; if (await env.HR_KV.get('ig:imp:' + m.id)) continue; await igImportarUm(env, m); n++; }
+  if (n) console.log('[IG] posts novos no site:', n);
+  return n;
+}
+async function igImportarAntigos(env, max) {
+  let cur = await env.HR_KV.get('ig:imp:cur');
+  if (cur === 'fim') return { novos: 0, resta: false };
+  const campos = 'id,caption,media_type,media_product_type,permalink,timestamp,thumbnail_url,media_url,children{media_type,media_url,thumbnail_url}';
+  let novos = 0, url = cur || `/me/media?fields=${campos}&limit=25`;
+  while (url && novos < max) {
+    const j = await igApi(env, url);
+    for (const m of (j.data || [])) {
+      if (novos >= max) break;
+      if (await env.HR_KV.get('ig:imp:' + m.id)) continue;
+      await igImportarUm(env, m); novos++;
     }
     url = j.paging && j.paging.next ? j.paging.next.replace(/^https:\/\/graph\.instagram\.com\/v[\d.]+/, '') : '';
     await env.HR_KV.put('ig:imp:cur', url || 'fim', { expirationTtl: 30 * 86400 });
@@ -29603,7 +29618,7 @@ async function acvPortfolioAdd(env, o, buf, mime, quando, extra) { // foto (ou c
   if (legInstrucao(o && o.desc)) return '-'; // v364: recado do dono não vira obra no site ('-' = também fora do vídeo do dia)
   if (!(await fotoEhObra(env, buf, mime))) return '-'; // v364
   const lista = await lerPortfolio(env);
-  if (lista.filter(i => i.tipo === 'trabalho' && i.origem !== 'app').length >= 120 || lista.filter(i => i.obraId === o.id).length >= 8) return '';
+  if (lista.filter(i => i.tipo === 'trabalho' && i.origem !== 'app').length >= 220 || lista.filter(i => i.obraId === o.id).length >= 8) return '';
   const h = await hashBuf(buf).catch(() => ''); if (h && lista.some(i => i.h === h)) return ''; // v359: a mesma foto não entra duas vezes no site
   const pid = Date.now().toString(36) + Math.random().toString(36).slice(2, 4);
   await env.HR_KV.put('pf:img:' + pid, buf);
@@ -29925,6 +29940,7 @@ async function vdRotina(env) {
   if (!estAtivo(env)) return;
   if (!(await env.HR_KV.get('ig:imp:auto')) && await igToken(env)) { await env.HR_KV.put('ig:imp:auto', '1', { expirationTtl: 400 * 86400 }); await env.HR_KV.put('ig:imp:ligado', '1', { expirationTtl: 30 * 86400 }); } // v89b: traz os posts antigos uma vez, sozinho
   if (await env.HR_KV.get('ig:imp:ligado') && !(await env.HR_KV.get('ig:imp:tick'))) { await env.HR_KV.put('ig:imp:tick', '1', { expirationTtl: 300 }); const r = await igImportarAntigos(env, 8).catch(e => { console.log('[IG] importar:', e.message); return { resta: true }; }); if (!r.resta) await env.HR_KV.delete('ig:imp:ligado'); }
+  if (await igToken(env)) await igImportarNovos(env).catch(e => console.log('[IG] novos:', e.message)); // v616
   await acvMigrarSoltos(env).catch(e => console.log('[ACERVO] juntar:', e.message));
   const cfg = await vdCfg(env); if (!cfg.ligado) return;
   const { min } = agoraBahia(), hoje = dataBahia();
@@ -40471,6 +40487,7 @@ nav.prog{background:rgba(235,228,216,.94)!important}
 .hx-abre .nm{color:#8a6520}.hx-abre .nm small{color:#7b705e}
 .hx-top-nav a{color:#544b3e!important}
 footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
+.hx-vbox{position:relative;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#111;border-radius:inherit;overflow:hidden}.hx-vid{width:100%;height:100%;max-height:70vh;object-fit:contain;background:#111;display:block}.hx-vig{position:absolute;top:10px;left:10px;background:rgba(255,255,255,.92);color:#1d1a16;font-size:12px;font-weight:700;padding:6px 10px;border-radius:99px;text-decoration:none}.galdet .hx-vbox{flex:0 0 100%;scroll-snap-align:center;height:62vh;max-height:560px;border-radius:10px}.galeria figure .hx-vbox{aspect-ratio:auto;height:60vh;max-height:520px}
 </style>
 </head>
 <body>
@@ -40779,6 +40796,8 @@ footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
   function temAcab(){var a=amb();return !!(a&&AMB_ACAB.indexOf(a.k)>=0&&D&&(D.detalhes||[]).length)}
   function etapas(){var e=[['p-amb','Ambiente'],['p-pedra','Pedra']];if(temAcab())e.push(['p-acab','Acabamento']);if(temCuba()){e.push(['p-cuba','Cuba']);e.push(['p-acess','Acessórios']);}e.push(['p-dados','Enviar']);return e}
   function img(g,id){return '/portfolio/img/'+g+'/'+encodeURIComponent(id)}
+  function vid(o,id){return '/portfolio/vid/'+encodeURIComponent(o)+'/'+encodeURIComponent(id)}
+  function vidTag(o,id,ig){return '<video class="hx-vid" controls playsinline preload="metadata" poster="'+img('obra',id)+'" src="'+vid(o,id)+'" onerror="this.outerHTML=this.dataset.f" data-f="'+esc('<img loading=lazy src='+img('obra',id)+' alt="">')+'"></video>'+(ig?'<a class="hx-vig" href="'+esc(ig)+'" target="_blank" rel="noopener">Ver no Instagram</a>':'')}
   var atual='';
   var TOK=(location.search.match(/[?&]c=([a-z0-9]+)/i)||[])[1]||'';
   var OBRA_CAT={cozinha:['cozinha'],area_servico:['cozinha'],banheiro:['banheiro','lavabo'],lavabo:['lavabo','banheiro'],varanda:['varanda'],escada:['escada'],soleira:['soleira','peitoril'],piso:['piso']};
@@ -41014,7 +41033,7 @@ footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
     var obs=ehP?obrasDe(it):[];
     var vis=ehP&&it.foto
       ?'<div class="vis"><div data-v="foto" class="fg" style="background-image:url(\\''+img(g,it.id)+'\\')"></div>'
-        +(obs.length?'<div data-v="obras" hidden><div class="galeria">'+obs.map(function(o,i){return '<figure><div'+(o.v?' class="vd"':'')+' style="background-image:url(\\''+img('obra',o.id)+'\\')"></div><span class="cont">'+(i+1)+'/'+obs.length+'</span>'+(o.ig?'<a class="play" href="'+esc(o.ig)+'" target="_blank" rel="noopener">▶ '+(o.v?'Ver o vídeo':'Ver no Instagram')+'</a>':'')+(o.legenda?'<figcaption>'+esc(o.legenda)+'</figcaption>':'')+'</figure>'}).join('')+'</div></div>':'')
+        +(obs.length?'<div data-v="obras" hidden><div class="galeria">'+obs.map(function(o,i){return '<figure>'+(o.v&&o.obra?'<div class="hx-vbox">'+vidTag(o.obra,o.id,'')+'</div>':'<div style="background-image:url(\\''+img('obra',o.id)+'\\')"></div>')+'<span class="cont">'+(i+1)+'/'+obs.length+'</span>'+(o.ig&&!o.v?'<a class="play" href="'+esc(o.ig)+'" target="_blank" rel="noopener">Ver no Instagram</a>':'')+(o.legenda?'<figcaption>'+esc(o.legenda)+'</figcaption>':'')+'</figure>'}).join('')+'</div></div>':'')
         +'<div data-v="cena" hidden>'+cena(a.cena,img(g,it.id),!!(S.cuba||S.cubaOp==='Já tenho a cuba'))+'</div>'
         +'<div class="abas"><button data-a="foto" class="on">Foto</button>'+(obs.length?'<button data-a="obras">Obras reais ('+obs.length+')</button>':'')+'<button data-a="cena">Simulação</button></div><button class="x" id="fx">✕</button></div>'
       :'<div class="vis"><div class="fg'+(ehP?'':' claro')+'" style="'+(it.foto?'background-image:url(\\''+img(g,it.id)+'\\')':'')+'"></div><button class="x" id="fx">✕</button></div>';
@@ -41117,10 +41136,10 @@ footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
   $('verPedras').onclick=function(){if(!S.amb){S.amb='cozinha';}ir('p-pedra');};
   function desenharCapa(){hxDesenhar();}
   function fotoInteira(u,qt){return '<div class="ph"><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(qt||'')+'</div>'}
-  function gruposObras(){var m={},l=[];(D.obras||[]).forEach(function(o){var g=m[o.obra];if(!g){g=m[o.obra]={t:o.t||o.legenda||'Obra entregue',d:o.legenda||'',pedra:o.pedra,fotos:[]};l.push(g);}g.fotos.push(o.id);if(!g.pedra&&o.pedra)g.pedra=o.pedra;});return l;}
+  function gruposObras(){var m={},l=[];(D.obras||[]).forEach(function(o){var g=m[o.obra];if(!g){g=m[o.obra]={t:o.t||o.legenda||'Obra entregue',d:o.legenda||'',pedra:o.pedra,fotos:[],vid:{},ob:o.obra,ig:o.ig||''};l.push(g);}g.fotos.push(o.id);if(o.v)g.vid[o.id]=1;if(!g.pedra&&o.pedra)g.pedra=o.pedra;if(!g.ig&&o.ig)g.ig=o.ig;});l.forEach(function(g){g.fotos.sort(function(a,b){return (g.vid[b]?1:0)-(g.vid[a]?1:0)});g.temV=g.fotos.some(function(f){return g.vid[f]});});return l;}
   $('obrasCapa').onclick=function(ev){var b=ev.target.closest('[data-g]');if(!b)return;var g=gruposObras()[+b.getAttribute('data-g')];if(!g)return;
     var p=g.pedra&&D.pedras.filter(function(x){return x.id===g.pedra})[0];
-    $('folha').innerHTML='<div class="vis" style="padding:10px"><div class="galdet">'+g.fotos.map(function(f){return '<img loading="lazy" src="'+img('obra',f)+'" alt="">'}).join('')+'</div><button class="x" id="fx">✕</button></div><div class="cp"><h3>'+esc(g.t)+'</h3>'+(g.fotos.length>1?'<div class="ct">Arraste para ver as '+g.fotos.length+' fotos</div>':'')+(g.d&&g.d!==g.t?'<p>'+esc(g.d)+'</p>':'')+'<button class="bt ouro" id="fok" style="margin-top:12px">'+(p?'Quero nessa pedra ('+esc(p.nm)+')':'Montar meu projeto')+'</button></div>';
+    $('folha').innerHTML='<div class="vis" style="padding:10px"><div class="galdet">'+g.fotos.map(function(f){return g.vid[f]?'<div class="hx-vbox">'+vidTag(g.ob,f,g.ig)+'</div>':'<img loading="lazy" src="'+img('obra',f)+'" alt="">'}).join('')+'</div><button class="x" id="fx">✕</button></div><div class="cp"><h3>'+esc(g.t)+'</h3>'+(g.fotos.length>1?'<div class="ct">Arraste para ver '+(g.temV?'o vídeo e as fotos':'as '+g.fotos.length+' fotos')+'</div>':'')+(g.d&&g.d!==g.t?'<p>'+esc(g.d)+'</p>':'')+'<button class="bt ouro" id="fok" style="margin-top:12px">'+(p?'Quero nessa pedra ('+esc(p.nm)+')':'Montar meu projeto')+'</button></div>';
     $('fundo').classList.add('on');$('folha').scrollTop=0;$('fx').onclick=fechar;$('fok').onclick=function(){fechar();if(p){if(!S.amb)S.amb='cozinha';detalhe('pedra',p);}else ir(S.amb?'p-pedra':'p-amb');};
     return;
     var o={};
@@ -41329,7 +41348,7 @@ footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
     if(!ok.length){$('hxObras').hidden=true;$('hxNav').querySelector('[data-s=hxObras]').hidden=true;return;}$('hxObras').hidden=false;
     var tit=function(g){return String(g.t||'').replace(/[!…]+$/,'').replace(/\\.\\.\\.$/,'')};
     $('hxStories').innerHTML=ok.slice(0,12).map(function(x){return '<button class="hx-st" data-g="'+x.i+'"><i><b style="background-image:url('+img('obra',x.g.fotos[0])+')"></b></i><span>'+esc(x.p.nm)+'</span></button>'}).join('');
-    $('obrasCapa').innerHTML=ok.slice(0,8).map(function(x){var u=img('obra',x.g.fotos[0]);return '<div class="hx-ob" role="button" tabindex="0" data-g="'+x.i+'"><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(x.g.fotos.length>1?'<em>📷 '+x.g.fotos.length+'</em>':'<em>▶ vídeo</em>')+'<p><span class="pd">'+esc(x.p.nm)+'</span>'+esc(tit(x.g))+'</p></div>'}).join('');
+    $('obrasCapa').innerHTML=ok.slice(0,8).map(function(x){var u=img('obra',x.g.fotos[0]);return '<div class="hx-ob" role="button" tabindex="0" data-g="'+x.i+'"><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(x.g.temV?'<em>▶ Vídeo</em>':x.g.fotos.length>1?'<em>'+x.g.fotos.length+' fotos</em>':'')+'<p><span class="pd">'+esc(x.p.nm)+'</span>'+esc(tit(x.g))+'</p></div>'}).join('');
     $('hxStories').onclick=function(e){$('obrasCapa').onclick(e)};
     $('obrasCapa').onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();this.onclick(e);}};}
   // ── comparar materiais ──
@@ -41923,6 +41942,7 @@ footer a{color:var(--ink);font-weight:700}
 .sv-placa{animation:placa 7s ease-in-out infinite}
 @keyframes placa{0%,100%{transform:translateX(0)}50%{transform:translateX(-14px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.en{opacity:1;transform:none}}
+.vlb{position:fixed;inset:0;z-index:90;background:rgba(18,15,11,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:56px 12px 20px;opacity:0;transition:opacity .25s}.vlb.on{opacity:1}.vlb video{max-width:100%;max-height:78vh;border-radius:16px;background:#000;box-shadow:0 20px 60px rgba(0,0,0,.5)}.vlb .vx{position:absolute;top:12px;right:12px;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;font-size:18px}.vlb .vb{display:flex;gap:14px;align-items:center;margin-top:14px;color:#f3e7cf;font-size:14px}.vlb .vb a{color:#d9b56a;font-weight:700}button.ob{border:0;padding:0;font:inherit;text-align:left;cursor:pointer}@media (prefers-reduced-motion:reduce){.vlb{transition:none}}
 </style>
 </head>
 <body>
@@ -42022,7 +42042,7 @@ footer a{color:var(--ink);font-weight:700}
 
   <section class="sec" id="sObr" hidden>
     <div class="olho en">Portfólio</div><h2 class="h2 en">Nossos <em>trabalhos</em></h2><div class="fio en"></div>
-    <p class="sub en">Toque para ver o vídeo no Instagram.</p>
+    <p class="sub en">Toque para assistir aqui mesmo.</p>
     <div class="tri" id="obr"></div>
   </section>
 
@@ -42129,6 +42149,13 @@ footer a{color:var(--ink);font-weight:700}
     var w=horarios(e.horario),s=status(w),a=agora();if(s){$('st').hidden=false;$('st').classList.toggle('fe',!s.ab);$('st').querySelector('span').textContent=s.tx;}
     $('hr').innerHTML=w?[1,2,3,4,5,6,0].map(function(d){var h=w[d];return '<div class="'+(d===a.d?'hj':'')+'"><span>'+NOMES[d]+(d===a.d?' (hoje)':'')+'</span><span>'+(h?hh(h[0])+' às '+hh(h[1]):'Fechado')+'</span></div>'}).join(''):'<div><span>'+esc(e.horario||'')+'</span></div>';}
   loja({end:'Av. Dep. Rodolfo Queiroz, 653 — Centro',cidade:'Pilão Arcado — BA',horario:'Seg–Sex: 7h às 17h | Sáb: 7h às 11h'});
+  function abrirVid(b){var ig=b.getAttribute('data-ig'),w=document.createElement('div');w.className='vlb';w.setAttribute('role','dialog');w.setAttribute('aria-label','Vídeo da obra');
+    w.innerHTML='<button class="vx" type="button" aria-label="Fechar">✕</button><video controls playsinline autoplay poster="'+b.getAttribute('data-poster')+'" src="'+b.getAttribute('data-vid')+'"></video><div class="vb"><b>'+esc(b.getAttribute('data-t')||'')+'</b>'+(ig?'<a href="'+ig+'" target="_blank" rel="noopener">Ver no Instagram</a>':'')+'</div>';
+    document.body.appendChild(w);document.body.style.overflow='hidden';requestAnimationFrame(function(){w.classList.add('on')});
+    var v=w.querySelector('video');v.onerror=function(){if(ig){location.href=ig}else fecha()};
+    function fecha(){v.pause();w.classList.remove('on');document.body.style.overflow='';setTimeout(function(){w.remove()},250);document.removeEventListener('keydown',kd)}
+    function kd(e){if(e.key==='Escape')fecha()}document.addEventListener('keydown',kd);
+    w.onclick=function(e){if(e.target===w||e.target.closest('.vx'))fecha()};}
   fetch('/portfolio/catalogo').then(function(r){return r.json()}).then(function(D){
     if(D.whatsapp){ZAP=D.whatsapp;zapLinks();}
     if(D.emp&&D.emp.end)loja(D.emp);
@@ -42136,8 +42163,9 @@ footer a{color:var(--ink);font-weight:700}
     var ps=(D.pedras||[]).filter(function(p){return p.foto}),top=ps.filter(function(p){return p.top}).concat(ps.filter(function(p){return !p.top}));
     $('nPd').setAttribute('data-n',ps.length);$('nPd').textContent=ps.length;if(D.parcMax){$('nPm').setAttribute('data-n',D.parcMax);$('nPm').textContent=D.parcMax+'×';$('pPm').textContent=D.parcMax;}
     if(top.length){$('sPed').hidden=false;$('ped').innerHTML=top.slice(0,10).map(function(p){return '<a class="pd" href="/projeto?de=cartao"><div style="background-image:url('+img('pedra',p.id)+')"></div><b>'+esc(p.nm)+'</b><small>'+(D.preco&&p.pr?brl(p.pr)+'/m²':esc(p.cat||''))+'</small></a>'}).join('');}
-    var gr={},ok=[];(D.obras||[]).forEach(function(o){var p=o.pedra&&ps.filter(function(x){return x.id===o.pedra})[0];if(!p)return;if(!gr[o.obra]){gr[o.obra]={o:o,p:p};ok.push(gr[o.obra]);}});
-    if(ok.length){$('sObr').hidden=false;$('obr').innerHTML=ok.slice(0,10).map(function(x){var u=img('obra',x.o.id),t=String(x.o.t||'').replace(/[!…]+$/,''),tag=x.o.ig?'a':'div';return '<'+tag+' class="ob"'+(x.o.ig?' href="'+esc(x.o.ig)+'" target="_blank" rel="noopener"':'')+'><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(x.o.v?'<span class="v">▶ vídeo</span>':'')+'<p><em>'+esc(x.p.nm)+'</em><br>'+esc(t)+'</p></'+tag+'>'}).join('');}
+    var gr={},ok=[];(D.obras||[]).forEach(function(o){var p=o.pedra&&ps.filter(function(x){return x.id===o.pedra})[0];if(!p)return;if(!gr[o.obra]){gr[o.obra]={o:o,p:p};ok.push(gr[o.obra]);}else if(o.v&&!gr[o.obra].o.v)gr[o.obra].o=o;});
+    if(ok.length){$('sObr').hidden=false;$('obr').innerHTML=ok.slice(0,10).map(function(x){var u=img('obra',x.o.id),t=String(x.o.t||'').replace(/[!…]+$/,''),tag=x.o.v?'button':x.o.ig?'a':'div';return '<'+tag+' class="ob"'+(x.o.v?' type="button" data-vid="/portfolio/vid/'+encodeURIComponent(x.o.obra)+'/'+encodeURIComponent(x.o.id)+'" data-poster="'+u+'" data-ig="'+esc(x.o.ig||'')+'" data-t="'+esc(x.p.nm)+'"':x.o.ig?' href="'+esc(x.o.ig)+'" target="_blank" rel="noopener"':'')+'><div class="bg" style="background-image:url('+u+')"></div><div class="fg" style="background-image:url('+u+')"></div>'+(x.o.v?'<span class="v">▶ vídeo</span>':'')+'<p><em>'+esc(x.p.nm)+'</em><br>'+esc(t)+'</p></'+tag+'>'}).join('');}
+    $('obr').onclick=function(e){var b=e.target.closest('[data-vid]');if(b)abrirVid(b);};
     Array.prototype.forEach.call(document.querySelectorAll('#sPed .en,#sObr .en'),function(el){if(io)io.observe(el);else el.classList.add('in')});
   }).catch(function(){});
 })();
@@ -42732,6 +42760,19 @@ async function siteCatalogo(env, ctx, url) {
   const tok = url && String(url.searchParams.get('c') || '').replace(/[^a-z0-9]/gi, '');
   if (tok) { try { const x = JSON.parse((await env.HR_KV.get('site:tok:' + tok)) || 'null'); if (x) corpo.cliente = { nome: x.nome || '', tel: String(x.tel).replace(/^55/, '') }; } catch (_) {} }
   return new Response(JSON.stringify(corpo), { headers: cab });
+}
+// v616: vídeo da obra (post do Instagram) tocando dentro do site: manda para o arquivo do Instagram, renovando o endereço quando vence
+async function siteVideo(env, url, p) {
+  const cab = { 'Access-Control-Allow-Origin': '*' };
+  const [, , , oE, pE] = p.split('/'); const oid = decodeURIComponent(oE || ''), pid = decodeURIComponent(pE || '');
+  const nada = () => new Response('Vídeo indisponível', { status: 404, headers: cab });
+  if (!/^[a-z0-9]{4,30}$/i.test(oid) || !/^[a-z0-9]{4,30}$/i.test(pid)) return nada();
+  const o = await acvLer(env, oid);
+  const m = o && o.origem === 'instagram' && o.igId && (o.midias || []).find(x => x.pf === pid && x.tipo === 'video');
+  if (!m) return nada();
+  if (!m.url || Date.now() - (o.urlEm || 0) > 6 * 3600000) await igRenovarUrls(env, o).catch(e => console.log('[SITE] vídeo:', e.message));
+  if (!/^https:\/\//.test(m.url || '')) return nada();
+  return new Response(null, { status: 302, headers: { ...cab, Location: m.url, 'Cache-Control': 'public, max-age=1800' } });
 }
 async function siteImagem(env, ctx, url, p) {
   const cab = { 'Access-Control-Allow-Origin': '*' };
@@ -43672,6 +43713,7 @@ async function rotaPortfolio(req, env, ctx, url) {
   if (req.method !== 'GET') return new Response('Método não permitido', { status: 405, headers: cab });
   if (p === '/portfolio/catalogo') return siteCatalogo(env, ctx, url);
   if (p.startsWith('/portfolio/img/')) return siteImagem(env, ctx, url, p);
+  if (p.startsWith('/portfolio/vid/')) return siteVideo(env, url, p); // v616
   if (p === '/portfolio') {
     return new Response(PORTFOLIO_HTML.replace('content="/portfolio/img/logo/1"', 'content="' + url.origin + '/portfolio/img/logo/1"'), { headers: { ...cab, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v374: prévia do link no WhatsApp com imagem
   }
