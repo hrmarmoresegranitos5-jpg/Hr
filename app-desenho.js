@@ -1640,6 +1640,11 @@
     if (!Array.isArray(a.paredes)) a.paredes = ambParedesPerim(a);
     a.paredes.forEach(function (w) { if (w.perim) { var n = ambParedesPerim(a).filter(function (q) { return q.perim === w.perim; })[0]; w.x0 = n.x0; w.y0 = n.y0; w.x1 = n.x1; w.y1 = n.y1; } }); // acompanha o tamanho da sala
     var x = 0, novos = []; ps.forEach(function (pc) { if (!pc.id) pc.id = uid(); if (!a.pos[pc.id]) { var g = geo(pc); a.pos[pc.id] = { x: Math.min(x, Math.max(0, a.W - g.A)), y: 0, r: 0 }; x += g.A + 10; novos.push(pc); } });
+    // v607: a sala sempre cabe as peças (pedra nunca fica atravessando a parede); L no canto continua encostado nas duas paredes
+    var mudou = false; ps.forEach(function (pc) { var ps0 = a.pos[pc.id], t = ambTam(pc, ps0.r || 0); if (ps0.x < 0) { ps0.x = 0; mudou = true; } if (ps0.y < 0) { ps0.y = 0; mudou = true; } var xr = ps0.x + t.w, yr = ps0.y + t.h;
+      if (xr > a.W + 0.5) { a.W = Math.ceil(xr); mudou = true; } if (yr > a.D + 0.5) { a.D = Math.ceil(yr + 120); mudou = true; }
+      if (!a.manual && pc.tipo === 'L' && (ps0.r || 0) % 4 === 0 && pc.perna !== 'esq' && ps0.x <= 1 && Math.abs(a.W - t.w) < 80 && Math.abs(a.W - t.w) > 0.5) { a.W = Math.ceil(t.w); mudou = true; } });
+    if (mudou) a.paredes.forEach(function (w) { if (w.perim) { var n = ambParedesPerim(a).filter(function (q) { return q.perim === w.perim; })[0]; w.x0 = n.x0; w.y0 = n.y0; w.x1 = n.x1; w.y1 = n.y1; } });
     return { a: a, ps: ps, novos: novos };
   }
   function ambTam(pc, r) { var g = geo(pc); return r % 2 ? { w: g.Ymax, h: g.A } : { w: g.A, h: g.Ymax }; }
@@ -1808,11 +1813,30 @@
       caixa3({ x0: 0, x1: a.W, y0: 0, y1: a.D, z0: -2, z1: 0, prio: -2e5, piso: 1 }, pis[1]);
       a.paredes.forEach(function (w, wi) { var b = parCaixa(w), mx = (b.x0 + b.x1) / 2 - cxR, my = (b.y0 + b.y1) / 2 - cyR, pos = sy * mx + cy * my; // parede alta do lado de quem olha some (como no Promob)
         if (w.perim && pos > 0 && w.h > 150) return; caixa3({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, z0: 0, z1: w.h, prio: w.perim ? -1e5 : 0, wl: wi }, w.h < 200 ? [214, 218, 224] : [236, 237, 239]); });
+      var hx = function (c) { return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }, TM = tomDe(d.material), corPedra = hx(TM.top), corFr = hx(TM.front), MDF = [232, 228, 220], MDFp = [222, 217, 207], PUX = [160, 164, 170], CROMO = [196, 200, 206];
+      if (M.arm == null) M.arm = true; if (M.med == null) M.med = true;
+      var rotulos = [];
       D1.ps.forEach(function (pc) {
         var ps0 = a.pos[pc.id], T = ambT(pc, ps0), g = geo(pc), i = d.pecas.indexOf(pc), alt = ambAlt(pc), zb = alt - g.T, sup = a.sup === 'perfil' ? { w: 5, h: 4, cor: [120, 124, 130] } : { w: 3, h: 3, cor: [70, 72, 78] };
         var naMureta = a.paredes.some(function (w) { if (w.h >= alt - 1) return false; var b = parCaixa(w), pA = T(0, g.Ymax / 2), pB = T(g.A, g.Ymax / 2); return Math.max(pA[0], pB[0]) > b.x0 && Math.min(pA[0], pB[0]) < b.x1 && Math.max(pA[1], pB[1]) > b.y0 && Math.min(pA[1], pB[1]) < b.y1; });
         if (!naMureta && M.sup) suportesPeca(pc).forEach(function (s) { var q0, q1; if (s.ax === 'y') { q0 = T(s.c - sup.w / 2, s.a0); q1 = T(s.c + sup.w / 2, s.a1); } else { q0 = T(s.a0, s.c - sup.w / 2); q1 = T(s.a1, s.c + sup.w / 2); }
           caixa3({ x0: Math.min(q0[0], q1[0]), x1: Math.max(q0[0], q1[0]), y0: Math.min(q0[1], q1[1]), y1: Math.max(q0[1], q1[1]), z0: zb - sup.h, z1: zb - 0.2, i: i, prio: -400 }, sup.cor); });
+        var semArm = naMureta || pc.pe !== 'nenhum' || ambDe(pc) === 'balcao' || !M.arm;
+        if (!semArm) g.boxes.forEach(function (b) { if (b.g !== 'slab' || b.k === 'rebF' || b.k === 'tE' || b.k === 'tD' || b.k === 'rebN') return; // v607: armário embaixo (caixa recuada, portas e puxadores, rodapé)
+          var perna = b.k === 'perna', dirL = pc.perna !== 'esq', fr = perna ? (dirL ? 'x0' : 'x1') : 'y0', X0 = b.x0, X1 = b.x1, Y0 = b.y0, Y1 = b.y1;
+          if (pc.tipo === 'L' && b.k === 'main' && pc.emenda !== 'perna') { if (dirL) X1 = Math.min(X1, g.A - num(pc.pB, g.p)); else X0 = Math.max(X0, num(pc.pB, g.p)); } // o canto fica com o armário da perna
+          if (perna && pc.emenda !== 'perna') Y1 = Math.min(Y1, g.Ymax - g.p);
+          var rec = 5, zt = zb - 0.6, z0 = 10, caixaL = function (x0, x1, y0, y1, za, zz, cor, ex) { var q0 = T(x0, y0), q1 = T(x1, y1); caixa3(Object.assign({ x0: Math.min(q0[0], q1[0]), x1: Math.max(q0[0], q1[0]), y0: Math.min(q0[1], q1[1]), y1: Math.max(q0[1], q1[1]), z0: za, z1: zz, i: i, prio: -300 }, ex || {}), cor); };
+          if (fr === 'y0') { caixaL(X0 + 1, X1 - 1, Y0 + rec + 1.8, Y1 - 1, z0, zt, MDFp); caixaL(X0 + 2, X1 - 2, Y0 + rec + 6, Y1 - 2, 0, z0, [70, 72, 76]);
+            var n = Math.max(1, Math.round((X1 - X0 - 2) / 50)), wd = (X1 - X0 - 2) / n; for (var k = 0; k < n; k++) { var a0 = X0 + 1 + k * wd + 0.25, a1 = a0 + wd - 0.5; caixaL(a0, a1, Y0 + rec, Y0 + rec + 1.8, z0 + 0.5, zt - 0.4, MDF); var mx = k % 2 ? a0 + 4 : a1 - 4; caixaL(mx - 0.6, mx + 0.6, Y0 + rec - 1.6, Y0 + rec, zt - 22, zt - 6, PUX); } }
+          else { var xi = fr === 'x0' ? X0 : X1, sg = fr === 'x0' ? 1 : -1, xa = xi + sg * rec, xb = xa + sg * 1.8;
+            caixaL(Math.min(xb, X1 - 1), Math.max(xb, X0 + 1), Y0 + 1, Y1 - 1, z0, zt, MDFp); caixaL(Math.min(xa + sg * 6, X1 - 2), Math.max(xa + sg * 6, X0 + 2), Y0 + 2, Y1 - 2, 0, z0, [70, 72, 76]);
+            var n2 = Math.max(1, Math.round((Y1 - Y0 - 2) / 50)), wd2 = (Y1 - Y0 - 2) / n2; for (var k2 = 0; k2 < n2; k2++) { var b0 = Y0 + 1 + k2 * wd2 + 0.25, b1 = b0 + wd2 - 0.5; caixaL(Math.min(xa, xb), Math.max(xa, xb), b0, b1, z0 + 0.5, zt - 0.4, MDF); var my = k2 % 2 ? b0 + 4 : b1 - 4; caixaL(Math.min(xa, xa - sg * 1.6), Math.max(xa, xa - sg * 1.6), my - 0.6, my + 0.6, zt - 22, zt - 6, PUX); } }
+        });
+        recortes(pc, g).forEach(function (r) { if (r.t !== 'furo') return; var c0 = T(r.cx, r.cy), zt2 = zb + g.T, cb = recortes(pc, g).filter(function (q) { return q.t === 'cuba'; })[0]; // torneira
+          caixa3({ x0: c0[0] - 1.6, x1: c0[0] + 1.6, y0: c0[1] - 1.6, y1: c0[1] + 1.6, z0: zt2, z1: zt2 + 28, i: i, prio: 50 }, CROMO);
+          if (cb) { var c1 = T(r.cx, r.cy + (cb.cy - r.cy) * 0.75), xa2 = Math.min(c0[0], c1[0]) - 1.2, xb2 = Math.max(c0[0], c1[0]) + 1.2, ya2 = Math.min(c0[1], c1[1]) - 1.2, yb2 = Math.max(c0[1], c1[1]) + 1.2; caixa3({ x0: xa2, x1: xb2, y0: ya2, y1: yb2, z0: zt2 + 25, z1: zt2 + 28, i: i, prio: 51 }, CROMO); } });
+        if (M.med) { var mm = g.main, cT = T((mm.x0 + mm.x1) / 2, mm.y0); rotulos.push({ p: [cT[0], cT[1], zb + g.T + 2], t: f1(mm.x1 - mm.x0) + ' × ' + f1(mm.y1 - mm.y0) }); var pb2 = g.boxes.filter(function (q) { return q.k === 'perna'; })[0]; if (pb2) { var cP = T(pc.perna !== 'esq' ? pb2.x0 : pb2.x1, (pb2.y0 + pb2.y1) / 2); rotulos.push({ p: [cP[0], cP[1], zb + g.T + 2], t: f1(pb2.y1 - pb2.y0) + ' × ' + f1(pb2.x1 - pb2.x0) }); } }
         g.boxes.forEach(function (b) { if (b.g !== 'slab' && b.g !== 'fr' && b.g !== 'pe') return; var p0 = T(b.x0, b.y0), p1 = T(b.x1, b.y1), bx = { x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), y0: Math.min(p0[1], p1[1]), y1: Math.max(p0[1], p1[1]) };
           if (b.g === 'pe') { var zt = zb + b.z1, zf = Math.max(0, zb + b.z0); if (pc.peTipo === 'organico') { // pé orgânico: curva em S, de cima até o chão
               var N = 14, prof = [], hp = zt - zf; for (var k = 0; k <= N; k++) { var t = k / N, z = zt - hp * t, w0 = 0.12 + 0.30 * Math.sin(Math.PI * t) * 0.9, w1 = 0.88 - 0.30 * Math.sin(Math.PI * t * 1.1 + 0.3) * 0.7; prof.push([z, w0, Math.max(w0 + 0.12, w1)]); }
@@ -1825,7 +1849,7 @@
                 face([P3(A0[2], e0, A0[0]), P3(A0[2], e1, A0[0]), P3(A1[2], e1, A1[0]), P3(A1[2], e0, A1[0])], longo ? [0, 1, 0.2] : [1, 0, 0.2], [210, 203, 190], { i: i, org: 1 }); }
               return; }
             caixa3({ x0: bx.x0, x1: bx.x1, y0: bx.y0, y1: bx.y1, z0: zf, z1: zt, i: i }, [226, 220, 208]); return; }
-          caixa3({ x0: bx.x0, x1: bx.x1, y0: bx.y0, y1: bx.y1, z0: zb + b.z0, z1: zb + b.z1, i: i, rec: b.g === 'slab' ? { pc: pc, T: T, z: zb + b.z1 } : null }, b.g === 'fr' ? [218, 212, 200] : [240, 236, 228]); });
+          caixa3({ x0: bx.x0, x1: bx.x1, y0: bx.y0, y1: bx.y1, z0: zb + b.z0, z1: zb + b.z1, i: i, rec: b.g === 'slab' ? { pc: pc, T: T, z: zb + b.z1 } : null, pedra: 1 }, b.g === 'fr' ? corFr : corPedra); });
       });
       faces.sort(function (x, y) { return x.z - y.z; });
       // enquadra pela sala (não pelas peças), assim a vista não pula quando arrasta
@@ -1840,7 +1864,11 @@
         if (f.b.piso && f.top && M.grade) { for (var gx = 50; gx < a.W; gx += 50) h += '<line x1="' + Q(pr(gx, 0, 0.1)).replace(',', '" y1="') + '" x2="' + Q(pr(gx, a.D, 0.1)).replace(',', '" y2="') + '" stroke="rgba(15,23,42,.08)" stroke-width="1"/>'; for (var gy = 50; gy < a.D; gy += 50) h += '<line x1="' + Q(pr(0, gy, 0.1)).replace(',', '" y1="') + '" x2="' + Q(pr(a.W, gy, 0.1)).replace(',', '" y2="') + '" stroke="rgba(15,23,42,.08)" stroke-width="1"/>'; }
         if (f.top && f.b.rec) recortes(f.b.rec.pc, geo(f.b.rec.pc)).forEach(function (r) { var z = f.b.rec.z + 0.3, T = f.b.rec.T, bx = f.b;
           var q = [T(r.x0, r.y0), T(r.x1, r.y0), T(r.x1, r.y1), T(r.x0, r.y1)]; if (!q.every(function (p) { return p[0] >= bx.x0 - 0.5 && p[0] <= bx.x1 + 0.5 && p[1] >= bx.y0 - 0.5 && p[1] <= bx.y1 + 0.5; })) return;
-          h += '<polygon points="' + q.map(function (p) { return Q(pr(p[0], p[1], z)); }).join(' ') + '" fill="' + (r.t === 'cook' ? '#18191c' : r.t === 'reb' ? 'rgba(90,80,60,.18)' : r.t === 'furo' ? '#555' : '#a7aeb5') + '" stroke="#5b6168" stroke-width=".8" style="pointer-events:none"/>'; }); });
+          h += '<polygon points="' + q.map(function (p) { return Q(pr(p[0], p[1], z)); }).join(' ') + '" fill="' + (r.t === 'cook' ? '#141517' : r.t === 'reb' ? 'rgba(0,0,0,.16)' : r.t === 'furo' ? '#555' : '#c9cfd5') + '" stroke="' + (r.t === 'reb' ? 'rgba(0,0,0,.35)' : '#4b5157') + '" stroke-width=".9" style="pointer-events:none"/>';
+          if (r.t === 'cuba') { var e2 = Math.min(3, (r.x1 - r.x0) / 6, (r.y1 - r.y0) / 6), qi = [T(r.x0 + e2, r.y0 + e2), T(r.x1 - e2, r.y0 + e2), T(r.x1 - e2, r.y1 - e2), T(r.x0 + e2, r.y1 - e2)], cc = T(r.cx, r.cy); h += '<polygon points="' + qi.map(function (p) { return Q(pr(p[0], p[1], z - 0.2)); }).join(' ') + '" fill="#8f979f" stroke="#6c737a" stroke-width=".8" style="pointer-events:none"/>'; var dr = [], rr = 2.2; for (var a2 = 0; a2 < 16; a2++) { var an = a2 / 16 * Math.PI * 2; dr.push(Q(pr(cc[0] + rr * Math.cos(an), cc[1] + rr * Math.sin(an), z - 0.2))); } h += '<polygon points="' + dr.join(' ') + '" fill="#4b5157" style="pointer-events:none"/>'; }
+          if (r.t === 'cook') [[0.28, 0.3], [0.72, 0.3], [0.28, 0.7], [0.72, 0.7]].forEach(function (k3) { var c3 = T(r.x0 + (r.x1 - r.x0) * k3[0], r.y0 + (r.y1 - r.y0) * k3[1]), rr3 = Math.min(r.x1 - r.x0, r.y1 - r.y0) * 0.16, pts3 = []; for (var a3 = 0; a3 < 20; a3++) { var an3 = a3 / 20 * Math.PI * 2; pts3.push(Q(pr(c3[0] + rr3 * Math.cos(an3), c3[1] + rr3 * Math.sin(an3), z + 0.1))); } h += '<polygon points="' + pts3.join(' ') + '" fill="none" stroke="#6e737b" stroke-width="1" style="pointer-events:none"/>'; }); }); });
+      if (rotulos.length) rotulos.forEach(function (r0) { var q0 = pr(r0.p[0], r0.p[1], r0.p[2]), x0 = X0 + q0[0] * s, y0 = Y0 + q0[1] * s; h += '<text x="' + x0.toFixed(1) + '" y="' + (y0 - 6).toFixed(1) + '" font-size="13" font-weight="800" text-anchor="middle" fill="#1d1b18" stroke="#ffffff" stroke-width="4" paint-order="stroke" style="pointer-events:none;font-family:Outfit,sans-serif">' + r0.t + '</text>'; });
+      if (M.med) { var mat = (d.material || 'Pedra a definir'); h += '<g style="pointer-events:none"><rect x="14" y="14" rx="12" width="' + Math.max(170, mat.length * 8 + 60) + '" height="50" fill="rgba(255,255,255,.88)" stroke="rgba(0,0,0,.08)"/><circle cx="36" cy="39" r="11" fill="' + TM.top + '" stroke="rgba(0,0,0,.25)"/><text x="56" y="34" font-size="10.5" letter-spacing="1.2" font-weight="800" fill="#7a7266" style="font-family:Outfit,sans-serif">MATERIAL</text><text x="56" y="52" font-size="14" font-weight="800" fill="#1d1b18" style="font-family:Outfit,sans-serif">' + esc(mat) + '</text></g>'; }
       h += '</svg>'; cv.innerHTML = h;
     }
     // tela → chão da sala (na altura Z), para arrastar e soltar no 3D
@@ -1911,13 +1939,13 @@
     }
     function painelMostrar() {
       if (!AMB.mosAberto) { mos.style.display = 'none'; return; } mos.style.display = 'block';
-      mos.innerHTML = '<div style="padding:8px 10px 4px;font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;color:#6b7785;font-weight:800">Mostrar</div>' + [['grade', 'Grade no piso'], ['cotas', 'Medidas das paredes'], ['sup', 'Tubos / perfis por baixo'], ['bordas', 'Frontão e sainha (planta)'], ['nomes', 'Nomes das pedras']].map(function (o) { var on = AMB.mostrar[o[0]]; return '<button data-mos="' + o[0] + '"><span class="ck' + (on ? ' on' : '') + '">' + (on ? '' + ic('check') + '' : '') + '</span>' + o[1] + '</button>'; }).join('');
+      mos.innerHTML = '<div style="padding:8px 10px 4px;font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;color:#6b7785;font-weight:800">Mostrar</div>' + [['arm', 'Armários embaixo'], ['med', 'Medidas e material'], ['grade', 'Grade no piso'], ['cotas', 'Medidas das paredes'], ['sup', 'Tubos / perfis por baixo'], ['bordas', 'Frontão e sainha (planta)'], ['nomes', 'Nomes das pedras']].map(function (o) { var on = AMB.mostrar[o[0]]; return '<button data-mos="' + o[0] + '"><span class="ck' + (on ? ' on' : '') + '">' + (on ? '' + ic('check') + '' : '') + '</span>' + o[1] + '</button>'; }).join('');
     }
     function render() { if (AMB.modo === '3d' && !AMB.editPar) desenhar3d(); else desenharPlanta(); }
     function desenhar() { barraTopo(); barraLado(); ferramentas(); painelFly(); painelProp(); painelMostrar(); status(); render(); }
     function reAuto() { ambDados(d).ps.forEach(function (o) { ambAutoBordas(d, o); }); }
     v.addEventListener('change', function (e) { var inp = e.target.closest('[data-amin]'); if (!inp) return; var k = inp.getAttribute('data-amin'), val = +String(inp.value).replace(',', '.'); if (!(val > 0)) return; var a = d.amb;
-      if (k === 'sala.W' || k === 'sala.D') { a[k.slice(5)] = Math.round(val); }
+      if (k === 'sala.W' || k === 'sala.D') { a[k.slice(5)] = Math.round(val); a.manual = true; }
       else if (k === 'sala.hPar') { a.hPar = Math.round(val); a.paredes.forEach(function (w) { if (w.perim) w.h = a.hPar; }); }
       else if (/^par\./.test(k)) { var w = a.paredes[AMB.selP]; if (!w) return; if (k === 'par.h') w.h = Math.round(val); else if (k === 'par.e') w.e = Math.round(val); else { var hz = Math.abs(w.y1 - w.y0) < 0.5, sg = hz ? Math.sign(w.x1 - w.x0) || 1 : Math.sign(w.y1 - w.y0) || 1; if (hz) w.x1 = w.x0 + sg * val; else w.y1 = w.y0 + sg * val; } }
       else if (/^pc\./.test(k)) { var pc = d.pecas[AMB.sel]; if (!pc) return; var f = k.slice(3); if (f === 'alt') pc.altT = Math.round(val); else pc[f] = val; }
