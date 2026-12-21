@@ -92,20 +92,20 @@
       if (pc.tipo === 'L' && pc.emenda !== 'inteira') { // v596: frontão do tamanho de cada bancada, dividido onde a bancada divide
         var dL = pc.perna !== 'esq', pB2 = Math.min(A - 5, Math.max(5, num(pc.pB, p))), lat = dL ? pc.frD : pc.frE, kl = dL ? 'frD' : 'frE', xl0 = dL ? A - fe : 0, xl1 = dL ? A : fe, oL = !dL && pc.frE ? fe : 0, oR = dL && pc.frD ? fe : 0;
         if (pc.emenda === 'perna') { // perna até a parede: fundo = pia (ex.: 286) + pedacinho em cima da perna (ex.: 60) que encosta no da perna (ex.: 145)
-          if (pc.frF) { bx.push({ k: 'frF', g: 'fr', x0: dL ? 0 : pB2, x1: dL ? A - pB2 : A, y0: Ymax - fe, y1: Ymax, z0: T, z1: T + fr }); bx.push({ k: 'frP', g: 'fr', x0: dL ? A - pB2 : oL, x1: dL ? A - oR : pB2, y0: Ymax - fe, y1: Ymax, z0: T, z1: T + fr }); }
-          if (lat) bx.push({ k: kl, g: 'fr', x0: xl0, x1: xl1, y0: 0, y1: Ymax, z0: T, z1: T + fr });
+          if (pc.frF) { bx.push({ k: 'frF', g: 'fr', x0: dL ? 0 : pB2, x1: dL ? A - pB2 : A, y0: Ymax - fe, y1: Ymax, z0: T, z1: T + fr }); bx.push({ k: 'frP', g: 'fr', x0: dL ? A - pB2 : oL, x1: dL ? A - oR : pB2, y0: Ymax - fe, y1: Ymax, z0: T, z1: T + fr, folga: dL ? oR : oL, nm: 'Frontão em cima da perna do L' }); }
+          if (lat) bx.push({ k: kl, g: 'fr', x0: xl0, x1: xl1, y0: 0, y1: Ymax, z0: T, z1: T + fr, nm: 'Frontão da parede da perna' });
         } else { // fundo até a parede: fundo inteiro; na lateral, um da perna e um da ponta do fundo
           if (pc.frF) bx.push({ k: 'frF', g: 'fr', x0: 0, x1: A, y0: Ymax - fe, y1: Ymax, z0: T, z1: T + fr });
-          if (lat) { bx.push({ k: kl, g: 'fr', x0: xl0, x1: xl1, y0: 0, y1: Ymax - p, z0: T, z1: T + fr }); bx.push({ k: kl, g: 'fr', x0: xl0, x1: xl1, y0: Ymax - p, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr }); }
+          if (lat) { bx.push({ k: kl, g: 'fr', x0: xl0, x1: xl1, y0: 0, y1: Ymax - p, z0: T, z1: T + fr }); bx.push({ k: kl, g: 'fr', x0: xl0, x1: xl1, y0: Ymax - p, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr, folga: pc.frF ? fe : 0, nm: 'Frontão da ponta do fundo' }); }
         }
         var FRMAX = 220; // v600: frontão até 2,20 sai INTEIRO (sem emenda no encontro das bancadas); maior que isso, parte no encontro
         ['frF', kl].forEach(function (kk) { var L0 = bx.filter(function (b) { return b.g === 'fr' && (b.k === kk || (kk === 'frF' && b.k === 'frP')); }); if (L0.length !== 2) return; var a = L0[0], b2 = L0[1], hor = kk === 'frF', tam = hor ? Math.max(a.x1, b2.x1) - Math.min(a.x0, b2.x0) : Math.max(a.y1, b2.y1) - Math.min(a.y0, b2.y0); if (tam > FRMAX) return;
-          if (hor) { a.x0 = Math.min(a.x0, b2.x0); a.x1 = Math.max(a.x1, b2.x1); } else { a.y0 = Math.min(a.y0, b2.y0); a.y1 = Math.max(a.y1, b2.y1); } a.k = kk; a.inteiro = true; bx.splice(bx.indexOf(b2), 1); });
-        var lo = dL ? pc.frE : pc.frD; if (lo) bx.push({ k: dL ? 'frE' : 'frD', g: 'fr', x0: dL ? 0 : A - fe, x1: dL ? fe : A, y0: Ymax - p, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr });
+          if (hor) { a.x0 = Math.min(a.x0, b2.x0); a.x1 = Math.max(a.x1, b2.x1); } else { a.y0 = Math.min(a.y0, b2.y0); a.y1 = Math.max(a.y1, b2.y1); } a.k = kk; a.inteiro = true; a.folga = (a.folga || 0) + (b2.folga || 0); a.nm = ''; bx.splice(bx.indexOf(b2), 1); });
+        var lo = dL ? pc.frE : pc.frD; if (lo) bx.push({ k: dL ? 'frE' : 'frD', g: 'fr', x0: dL ? 0 : A - fe, x1: dL ? fe : A, y0: Ymax - p, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr, folga: pc.frF ? fe : 0, nm: 'Frontão da lateral ' + (dL ? 'esquerda' : 'direita') });
       } else {
       if (pc.frF) bx.push({ k: 'frF', g: 'fr', x0: 0, x1: A, y0: Ymax - fe, y1: Ymax, z0: T, z1: T + fr });
-      if (pc.frE) bx.push({ k: 'frE', g: 'fr', x0: 0, x1: fe, y0: yAt.e, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr });
-      if (pc.frD) bx.push({ k: 'frD', g: 'fr', x0: A - fe, x1: A, y0: yAt.d, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr });
+      if (pc.frE) bx.push({ k: 'frE', g: 'fr', x0: 0, x1: fe, y0: yAt.e, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr, folga: pc.frF ? fe : 0, nm: 'Frontão da lateral esquerda' });
+      if (pc.frD) bx.push({ k: 'frD', g: 'fr', x0: A - fe, x1: A, y0: yAt.d, y1: pc.frF ? Ymax - fe : Ymax, z0: T, z1: T + fr, folga: pc.frF ? fe : 0, nm: 'Frontão da lateral direita' });
       }
     }
     if (pc.pe === 'dir' || pc.pe === 'esq') { var pa = Math.max(10, num(pc.peAlt, 90)), y0p = pc.pe === 'dir' ? yAt.d : yAt.e; bx.push({ k: 'pe', g: 'pe', x0: pc.pe === 'dir' ? A - 3 : 0, x1: pc.pe === 'dir' ? A : 3, y0: y0p, y1: y0p + p, z0: T - pa, z1: 0 }); }
@@ -198,7 +198,7 @@
     var nomeL = function (b) { return (b.k === 'rebN' ? 'Pedra do rebaixo' : b.k === 'tE' ? 'Tampo à esquerda do rebaixo' : b.k === 'tD' ? 'Tampo à direita do rebaixo' : pc.tipo === 'L' ? (b.k === 'main' ? 'Bancada (parte maior)' : 'Bancada (perna do L)') : nm) + (b.em ? ' – parte ' + b.em : ''); };
     if (pc.tipo === 'L' && pc.emenda === 'inteira') { var bx0 = lajes.filter(function (b) { return b.k === 'main' || b.k === 'perna'; }); if (bx0.length) { lajes = lajes.filter(function (b) { return bx0.indexOf(b) < 0; }); its.push({ nome: (pc.nome || 'Bancada') + ' em L – inteiriça', tipo: 'bancada', w: num(pc.A), h: g.Ymax, rx: 0, ry: y0 }); } } // v483
     lajes.forEach(function (b) { its.push({ nome: nomeL(b), tipo: 'bancada', w: b.x1 - b.x0, h: b.y1 - b.y0, rx: mx(b.x0), ry: y0 + (g.Ymax - b.y1) }); });
-    frs.forEach(function (b) { if (b.k === 'frF' || b.k === 'frM' || b.k === 'frP') its.push({ nome: b.k === 'frM' ? 'Frontão da área molhada' : 'Frontão', tipo: 'frontao', w: b.x1 - b.x0, h: b.z1 - b.z0, rx: mx(b.x0), ry: frH - (b.z1 - b.z0) }); });
+    frs.forEach(function (b) { if (b.k === 'frF' || b.k === 'frM' || b.k === 'frP') its.push({ nome: b.k === 'frM' ? 'Frontão da área molhada' : (b.nm || 'Frontão'), tipo: 'frontao', w: b.x1 - b.x0 + (b.folga || 0), h: b.z1 - b.z0, rx: mx(b.x0), ry: frH - (b.z1 - b.z0) }); });
     if (sa && pc.tipo !== 'L' && ladoSaia(pc, 'F')) { // sainha da frente embaixo de cada parte do tampo
       var yS = y0 + g.p + K; lajes.forEach(function (b) { if (b.y0 <= 0.01) its.push({ nome: 'Saia ' + ({ reta: 'reta', '45': 'em 45°', boleada: 'boleada' }[pc.saia] || '') + (b.k === 'rebN' ? ' (área molhada)' : ''), tipo: 'saia', w: b.x1 - b.x0, h: sa, rx: mx(b.x0), ry: yS }); });
     }
@@ -1124,7 +1124,7 @@
       if (b.k === 'rebF') return;
       if (inteira && b.g === 'slab' && (b.k === 'main' || b.k === 'perna')) return;
       if (b.g === 'slab') add((b.em ? '' : '') + (b.k === 'rebN' ? 'Pedra do rebaixo' : b.k === 'tE' ? 'Tampo à esquerda do rebaixo' : b.k === 'tD' ? 'Tampo à direita do rebaixo' : pc.tipo === 'L' ? (b.k === 'main' ? 'Bancada (parte maior)' : 'Bancada (perna do L)') : nm) + (b.em ? ' – parte ' + b.em : ''), 'bancada', b.x1 - b.x0, b.y1 - b.y0);
-      if (b.g === 'fr') add(b.k === 'frM' ? 'Frontão da área molhada' : b.inteiro ? 'Frontão inteiro (sem emenda)' : 'Frontão', 'frontao', Math.max(b.x1 - b.x0, b.y1 - b.y0), b.z1 - b.z0);
+      if (b.g === 'fr') add(b.k === 'frM' ? 'Frontão da área molhada' : b.inteiro ? 'Frontão inteiro (sem emenda)' : (b.nm || 'Frontão'), 'frontao', Math.max(b.x1 - b.x0, b.y1 - b.y0) + (b.folga || 0), b.z1 - b.z0); // v612: peça que encosta em outro frontão sai com a medida cheia (ex.: 60, não 58), sobra para ajustar na obra
       if (b.g === 'pe') add('Pé estrutural', 'outro', b.z1 - b.z0, b.y1 - b.y0);
     });
     if (temSaia(pc)) {
