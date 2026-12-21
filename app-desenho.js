@@ -451,13 +451,27 @@
     return a.z1 <= b.z0;
   }
   function ordenar(L, c) { var r = L.slice(); for (var i = 0; i < r.length; i++) for (var j = i + 1; j < r.length; j++) if (antes(r[j], r[i], c) && !antes(r[i], r[j], c)) { var t = r[i]; r[i] = r[j]; r[j] = t; } return r; }
+  // v599: 3D com acabamento de render — faces com degradê, granito pontilhado, quina polida com brilho, sombra no chão, cuba inox
+  function defs3D() {
+    var p = CLP, t = TOM, esc0 = t.escura, sd = 7, dots = '';
+    for (var i = 0; i < 230; i++) { sd = (sd * 9301 + 49297) % 233280; var x = sd / 233280 * 96; sd = (sd * 9301 + 49297) % 233280; var y = sd / 233280 * 96; sd = (sd * 9301 + 49297) % 233280; var r = 0.4 + sd / 233280 * 1.3, cl = i % 3 === 0 ? (esc0 ? '#d8d8d8' : '#5a5650') : (esc0 ? '#7d7d80' : '#9b958b'); dots += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(2) + '" fill="' + cl + '" fill-opacity="' + (esc0 ? 0.32 : 0.28) + '"/>'; }
+    return '<defs><linearGradient id="' + p + 'gT" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + mixc(t.top, '#ffffff', esc0 ? 0.16 : 0.25) + '"/><stop offset=".55" stop-color="' + t.top + '"/><stop offset="1" stop-color="' + mixc(t.top, '#000000', 0.1) + '"/></linearGradient>'
+      + '<linearGradient id="' + p + 'gF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + mixc(t.front, '#ffffff', 0.1) + '"/><stop offset="1" stop-color="' + mixc(t.front, '#000000', 0.18) + '"/></linearGradient>'
+      + '<linearGradient id="' + p + 'gS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="' + mixc(t.side, '#000000', 0.05) + '"/><stop offset="1" stop-color="' + mixc(t.side, '#000000', 0.25) + '"/></linearGradient>'
+      + '<linearGradient id="' + p + 'gI" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f6f8"/><stop offset=".5" stop-color="#c9ced5"/><stop offset="1" stop-color="#9aa2ac"/></linearGradient>'
+      + '<linearGradient id="' + p + 'gV" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a3c42"/><stop offset=".45" stop-color="#16171a"/><stop offset="1" stop-color="#0c0d0f"/></linearGradient>'
+      + '<pattern id="' + p + 'pG" width="96" height="96" patternUnits="userSpaceOnUse">' + dots + '</pattern>'
+      + '<filter id="' + p + 'fS" x="-20%" y="-20%" width="140%" height="160%"><feGaussianBlur stdDeviation="9"/></filter></defs>';
+  }
   function caixa(b, P, c, s, ox, oy, sw) {
-    var S = function (x, y, z) { var q = P(x, y, z); return [ox + q[0] * s, oy + q[1] * s]; }, h = '', st0 = ' stroke="' + TOM.line + '" stroke-width="' + sw + '" stroke-linejoin="round"', stS = 'fill="' + TOM.side + '"' + st0, stF = 'fill="' + TOM.front + '"' + st0, stT = 'fill="' + TOM.top + '"' + st0, st = stF;
+    var S = function (x, y, z) { var q = P(x, y, z); return [ox + q[0] * s, oy + q[1] * s]; }, h = '', st0 = ' stroke="' + TOM.line + '" stroke-width="' + sw + '" stroke-linejoin="round"', stS = 'fill="url(#' + CLP + 'gS)"' + st0, stF = 'fill="url(#' + CLP + 'gF)"' + st0, stT = 'fill="url(#' + CLP + 'gT)"' + st0, st = stF;
     var xs = c > 0 ? b.x1 : b.x0, zs = b.zs != null && ((c > 0 && b.k === 'tE') || (c < 0 && b.k === 'tD')) ? b.zs : b.z0; // no degrau do rebaixo só aparece a parte de cima
     var ys = zs !== b.z0 && b.ys != null ? b.ys : b.y0;
     if (!b.semLado) h += poly([S(xs, ys, zs), S(xs, b.y1, zs), S(xs, b.y1, b.z1), S(xs, ys, b.z1)], stS);
     h += poly([S(b.x0, b.y0, b.z0), S(b.x1, b.y0, b.z0), S(b.x1, b.y0, b.z1), S(b.x0, b.y0, b.z1)], stF);
-    h += poly([S(b.x0, b.y0, b.z1), S(b.x1, b.y0, b.z1), S(b.x1, b.y1, b.z1), S(b.x0, b.y1, b.z1)], stT);
+    var tp = [S(b.x0, b.y0, b.z1), S(b.x1, b.y0, b.z1), S(b.x1, b.y1, b.z1), S(b.x0, b.y1, b.z1)];
+    h += poly(tp, stT) + poly(tp, 'fill="url(#' + CLP + 'pG)" stroke="none"');
+    if (b.g === 'slab' || b.g === 'fr') h += '<line x1="' + tp[0][0].toFixed(1) + '" y1="' + tp[0][1].toFixed(1) + '" x2="' + tp[1][0].toFixed(1) + '" y2="' + tp[1][1].toFixed(1) + '" stroke="#ffffff" stroke-opacity="' + (TOM.escura ? 0.38 : 0.7) + '" stroke-width="' + (sw * 1.1).toFixed(2) + '" stroke-linecap="round"/>'; // quina polida
     return h;
   }
   var nClip = 0, CLP = 'hrc', INTER = false, MINI = false, nMini = 0;
@@ -468,8 +482,8 @@
     var bacia = function (dz, so) { // furo com fundo: parede de trás e lateral aparecem por dentro
       var id = CLP + (++nClip), x0 = r.x0, x1 = r.x1, y0 = r.y0, y1 = r.y1;
       if (so) { y0 = r.y1 - Math.max(5, (r.y1 - r.y0) * 0.22); x0 = r.x0 + (r.x1 - r.x0) * 0.08; x1 = r.x1 - (r.x1 - r.x0) * 0.08; }
-      var fundo = [S(x0, y0, z - dz), S(x1, y0, z - dz), S(x1, y1, z - dz), S(x0, y1, z - dz)], g2 = '<clipPath id="' + id + '">' + poly(ret, '') + '</clipPath>' + poly(ret, 'fill="' + (r.f === 'esculpida' || r.f === 'rampada' ? TOM.reb : TOM.furo) + '" stroke="none"') + '<g clip-path="url(#' + id + ')">';
-      g2 += poly(fundo, 'fill="' + (r.f === 'esculpida' || r.f === 'rampada' ? TOM.side : TOM.fundo) + '" stroke="' + TOM.line + '" stroke-width="' + sw + '" stroke-linejoin="round"');
+      var fundo = [S(x0, y0, z - dz), S(x1, y0, z - dz), S(x1, y1, z - dz), S(x0, y1, z - dz)], g2 = '<clipPath id="' + id + '">' + poly(ret, '') + '</clipPath>' + poly(ret, 'fill="' + (r.f === 'esculpida' || r.f === 'rampada' ? TOM.reb : 'url(#' + CLP + 'gI)') + '" stroke="none"') + '<g clip-path="url(#' + id + ')">';
+      g2 += poly(fundo, 'fill="' + (r.f === 'esculpida' || r.f === 'rampada' ? TOM.side : '#b4bac2') + '" stroke="' + TOM.line + '" stroke-width="' + (sw * 0.6) + '" stroke-linejoin="round"'); if (!(r.f === 'esculpida' || r.f === 'rampada')) { var dcx = (x0 + x1) / 2, dcy = (y0 + y1) / 2; g2 += poly(circ(dcx, dcy, 2.6, 2.6, z - dz), 'fill="#6d747e" stroke="#4a5058" stroke-width="' + (sw * 0.5) + '"'); }
       if (so) { g2 += '<line x1="' + ret[0][0] + '" y1="' + ret[0][1] + '" x2="' + fundo[0][0] + '" y2="' + fundo[0][1] + '" ' + ln + '/>' + '<line x1="' + ret[1][0] + '" y1="' + ret[1][1] + '" x2="' + fundo[1][0] + '" y2="' + fundo[1][1] + '" ' + ln + '/>'; }
       else [0, 1, 2, 3].forEach(function (i) { g2 += '<line x1="' + ret[i][0] + '" y1="' + ret[i][1] + '" x2="' + fundo[i][0] + '" y2="' + fundo[i][1] + '" ' + ln + '/>'; });
       return g2 + '</g>' + poly(ret, ln);
@@ -481,7 +495,7 @@
       h += '<clipPath id="' + id + '">' + poly(retR, '') + '</clipPath>' + poly(retR, 'fill="' + TOM.reb + '" stroke="none"') + '<g clip-path="url(#' + id + ')">' + poly(deg, ln) + '</g>';
       h += poly(retR, 'fill="none" stroke="' + TOM.line + '" stroke-width="' + (sw * 1.45) + '" stroke-linejoin="round"');
     } else if (r.t === 'cook') {
-      h += poly(ret, 'fill="#1d1e21" stroke="' + TOM.line + '" stroke-width="' + sw + '" stroke-linejoin="round"');
+      h += poly(ret, 'fill="url(#' + CLP + 'gV)" stroke="#050506" stroke-width="' + sw + '" stroke-linejoin="round"') + poly([S(r.x0 + (r.x1 - r.x0) * 0.05, r.y1 - 2), S(r.x0 + (r.x1 - r.x0) * 0.35, r.y1 - 2), S(r.x0 + (r.x1 - r.x0) * 0.15, r.y0 + 2), S(r.x0 + 2, r.y0 + 2)], 'fill="#ffffff" fill-opacity=".07" stroke="none"');
       var bw = (r.x1 - r.x0), bh = (r.y1 - r.y0);
       [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]].forEach(function (k) { h += poly(circ(r.x0 + bw * k[0], r.y0 + bh * k[1], bw * 0.12, bw * 0.12), 'fill="none" stroke="#8d9097" stroke-width="' + (sw * 0.8) + '"'); });
     } else if (r.t === 'furo') { h += poly(circ(r.cx, r.cy, 1.8, 1.8), 'fill="' + TOM.fundo + '" stroke="' + TOM.line + '" stroke-width="' + (sw * 0.7) + '"');
@@ -584,11 +598,12 @@
     return { svg: h, h: top + Math.max(T0, sa) * k + 26 };
   }
   function pecaSvg(pc, s, cx0, cy0, idx) { // cx0/cy0: canto sup. esq. da área útil da peça (sem margens)
-    var g = geo(pc), P = proj(pc, g), c = KC * sentido(pc), bb = bboxOb(pc), ox = cx0 - bb.x0 * s, oy = cy0 - bb.y0 * s, sw = MINI ? 4 : Math.max(2.6, Math.min(4.6, s * 0.95)), h = '';
+    var g = geo(pc), P = proj(pc, g), c = KC * sentido(pc), bb = bboxOb(pc), ox = cx0 - bb.x0 * s, oy = cy0 - bb.y0 * s, sw = PLANTA ? 2 : MINI ? 1.6 : Math.max(1.3, Math.min(2.4, s * 0.5)), h = '';
     var S = function (x, y, z) { var q = P(x, y, z); return [ox + q[0] * s, oy + q[1] * s]; };
     var R = recortes(pc, g), it = INTER && idx >= 0, W0 = (bb.x1 - bb.x0) * s, H0 = (bb.y1 - bb.y0) * s;
     if (it) { st.lay[idx] = { s: s }; h += '<g data-pcsel="' + idx + '"><rect x="' + (cx0 - 30) + '" y="' + (cy0 - 30) + '" width="' + (W0 + 60) + '" height="' + (H0 + 60) + '" rx="18" fill="#fff" fill-opacity="0"' + (st.sel === idx && st.d.pecas.length > 1 ? ' stroke="#c9a84c" stroke-width="3" stroke-dasharray="12 8"' : '') + '/>'; }
     var grp = function (gg) { return g.boxes.filter(function (b) { return b.g === gg; }); };
+    if (!PLANTA) { h += defs3D(); var dS = Math.min(14, (g.T + 6)); g.boxes.filter(function (b) { return b.g === 'slab' || b.g === 'pe'; }).forEach(function (b) { var z0 = b.g === 'pe' ? b.z0 : -dS; h += poly([S(b.x0 + 2, b.y0 - 3, z0), S(b.x1 + 2, b.y0 - 3, z0), S(b.x1 + 2, b.y1, z0), S(b.x0 + 2, b.y1, z0)], 'fill="#000" fill-opacity="' + (MINI ? 0.16 : 0.2) + '" filter="url(#' + CLP + 'fS)"'); }); } // sombra no chão
     ordenar(grp('pe'), c).forEach(function (b) { h += caixa(b, P, c, s, ox, oy, sw); });
     var zR = function (r) { var rn = R.filter(function (o) { return o.n; })[0]; return rn && r.t !== 'cook' && r.x0 >= rn.x0 - 1 && r.x1 <= rn.x1 + 1 ? g.rebZ : g.T; };
     if (PLANTA && !MINI) h += tecCorpo(pc, g, R, S, s, it, idx); else {
