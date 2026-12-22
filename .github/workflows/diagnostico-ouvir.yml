@@ -19,11 +19,11 @@ jobs:
           NS=$(curl -s -H "Authorization: Bearer $CF_TOKEN" "$B/workers/scripts/hrsmart-avisos/settings" | jq -r '.result.bindings[]|select(.name=="AVISOS")|.namespace_id')
           L=$(curl -s -H "Authorization: Bearer $CF_TOKEN" "$B/storage/kv/namespaces/$NS/keys?prefix=ov:"); echo "$L" | jq -c '{success,errors,n:(.result|length),chaves:[.result[]?.name]}'
           for K in $(echo "$L" | jq -r '.result[]?.name'); do echo "$K = $(curl -s -H "Authorization: Bearer $CF_TOKEN" "$B/storage/kv/namespaces/$NS/values/$(jq -rn --arg k "$K" '$k|@uri')")"; done
-      - name: A IA da Cloudflare ouve um áudio igual ao do WhatsApp?
+      - name: Pedidos que chegaram hoje (só horário, rota e resultado)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null
           if [ -z "$CF_ACCOUNT" ]; then CF_ACCOUNT=$(curl -s -H "Authorization: Bearer $CF_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id'); fi
-          espeak-ng -v pt-br -s 135 -w v.wav "Quero cortar o cabelo amanhã às três da tarde com o Hugo."
-          ffmpeg -loglevel error -y -i v.wav -ac 1 -ar 16000 -c:a libopus -b:a 24k v.ogg
-          for V in true false; do base64 -w0 v.ogg | jq -Rs --argjson v $V '{audio:., language:"pt", task:"transcribe", vad_filter:$v}' > in.json
-          echo "vad=$V"; curl -s -X POST -H "Authorization: Bearer $CF_TOKEN" -H 'content-type: application/json' --data @in.json "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/ai/run/@cf/openai/whisper-large-v3-turbo" | jq -c '{success,errors,texto:.result.text}'; done
+          AG=$(date +%s000); DE=$((AG-6*3600*1000))
+          jq -n --argjson a $AG --argjson d $DE '{queryId:"diag",view:"events",limit:300,timeframe:{from:$d,to:$a},parameters:{datasets:["cloudflare-workers"],filters:[{key:"$metadata.service",operation:"eq",type:"string",value:"hrsmart-avisos"}]}}' > q.json
+          R=$(curl -s -X POST -H "Authorization: Bearer $CF_TOKEN" -H 'content-type: application/json' --data @q.json "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/observability/telemetry/query")
+          echo "$R" | jq -c '{success,errors,n:(.result.events.events|length)}'
+          echo "$R" | jq -c '.result.events.events[]? | {t:(.timestamp/1000|floor|todate), r:."$metadata".trigger, s:(."$workers".event.response.status // null), e:(."$metadata".error // null)}' | sort -u | tail -60
