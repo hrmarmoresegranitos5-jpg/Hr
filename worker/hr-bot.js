@@ -1637,7 +1637,7 @@ async function rhAvisos(env) {
   const toMin = t => { const [h, mi] = String(t || '').split(':').map(Number); return isFinite(h) ? h * 60 + (mi || 0) : NaN; };
   // 1) chegada
   const ent = toMin((cfg.lemb && cfg.lemb.entrada) || '07:00');
-  if (isFinite(ent) && ag.min >= ent + 30 && ag.min < ent + 240 && !(await env.HR_KV.get('rh:av:cheg:' + hoje)) && await travaEnvio(env, 'rhcheg:' + hoje)) {
+  if (isFinite(ent) && ag.min >= ent + 30 && ag.min < ent + 120 && !(await env.HR_KV.get('rh:av:cheg:' + hoje)) && await travaEnvio(env, 'rhcheg:' + hoje)) {
     await env.HR_KV.put('rh:av:cheg:' + hoje, '1', { expirationTtl: 2 * 86400 });
     const faltam = [];
     for (const f of cfg.funcs) {
@@ -10717,7 +10717,7 @@ async function pv1Rotina(env) {
     if (!(await travaEnvio(env, 'pv1:' + r.id))) continue;
     let num = r.tel ? normalizarBR(r.tel.startsWith('55') ? r.tel : '55' + r.tel) : '';
     if (!num) num = normalizarBR(await numeroDoClientePorNome(env, r.cli).catch(() => '') || '');
-    if (!num) { r.status = 'sem_tel'; await env.HR_KV.put(k.name, JSON.stringify(r), { expirationTtl: 120 * 86400 }); await pontoAvisarDono(env, `💬 *Pós-venda de 1 mês* de *${r.cli}* (${r.serv}): não tenho o WhatsApp dele. Salve o telefone no orçamento/cliente no app que eu mando sozinho.`).catch(() => {}); continue; }
+    if (!num) { r.status = 'sem_tel'; await env.HR_KV.put(k.name, JSON.stringify(r), { expirationTtl: 120 * 86400 }); continue; } // v619: sem telefone, fica quieto (era mais uma mensagem sem o que fazer)
     { const dv = await dividaCliente(env, num).catch(() => null); // v275: quem está devendo não recebe pós-venda ("ficou tudo certo?") — segura até pagar
       if (dv && dv.saldoC > 0) { const prim = !r.seguradoDivida; r.seguradoDivida = Date.now(); r.quando = Date.now() + 3 * 86400000; await env.HR_KV.put(k.name, JSON.stringify(r), { expirationTtl: 120 * 86400 });
         if (prim) await pontoAvisarDono(env, `💬 Segurei o *pós-venda de 1 mês* de *${r.cli}*: ainda está devendo ${moedaCb(dv.saldoC)}. Mando depois que pagar.`).catch(() => {});
@@ -19225,6 +19225,7 @@ async function responderAgente(env, from, bruto, F, voz) {
       `- Você consulta dados, anota lançamentos, abre orçamentos de soleira/peitoril, consulta o que entrou no Mercado Pago e cria links de pagamento. Você ainda NÃO altera agenda, contratos, funcionários nem outras telas do aplicativo; se pedirem, diga isso com clareza e diga o que consegue fazer.`,
       ``,
       `FORMATO DA RESPOSTA (WhatsApp): *negrito* com um asterisco, _itálico_ com sublinhado; valores como R$ 1.250,00. Uma frase curta de abertura dirigida ao Sr. Hangel; depois cada informação na sua PRÓPRIA LINHA, com o rótulo em negrito; linha em branco entre blocos. Nunca em parágrafo corrido. Listas com no máximo 8 itens (diga quantos ficaram de fora).`,
+      `Quando o Sr. Hangel pede um orçamento, o nome que ele der (mesmo só o primeiro, ex.: Fábio) basta: NUNCA peça nome completo a ele. Se faltar só a pedra, pergunte só a pedra, numa frase curta. Medida como 193x15 é comprimento x largura em cm.`,
       `Quando uma ferramenta já enviou a confirmação ao Sr. Hangel, responda apenas OK, sem repetir os detalhes. Nunca escreva colchetes de registro como "[registrado: ...]" nas respostas: eles só existem no histórico.`,
     ];
     const VIVO = /^(ÍNDICE DO APP|MÍDIAS RECENTES|LANÇAMENTOS FEITOS PELO WHATSAPP|PEDIDOS RECENTES E SITUAÇÃO|LIVRO DE ENTREGAS|ÚLTIMOS LEADS|PERGUNTAS DE CLIENTES)/; // v184: o que muda a toda hora fica fora do cache
@@ -19236,14 +19237,30 @@ async function responderAgente(env, from, bruto, F, voz) {
     hist = hist.filter(h => h && typeof h.content === 'string' && h.content.trim());
     while (hist.length && hist[0].role !== 'user') hist.shift();
 
+    const atalho = await agenteAtalho(env, bruto).catch(e => { console.log('[ATALHO]', e.message); return ''; }); // v620: pedidos comuns sem IA (na hora, sem gastar tokens)
+    if (atalho) {
+      await enviar(env, from, atalho);
+      hist.push({ role: 'user', content: bruto }, { role: 'assistant', content: atalho.slice(0, 900) });
+      await env.HR_KV.put('ag:hist', JSON.stringify(hist.slice(-AGENTE_HIST_MAX)), { expirationTtl: AGENTE_HIST_TTL });
+      return;
+    }
     const msgs = [...hist, { role: 'user', content: bruto }];
     const notas = [];
     let resposta = '', terminou = false, usouFerr = 0, cobrouFerr = 0;
     env._modeloAgente = agenteModeloLeve(env, bruto); if (env._modeloAgente) console.log('[AGENTE] pergunta simples → ' + env._modeloAgente); // v492
     const nMsgs0 = msgs.length; let mexeu = 0;
+    const passou = () => Date.now() - (env._t0msg || Date.now()); let semTempo = false; // v619: o Cloudflare corta o atendimento em ~30 s; antes ela dizia "já te respondo" e sumia
     for (let tent = 0; tent < 2; tent++) { // v492: se o modelo leve não resolver, refaz no principal
+    if (tent && passou() > 12000) break; // v619: sem tempo para refazer: fica com a resposta do modelo leve
     if (tent) { msgs.length = nMsgs0; resposta = ''; terminou = false; usouFerr = 0; cobrouFerr = 0; env._modeloAgente = ''; console.log('[AGENTE] modelo leve não resolveu: refazendo no principal'); }
     for (let volta = 0; volta < AGENTE_MAX_VOLTAS && !terminou; volta++) {
+      if (volta && passou() > 17000) { // v619: perto do limite: responde agora com o que já achou, sem mais ferramentas
+        semTempo = true; msgs.push({ role: 'user', content: '[SISTEMA] Acabou o tempo. Responda AGORA ao Sr. Hangel só com o que as ferramentas já trouxeram, sem chamar nenhuma ferramenta. Se não deu para terminar, diga exatamente o que faltou e como ele pode pedir de um jeito mais direto.' });
+        const rf = await chamarModeloAgente(env, [blocoRegras, blocoDados, blocoVivo], msgs).catch(() => null);
+        resposta = rf && Array.isArray(rf.content) ? rf.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim() : '';
+        if (!resposta) resposta = 'Sr. Hangel, esse pedido ficou pesado e eu parei para não travar.' + (notas.length ? ' Já fiz: ' + notas.join('; ') + '.' : ' Ainda não mudei nada.') + ' Pode pedir de um jeito mais direto? Ex.: _orçamento da Renata_.';
+        terminou = true; break;
+      }
       filaPasso(env, 'agente volta ' + (volta + 1));
       const r = await chamarModeloAgente(env, [blocoRegras, blocoDados, blocoVivo], msgs); // v184: ordem para o cache
       const blocos = Array.isArray(r.content) ? r.content : [];
@@ -19271,7 +19288,7 @@ async function responderAgente(env, from, bruto, F, voz) {
       }
       msgs.push({ role: 'user', content: resultados });
     }
-    if (!env._modeloAgente || notas.length || mexeu || (resposta && !/n[aã]o (consegui|encontrei|achei|tenho (acesso|essa|esse|como)|sei|localizei)|sem (acesso|informa)/i.test(resposta))) break;
+    if (semTempo || !env._modeloAgente || notas.length || mexeu || (resposta && !/n[aã]o (consegui|encontrei|achei|tenho (acesso|essa|esse|como)|sei|localizei)|sem (acesso|informa)/i.test(resposta))) break;
     }
 
     const soOk = /^ok\.?$/i.test(resposta);
@@ -19311,7 +19328,7 @@ async function chamarOpenAIFerramentas(env, sistemaBlocos, msgs) {
     }
   }
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 45000);
+  const timer = setTimeout(() => ctl.abort(), env._t0msg ? Math.max(8000, 27500 - (Date.now() - env._t0msg)) : 45000); // v620: nunca passa do corte de 30 s
   try {
     const r = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST', signal: ctl.signal,
@@ -19350,6 +19367,21 @@ if (!globalThis.__oaRetWrap) { // se a OpenAI recusar o campo de retenção, rep
 }
 // v492: PERGUNTA SIMPLES → MODELO LEVE. Consulta curta ("quanto entrou hoje?", "o João já pagou?") vai para o gpt-4.1-mini
 //   (5× mais barato que o gpt-4.1); qualquer pedido que REGISTRA, ENVIA, COBRA ou MUDA algo continua no modelo principal.
+// v620: atalhos sem IA para os pedidos mais comuns do Sr. Hangel (resposta em ~1 s e zero tokens)
+async function agenteAtalho(env, bruto) {
+  const t = normaliza(String(bruto || '')).replace(/[?!.]+$/, '').trim();
+  if (!t || t.length > 70) return '';
+  let m = t.match(/^(?:(?:me )?(?:busque|busca|buscar|procure|procura|ache|acha|ver|veja|mostra|mostre|quais sao)\s+)?(?:os |o )?orcamentos? (?:de|da|do) ([a-z ]{2,40})$/);
+  if (m && !/\b(hoje|ontem|semana|mes|pendentes?|aprovados?|abertos?)\b/.test(m[1])) {
+    const nome = m[1].trim(), r = await orcsDoCliente(env, nome);
+    if (!r.ok) return '';
+    if (!r.lista.length) return `Sr. Hangel, não achei orçamento de *${nome}* no app. Confira o nome ou me mande o telefone dele.`;
+    const L = r.lista.slice(0, 6).map(o => `• *${orcNumNorm(o.orcNum) || 'sem nº'}* · ${[o.projeto, o.material].filter(Boolean).join(' em ')} · R$ ${reais(o.valor)}${o.data ? ' · ' + dataBR(o.data) : ''} · ${o.status}`);
+    return `Orçamentos de *${(r.cliente && r.cliente.nome) || r.lista[0].cliente || nome}*:\n${L.join('\n')}${r.lista.length > 6 ? `\n_+${r.lista.length - 6} mais antigos_` : ''}\n\nPara mandar ao cliente: _mande o ${orcNumNorm(r.lista[0].orcNum) || 'orçamento'}_.`;
+  }
+  if (/^(ponto( agora| hoje| de hoje)?|como (esta|ta) o ponto( hoje)?|quem (esta|ta) trabalhando( agora| hoje)?|quem (chegou|faltou|veio)( hoje)?)$/.test(t)) return pontoAgoraTexto(await pontoAgora(env));
+  return '';
+}
 function agenteModeloLeve(env, bruto) {
   if (String(env.AI_PROVIDER || 'openai').toLowerCase() === 'anthropic') return '';
   const leve = String(env.AI_MODEL_SIMPLES ?? 'gpt-4.1-mini'); if (!leve || leve === '0' || leve === String(env.AI_MODEL || '')) return '';
@@ -26366,7 +26398,8 @@ async function tratarPayload(env, payload) {
         if (['text', 'audio', 'image', 'document', 'video', 'interactive', 'button'].includes(m.type)) digitando(env, m.id); // v427: visto azul + "digitando" na hora (antes só depois da espera da rajada)
         await filaEntrada(env, m); // v288: toda mensagem fica anotada até ser respondida (nada some em silêncio)
         if (await esperarRajada(env, m).catch(e => { console.log('[RAJ]', e.message); return false; })) { await filaOk(env, m.id); continue; } // v272: veio mensagem mais nova: ela responde por todas
-        const t0m = Date.now(); globalThis.__logBuf = [];
+        const t0m = Date.now(); env._t0msg = typeof t0p === 'number' ? t0p : t0m; // v619: o limite conta do início do atendimento (inclui a espera da rajada)
+        globalThis.__logBuf = [];
         const u8m = ultimos8(m.from); (env._resp = env._resp || {})[u8m] = 0; // v424: "só um instante" se demorar + registro de lentidão
         const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Essa está dando mais trabalho, chefe. Já te respondo ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, 24000) : null;
         try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); await rajMarcarResp(env); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} sentryEnviar(env, 'warning', 'Helena lenta: ' + Math.round(ms / 1000) + ' s', { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' }, ms }); lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
@@ -38343,7 +38376,7 @@ async function pontoLoteAdd(env, it) {
 }
 async function pontoLoteEnviar(env) {
   let l = []; try { l = JSON.parse((await env.HR_KV.get('ponto:lote')) || '[]'); } catch (_) {}
-  if (!l.length || Date.now() - l[0].t < 3 * 60000) return;
+  const agL = agoraBahia(); if (!l.length || (Date.now() - l[0].t < 60 * 60000 && !(agL.min >= 17 * 60 + 15 && l.length))) return; // v619: junta por até 1 h (e solta no fim do expediente)
   if (!(await travaEnvio(env, 'pontolote:' + l[0].t))) return;
   await env.HR_KV.delete('ponto:lote');
   if (l.length === 1) { const x = l[0]; await pontoAvisarDono(env, (x.alerta ? '🚨 ' : '🕐 ') + `*HR Ponto*: batida de *${x.nome}* (${x.tipo}, ${x.hora}) ficou *aguardando*: ${x.motivo}.`, [{ id: 'pb_ok|' + x.pb, titulo: '✅ Confirmar' }, { id: 'pb_no|' + x.pb, titulo: '❌ Recusar' }]); return; }
@@ -38589,8 +38622,12 @@ async function rotaPonto(req, env, ctx, url) {
         const novaRede = !off && !ipOk && ip;
         const dDia = diaB === hoje ? '' : ` de ${diaB.slice(8)}/${diaB.slice(5, 7)}`;
         await env.HR_KV.put('ponto:pend:' + normaliza(nome), JSON.stringify({ pb: `${diaB}|${dev.funcId}|${id}`, pr: novaRede ? ipK : '', em: Date.now() }), { expirationTtl: 2 * 86400 }).catch(() => {}); // v123
-        await pontoAvisarDono( // v573: cai na hora no WhatsApp do dono (antes saía em lote 3 min depois)
-          env, (alertaRosto ? '🚨 ' : off ? '📶 ' : '🕐 ') + `*HR Ponto*: batida de *${nome}* (${PONTO_TIPOS[tipo]}${dDia}, ${bat.hora}) ficou *aguardando*: ${motivo}.` + (novaRede ? '\n\nSe ele está na oficina, confirme que esta é a internet de vocês.' : ''),
+        const kRede = novaRede && !alertaRosto ? 'ponto:redeav:' + ipK : ''; const jaAvisou = kRede ? await env.HR_KV.get(kRede) : null; // v619: internet nova = UM aviso; as outras batidas nela esperam a mesma resposta
+        if (kRede && !jaAvisou) await env.HR_KV.put(kRede, '1', { expirationTtl: 12 * 3600 }).catch(() => {});
+        const leve = !novaRede && !alertaRosto && !off; // v619: rosto não conferido, sem prova de vida, GPS: junta num lote (1 mensagem com "Confirmar todas")
+        if (leve) await pontoLoteAdd(env, { pb: `${diaB}|${dev.funcId}|${id}`, nome, tipo: PONTO_TIPOS[tipo] + dDia, hora: bat.hora, motivo, alerta: false });
+        else if (!jaAvisou) await pontoAvisarDono( // v573: cai na hora no WhatsApp do dono (antes saía em lote 3 min depois)
+          env, (alertaRosto ? '🚨 ' : off ? '📶 ' : '🕐 ') + `*HR Ponto*: batida de *${nome}* (${PONTO_TIPOS[tipo]}${dDia}, ${bat.hora}) ficou *aguardando*: ${motivo}.` + (novaRede ? '\n\nSe ele está na oficina, confirme que esta é a internet de vocês. As próximas batidas nessa internet esperam esta resposta, sem novo aviso.' : ''),
           novaRede ? [{ id: 'pr_ok|' + ipK, titulo: '✅ É a oficina' }, { id: 'pr_no|' + ipK, titulo: '❌ Não é' }]
             : [{ id: `pb_ok|${diaB}|${dev.funcId}|${id}`, titulo: '✅ Confirmar' }, { id: `pb_no|${diaB}|${dev.funcId}|${id}`, titulo: '❌ Recusar' }]);
       }
@@ -38827,8 +38864,10 @@ async function pontoBotaoRede(env, from, id) {
   const [acao, ipK] = id.split('|');
   const cfg = await pontoCfg(env);
   if (acao === 'pr_ok') {
-    if (!cfg.ips.includes(ipK)) { cfg.ips = [ipK, ...cfg.ips].slice(0, 6); await pontoCfgSalvar(env, cfg); }
+    const ja = cfg.ips.includes(ipK);
+    if (!ja) { cfg.ips = [ipK, ...cfg.ips].slice(0, 6); await pontoCfgSalvar(env, cfg); }
     const n = await pontoAprovarPendentes(env, cfg, ipK);
+    if (ja && !n) return true; // v619: toque repetido em aviso antigo: nada a dizer
     await enviar(env, from, `✅ Internet da oficina atualizada. ${n ? n + ' batida(s) aguardando foram confirmadas.' : ''}`.trim());
   } else await enviar(env, from, '❌ Certo, essa internet *não* vale para o ponto. As batidas dela continuam aguardando: confira no app (RH → Ponto pelo celular).');
   return true;
@@ -41672,12 +41711,12 @@ async function siteDetAddFoto(env, k, buf) {
   return c[k].fotos.length;
 }
 // a Helena pede ao Sr. Hangel, um detalhe por vez, a foto real (e confere o texto)
-async function siteDetPedir(env, from, pular) {
-  const c = await siteDetLer(env), pul = new Set(pular || []);
+async function siteDetPedir(env, from, pular, manual) {
+  const c = await siteDetLer(env), pul = new Set(pular || []); let pd0 = null; try { pd0 = JSON.parse((await env.HR_KV.get('det:pede')) || 'null'); } catch (_) {}
   const x = SITE_DET.find(d => !pul.has(d.k) && !((c[d.k] && c[d.k].fotos) || []).length) || SITE_DET.find(d => !pul.has(d.k) && ((c[d.k] && c[d.k].fotos) || []).length < 3);
   if (!x) { await env.HR_KV.delete('det:pede'); await enviar(env, from, 'Todos os detalhes do site já têm foto real. Quando tiver uma foto melhor, mande com a legenda *site: sainha 45* (ou o nome do detalhe).'); return; }
   const n = ((c[x.k] && c[x.k].fotos) || []).length;
-  await env.HR_KV.put('det:pede', JSON.stringify({ k: x.k, em: Date.now(), pular: [...pul] }), { expirationTtl: 6 * 3600 });
+  await env.HR_KV.put('det:pede', JSON.stringify({ k: x.k, em: Date.now(), pular: [...pul], manual: manual || (pd0 && pd0.manual) || 0 }), { expirationTtl: 6 * 3600 });
   await enviarComBotoes(env, from, `*Site · ${x.n}*${n ? ` (já tem ${n} foto${n > 1 ? 's' : ''})` : ''}\nMe mande uma foto REAL de uma obra nossa que mostre bem ${/^(sainha|borda)/i.test(x.n) ? 'a ' : 'o '}*${x.n.toLowerCase()}*${x.foto ? `\nDe preferência ${x.foto}.` : '.'}\nEla aparece no site no lugar da ilustração, para o cliente entender o que está escolhendo. Pode mandar mais de uma.`, [{ id: 'det|pul|' + x.k, titulo: 'Não tenho agora' }, { id: 'det|fim|x', titulo: 'Parar' }]);
 }
 async function siteDetImagem(env, from, m) { // foto do dono: pedida pela Helena, ou com legenda "site: <detalhe>"
@@ -41698,7 +41737,8 @@ async function siteDetImagem(env, from, m) { // foto do dono: pedida pela Helena
 async function siteDetBotao(env, from, id) {
   const [, ac, k] = id.split('|');
   let pd = null; try { pd = JSON.parse((await env.HR_KV.get('det:pede')) || 'null'); } catch (_) {}
-  if (ac === 'fim') { await env.HR_KV.delete('det:pede'); await enviar(env, from, 'Certo, paro por aqui. Para continuar: *melhorar o site*.'); return true; }
+  if (ac === 'fim') { await env.HR_KV.delete('det:pede'); await env.HR_KV.put('det:parado', '1', { expirationTtl: 60 * 86400 }); await enviar(env, from, 'Certo, parei de pedir. Quando quiser continuar: *melhorar o site*.'); return true; }
+  if (ac === 'pul' && !(pd && pd.manual)) { await env.HR_KV.delete('det:pede'); await env.HR_KV.put('det:parado', '1', { expirationTtl: 7 * 86400 }); await enviar(env, from, 'Certo, peço de novo na semana que vem.'); return true; } // v619: "Não tenho agora" não emenda outro pedido
   if (ac === 'txt') { await env.HR_KV.put('det:txt', k, { expirationTtl: 1800 }); await enviar(env, from, `Escreva como o senhor explicaria *${(SITE_DET.find(d => d.k === k) || {}).n}* para um cliente (uma ou duas frases).`); return true; }
   await siteDetPedir(env, from, [...((pd && pd.pular) || []), ...(ac === 'pul' || ac === 'ok' ? [k] : [])]);
   return true;
@@ -41709,11 +41749,11 @@ async function siteDetTexto(env, from, bruto, msg) { // resposta ao "Mudar o tex
   if (/^(quero |queria |me )?(ver|abrir|olhar|mostr\w*|mand\w*|link)( como (esta|ta|ficou))?( o| do)? site\b|^(link do |o )?site$/.test(msg)) { // v359c: "quero ver como está o site"
     const b = await urlPublica(env), c = await siteDetLer(env), falta = SITE_DET.filter(d => !((c[d.k] && c[d.k].fotos) || []).length).map(d => d.n);
     await enviar(env, from, `🌐 O site: ${b}/portfolio\n(link curto para clientes: ${b}/p)${falta.length ? `\n\nAinda sem foto real: ${falta.join(', ')}. Para eu ir pedindo: *melhorar o site*.` : ''}`); return true; }
-  if (/^(melhorar|aprimorar|arrumar|completar)( o| a)? (site|acervo|catalogo)|^(fotos|detalhes) d[oe] site$|^site (fotos|detalhes)$/.test(msg)) { await siteDetPedir(env, from, []); return true; }
+  if (/^(melhorar|aprimorar|arrumar|completar)( o| a)? (site|acervo|catalogo)|^(fotos|detalhes) d[oe] site$|^site (fotos|detalhes)$/.test(msg)) { await env.HR_KV.delete('det:parado'); await siteDetPedir(env, from, [], 1); return true; }
   return false;
 }
-async function siteDetRotina(env) { // 1 pedido por dia (10h, seg a sáb) enquanto faltar foto de algum detalhe
-  const ag = agoraBahia(), hoje = dataBahia(); if (ag.dia === 0 || ag.min < 10 * 60 || ag.min > 11 * 60) return;
+async function siteDetRotina(env) { // v619: 1 pedido por SEMANA (segunda, 10h), e nada se ele mandou parar
+  const ag = agoraBahia(), hoje = dataBahia(); if (ag.dia !== 1 || await env.HR_KV.get('det:parado') || ag.min < 10 * 60 || ag.min > 11 * 60) return;
   const c = await siteDetLer(env); if (SITE_DET.every(d => ((c[d.k] && c[d.k].fotos) || []).length)) return;
   if (await env.HR_KV.get('det:dia:' + hoje) || await env.HR_KV.get('det:pede') || !(await travaEnvio(env, 'detdia:' + hoje))) return;
   await env.HR_KV.put('det:dia:' + hoje, '1', { expirationTtl: 2 * 86400 });
@@ -42981,7 +43021,7 @@ async function helenaRota(req, env, url) {
   if (voz && respostas.length) {
     let fala = textoParaFala(respostas[respostas.length > 1 && respostas[0].length < 25 ? 1 : 0]); if (fala.length > 700) fala = fala.slice(0, 700).replace(/[^.!?]*$/, '') || fala.slice(0, 700);
     out.fala = fala;
-    try { await vozEscolhaCarregar(env).catch(() => {}); const g = await gerarVoz(env, fala, globalThis.__voz || ''); if (g && g.audio) { out.audio = bufB64(g.audio); out.mime = g.mime || 'audio/ogg'; } } catch (e) { console.log('[HELENA] voz:', e.message); }
+    if (fala.trim()) /* v620: fala vazia não chama a voz */ try { await vozEscolhaCarregar(env).catch(() => {}); const g = await gerarVoz(env, fala, globalThis.__voz || ''); if (g && g.audio) { out.audio = bufB64(g.audio); out.mime = g.mime || 'audio/ogg'; } } catch (e) { console.log('[HELENA] voz:', e.message); }
   }
   return J(out);
 }
