@@ -1637,7 +1637,7 @@ async function rhAvisos(env) {
   const toMin = t => { const [h, mi] = String(t || '').split(':').map(Number); return isFinite(h) ? h * 60 + (mi || 0) : NaN; };
   // 1) chegada
   const ent = toMin((cfg.lemb && cfg.lemb.entrada) || '07:00');
-  if (isFinite(ent) && ag.min >= ent + 30 && ag.min < ent + 240 && !(await env.HR_KV.get('rh:av:cheg:' + hoje)) && await travaEnvio(env, 'rhcheg:' + hoje)) {
+  if (isFinite(ent) && ag.min >= ent + 30 && ag.min < ent + 120 && !(await env.HR_KV.get('rh:av:cheg:' + hoje)) && await travaEnvio(env, 'rhcheg:' + hoje)) {
     await env.HR_KV.put('rh:av:cheg:' + hoje, '1', { expirationTtl: 2 * 86400 });
     const faltam = [];
     for (const f of cfg.funcs) {
@@ -38354,7 +38354,7 @@ async function pontoLoteAdd(env, it) {
 }
 async function pontoLoteEnviar(env) {
   let l = []; try { l = JSON.parse((await env.HR_KV.get('ponto:lote')) || '[]'); } catch (_) {}
-  if (!l.length || Date.now() - l[0].t < 3 * 60000) return;
+  const agL = agoraBahia(); if (!l.length || (Date.now() - l[0].t < 60 * 60000 && !(agL.min >= 17 * 60 + 15 && l.length))) return; // v619: junta por até 1 h (e solta no fim do expediente)
   if (!(await travaEnvio(env, 'pontolote:' + l[0].t))) return;
   await env.HR_KV.delete('ponto:lote');
   if (l.length === 1) { const x = l[0]; await pontoAvisarDono(env, (x.alerta ? '🚨 ' : '🕐 ') + `*HR Ponto*: batida de *${x.nome}* (${x.tipo}, ${x.hora}) ficou *aguardando*: ${x.motivo}.`, [{ id: 'pb_ok|' + x.pb, titulo: '✅ Confirmar' }, { id: 'pb_no|' + x.pb, titulo: '❌ Recusar' }]); return; }
@@ -38602,7 +38602,9 @@ async function rotaPonto(req, env, ctx, url) {
         await env.HR_KV.put('ponto:pend:' + normaliza(nome), JSON.stringify({ pb: `${diaB}|${dev.funcId}|${id}`, pr: novaRede ? ipK : '', em: Date.now() }), { expirationTtl: 2 * 86400 }).catch(() => {}); // v123
         const kRede = novaRede && !alertaRosto ? 'ponto:redeav:' + ipK : ''; const jaAvisou = kRede ? await env.HR_KV.get(kRede) : null; // v619: internet nova = UM aviso; as outras batidas nela esperam a mesma resposta
         if (kRede && !jaAvisou) await env.HR_KV.put(kRede, '1', { expirationTtl: 12 * 3600 }).catch(() => {});
-        if (!jaAvisou) await pontoAvisarDono( // v573: cai na hora no WhatsApp do dono (antes saía em lote 3 min depois)
+        const leve = !novaRede && !alertaRosto && !off; // v619: rosto não conferido, sem prova de vida, GPS: junta num lote (1 mensagem com "Confirmar todas")
+        if (leve) await pontoLoteAdd(env, { pb: `${diaB}|${dev.funcId}|${id}`, nome, tipo: PONTO_TIPOS[tipo] + dDia, hora: bat.hora, motivo, alerta: false });
+        else if (!jaAvisou) await pontoAvisarDono( // v573: cai na hora no WhatsApp do dono (antes saía em lote 3 min depois)
           env, (alertaRosto ? '🚨 ' : off ? '📶 ' : '🕐 ') + `*HR Ponto*: batida de *${nome}* (${PONTO_TIPOS[tipo]}${dDia}, ${bat.hora}) ficou *aguardando*: ${motivo}.` + (novaRede ? '\n\nSe ele está na oficina, confirme que esta é a internet de vocês. As próximas batidas nessa internet esperam esta resposta, sem novo aviso.' : ''),
           novaRede ? [{ id: 'pr_ok|' + ipK, titulo: '✅ É a oficina' }, { id: 'pr_no|' + ipK, titulo: '❌ Não é' }]
             : [{ id: `pb_ok|${diaB}|${dev.funcId}|${id}`, titulo: '✅ Confirmar' }, { id: `pb_no|${diaB}|${dev.funcId}|${id}`, titulo: '❌ Recusar' }]);
