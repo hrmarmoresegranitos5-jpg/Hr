@@ -1637,7 +1637,7 @@ async function rhAvisos(env) {
   const toMin = t => { const [h, mi] = String(t || '').split(':').map(Number); return isFinite(h) ? h * 60 + (mi || 0) : NaN; };
   // 1) chegada
   const ent = toMin((cfg.lemb && cfg.lemb.entrada) || '07:00');
-  if (isFinite(ent) && ag.min >= ent + 30 && ag.min < ent + 120 && !(await env.HR_KV.get('rh:av:cheg:' + hoje)) && await travaEnvio(env, 'rhcheg:' + hoje)) {
+  if (isFinite(ent) && ag.min >= ent + 50 && ag.min < ent + 120 && !(await env.HR_KV.get('rh:av:cheg:' + hoje)) && await travaEnvio(env, 'rhcheg:' + hoje)) {
     await env.HR_KV.put('rh:av:cheg:' + hoje, '1', { expirationTtl: 2 * 86400 });
     const faltam = [];
     for (const f of cfg.funcs) {
@@ -7891,7 +7891,7 @@ async function enviarResumoMatinal(env, opts = {}) {
   const hoje = dataBahia();
   if (!opts.refazer) {
     const hora = Number(env.RESUMO_HORA) || 7;
-    if (agoraBahia().min < hora * 60) return false;           // ainda não são 7h
+    if (agoraBahia().min < hora * 60 + 40) return false;      // v623: 7h40 — já dá para dizer quem não bateu a entrada (um aviso a menos)
     if (await env.HR_KV.get('brief:' + hoje)) return false;    // já mandou hoje
     await env.HR_KV.put('brief:' + hoje, '1', { expirationTtl: 3 * 86400 });
   }
@@ -7903,8 +7903,17 @@ async function enviarResumoMatinal(env, opts = {}) {
     r = { texto: 'Bom dia, Sr. Hangel. ' + resumoMatinalBasico(env, snap, [], await visitasAgendadas(env, hoje), await duvidasFrequentes(env)), ia: false };
   }
   const dono = numeroDono(env);
+  let extra = ''; // v623: o ponto da manhã entra no resumo (antes era outra mensagem às 7h30)
   try {
-    await enviar(env, dono, `*Resumo do dia, Sr. Hangel*\n\n${r.texto}`);
+    const cfg = await pontoCfg(env);
+    if (cfg.funcs.length && !semExpediente(env, cfg, hoje)) {
+      const faltam = []; for (const f of cfg.funcs) { if (!(await env.HR_KV.get('ponto:fd:' + f.id))) continue; const l = (await pontoDia(env, hoje, f.id)).filter(b => b.status !== 'recusada'); if (!l.length) faltam.push(String(f.nome).split(' ')[0]); }
+      extra = faltam.length ? `\n\n*Ponto:* ainda não bateram a entrada: ${faltam.join(', ')}. Se chegaram, me diga o horário (ex.: _${faltam[0]} entrou 7h_).` : '\n\n*Ponto:* todos bateram a entrada.';
+      await env.HR_KV.put('rh:av:cheg:' + hoje, '1', { expirationTtl: 2 * 86400 });
+    }
+  } catch (e) { console.log('[BOT] resumo: ponto', e.message); }
+  try {
+    await enviar(env, dono, `*Resumo do dia, Sr. Hangel*\n\n${r.texto}${extra}`);
     await enviarVoz(env, dono, textoParaFala(r.texto));
     return true;
   } catch (e) {
