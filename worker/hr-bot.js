@@ -19237,6 +19237,13 @@ async function responderAgente(env, from, bruto, F, voz) {
     hist = hist.filter(h => h && typeof h.content === 'string' && h.content.trim());
     while (hist.length && hist[0].role !== 'user') hist.shift();
 
+    const atalho = await agenteAtalho(env, bruto).catch(e => { console.log('[ATALHO]', e.message); return ''; }); // v620: pedidos comuns sem IA (na hora, sem gastar tokens)
+    if (atalho) {
+      await enviar(env, from, atalho);
+      hist.push({ role: 'user', content: bruto }, { role: 'assistant', content: atalho.slice(0, 900) });
+      await env.HR_KV.put('ag:hist', JSON.stringify(hist.slice(-AGENTE_HIST_MAX)), { expirationTtl: AGENTE_HIST_TTL });
+      return;
+    }
     const msgs = [...hist, { role: 'user', content: bruto }];
     const notas = [];
     let resposta = '', terminou = false, usouFerr = 0, cobrouFerr = 0;
@@ -19321,7 +19328,7 @@ async function chamarOpenAIFerramentas(env, sistemaBlocos, msgs) {
     }
   }
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 45000);
+  const timer = setTimeout(() => ctl.abort(), env._t0msg ? Math.max(8000, 27500 - (Date.now() - env._t0msg)) : 45000); // v620: nunca passa do corte de 30 s
   try {
     const r = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST', signal: ctl.signal,
@@ -19360,6 +19367,21 @@ if (!globalThis.__oaRetWrap) { // se a OpenAI recusar o campo de retenção, rep
 }
 // v492: PERGUNTA SIMPLES → MODELO LEVE. Consulta curta ("quanto entrou hoje?", "o João já pagou?") vai para o gpt-4.1-mini
 //   (5× mais barato que o gpt-4.1); qualquer pedido que REGISTRA, ENVIA, COBRA ou MUDA algo continua no modelo principal.
+// v620: atalhos sem IA para os pedidos mais comuns do Sr. Hangel (resposta em ~1 s e zero tokens)
+async function agenteAtalho(env, bruto) {
+  const t = normaliza(String(bruto || '')).replace(/[?!.]+$/, '').trim();
+  if (!t || t.length > 70) return '';
+  let m = t.match(/^(?:(?:me )?(?:busque|busca|buscar|procure|procura|ache|acha|ver|veja|mostra|mostre|quais sao)\s+)?(?:os |o )?orcamentos? (?:de|da|do) ([a-z ]{2,40})$/);
+  if (m && !/\b(hoje|ontem|semana|mes|pendentes?|aprovados?|abertos?)\b/.test(m[1])) {
+    const nome = m[1].trim(), r = await orcsDoCliente(env, nome);
+    if (!r.ok) return '';
+    if (!r.lista.length) return `Sr. Hangel, não achei orçamento de *${nome}* no app. Confira o nome ou me mande o telefone dele.`;
+    const L = r.lista.slice(0, 6).map(o => `• *${orcNumNorm(o.orcNum) || 'sem nº'}* · ${[o.projeto, o.material].filter(Boolean).join(' em ')} · R$ ${reais(o.valor)}${o.data ? ' · ' + dataBR(o.data) : ''} · ${o.status}`);
+    return `Orçamentos de *${(r.cliente && r.cliente.nome) || r.lista[0].cliente || nome}*:\n${L.join('\n')}${r.lista.length > 6 ? `\n_+${r.lista.length - 6} mais antigos_` : ''}\n\nPara mandar ao cliente: _mande o ${orcNumNorm(r.lista[0].orcNum) || 'orçamento'}_.`;
+  }
+  if (/^(ponto( agora| hoje| de hoje)?|como (esta|ta) o ponto( hoje)?|quem (esta|ta) trabalhando( agora| hoje)?|quem (chegou|faltou|veio)( hoje)?)$/.test(t)) return pontoAgoraTexto(await pontoAgora(env));
+  return '';
+}
 function agenteModeloLeve(env, bruto) {
   if (String(env.AI_PROVIDER || 'openai').toLowerCase() === 'anthropic') return '';
   const leve = String(env.AI_MODEL_SIMPLES ?? 'gpt-4.1-mini'); if (!leve || leve === '0' || leve === String(env.AI_MODEL || '')) return '';
@@ -42999,7 +43021,7 @@ async function helenaRota(req, env, url) {
   if (voz && respostas.length) {
     let fala = textoParaFala(respostas[respostas.length > 1 && respostas[0].length < 25 ? 1 : 0]); if (fala.length > 700) fala = fala.slice(0, 700).replace(/[^.!?]*$/, '') || fala.slice(0, 700);
     out.fala = fala;
-    try { await vozEscolhaCarregar(env).catch(() => {}); const g = await gerarVoz(env, fala, globalThis.__voz || ''); if (g && g.audio) { out.audio = bufB64(g.audio); out.mime = g.mime || 'audio/ogg'; } } catch (e) { console.log('[HELENA] voz:', e.message); }
+    if (fala.trim()) /* v620: fala vazia não chama a voz */ try { await vozEscolhaCarregar(env).catch(() => {}); const g = await gerarVoz(env, fala, globalThis.__voz || ''); if (g && g.audio) { out.audio = bufB64(g.audio); out.mime = g.mime || 'audio/ogg'; } } catch (e) { console.log('[HELENA] voz:', e.message); }
   }
   return J(out);
 }
