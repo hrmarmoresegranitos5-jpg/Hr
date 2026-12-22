@@ -19063,7 +19063,7 @@ async function chamarAnthropicFerramentas(env, sistemaBlocos, msgs) {
   const corpo = () => JSON.stringify({
     model: modeloClaude(env.AI_MODEL, 'claude-sonnet-5-5'), max_tokens: 1500,
     system: sistemaBlocos.map((t, i) => (i < nCache ? { type: 'text', text: t, cache_control: cc() } : { type: 'text', text: t })),
-    tools: comNomeDonoObj(env, FERRAMENTAS), // v24: descrições das ferramentas também usam o DONO_NOME
+    tools: comNomeDonoObj(env, ferramentasAtivas(env)), // v24: descrições das ferramentas também usam o DONO_NOME
     messages: ms,
   });
   const t0IA = Date.now(); // v369b: sem limite de tempo, uma IA lenta deixava o Sr. Hangel sem resposta (o Worker é encerrado antes)
@@ -19248,12 +19248,13 @@ async function responderAgente(env, from, bruto, F, voz) {
     const msgs = [...hist, { role: 'user', content: bruto }];
     const notas = [];
     let resposta = '', terminou = false, usouFerr = 0, cobrouFerr = 0;
+    env._ferrSel = ferramentasDoPedido(bruto); if (env._ferrSel) console.log('[AGENTE] ferramentas: ' + env._ferrSel.size + ' de ' + FERRAMENTAS.length); // v622
     env._modeloAgente = agenteModeloLeve(env, bruto); if (env._modeloAgente) console.log('[AGENTE] pergunta simples → ' + env._modeloAgente); // v492
     const nMsgs0 = msgs.length; let mexeu = 0;
     const passou = () => Date.now() - (env._t0msg || Date.now()); let semTempo = false; // v619: o Cloudflare corta o atendimento em ~30 s; antes ela dizia "já te respondo" e sumia
     for (let tent = 0; tent < 2; tent++) { // v492: se o modelo leve não resolver, refaz no principal
     if (tent && passou() > 12000) break; // v619: sem tempo para refazer: fica com a resposta do modelo leve
-    if (tent) { msgs.length = nMsgs0; resposta = ''; terminou = false; usouFerr = 0; cobrouFerr = 0; env._modeloAgente = ''; console.log('[AGENTE] modelo leve não resolveu: refazendo no principal'); }
+    if (tent) { msgs.length = nMsgs0; resposta = ''; terminou = false; usouFerr = 0; cobrouFerr = 0; env._modeloAgente = ''; env._ferrSel = null; console.log('[AGENTE] modelo leve não resolveu: refazendo no principal'); }
     for (let volta = 0; volta < AGENTE_MAX_VOLTAS && !terminou; volta++) {
       if (volta && passou() > 17000) { // v619: perto do limite: responde agora com o que já achou, sem mais ferramentas
         semTempo = true; msgs.push({ role: 'user', content: '[SISTEMA] Acabou o tempo. Responda AGORA ao Sr. Hangel só com o que as ferramentas já trouxeram, sem chamar nenhuma ferramenta. Se não deu para terminar, diga exatamente o que faltou e como ele pode pedir de um jeito mais direto.' });
@@ -19289,9 +19290,10 @@ async function responderAgente(env, from, bruto, F, voz) {
       }
       msgs.push({ role: 'user', content: resultados });
     }
-    if (semTempo || !env._modeloAgente || notas.length || mexeu || (resposta && !/n[aã]o (consegui|encontrei|achei|tenho (acesso|essa|esse|como)|sei|localizei)|sem (acesso|informa)/i.test(resposta))) break;
+    if (semTempo || (!env._modeloAgente && !env._ferrSel) || notas.length || mexeu || (resposta && !/n[aã]o (consegui|encontrei|achei|tenho (acesso|essa|esse|como)|sei|localizei)|sem (acesso|informa)/i.test(resposta))) break;
     }
 
+    env._ferrSel = null; // v622
     const soOk = /^ok\.?$/i.test(resposta);
     if (resposta && !soOk) {
       await enviar(env, from, organizarTexto(resposta));
@@ -19337,7 +19339,7 @@ async function chamarOpenAIFerramentas(env, sistemaBlocos, msgs) {
       body: JSON.stringify({
         model: env._modeloAgente || modeloOpenAI(env.AI_MODEL), ...oaCache(env._modeloAgente ? 'hr-agente-leve' : 'hr-agente'), // v492: cache e modelo leve para pergunta simples
         messages: oa,
-        tools: comNomeDonoObj(env, FERRAMENTAS).map(f => ({ type: 'function', function: { name: f.name, description: f.description, parameters: f.input_schema } })), // v24: descrições com o DONO_NOME
+        tools: comNomeDonoObj(env, ferramentasAtivas(env)).map(f => ({ type: 'function', function: { name: f.name, description: f.description, parameters: f.input_schema } })), // v24: descrições com o DONO_NOME
       }),
     });
     const j = await r.json().catch(() => null);
@@ -19403,6 +19405,23 @@ async function agenteAnotarPedido(env, bruto, viaAtalho) {
   const ks = Object.keys(o); if (ks.length > 300) for (const x of ks.sort((a, b) => o[a][0] - o[b][0]).slice(0, ks.length - 300)) delete o[x];
   await env.HR_KV.put(k, JSON.stringify(o), { expirationTtl: 70 * 86400 });
 }
+// v622: só as ferramentas que combinam com o pedido vão para a IA (menos tokens, resposta mais rápida).
+//   Nada combinou → vão todas. Se a IA não resolver com o grupo, o agente refaz com todas.
+const FERR_GRUPOS = [
+  [/entrou|receb|pag[aou]|pix|link|cobr|boleto|dev[eo]|saldo|mercado pago|\bmp\b|extrato|gast|lanc|financ|previs|doac|caixa|dinheiro|parcel|acordo/, ['consultar_mercado_pago', 'consultar_extrato_mp', 'criar_link_pagamento', 'gerar_qr_sinal', 'criar_cobranca', 'agendar_cobranca', 'cancelar_cobranca', 'cobrar_saldo', 'lancar_financeiro', 'corrigir_ultimo_lancamento', 'desfazer_ultimo_lancamento', 'classificar_gasto_mp', 'criar_categoria', 'consultar_entregas_pagamentos', 'registrar_entrega_pagamento', 'corrigir_pagamento_cliente', 'previsao_mes', 'revisar_boletos', 'pdf_saldo_cliente', 'acordo_pagamento', 'acordo_alterar', 'consultar_doacoes', 'review_and_pay', 'review_order']],
+  [/ponto|batid|funcionari|equipe|fabricio|lucas|hugo|gibson|jefferson|folha|salari|hora extra|falt|atras|meta|corrida|premio|expediente|folga/, ['ponto_agora', 'ponto_funcionario', 'enviar_relatorio_ponto', 'hr_relatorio_ponto', 'expediente_dia', 'equipe_atualizar', 'equipe_consultar', 'equipe_funcoes', 'folha_funcionarios', 'pagar_folha', 'pagar_funcionario', 'desempenho_equipe', 'meta_definir', 'premio_mensal', 'pontos_anular', 'pontos_extra', 'avisar_equipe', 'foto_equipe_usar']],
+  [/cort|acabament|produc|ficha|entreg|pront|instal|fabric|perda|sobra|retrabalho|prazo|polim|termin/, ['producao_status', 'aprovar_producao', 'ficha_producao', 'ficha_tecnica', 'previsao_producao', 'registrar_perda', 'registrar_sobra', 'registrar_retrabalho', 'pedido_reabrir_entrega', 'registrar_entrega_pagamento', 'consultar_entregas_pagamentos', 'avisar_equipe', 'pontos_extra']],
+  [/orcamento|\borc\b|cliente|pedra|soleira|peitoril|bancada|rodape|visita|pdf|contrato|fech|aprov|cozinha|lavatorio|pia\b|escada|granito|marmore/, ['abrir_orcamento', 'enviar_orcamento_cliente', 'enviar_orcamento_em_imagem', 'orcamentos_do_cliente', 'cadastrar_cliente', 'fechar_pedido_cliente', 'marcar_visita', 'convidar_visita', 'cartao_pedra', 'hr_orcamento_pronto', 'hr_continuar_atendimento', 'hr_resposta', 'destravar_atendimento', 'responder_cliente', 'consultar_historico_cliente']],
+  [/video|post|instagram|reels|story|stories|foto|site|anuncio/, ['montar_video', 'gerenciar_secao', 'foto_equipe_usar', 'cta_url']],
+];
+const FERR_SEMPRE = ['buscar_no_app', 'detalhe_no_app', 'buscar_cliente', 'orcamentos_do_cliente', 'ver_conversa', 'memorizar', 'esquecer', 'lembrar_dono', 'pedir_acao_app', 'sugerir_recurso', 'consultar_historico_cliente', 'responder_cliente', 'hr_resposta'];
+function ferramentasDoPedido(bruto) {
+  const t = normaliza(String(bruto || '')); if (!t || t.length > 400) return null;
+  const sel = new Set(FERR_SEMPRE); let achou = 0;
+  for (const [rx, l] of FERR_GRUPOS) if (rx.test(t)) { achou++; l.forEach(x => sel.add(x)); }
+  return achou && achou < 4 ? sel : null; // muitos grupos = pedido amplo: manda todas
+}
+function ferramentasAtivas(env) { return env._ferrSel ? FERRAMENTAS.filter(f => env._ferrSel.has(f.name)) : FERRAMENTAS; }
 function agenteModeloLeve(env, bruto) {
   if (String(env.AI_PROVIDER || 'openai').toLowerCase() === 'anthropic') return '';
   const leve = String(env.AI_MODEL_SIMPLES ?? 'gpt-4.1-mini'); if (!leve || leve === '0' || leve === String(env.AI_MODEL || '')) return '';
