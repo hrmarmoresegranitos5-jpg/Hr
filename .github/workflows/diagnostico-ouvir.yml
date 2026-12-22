@@ -27,3 +27,6 @@ jobs:
           R=$(curl -s -X POST -H "Authorization: Bearer $CF_TOKEN" -H 'content-type: application/json' --data @q.json "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/observability/telemetry/query")
           echo "$R" | jq -c '{success,errors,n:(.result.events.events|length)}'
           echo "$R" | jq -c '.result.events.events[]? | {t:(.timestamp/1000|floor|todate), r:."$metadata".trigger, s:(."$workers".event.response.status // null), e:(."$metadata".error // null)}' | sort -u | tail -60
+      - name: Versão do programa do balcão (campo público da barbearia)
+        run: |
+          curl -s "https://firestore.googleapis.com/v1/projects/hr-smart-barbearia/databases/(default)/documents/barbearias/bittencourtt?mask.fieldPaths=programaVer&mask.fieldPaths=zap.st&mask.fieldPaths=zap.em&mask.fieldPaths=intervalo&mask.fieldPaths=assistente.ia&mask.fieldPaths=zapServidor.em" | jq -c '{f:.fields,erro:.error.status}'
