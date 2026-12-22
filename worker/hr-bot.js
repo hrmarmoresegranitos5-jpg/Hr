@@ -19238,6 +19238,7 @@ async function responderAgente(env, from, bruto, F, voz) {
     while (hist.length && hist[0].role !== 'user') hist.shift();
 
     const atalho = await agenteAtalho(env, bruto).catch(e => { console.log('[ATALHO]', e.message); return ''; }); // v620: pedidos comuns sem IA (na hora, sem gastar tokens)
+    await agenteAnotarPedido(env, bruto, !!atalho).catch(() => {});
     if (atalho) {
       await enviar(env, from, atalho);
       hist.push({ role: 'user', content: bruto }, { role: 'assistant', content: atalho.slice(0, 900) });
@@ -19380,7 +19381,27 @@ async function agenteAtalho(env, bruto) {
     return `Orçamentos de *${(r.cliente && r.cliente.nome) || r.lista[0].cliente || nome}*:\n${L.join('\n')}${r.lista.length > 6 ? `\n_+${r.lista.length - 6} mais antigos_` : ''}\n\nPara mandar ao cliente: _mande o ${orcNumNorm(r.lista[0].orcNum) || 'orçamento'}_.`;
   }
   if (/^(ponto( agora| hoje| de hoje)?|como (esta|ta) o ponto( hoje)?|quem (esta|ta) trabalhando( agora| hoje)?|quem (chegou|faltou|veio)( hoje)?)$/.test(t)) return pontoAgoraTexto(await pontoAgora(env));
+  if (/^(pedidos mais comuns|o que eu mais (peco|pergunto)|meus pedidos)$/.test(t)) { // v621: para virar atalho
+    let o = {}; try { o = JSON.parse((await env.HR_KV.get('ag:pedidos:' + dataBahia().slice(0, 7))) || '{}') || {}; } catch (_) {}
+    const l = Object.entries(o).sort((a, b) => b[1][0] - a[1][0]).slice(0, 15);
+    return l.length ? '*O que o senhor mais pede este mês:*\n' + l.map(([k, v]) => `• ${k}… · ${v[0]}×${v[1] ? ` (${v[1]} na hora, sem IA)` : ''}`).join('\n') : 'Ainda não tenho pedidos anotados este mês.';
+  }
+  // v621: dinheiro e cobrança — usa as mesmas funções da IA, só sem a IA no meio
+  const limpo = x => String((x && x.texto) || '').split('\n').filter(l => !/^\(?\s*(responda|repasse|use |diga |nao invente|não invente|para mandar)/i.test(l.trim())).join('\n').replace(/\s*\((repasse|responda)[^)]*\)\s*$/i, '').trim();
+  m = t.match(/^(?:quanto|qto|o que) (?:entrou|recebi|recebemos|caiu|ganhei)(?: no mercado pago| no mp| de pix)?(?: (hoje|ontem|(?:na |nessa |essa )?semana|(?:no |nesse |esse )?mes|(?:no )?mes passado))?$/);
+  if (m) { const p = !m[1] ? 'hoje' : /passado/.test(m[1]) ? 'mes_passado' : /semana/.test(m[1]) ? 'semana' : /mes/.test(m[1]) ? 'mes' : m[1]; const x = limpo(await mpConsultarGanhos(env, { periodo: p })); return x && !/erro|falh/i.test(x.slice(0, 60)) ? x : ''; }
+  if (/^(quem (esta|ta) (me )?devendo|quem (me |nos )?deve|quem ainda (me )?deve|a receber|o que tenho a receber|lista de (devedores|quem deve))$/.test(t)) { const x = limpo(await livFerramentaConsultar(env, { filtro: 'a_receber' })); return x || ''; }
+  if (/^(como vai fechar o mes|previsao( do mes)?|quanto vai entrar( esse mes| no mes)?)$/.test(t)) { const x = limpo({ texto: await previsaoTexto(env) }); return x || ''; }
   return '';
+}
+// v621: anota o que o Sr. Hangel mais pede (só o formato da frase, sem dados), para virar atalho sem IA depois
+async function agenteAnotarPedido(env, bruto, viaAtalho) {
+  const t = normaliza(String(bruto || '')).replace(/[0-9]+/g, '#').replace(/[?!.,]+/g, '').trim().split(/\s+/).slice(0, 4).join(' ');
+  if (!t) return; const k = 'ag:pedidos:' + dataBahia().slice(0, 7);
+  let o = {}; try { o = JSON.parse((await env.HR_KV.get(k)) || '{}') || {}; } catch (_) {}
+  const e = o[t] = o[t] || [0, 0]; e[0]++; if (viaAtalho) e[1]++;
+  const ks = Object.keys(o); if (ks.length > 300) for (const x of ks.sort((a, b) => o[a][0] - o[b][0]).slice(0, ks.length - 300)) delete o[x];
+  await env.HR_KV.put(k, JSON.stringify(o), { expirationTtl: 70 * 86400 });
 }
 function agenteModeloLeve(env, bruto) {
   if (String(env.AI_PROVIDER || 'openai').toLowerCase() === 'anthropic') return '';
