@@ -21,7 +21,9 @@ jobs:
     steps:
       - name: Baixar o código do worker (hrsmart/main)
         run: |
-          curl -sfL https://raw.githubusercontent.com/hrmarmoresegranitos5-jpg/hrsmart/main/avisos-worker/worker.js -o worker.js
+          SHA=$(git ls-remote https://github.com/hrmarmoresegranitos5-jpg/hrsmart.git refs/heads/main | cut -f1); echo "hrsmart $SHA"   # pelo commit: o endereço /main/ pode vir com cópia velha
+          curl -sfL "https://raw.githubusercontent.com/hrmarmoresegranitos5-jpg/hrsmart/$SHA/avisos-worker/worker.js" -o worker.js
+          grep -q "rota === '/ouvir'" worker.js && echo "✅ código com /ouvir"
           cp worker.js w.mjs && node --check w.mjs
       - name: Enviar o código para o Cloudflare
         run: |
@@ -36,8 +38,25 @@ jobs:
             -F 'worker.js=@worker.js;type=application/javascript+module')
           echo "$RESP" | jq -c '{success, errors}'
           [ "$(echo "$RESP" | jq -r '.success')" = "true" ] || { echo "::error::O Cloudflare recusou o código."; exit 1; }
+      - name: Ligar a IA da Cloudflare no worker (binding AI, para transcrever áudio de cliente)
+        run: |
+          set -e
+          if [ -z "$CF_ACCOUNT" ]; then CF_ACCOUNT=$(curl -s -H "Authorization: Bearer $CF_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id'); fi
+          URL="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/$WORKER/settings"
+          S=$(curl -s -H "Authorization: Bearer $CF_TOKEN" "$URL")
+          [ "$(echo "$S" | jq -r '.success')" = "true" ] || { echo "::error::Não consegui ler as configurações."; exit 1; }
+          if ! echo "$S" | jq -e '.result.bindings[]? | select(.type=="ai")' >/dev/null; then
+            # mantém os vínculos que já existem (KV AVISOS, segredo VAPID_D) e só acrescenta o AI
+            NOVO=$(echo "$S" | jq -c '{bindings: ([.result.bindings[]? | {name: .name, type: "inherit"}] + [{type: "ai", name: "AI"}])}')
+            R=$(curl -s -X PATCH "$URL" -H "Authorization: Bearer $CF_TOKEN" -F "settings=$NOVO;type=application/json")
+            echo "$R" | jq -c '{success, errors}'
+            [ "$(echo "$R" | jq -r '.success')" = "true" ] || { echo "::error::Não liguei a IA da Cloudflare."; exit 1; }
+          fi
+          curl -s -H "Authorization: Bearer $CF_TOKEN" "$URL" | jq -c '[.result.bindings[] | {name, type}]'
+          curl -s -H "Authorization: Bearer $CF_TOKEN" "$URL" | jq -e '[.result.bindings[].name] | (index("AVISOS") != null) and (index("VAPID_D") != null) and (index("AI") != null)' >/dev/null && echo "✅ vínculos AVISOS, VAPID_D e AI presentes"
       - name: Conferir que está no ar
         run: |
           sleep 5
           curl -sf https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/chave | jq -e '.chave' >/dev/null && echo "✅ hrsmart-avisos respondendo"
           curl -s -X POST https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/hr/pedido -H 'content-type: application/json' -d '{"id":"x"}' | jq -e '.erro=="id"' >/dev/null && echo "✅ rota /hr/pedido nova no ar"
+          curl -s -X POST https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/ouvir -H 'content-type: application/json' -d '{}' | jq -e '.erro=="sem login"' >/dev/null && echo "✅ rota /ouvir fechada para quem não tem login"
