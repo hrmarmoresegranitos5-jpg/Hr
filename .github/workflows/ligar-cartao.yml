@@ -1,0 +1,27 @@
+# Liga o endereço curto cartao.hrmarmoresegranitos.com.br ao worker do bot. SÓ manual (Actions > Run workflow).
+# Cria apenas esse endereço. Se já existir um registro DNS com esse nome, para sem trocar nada.
+name: Ligar cartao.hrmarmoresegranitos.com.br (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ligar:
+    runs-on: ubuntu-latest
+    env:
+      WORKER: tiny-sunset-e26ahr-whatzapp
+      ZONA: hrmarmoresegranitos.com.br
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Ligar o endereço
+        run: |
+          set -e
+          api() { curl -s -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" "$@"; }
+          B=https://api.cloudflare.com/client/v4
+          [ -n "$CF_ACCOUNT" ] || CF_ACCOUNT=$(api $B/accounts | jq -r '.result[0].id')
+          Z=$(api "$B/zones?name=$ZONA" | jq -r '.result[0].id // empty')
+          [ -n "$Z" ] || { echo "::error::O token não enxerga o domínio $ZONA"; exit 1; }
+          R=$(api -X PUT "$B/accounts/$CF_ACCOUNT/workers/domains" --data "{\"environment\":\"production\",\"hostname\":\"cartao.$ZONA\",\"service\":\"$WORKER\",\"zone_id\":\"$Z\"}")
+          echo "$R" | jq '{success, errors}'
+          [ "$(echo "$R" | jq -r .success)" = "true" ] || { echo "::error::A Cloudflare não aceitou. Veja o erro acima."; exit 1; }

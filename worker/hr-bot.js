@@ -17019,6 +17019,14 @@ async function homeComDados(env, h) {
 }
 async function siteDominio(req, env, ctx, url) {
   const dom = env.DOMINIO_SITE || DOMINIO_SITE, host = url.hostname.toLowerCase();
+  // cartao.<domínio>: endereço curto do cartão (NFC). Abre direto; o resto do site fica no domínio principal
+  if (host === 'cartao.' + dom) {
+    const c = url.pathname;
+    if (c === '/' || c === '/cartao' || c === '/cartao/') return new Response(CARTAO_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } });
+    if (c.startsWith('/cartao/')) { const im = cartaoImagem(c); if (im) return im; }
+    if (c === '/portfolio/catalogo' || c.startsWith('/portfolio/img/')) return null;
+    return Response.redirect('https://' + dom + c + url.search, 302);
+  }
   if (host !== dom && host !== 'www.' + dom) return null;
   if (host.startsWith('www.')) return Response.redirect('https://' + dom + url.pathname + url.search, 301);
   ctx.waitUntil(env.HR_KV.get('cfg:dominio').then(v => v === dom ? null : env.HR_KV.put('cfg:dominio', dom)).catch(() => {}));
