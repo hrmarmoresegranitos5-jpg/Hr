@@ -28796,7 +28796,7 @@ async function chmLista(env, dias = 60) {
 const chmTumulo = x => /tumul|jazig|mausol|lapide|sepult|placa/.test(normaliza(x.projeto));
 function chmPedido(x) { const p = x.projeto && !/^(outro|outros|ambiente|servico)$/.test(normaliza(x.projeto)) ? x.projeto.toLowerCase() : ''; const m = x.material; return (p && m ? `${p} em ${m}` : p || (m ? 'peças em ' + m : 'pedra')).slice(0, 90); }
 function chmTexto(x, cond) { // sem inventar desconto, prazo nem vaga; túmulo tem tom próprio
-  const c = cond ? ' ' + cond.replace(/[.\s]+$/, '').replace(/^./, y => y.toUpperCase()) + '.' : '', d = dataBR(x.data).slice(0, 5);
+  const c = cond ? ' Condição para fechar: ' + cond.replace(/[.\s]+$/, '') + '.' : '', d = dataBR(x.data).slice(0, 5);
   if (chmTumulo(x)) return `Estou passando para saber se ainda precisa do orçamento de ${chmPedido(x)}, feito em ${d}.${c} Se quiser rever alguma coisa, estamos à disposição, sem pressa.`;
   return `É sobre o seu orçamento de ${chmPedido(x)}, feito em ${d}. Você ainda pretende fazer esse serviço?${c} Se quiser fechar ou mudar alguma coisa, eu já vejo com o Sr. Hangel.`;
 }
@@ -28807,7 +28807,7 @@ async function chmPrevia(env, from, s) {
   const l = s.itens.map((x, i) => `${i + 1}. *${x.nome.split(' ').slice(0, 2).join(' ')}*: ${chmPedido(x)}${x.valor ? ' · R$ ' + reais(x.valor) : ''} · ${x.dias} dias`);
   let av = ''; const pct = Math.max(0, ...[...String(s.cond || '').matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map(m => +m[1].replace(',', '.')));
   if (pct) { const mx = (await promoCfg(env)).descontoMax; if (pct > mx) av = `\nAtenção: ${pct}% passa do seu desconto máximo (${mx}%).`; }
-  await enviar(env, from, [`*Clientes para chamar* (${n}${s.resta ? ' de ' + (n + s.resta) : ''})${tot ? ' · R$ ' + reais(tot) : ''}`, '', ...l, '', s.semTel && s.semTel.length ? `Sem telefone no app: ${s.semTel.slice(0, 8).join(', ')}${s.semTel.length > 8 ? ' e mais ' + (s.semTel.length - 8) : ''}. Cadastre o número para eu chamar.\n` : null, 'Já falou com algum pelo seu WhatsApp? Mande *tirar 2 e 5*.', 'Quer oferecer algo? Mande *condição: 5% no Pix até dia 30*.'].filter(x => x !== null).join('\n'));
+  await enviar(env, from, [`*Clientes para chamar* (${n}${s.resta ? ' de ' + (n + s.resta) : ''})${tot ? ' · R$ ' + reais(tot) : ''}`, '', ...l, '', s.semTel && s.semTel.length ? `Sem telefone certo no app: ${s.semTel.slice(0, 8).join(', ')}${s.semTel.length > 8 ? ' e mais ' + (s.semTel.length - 8) : ''}. Cadastre o número para eu chamar.\n` : null, 'Já falou com algum pelo seu WhatsApp? Mande *tirar 2 e 5*.', 'Quer oferecer algo? Mande *condição: 5% de desconto no Pix até dia 30*.'].filter(x => x !== null).join('\n'));
   await enviarComBotoes(env, from, `Mensagem para ${chmNome(s.itens[0].nome)}:\n"${chmCompleta(s.itens[0], s.cond)}"${av}\n\nPosso enviar?`, [{ id: 'chm|s|' + s.id, titulo: n === 1 ? 'Enviar' : 'Enviar para ' + n }, { id: 'chm|v|' + s.id, titulo: 'Ver todas' }, { id: 'chm|n|' + s.id, titulo: 'Cancelar' }]);
 }
 const chmNome = n => { const p = String(n || '').trim().split(/\s+/); return /^(dona|seu|sr\.?|sra\.?|dr\.?|dra\.?|pastor|padre)$/i.test(p[0]) && p[1] ? p[0] + ' ' + p[1] : nomeDeTratamento(n); };

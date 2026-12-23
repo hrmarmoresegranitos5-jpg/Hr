@@ -26,10 +26,10 @@ for (const f of ['chama o Gibson','chamar o cliente Ana','os clientes chamaram?'
 let r=await msg(dono,'chamar clientes'); const shots=[['dono','chamar clientes',sent.map(s=>s.txt)]];
 for (const n of ['Ana Exemplo','Dona Bia','Caio Exemplo','Mara Voltou']) ok(r.includes(n),'falta '+n);
 for (const n of ['Davi','Eva','Fabio','Gil','Ivo','Joana','Lia','Nilo']) ok(!r.includes(n),'não devia ter '+n);
-ok(/Sem telefone no app:[^\n]*Hugo/.test(r)&&/João Repetido/.test(r.split('Sem telefone')[1]||''),'sem telefone / cadastro duvidoso');
+ok(/Sem telefone certo no app:[^\n]*Hugo/.test(r)&&/João Repetido/.test(r.split('Sem telefone')[1]||''),'sem telefone / cadastro duvidoso');
 const s1=JSON.parse(KV.get('chm:ses:91484460'));
 r=await msg(dono,'tirar 1'); ok(!/Caio/.test(r),'tirou o 1'); // Caio é o de maior valor
-r=await msg(dono,'condição: 5% no Pix até 30/12'); shots.push(['dono','condição: 5% no Pix até 30/12',sent.map(s=>s.txt)]); ok(/5% no Pix/i.test(r)&&!/passa do seu/.test(r),'condição');
+r=await msg(dono,'condição: 5% de desconto no Pix até 30/12'); shots.push(['dono','condição: 5% de desconto no Pix até 30/12',sent.map(s=>s.txt)]); ok(/Condição para fechar: 5% de desconto no Pix/i.test(r)&&!/passa do seu/.test(r),'condição');
 r=await botao('chm|s|'+s1.id); ok(!paraCliente().length&&/não vale mais/.test(r),'botão velho não envia');
 const s2=JSON.parse(KV.get('chm:ses:91484460'));
 r=await botao('chm|v|'+s2.id); ok(/Dona Bia!/.test(r)&&!paraCliente().length,'ver todas'); 
@@ -40,7 +40,7 @@ console.log(r); let c=paraCliente();
 ok(c.length===2&&c.every(x=>/TEMPLATE hr_continuar_atendimento/.test(x.txt)),'2 modelos: '+JSON.stringify(c)); ok(/algo mudou[^\n]*Mara/.test(r),'Mara fora');
 r=await botao('chm|s|'+s2.id); ok(!paraCliente().length,'toque em dobro não reenvia');
 r=await msg(dono,'chamar clientes'); ok(!/Ana|Bia/.test(r)&&/Caio/.test(r),'não chama de novo quem já foi');
-ok(/CONDIÇÃO AUTORIZADA.*5% no Pix/.test(KV.get('ca:5574999000001')||''),'assistente sabe a condição');
+ok(/CONDIÇÃO AUTORIZADA.*5% de desconto/.test(KV.get('ca:5574999000001')||''),'assistente sabe a condição');
 // cliente diz não
 await msg('5574999000001','',{type:'button',button:{text:'Agora não',payload:'Agora não'},text:undefined}); ok(KV.get('chm:nao:99000001'),'gravou o não');
 // condição acima do máximo avisa
