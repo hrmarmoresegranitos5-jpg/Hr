@@ -29,10 +29,15 @@ for (const n of ['Davi','Eva','Fabio','Gil','Ivo','Joana','Lia','Nilo']) ok(!r.i
 ok(/Sem telefone certo no app:[^\n]*Hugo/.test(r)&&/João Repetido/.test(r.split('Sem telefone')[1]||''),'sem telefone / cadastro duvidoso');
 const s1=JSON.parse(KV.get('chm:ses:91484460'));
 r=await msg(dono,'tirar 1'); ok(!/Caio/.test(r),'tirou o 1'); // Caio é o de maior valor
-r=await msg(dono,'condição: 5% de desconto no Pix até 30/12'); shots.push(['dono','condição: 5% de desconto no Pix até 30/12',sent.map(s=>s.txt)]); ok(/Condição para fechar: 5% de desconto no Pix/i.test(r)&&!/passa do seu/.test(r),'condição');
+ok(/Qual proposta eu faço/.test(r)&&!/Enviar para/.test(r),'primeiro escolhe a proposta');
+const p0=JSON.parse(KV.get('chm:ses:91484460')); r=await botao('chm|p|'+p0.id+'|5'); shots.push(['dono','5% no Pix',sent.map(s=>s.txt)]);
+ok(/de R\$ 4\.200,00 por R\$ 3\.990,00 no Pix, com metade agora e a outra metade só na entrega\. Vale até 30\/12/.test(r)&&/recebe perto de R\$ 2\.603,00/.test(r)&&!paraCliente().length,'proposta com valor: '+r);
+r=await botao('chm|p|'+p0.id+'|3x'); ok(/3x de R\$ 1\.400,00 no cartão, em vez de|3x de R\$ 1\.400,00 no cartão/.test(r),'3x: '+r);
+r=await msg(dono,'proposta 20%'); ok(/passa do seu desconto máximo/.test(r),'aviso máximo');
+r=await msg(dono,'proposta 5%'); r=await msg(dono,'brinde: uma cuba inox'); shots.push(['dono','brinde: uma cuba inox',sent.map(s=>s.txt)]); ok(/leva de brinde uma cuba inox/.test(r),'brinde');
 r=await botao('chm|s|'+s1.id); ok(!paraCliente().length&&/não vale mais/.test(r),'botão velho não envia');
 const s2=JSON.parse(KV.get('chm:ses:91484460'));
-r=await botao('chm|v|'+s2.id); ok(/Dona Bia!/.test(r)&&!paraCliente().length,'ver todas'); 
+r=await botao('chm|v|'+s2.id); ok(/Dona Bia!/.test(r)&&!paraCliente().length,'ver todas'); ok(!/brinde/.test((r.split('Dona Bia Exemplo')[1]||'')),'soleira sem brinde'); 
 // Mara fecha entre a prévia e o toque
 const h=JSON.parse(KV.get('cfg:historico')); h.orcamentos.find(x=>x.id==='13').status='aprovado'; KV.set('cfg:historico',JSON.stringify(h));
 r=await botao('chm|s|'+s2.id); shots.push(['dono','Enviar para 3',sent.filter(s=>String(s.to).slice(-8)==='91484460').map(s=>s.txt)]);
@@ -40,14 +45,15 @@ console.log(r); let c=paraCliente();
 ok(c.length===2&&c.every(x=>/TEMPLATE hr_continuar_atendimento/.test(x.txt)),'2 modelos: '+JSON.stringify(c)); ok(/algo mudou[^\n]*Mara/.test(r),'Mara fora');
 r=await botao('chm|s|'+s2.id); ok(!paraCliente().length,'toque em dobro não reenvia');
 r=await msg(dono,'chamar clientes'); ok(!/Ana|Bia/.test(r)&&/Caio/.test(r),'não chama de novo quem já foi');
-ok(/CONDIÇÃO AUTORIZADA.*5% de desconto/.test(KV.get('ca:5574999000001')||''),'assistente sabe a condição');
-ok(!/patrão|chefe|chefia|Hangel/.test((shots[1][2]||[]).join(' ')),'prévia igual ao que o cliente recebe');
+ok(/CONDIÇÃO AUTORIZADA.*por R\$ 3\.990,00.*30\/12/.test(KV.get('ca:5574999000001')||''),'assistente sabe a condição');
+ok(shots.slice(1,3).every(z=>!/patrão|chefe|chefia|Hangel/.test(z[2].join(' '))),'prévia igual ao que o cliente recebe');
 // cliente diz não
 await msg('5574999000001','',{type:'button',button:{text:'Agora não',payload:'Agora não'},text:undefined}); ok(KV.get('chm:nao:99000001'),'gravou o não');
 // condição acima do máximo avisa
 r=await msg(dono,'chamar clientes condição: 20% no Pix'); ok(/passa do seu desconto máximo/.test(r),'aviso de desconto');
 const s3=JSON.parse(KV.get('chm:ses:91484460')); ok(/Caio/.test(r)&&/ainda precisa/.test(r)&&!/fechar/.test(r.split('Mensagem para')[1]||''),'tom do túmulo');
-r=await botao('chm|n|'+s3.id); ok(/não mandei nada/.test(r)&&!paraCliente().length,'cancelar');
+r=await msg(dono,'proposta 5%'); ok(/conseguimos baixar de R\$ 5\.100,00 por R\$ 4\.845,00/.test(r)&&!/especial|Posso fechar/.test(r),'túmulo com proposta: '+r);
+r=await botao('chm|n|'+JSON.parse(KV.get('chm:ses:91484460')).id); ok(/não mandei nada/.test(r)&&!paraCliente().length,'cancelar');
 // não-dono não aciona
 sent.length=0; await T.tratarMensagem(env,{from:'5574999000077',id:'z1',timestamp:String(fixo/1000|0),type:'text',text:{body:'chamar clientes'}}); ok(!sent.some(s=>/Clientes para chamar/.test(s.txt)),'só o dono');
 if (process.env.SHOTS) fs.writeFileSync(process.env.SHOTS,JSON.stringify(shots));
