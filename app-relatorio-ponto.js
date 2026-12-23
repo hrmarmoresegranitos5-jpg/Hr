@@ -113,6 +113,28 @@ var HR_RELATORIO_PONTO = (function () {
 
   // ─── Monta linhas da tabela ──────────────────────────────────────────────────
 
+  // v21 (23/12/2026): FÉRIAS REMUNERADAS — dia de férias sem batida não é falta e não desconta nada.
+  // Datas da ficha (feriasInicio/feriasFim). Sem data de volta: vale até 30 dias do início.
+  // Se a pessoa trabalhou no dia, ele conta como dia normal de trabalho.
+  function emFerias(f, iso) {
+    var i = f && f.feriasInicio, fim = f && f.feriasFim;
+    if (!i || !iso || iso < i) return false;
+    if (!fim) { var x = new Date(i + 'T12:00:00'); x.setDate(x.getDate() + 29); fim = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
+    return iso <= fim;
+  }
+  // Dias corridos de férias dentro do período e o adicional de 1/3 deles (salário ÷ 30 × dias ÷ 3)
+  function feriasPeriodo(f, di, df) {
+    var n = 0, d = new Date(di + 'T12:00:00'), fim = new Date(df + 'T12:00:00');
+    while (d <= fim) { if (emFerias(f, d.toISOString().slice(0, 10))) n++; d.setDate(d.getDate() + 1); }
+    return { dias: n, terco: n ? Math.round((parseFloat(f.salario) || 0) / 30 * n / 3 * 100) / 100 : 0 };
+  }
+  // Período inteiro de férias (nenhum dia de trabalho fora delas): não é "ponto não importado"
+  function _soFerias(f, di, df) {
+    var d = new Date(di + 'T12:00:00'), fim = new Date(df + 'T12:00:00'), teve = false;
+    while (d <= fim) { var iso = d.toISOString().slice(0, 10); if (emFerias(f, iso)) teve = true; else if (d.getDay() !== 0) return false; d.setDate(d.getDate() + 1); }
+    return teve;
+  }
+
   function _montarLinhas(meusRegs, f, di, df, funcId) {
     // Jornada esperada: configurável via f.jornadaDiariaMin ou padrão 8h/dia-útil, 4h/sáb
     var jornDia = f.jornadaDiariaMin ? parseInt(f.jornadaDiariaMin) : 480;
@@ -206,7 +228,13 @@ var HR_RELATORIO_PONTO = (function () {
         esperadoMin = 0; compensarMin = 0;
         obsExcecao = 'falta abonada' + (r.motivoAbono ? ' — ' + r.motivoAbono : '');
       }
-      if (r) {
+      if (dow !== 0 && emFerias(f, iso) && !(r && (parseFloat(r.horas) > 0 || r.entrada))) {
+        linhas.push({
+          data: iso, diaTxt: _labelDia(dow), entrada: '—', saidaAlm: '—', voltaAlm: '—', saida: '—',
+          trabMin: 0, esperadoMin: 0, saldoMin: 0, valorExtra: 0, extraMin: 0, tipoHE: 'normal',
+          obs: 'férias', tipo: 'ferias', autoComp: false, destinoBanco: false, excDescricao: ''
+        });
+      } else if (r) {
         var trabMin       = Math.round((parseFloat(r.horas) || 0) * 60);
 
         // ── Janela noturna 00:00–07:00: sempre triplicada, pra todo mundo ──
@@ -719,6 +747,9 @@ var HR_RELATORIO_PONTO = (function () {
     if (fin.totalPago > 0) {
       rows.push({ label: 'Já pago neste período', valor: fin.totalPago, sinal: '-', cor: VERM });
     }
+    if (info.ferias && info.ferias.dias > 0) {
+      rows.push({ nota: 'Férias remuneradas: ' + info.ferias.dias + (info.ferias.dias === 1 ? ' dia' : ' dias') + ' neste período, sem desconto.' + (info.ferias.terco > 0 ? ' O adicional de 1/3 desses dias (' + _fmtMoeda(info.ferias.terco) + ') é pago à parte e não está somado aqui.' : '') });
+    }
     return { horas: horas, rows: rows };
   }
 
@@ -888,7 +919,8 @@ var HR_RELATORIO_PONTO = (function () {
     var resumo = _linhasResumoFin(fin, {
       extraBrutoMin: extraBrutoMin, deficitBrutoMin: deficitBrutoMin, deficitAbatidoMin: deficitAbatidoMin,
       e50Min: e50Bruto, e200Min: e200Bruto, v50: v50Bruto, v200: v200Bruto,
-      valorExtraLiq: totalValorExtra, totalDeficitMin: totalDeficitMin
+      valorExtraLiq: totalValorExtra, totalDeficitMin: totalDeficitMin,
+      ferias: f.socio ? null : feriasPeriodo(f, di, df)
     });
     var pago = fin.status === 'pago', corP = pago ? COR_VERDE : COR_HEADER;
     var y = 14;
@@ -1032,6 +1064,7 @@ var HR_RELATORIO_PONTO = (function () {
       v.detalhe = [alm, l.trabMin ? 'trabalhou ' + _hmC(l.trabMin) : ''].filter(Boolean).join(' · ');
     }
     if (l.tipo === 'pendente') { v.horario = 'ponto não lançado'; v.res = 'não descontado'; v.res2 = l.obs; v.cor = [150, 120, 40]; v.bg = [255, 250, 232]; return v; }
+    if (l.tipo === 'ferias') { v.horario = 'férias'; v.res = 'sem desconto'; v.cor = [30, 120, 110]; v.bg = [234, 247, 244]; return v; }
     var semPonto = (!l.trabMin && l.esperadoMin > 0 && l.tipo !== 'abonado');
     if (l.tipo === 'abonado' || /abonad/.test(l.obs || '')) { v.res = 'atestado'; v.cor = [70, 110, 160]; v.bg = [238, 244, 251]; }
     else if (semPonto) { v.res = 'faltou ' + _hmC(l.esperadoMin); v.cor = [180, 50, 50]; v.bg = [255, 240, 240]; v.horario = v.horario || 'sem ponto'; }
@@ -1143,7 +1176,7 @@ var HR_RELATORIO_PONTO = (function () {
     // Sem NENHUM registro no período inteiro = ponto ainda não foi importado/
     // lançado, não é o funcionário "faltando todos os dias". Não gera déficit
     // fantasma (ver calcExtraPeriodo, mesma regra e motivo detalhado lá).
-    if (meusRegs.length === 0) return 0;
+    if (meusRegs.length === 0) return 0; // férias também dão zero
     var linhas = _montarLinhas(meusRegs, f, di, df, funcId);
     var totalDeficitMin = 0;
     linhas.forEach(function (l) { if (l.saldoMin < 0) totalDeficitMin += l.saldoMin; });
@@ -1174,7 +1207,7 @@ var HR_RELATORIO_PONTO = (function () {
     // (ex: 56h num decêndio de 10 dias) mesmo quando a pessoa trabalhou
     // normal e só falta importar. Detecta esse caso e devolve zerado com
     // um aviso, em vez de descontar dinheiro de um período sem dado nenhum.
-    if (meusRegs.length === 0) {
+    if (meusRegs.length === 0 && !_soFerias(f, di, df)) {
       return {
         totalExtra50Min: 0, totalExtra100Min: 0, totalExtra200Min: 0,
         valorExtra50: 0, valorExtra100: 0, valorExtra200: 0,
@@ -1258,6 +1291,8 @@ var HR_RELATORIO_PONTO = (function () {
         });
       });
     },
+    emFerias: emFerias,
+    feriasPeriodo: feriasPeriodo,
     calcDeficitPeriodo: calcDeficitPeriodo,
     calcExtraPeriodo:   calcExtraPeriodo,
   };

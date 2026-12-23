@@ -90,7 +90,7 @@ var HR_FECHAMENTO = (function () {
     }
     l.pago = l.s.totalPago || 0;
     var regsPer = todosRegs.filter(function (r) { return r.funcionarioId === f.id && r.data >= di && r.data <= df; });
-    l.semPonto = !!l.s.semRegistrosPeriodo || regsPer.length === 0;
+    l.semPonto = !!l.s.semRegistrosPeriodo || (regsPer.length === 0 && !_deFerias(f, di));
     l.semSaida = regsPer.filter(function (r) { return r.entrada && !r.saida; }).length;
     l.status = l.erro ? 'erro' : (l.valor > 0.5 ? 'pagar' : (l.pago > 0.5 ? 'pago' : 'zero'));
     return l;
@@ -149,6 +149,8 @@ var HR_FECHAMENTO = (function () {
   // ── v2: tela "Pagar equipe" — a conta de cada um em linhas simples + o que conferir antes de pagar ──
   function _hm(min) { min = Math.round(Math.abs(min || 0)); return Math.floor(min / 60) + 'h' + _p2(min % 60); }
   function _proxDia(d) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 1); return _iso(x); }
+  // férias remuneradas: dia sem batida não é pendência nem falta
+  function _deFerias(f, d, r) { try { return !!(HR_RELATORIO_PONTO.emFerias(f, d) && !(r && (parseFloat(r.horas) > 0 || r.entrada))); } catch (e) { return false; } }
   // o que pode deixar o valor errado — em português claro
   function _conferir(l, regsF) {
     var out = [], hoje = _hojeISO(), per = l.pv.per, porDia = {};
@@ -157,7 +159,7 @@ var HR_FECHAMENTO = (function () {
     while (d <= per.df && d <= hoje && guard++ < 40) {
       var esp = 0; try { esp = HR_IMPORT._jornadaEsperada(d, l.f.id) || 0; } catch (e) {}
       var r = porDia[d];
-      if (esp > 0 && (!r || (!(parseFloat(r.horas) > 0) && r.tipo !== 'abonado' && r.tipo !== 'falta'))) vazios.push(_dm(d));
+      if (esp > 0 && !_deFerias(l.f, d, r) && (!r || (!(parseFloat(r.horas) > 0) && r.tipo !== 'abonado' && r.tipo !== 'falta'))) vazios.push(_dm(d));
       d = _proxDia(d);
     }
     var manhas = []; d = per.di; guard = 0;
@@ -182,11 +184,12 @@ var HR_FECHAMENTO = (function () {
       var esp = 0; try { esp = HR_IMPORT._jornadaEsperada(d, l.f.id) || 0; } catch (e) {}
       var r = porDia[d], trab = r ? Math.round((parseFloat(r.horas) || 0) * 60) : 0, dow = new Date(d + 'T12:00:00').getDay();
       if (esp === 0 && !trab) { d = _proxDia(d); continue; }
-      var futuro = d > hoje, dif = trab - esp, cor = futuro ? T3 : (!r || (!trab && r.tipo !== 'abonado')) ? RED : dif > 0 ? GREEN : dif < 0 ? AMBER : T2;
-      var txtDif = futuro ? '—' : (!r && esp) ? 'sem ponto' : (r && r.tipo === 'abonado') ? 'abonado' : (dif === 0 ? 'certo' : (dif > 0 ? '+' : '−') + _hm(dif));
+      var fer = _deFerias(l.f, d, r);
+      var futuro = d > hoje, dif = trab - esp, cor = fer ? GREEN : futuro ? T3 : (!r || (!trab && r.tipo !== 'abonado')) ? RED : dif > 0 ? GREEN : dif < 0 ? AMBER : T2;
+      var txtDif = fer ? 'férias' : futuro ? '—' : (!r && esp) ? 'sem ponto' : (r && r.tipo === 'abonado') ? 'abonado' : (dif === 0 ? 'certo' : (dif > 0 ? '+' : '−') + _hm(dif));
       var horario = r && r.entrada ? r.entrada + '–' + (r.saida || '?') : '—';
-      var semP = !futuro && esp > 0 && (!r || (!trab && r.tipo !== 'abonado' && r.tipo !== 'falta'));
-      if (r && r.tipo === 'falta') txtDif = 'faltou';
+      var semP = !fer && !futuro && esp > 0 && (!r || (!trab && r.tipo !== 'abonado' && r.tipo !== 'falta'));
+      if (r && r.tipo === 'falta' && !fer) txtDif = 'faltou';
       var esqM = !futuro && _manhaEsquecida(r, esp);
       if (esqM) { cor = AMBER; txtDif = 'esqueceu a manhã?'; }
       var acoes = esqM ? '<div style="display:flex;gap:5px;margin:2px 0 6px 68px;flex-wrap:wrap;">' + _btnP('🕗 Completar a manhã', "HR_FECHAMENTO.diaCompletarManha('" + l.f.id + "','" + d + "')", AMBER) + '</div>' : semP ? '<div style="display:flex;gap:5px;margin:2px 0 6px 68px;flex-wrap:wrap;">' +

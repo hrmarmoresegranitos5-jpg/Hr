@@ -1001,6 +1001,7 @@ var HR_FUNC = (function () {
     });
     var semPontoHoje=ativos.filter(function(f){
       if(f.socio)return false; // sócio/pró-labore não bate ponto
+      if(f.ativo==='ferias'||(window.HR_RELATORIO_PONTO&&HR_RELATORIO_PONTO.emFerias&&HR_RELATORIO_PONTO.emFerias(f,hoje)))return false; // de férias não bate ponto
       return !allRegs.some(function(r){return r.funcionarioId===f.id&&r.data===hoje;});
     });
 
@@ -1014,7 +1015,7 @@ var HR_FUNC = (function () {
     });
     var _devendo=function(f){
       var sd=saldos[f.id];
-      return !!(sd && !f.socio && f.ativo!==false && f.ativo!=='ferias' && sd.saldo>0.5 && !sd.temCredito);
+      return !!(sd && !f.socio && f.ativo!==false && sd.saldo>0.5 && !sd.temCredito);
     };
     var nAPagar=0, totalAPagar=0;
     ativos.forEach(function(f){ if(_devendo(f)){ nAPagar++; totalAPagar+=saldos[f.id].saldo; } });
@@ -1282,7 +1283,7 @@ var HR_FUNC = (function () {
     var emFerias = (f.feriasInicio && f.feriasFim &&
       _hoje() >= f.feriasInicio && _hoje() <= f.feriasFim) || f.ativo === 'ferias';
     var inativo  = f.ativo === false;
-    var devendo  = !inativo && !emFerias && saldo.saldo > 0.5 && !saldo.temCredito;
+    var devendo  = !inativo && saldo.saldo > 0.5 && !saldo.temCredito;
     var podePagar = devendo && !f.socio;
 
     // Uma única linha de situação, na ordem do que mais importa
@@ -1292,6 +1293,7 @@ var HR_FUNC = (function () {
     } else if (devendo && !f.socio && diasSemPag !== null && diasSemPag > 12) {
       partes.push('<span style="color:'+RED+';">⏳ '+diasSemPag+' dias sem receber</span>');
     }
+    if (emFerias && !inativo && f.ativo !== 'ferias') partes.push('<span style="color:'+GREEN+';">de férias'+(f.feriasFim?' até '+_fmtData(f.feriasFim):'')+'</span>');
     if (temPonto) partes.push('<span style="color:'+GREEN+';">✓ ponto hoje</span>');
     var linhaSit = partes.length
       ? '<div style="font-size:.68rem;margin-top:4px;line-height:1.5;">'+partes.join(' <span style="color:'+T3+';">·</span> ')+'</div>'
@@ -1395,7 +1397,7 @@ var HR_FUNC = (function () {
     var hoje=_hoje();
     var regs=getRegistros();
     var funcs=getFuncionarios();
-    var ativos=Object.values(funcs).filter(function(f){return f.ativo!==false&&!f.socio;});
+    var ativos=Object.values(funcs).filter(function(f){return f.ativo!==false&&!f.socio&&f.ativo!=='ferias'&&!(window.HR_RELATORIO_PONTO&&HR_RELATORIO_PONTO.emFerias&&HR_RELATORIO_PONTO.emFerias(f,hoje));});
     var semPonto=ativos.filter(function(f){
       return !Object.values(regs).some(function(r){return r.funcionarioId===f.id&&r.data===hoje;});
     });

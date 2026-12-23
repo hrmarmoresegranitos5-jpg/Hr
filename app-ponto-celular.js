@@ -293,7 +293,7 @@
     var costumes = {};
     // v27: os erros vêm do RELATÓRIO DO APP (hr_registros do RH: ponto do celular, relógio importado, manual) — é o que vai no PDF
     function regsLocais() { var r = {}; try { r = (window.HR_FUNC && HR_FUNC.getRegistros) ? HR_FUNC.getRegistros() : lerJ('hr_registros'); } catch (e) { r = lerJ('hr_registros'); } return r || {}; }
-    function espDia(dt, fid) { try { return (typeof HR_IMPORT !== 'undefined' && HR_IMPORT._jornadaEsperada) ? (HR_IMPORT._jornadaEsperada(dt, fid) || 0) : (new Date(dt + 'T12:00:00').getDay() === 0 ? 0 : new Date(dt + 'T12:00:00').getDay() === 6 ? 240 : 480); } catch (e) { return 0; } }
+    function espDia(dt, fid) { try { var ff = window.HR_FUNC && HR_FUNC.getFuncionarios()[fid]; if (ff && HR_RELATORIO_PONTO.emFerias(ff, dt)) return 0; } catch (e) {} try { return (typeof HR_IMPORT !== 'undefined' && HR_IMPORT._jornadaEsperada) ? (HR_IMPORT._jornadaEsperada(dt, fid) || 0) : (new Date(dt + 'T12:00:00').getDay() === 0 ? 0 : new Date(dt + 'T12:00:00').getDay() === 6 ? 240 : 480); } catch (e) { return 0; } }
     function analisarLocal(r, dt, esp, cst) {
       var e = mn(r && r.entrada), ai = mn(r && r.saidaAlmoco), af = mn(r && r.voltaAlmoco), sa = mn(r && r.saida), dow = new Date(dt + 'T12:00:00').getDay();
       if (!r || (!(e >= 0) && !(sa >= 0))) { if (r && (r.tipo === 'falta' || r.tipo === 'abonado' || r.tipo === 'feriado' || r.tipo === 'folga_banco' || r.tipo === 'acordo')) return null; return esp > 0 ? { txt: 'dia sem ponto (conta falta de ' + Math.floor(esp / 60) + 'h' + String(esp % 60).padStart(2, '0') + ')', vazio: true, prop: [cst.e, esp >= 420 ? cst.ai : NaN, esp >= 420 ? cst.af : NaN, esp >= 420 ? cst.s : cst.e + esp] } : null; }
