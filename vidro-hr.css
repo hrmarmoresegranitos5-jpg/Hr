@@ -1,0 +1,66 @@
+/* vidro-hr.css: Padrão HR 59 (vidro jateado) no app da HR Mármores. 23/12/2026
+   Carregar por último. Cor da luz: verde-pedra da logo. Sem dourado, sem degradê, letra Archivo, claro e escuro seguindo o celular.
+   Sem color-mix de propósito: o html2canvas (fotos de orçamento e relatório) não entende essa função. */
+@font-face{font-family:Archivo;src:url(fontes/archivo.woff2) format('woff2');font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--hr-f:1;
+--hr-tinta:#f1f2f2;--hr-suave:#c6cbca;--hr-fraco:#9ba3a1;--hr-inv:#121413;--hr-fundo:#101312;--hr-sup:#1b1f1e;--hr-sup2:#242928;--hr-campo:rgba(255,255,255,.07);--hr-linha:rgba(255,255,255,.14);--hr-veu:rgba(6,8,8,.72);
+--hr-ok:#5fd39a;--hr-ok-f:rgba(95,211,154,.13);--hr-ok-l:rgba(95,211,154,.38);--hr-ruim:#ff8d85;--hr-ruim-f:rgba(255,120,110,.13);--hr-ruim-l:rgba(255,120,110,.4);--hr-aviso:#f3b765;--hr-info:#9cc4e6;--hr-info-f:rgba(130,180,220,.13);--hr-info-l:rgba(130,180,220,.36);
+--hr-aro:rgba(255,255,255,.2);--hr-barra:rgba(24,28,27,.9);--hr-janela:#1a1e1d;--hr-sombra:0 10px 28px rgba(0,0,0,.26);
+--hr-luz:radial-gradient(70vmax 50vmax at 4% -4%,rgba(98,140,130,.34),rgba(98,140,130,0) 70%),radial-gradient(60vmax 54vmax at 106% 46%,rgba(98,140,130,.2),rgba(98,140,130,0) 70%),radial-gradient(60vmax 44vmax at 6% 106%,rgba(98,140,130,.24),rgba(98,140,130,0) 70%);
+--hr-grao:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 -.12'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='.12'/%3E%3C/svg%3E")}
+@media (prefers-color-scheme:light){:root{color-scheme:light;--hr-f:.2;
+--hr-tinta:#171a19;--hr-suave:#414947;--hr-fraco:#57605e;--hr-inv:#fff;--hr-fundo:#e6ebea;--hr-sup:#fff;--hr-sup2:#eef2f1;--hr-campo:rgba(255,255,255,.62);--hr-linha:rgba(30,44,40,.18);--hr-veu:rgba(24,32,30,.46);
+--hr-ok:#0b6b3f;--hr-ok-f:rgba(11,107,63,.09);--hr-ok-l:rgba(11,107,63,.34);--hr-ruim:#b3261e;--hr-ruim-f:rgba(179,38,30,.08);--hr-ruim-l:rgba(179,38,30,.34);--hr-aviso:#8a4b00;--hr-info:#1f5b88;--hr-info-f:rgba(31,91,136,.09);--hr-info-l:rgba(31,91,136,.3);
+--hr-aro:rgba(255,255,255,.95);--hr-barra:rgba(250,252,251,.92);--hr-janela:#f8faf9;--hr-sombra:0 8px 24px rgba(30,44,40,.1);
+--hr-luz:radial-gradient(70vmax 50vmax at 4% -4%,rgba(110,158,146,.55),rgba(110,158,146,0) 70%),radial-gradient(60vmax 54vmax at 106% 46%,rgba(110,158,146,.34),rgba(110,158,146,0) 70%),radial-gradient(60vmax 44vmax at 6% 106%,rgba(110,158,146,.4),rgba(110,158,146,0) 70%)}}
+:root{--gold:var(--hr-tinta);--gold2:var(--hr-tinta);--gold3:var(--hr-suave);--gdim:var(--hr-campo);--bg:var(--hr-fundo);--s1:var(--hr-sup);--s2:var(--hr-sup);--s3:var(--hr-sup2);--s4:var(--hr-sup2);--s5:var(--hr-sup2);--bd:var(--hr-linha);--bd2:var(--hr-linha);--tx:var(--hr-tinta);--t1:var(--hr-tinta);--t2:var(--hr-suave);--t3:var(--hr-fraco);--t4:var(--hr-fraco);--grn:var(--hr-ok);--red:var(--hr-ruim);--blu:var(--hr-info);--glass:var(--hr-campo);--glass-b:var(--hr-linha);--gold-glow:transparent;--gold-soft:var(--hr-campo);--shadow-card:none;--shadow-btn:none;--hr-ouro:var(--hr-tinta)}
+/* cartões dentro das telas ficam transparentes (50%); janelas, que passam por cima de texto, continuam fechadas */
+.pg{--hr-sup:rgba(32,37,36,.56);--hr-sup2:rgba(255,255,255,.08)}
+@media (prefers-color-scheme:light){.pg{--hr-sup:rgba(255,255,255,.58);--hr-sup2:rgba(255,255,255,.7)}}
+html{background:var(--hr-fundo)!important}
+body{background:var(--hr-fundo)!important;color:var(--hr-tinta)!important}
+#sApp{background:var(--hr-luz),var(--hr-fundo)!important}
+#sSplash{background:var(--hr-luz),var(--hr-fundo)!important}
+#splashCanvas{display:none!important}
+.pg{background:none!important}
+body,button,input,select,textarea,h1,h2,h3,h4,#hdr *,.pg *:not(svg):not(svg *),.modal *,.ov *{font-family:Archivo,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif!important}
+/* topo */
+#hdr{background:var(--hr-grao),var(--hr-barra)!important;border-bottom:1px solid var(--hr-linha)!important;box-shadow:inset 0 1px 0 var(--hr-aro)!important}
+#hdr::before,#hdr::after{display:none!important}
+#hdr button{background:var(--hr-campo)!important;border:1px solid var(--hr-linha)!important;border-radius:14px!important;color:var(--hr-tinta)!important;box-shadow:none!important}
+/* barra de baixo */
+@media (max-width:899px){#nav{background:var(--hr-grao),var(--hr-barra)!important;border:1px solid var(--hr-linha)!important;box-shadow:inset 0 1px 0 var(--hr-aro),0 12px 30px rgba(0,0,0,.24)!important}}
+@media (min-width:900px){#nav{background:var(--hr-grao),var(--hr-barra)!important;border-right:1px solid var(--hr-linha)!important}#nav .mn-ni.on{background:var(--hr-tinta)!important;color:var(--hr-inv)!important;box-shadow:none!important}#nav .mn-ni:hover:not(.on){background:var(--hr-campo)!important}}
+#nav .mn-ni{color:var(--hr-suave)!important}
+#nav .mn-ni.on{color:var(--hr-inv)!important}
+#nav .hr-marca{background:var(--hr-tinta)!important;border:0!important}
+#fabPlus{background:var(--hr-tinta)!important;color:var(--hr-inv)!important;box-shadow:0 8px 22px rgba(0,0,0,.28)!important;border:0!important}
+#fabPlus *{color:var(--hr-inv)!important}
+/* rótulos miúdos: sem maiúscula espaçada */
+:is(.fcl,.sl,.fin-sec-hd,.sp2-sec,.hm-lbl,.lbl,.sec-lbl,.slbl,.tag-lbl):not([data-cru] *){color:var(--hr-suave)!important;letter-spacing:0!important;text-transform:none!important;font-size:13px!important;font-weight:600!important}
+.pg input:not([type=checkbox]):not([type=radio]):not([type=range]),.pg select,.pg textarea,.modal input:not([type=checkbox]):not([type=radio]):not([type=range]),.modal select,.modal textarea{background-color:var(--hr-campo)!important;border:1px solid var(--hr-linha)!important;color:var(--hr-tinta)!important;font-size:16px}
+::placeholder{color:var(--hr-fraco)!important;opacity:1!important}
+option{background:var(--hr-janela);color:var(--hr-tinta)}
+:focus-visible{outline:2px solid var(--hr-tinta)!important;outline-offset:2px}
+.hr-i{width:1.15em;height:1.15em;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.2em;display:inline-block;flex:none}
+.hr-i+.hr-i{margin-left:.2em}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+#fabPlus{border-radius:50%!important}
+.pg .hero::after,.pg .hero::before{background:var(--hr-linha)!important;height:1px!important;box-shadow:none!important}
+.pg .hero{background:none!important;border:0!important}
+.pg [class*="hero"]{box-shadow:none!important}
+body.pc-largo #nav .pc-marca{font-family:Archivo,system-ui,sans-serif!important;font-size:18px!important;letter-spacing:-.01em;color:var(--hr-tinta)!important}
+body.pc-largo #nav .pc-marca small{font-family:inherit!important;font-size:13px!important;font-weight:500!important;color:var(--hr-suave)!important}
+body:has(.modal.on,.ov.on,.modal.open,.ov.open) #fabPlus{display:none!important}
+.cv-ic{font-size:22px!important}
+#nav .ni-i>.hr-i{width:19px;height:19px}
+@media (max-width:899px){#nav .ni-l,#nav .mn-ni span:last-child{font-size:10.5px!important;letter-spacing:-.01em!important}}
+@media (max-width:480px){#finMiniCards .fcv{font-size:15.5px!important;white-space:nowrap!important;letter-spacing:-.02em!important}#finMiniCards .fc{padding-left:10px!important;padding-right:8px!important}}
+@media (max-width:899px){body #nav#nav .mn-ni .ni-l{font-size:10.5px!important}}
+#pages#pages #pg11{padding-bottom:0!important}#secBody{padding-bottom:110px!important}
+.cv-card{opacity:1!important;animation:none!important;margin:14px 12px 10px!important;width:calc(100% - 24px)!important}.cv-card::after{display:none!important}
+#hdr small,#hdr [class*="sub"]{opacity:1!important}
+body button,body input,body select,body textarea,body :not([data-cru]):not([data-cru] *):not(svg):not(svg *){font-family:Archivo,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif!important}
+.modal input,.modal select,.modal textarea,.ov input,.ov select{min-width:0;max-width:100%}
+/* folha branca (contrato, extrato, relatório): sempre com as cores de papel, mesmo com o celular no escuro */
+[data-cru]{color-scheme:light;--hr-tinta:#171a19;--hr-suave:#57605e;--hr-fraco:#57605e;--hr-inv:#fff;--hr-sup:#fff;--hr-sup2:#eef2f1;--hr-campo:#f4f6f5;--hr-linha:#d5dcda;--hr-ok:#0b6b3f;--hr-ruim:#b3261e;--hr-info:#1f5b88;--t1:#171a19;--t2:#57605e;--t3:#57605e;--t4:#57605e}

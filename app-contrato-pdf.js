@@ -271,7 +271,7 @@ function _buildContratoPDF(q,pgConds,prazo,valid,parc,taxa){
   };
 
   // ── Off-screen render ──
-  var offscreen=document.createElement('div');
+  var offscreen=document.createElement('div');offscreen.setAttribute('data-cru','');
   offscreen.style.cssText='position:fixed;left:-9999px;top:0;width:700px;background:#fff;z-index:-1;';
   offscreen.innerHTML=recHtml;
   // Injetar estilos de tabela/cond no offscreen

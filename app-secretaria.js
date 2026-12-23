@@ -2590,7 +2590,7 @@ function _secCaixaCard() {
   return '<div class="sec-cx" style="border-color:' + cor + '55"><div class="sec-cx-t">📈 Caixa nos próximos 30 dias</div>'
     + '<div class="sec-cx-v" style="color:' + cor + '">R$ ' + fm(c.final) + '</div>'
     + '<div class="sec-cx-s">' + (c.negDia ? '⚠️ Fica negativo em ' + fd(c.negDia) + ' (pior ponto R$ ' + fm(c.min) + ')' : '✅ Sem risco de faltar dinheiro · pior ponto R$ ' + fm(c.min))
-    + '</div><div class="sec-cx-n">Estimativa: saldo + a receber − boletos a pagar − custos fixos</div></div>';
+    + '</div><div class="sec-cx-n">Estimativa: saldo + a receber − boletos a pagar − custos fixos (sem contar a equipe)</div></div>';
 }
 
 

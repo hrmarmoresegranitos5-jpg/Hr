@@ -23,7 +23,7 @@
       if (!nav) { if (t0++ < 40) setTimeout(botao, 500); return; }
       if (window.innerWidth < 900 || nav.querySelector('.bl-liga')) return;
       var ni = document.createElement('div'); ni.className = 'ni bl-liga';
-      ni.innerHTML = '<span class="ni-i">🏪</span><span class="ni-l">Modo balcão</span>';
+      ni.innerHTML = '<span class="ni-i">' + (window.HRPinta && HRPinta.icone ? HRPinta.icone('casa') : '') + '</span><span class="ni-l">Modo balcão</span>';
       ni.addEventListener('click', function (e) { e.stopPropagation(); if (!confirm('Deixar este aparelho no modo balcão? Ele vai mostrar só Orçamento, Histórico e TV. Para sair depois: 🔒 Sair (pede a senha).')) return; try { localStorage.setItem(LS, '1'); } catch (x) {} location.reload(); }, true);
       nav.appendChild(ni);
     })();
