@@ -60,3 +60,4 @@ jobs:
           curl -sf https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/chave | jq -e '.chave' >/dev/null && echo "✅ hrsmart-avisos respondendo"
           curl -s -X POST https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/hr/pedido -H 'content-type: application/json' -d '{"id":"x"}' | jq -e '.erro=="id"' >/dev/null && echo "✅ rota /hr/pedido nova no ar"
           curl -s -X POST https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/ouvir -H 'content-type: application/json' -d '{}' | jq -e '.erro=="sem login"' >/dev/null && echo "✅ rota /ouvir fechada para quem não tem login"
+          curl -s -o /dev/null -D - -X OPTIONS https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/hr/resposta -H 'Origin: https://hrsmart.app.br' | grep -qi 'access-control-allow-origin: https://hrsmart.app.br' && echo "✅ hrsmart.app.br liberado no servidor de avisos"
