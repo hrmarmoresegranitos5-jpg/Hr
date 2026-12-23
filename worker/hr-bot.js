@@ -28787,7 +28787,7 @@ async function chmLista(env, dias = 60) {
     if (!num) { semTel.set(normaliza(o.cliente), o.cliente); continue; }
     if (ehDono(env, num)) continue;
     const k = ultimos8(num), x = por.get(k); // um chamado por cliente, sobre o orçamento mais recente
-    if (!x || o.data > x.data || (o.data === x.data && (+o.valor || 0) > x.valor)) por.set(k, { num, nome: String(o.cliente || '').trim(), id: String(o.id || ''), orcNum: o.orcNum || '', valor: +o.valor || 0, prazo: +o.prazo || 0, data: o.data, prazoDias: +o.prazoDias || 0, temEnd: String(o.end || '').trim().length > 4 ? 1 : 0, projeto: semEmoji(o.projeto || '').replace(/\s+/g, ' ').trim(), material: semEmoji(o.material || '').replace(/\s+/g, ' ').trim() });
+    if (!x || o.data > x.data || (o.data === x.data && (+o.valor || 0) > x.valor)) por.set(k, { num, nome: String(o.cliente || '').trim(), id: String(o.id || ''), orcNum: o.orcNum || '', valor: +o.valor || 0, prazo: +o.prazo || 0, data: o.data, prazoDias: +o.prazoDias || 0, projeto: semEmoji(o.projeto || '').replace(/\s+/g, ' ').trim(), material: semEmoji(o.material || '').replace(/\s+/g, ' ').trim() });
   }
   const itens = []; let pulados = 0;
   for (const x of por.values()) {
@@ -28993,9 +28993,9 @@ async function chmDizer(env, from, c, cli, txt, bts) { // responde e deixa a fal
 async function chmDiaTomado(env, c) { // outro serviço entrou na agenda (ou foi guardado para outro cliente) nesse dia?
   if (!c.x.dia) return false; const oc = await chmOcupados(env, dataBahia(), ultimos8(c.x.num)).catch(() => null); return !!(oc && !c.x.manual && (c.x.bloco || [c.x.dia]).some(y => oc.has(y)));
 }
-// O que falta de verdade para fechar: só pede o que o orçamento não tem. Soleira/peitoril não precisa de endereço aqui (entrega ou retirada se combina depois). CPF nunca é pedido nesta etapa.
-function chmFalta(c) { const d = c.dados || {}, f = []; if (!d.nome && String(c.x.nome || '').trim().split(/\s+/).filter(w => w.length > 2).length < 2) f.push('nome'); if (!d.end && !c.x.temEnd && !chmSimples(c.x)) f.push('end'); return f; }
-const chmPedeDados = f => f.length === 2 ? ' Enquanto isso, me mande o seu nome completo e o endereço do serviço.' : f[0] === 'nome' ? ' Enquanto isso, me mande só o seu nome completo.' : f[0] === 'end' ? ' Enquanto isso, me mande só o endereço do serviço.' : '';
+// O que falta de verdade para fechar: só pede o que o orçamento não tem. ENDEREÇO NUNCA: o Sr. Hangel já foi medir na casa do cliente antes do orçamento (v640); soleira/peitoril combina entrega ou retirada depois. Se o cliente mandar por conta própria, eu anoto. CPF também não.
+function chmFalta(c) { const d = c.dados || {}, f = []; if (!d.nome && String(c.x.nome || '').trim().split(/\s+/).filter(w => w.length > 2).length < 2) f.push('nome'); return f; }
+const chmPedeDados = f => f.length ? ' Enquanto isso, me mande só o seu nome completo.' : '';
 const RE_CHM_END = /\b(rua|r|av|avenida|travessa|povoado|fazenda|sitio|bairro|quadra|lote|loteamento|vila|praca|rodovia|assentamento|distrito|comunidade)\b/;
 function chmLerDados(t, falta, conhecido) { // separa nome e endereço do que o cliente escreveu; na dúvida não guarda nada
   const out = {}, tx = String(t || '').replace(/\s+/g, ' ').trim(), n = normaliza(tx); if (!tx || tx.length > 250 || /\?/.test(tx)) return out;
@@ -29019,9 +29019,9 @@ async function chmResposta(env, from, bruto, botao) {
   const passei = async (t, oque) => { c.pend = { ...(c.pend || {}), [oque]: Date.now() }; await aviso(t); return diz(`Anotado, ${nome}. Vou passar ao Sr. Hangel e te respondo por aqui.`); };
   if (c.etapa === 'aceito') {
     const falta = chmFalta(c);
-    if (falta.length && (!q || q === 'fechar')) { const d = chmLerDados(fala, falta, c.x.nome); if (d.nome || d.end) { c.dados = { ...(c.dados || {}), ...d }; const f2 = chmFalta(c); await aviso(`*${c.x.nome}* mandou os dados para fechar: ${[d.nome && 'nome: ' + d.nome, d.end && 'endereço: ' + d.end].filter(Boolean).join(' · ')}`); return diz(f2.length ? `Anotado, ${nome}. Falta só ${f2[0] === 'nome' ? 'o seu nome completo' : 'o endereço do serviço'}.` : `Anotado, ${nome}. Assim que o Sr. Hangel confirmar, eu te aviso por aqui.`); } }
+    if (!q) { const d = chmLerDados(fala, [...falta, ...(c.dados && c.dados.end ? [] : ['end'])], c.x.nome); if (d.nome || d.end) { c.dados = { ...(c.dados || {}), ...d }; const f2 = chmFalta(c); await aviso(`*${c.x.nome}* mandou os dados para fechar: ${[d.nome && 'nome: ' + d.nome, d.end && 'endereço: ' + d.end].filter(Boolean).join(' · ')}`); return diz(f2.length ? `Anotado, ${nome}. Falta só o seu nome completo.` : `Anotado, ${nome}. Assim que o Sr. Hangel confirmar, eu te aviso por aqui.`); } }
     if (q === 'ok' || q === 'naoso') return calado();
-    if (q === 'fechar' || q === 'simples' || q === 'interesse') { if (c.jaEspera) return calado(); c.jaEspera = 1; return diz(`Certo, ${nome}. ${falta.length ? `Falta só ${falta.length === 2 ? 'o seu nome completo e o endereço do serviço' : falta[0] === 'nome' ? 'o seu nome completo' : 'o endereço do serviço'}.` : 'Estou esperando a confirmação do Sr. Hangel e já te aviso.'}`); }
+    if (q === 'fechar' || q === 'simples' || q === 'interesse') { if (c.jaEspera) return calado(); c.jaEspera = 1; return diz(`Certo, ${nome}. ${falta.length ? 'Falta só o seu nome completo.' : 'Estou esperando a confirmação do Sr. Hangel e já te aviso.'}`); }
   } else {
     // respostas curtas: o sentido depende do que eu perguntei por último
     if (q === 'ok') { if (perg !== 'fechar') return calado(); q = 'interesse'; } // "ok" não é fechamento: mostra o resumo e pede a confirmação
@@ -29080,12 +29080,12 @@ async function chmEstadoIA(env, num) {
   let c = null; try { c = JSON.parse((await env.HR_KV.get('chm:cv:' + ultimos8(num))) || 'null'); } catch (_) {} if (!c || (c.etapa === 'fim' && !c.fechou)) return '';
   const d = c.dados || {}, falta = chmFalta(c), falou = Object.keys(c.ja || {}).map(k => ({ desconto: 'desconto', data: 'outra data', caro: 'preço', pagar: 'formas de pagamento', prazo: 'prazo', muda: 'mudança no pedido', pdf: 'PDF', garantia: 'garantia', golpe: 'segurança', pensar: 'vai pensar' }[k])).filter(Boolean), pend = Object.keys(c.pend || {});
   return `CLIENTE COM PROPOSTA ${c.fechou ? 'JÁ FECHADA' : c.etapa === 'aceito' ? 'ACEITA, esperando o Sr. Hangel confirmar' : 'ABERTA'} (isto vale mais que qualquer outra regra de roteiro): ${(await chmResumo(c)).replace(/\n/g, '; ')}. ${dataBahia() > chmAte(c.x, c.s) && !c.fechou && c.etapa !== 'aceito' ? 'A validade já passou: valor e data dependem do Sr. Hangel. ' : ''}` +
-    `JÁ SABEMOS, NUNCA pergunte: nome, projeto, pedra, medidas, valor${c.x.temEnd || d.end ? ', endereço' : ''}. NÃO peça CPF, foto, planta, medidas, ambiente nem visita, e não abra orçamento novo a não ser que ELE peça outro serviço. ${c.etapa === 'aceito' && falta.length ? `Só falta: ${falta.map(f => f === 'nome' ? 'nome completo' : 'endereço do serviço').join(' e ')}. ` : 'Não falta nenhum dado. '}` +
+    `JÁ SABEMOS, NUNCA pergunte: nome, projeto, pedra, medidas, valor e endereço (a equipe já foi medir no local). NÃO peça endereço, localização, CPF, foto, planta, medidas, ambiente nem visita, e não abra orçamento novo a não ser que ELE peça outro serviço. ${c.etapa === 'aceito' && falta.length ? 'Só falta o nome completo. ' : 'Não falta nenhum dado. '}` +
     `${falou.length ? `JÁ CONVERSADO (não repita a explicação; se ele insistir, responda só o ponto novo em uma frase): ${falou.join(', ')}. ` : ''}${pend.length ? `ESPERANDO O SR. HANGEL: ${pend.join(', ')}; não prometa resultado. ` : ''}Responda só o que ele perguntou, em até 2 frases curtas. Faça no máximo UMA pergunta e só se for necessária. Não invente desconto, data, prazo nem valor: se não souber, diga que vai ver com o Sr. Hangel e marque "chamar_dono": true.`;
 }
 async function chmEntrada(env, from, m) { // texto e botões; o áudio entra já transcrito, em atenderClienteIA
   if (m.type === 'location') { // pino do WhatsApp serve como endereço, só quando eu pedi
-    const c = await chmCv(env, from), l = m.location || {}; if (!c || c.etapa !== 'aceito' || !chmFalta(c).includes('end') || !l.latitude || await env.HR_KV.get('humano:' + from)) return false;
+    const c = await chmCv(env, from), l = m.location || {}; if (!c || c.etapa !== 'aceito' || (c.dados && c.dados.end) || !l.latitude || await env.HR_KV.get('humano:' + from)) return false;
     c.dados = { ...(c.dados || {}), end: `https://maps.google.com/?q=${l.latitude},${l.longitude}` }; const f = chmFalta(c), t = f.length ? `Localização recebida, ${chmNome(c.x.nome)}. Falta só o seu nome completo.` : `Localização recebida, ${chmNome(c.x.nome)}. Assim que o Sr. Hangel confirmar, eu te aviso por aqui.`;
     c.perg = ''; c.ult = t; await chmCvGravar(env, c); await chmDizer(env, from, c, '[localização]', t); await notificarDono(env, Date.now(), `*${c.x.nome}* mandou a localização do serviço: ${c.dados.end}\nwa.me/${normalizarBR(from)}`).catch(() => {}); return true; }
   if (m.type === 'text') return chmResposta(env, from, m.text && m.text.body);

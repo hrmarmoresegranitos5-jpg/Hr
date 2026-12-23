@@ -16,11 +16,12 @@ for (const t of ['tá caro','tem desconto?','tem outro dia?','posso parcelar no 
 r=await conv(['faz por 3500?']); ok(!/Qual valor/.test(r[0].c),'valor já dito'); r=await conv(['só em fevereiro']); ok(!/Qual semana/.test(r[0].c),'data já dita'); r=await conv(['quero trocar a pedra por branco itaúnas']); ok(!/\?/.test(r[0].c),'pedra já dita: '+r[0].c);
 r=await conv(['tem desconto?','3500']); ok(/fecha por: "3500"/.test(r[1].d)&&/Anotado/.test(r[1].c),'valor respondido'); r=await conv(['tem outro dia?','depois do dia 20']); ok(/prefere esta data/.test(r[1].d),'data respondida: '+r[1].d);
 r=await conv(['posso parcelar no cartão?','no pix mesmo','sim']); ok(/Posso confirmar/.test(r[1].c)&&FECHA.test(r[2].d),'pix e fecha');
-// 4) pede só o que falta
-r=await conv(['quero fechar'],{temEnd:1}); ok(!/me mande/.test(r[0].c),'nada falta: '+r[0].c); r=await conv(['quero fechar']); ok(/só o endereço/.test(r[0].c)&&!/nome completo/.test(r[0].c),'só endereço'); r=await conv(['quero fechar'],{nome:'Ana'}); ok(/nome completo e o endereço/.test(r[0].c),'os dois'); r=await conv(['quero fechar'],{projeto:'Soleira',dia:undefined,bloco:undefined}); ok(!/me mande/.test(r[0].c),'soleira não pede endereço');
-r=await conv(['quero fechar','Ana Fictícia de Souza','Rua Fictícia 10, Centro','ok'],{nome:'Ana'}); ok(/Falta só o endereço/.test(r[1].c)&&/Assim que o Sr\. Hangel/.test(r[2].c)&&!r[3].c,'um de cada vez: '+JSON.stringify(r.map(y=>y.c)));
-r=await conv(['quero fechar','meu nome é Ana Fictícia de Souza, rua Fictícia 10'],{nome:'Ana'}); ok(/nome: Ana Fictícia de Souza · endereço: rua Fictícia 10/.test(r[1].d),'juntos: '+r[1].d);
-r=await conv(['quero fechar',{loc:{latitude:-10,longitude:-42}}]); ok(/Localização recebida/.test(r[1].c)&&/maps/.test(r[1].d),'localização');
+// 4) nunca pede endereço (ele já foi medir); nome completo só se o orçamento tem só o primeiro nome
+for (const pj of ['Cozinha','Banheiro','Soleira','Túmulo','Outro']) { r=await conv(['quero fechar','sim'],{projeto:pj}); ok(!/endere|me mande|localiza/i.test(r.map(y=>y.c).join(' ')),pj+' pediu dado: '+r[0].c); }
+r=await conv(['quero fechar'],{nome:'Ana'}); ok(/só o seu nome completo/.test(r[0].c)&&!/endere/.test(r[0].c),'só o nome');
+r=await conv(['quero fechar','Ana Fictícia de Souza','ok'],{nome:'Ana'}); ok(/Assim que o Sr\. Hangel/.test(r[1].c)&&/nome: Ana Fictícia/.test(r[1].d)&&!r[2].c,'nome recebido: '+JSON.stringify(r.map(y=>y.c)));
+r=await conv(['quero fechar','Rua Fictícia 10, Centro']); ok(/endereço: Rua Fictícia 10/.test(r[1].d),'se mandar por conta própria, anota');
+r=await conv(['quero fechar',{loc:{latitude:-10,longitude:-42}}]); ok(/Localização recebida/.test(r[1].c)&&/maps/.test(r[1].d),'localização espontânea');
 for (const t of ['me chama amanhã às 10','quanto custa a cuba?','estou no trabalho agora','boa tarde tudo bem']) { r=await conv(['quero fechar',t],{nome:'Ana'}); ok(!/mandou os dados/.test(r[1].d),'pegou à toa: '+t+' '+r[1].d); }
 // 5) "sim" repetido: um cartão só para o dono, e não fica respondendo
 r=await conv(['sim','sim','sim']); ok(r.filter(y=>FECHA.test(y.d)).length===1&&!r[2].c,'sim repetido'); r=await conv(['ok']); ok(/Posso confirmar/.test(r[0].c)&&!FECHA.test(r[0].d),'ok mostra o resumo, não fecha');
@@ -28,7 +29,7 @@ r=await conv(['tem desconto?','quero fechar']); ok(/também tinha pedido mais de
 // 6) se outra pessoa falou depois, "sim" não vale para a pergunta antiga
 novo(); await msg(cli,'quanto tempo demora?'); { const k=JSON.parse(KV.get('ca:'+cli)); k.hist.push({role:'assistant',content:'Quer ver fotos?'}); KV.set('ca:'+cli,JSON.stringify(k)); } await msg(cli,'sim'); ok(!FECHA.test(D()),'sim para outra pergunta');
 // 7) o que a IA recebe
-sys=''; r=await conv(['tem garantia?','a cuba é redonda ou quadrada?']); ok(/CLIENTE COM PROPOSTA ABERTA/.test(sys)&&/NÃO peça CPF, foto/.test(sys)&&/JÁ CONVERSADO[^.]*garantia/.test(sys)&&!/FUNIL DA VISITA, JÁ/.test(sys),'orientação da IA: '+sys.length);
+sys=''; r=await conv(['tem garantia?','a cuba é redonda ou quadrada?']); ok(/CLIENTE COM PROPOSTA ABERTA/.test(sys)&&/NÃO peça endereço, localização, CPF, foto/.test(sys)&&/JÁ CONVERSADO[^.]*garantia/.test(sys)&&!/FUNIL DA VISITA, JÁ/.test(sys),'orientação da IA: '+sys.length);
 // 8) Pix do valor antigo não sai pela conversa
 novo(); KV.set('orcenv:'+cli,JSON.stringify({em:fixo-86400000,nome:'Ana',valor:4200,orcNum:'ORC-1'})); await msg(cli,'pode fechar'); ok(!/4\.200/.test(H()),'valor antigo: '+H());
 if (process.env.SHOTS) { const S=[]; for (const [l,x] of [[['faz por 3500?','ok']],[['tá caro','sim']],[['isso é golpe?','ok']],[['tem desconto?','conseguiu o desconto?']],[['pode reservar','ok'],{temEnd:1}]]) { r=await conv(l,x); l.forEach((t,i)=>S.push([t,r[i].c])); S.push(['---','']); } fs.writeFileSync(process.env.SHOTS,JSON.stringify(S)); }
