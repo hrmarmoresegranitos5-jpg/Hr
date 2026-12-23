@@ -22,7 +22,7 @@ KV.set('ult:5574999000005',String(fixo-3600000));
 KV.set('rt:5574999000006',JSON.stringify({num:'5574999000006',status:'nao',em:fixo-9*86400000}));
 const botao=async id=>msg(dono,'',{type:'interactive',interactive:{type:'button_reply',button_reply:{id,title:'x'}},text:undefined});
 const paraCliente=()=>sent.filter(s=>s.to&&String(s.to).replace(/\D/g,'').slice(-8)!=='91484460');
-for (const f of ['chamar clientes','Chama os clientes dos orçamentos','Helena, chama os clientes com orçamentos parados','pode chamar os clientes dos orçamentos do sistema?','chamar clientes dos últimos 30 dias','chame os clientes que tem orçamento']) { const r=await msg(dono,f); ok(/Clientes para chamar/.test(r),'frase: '+f+' => '+r.slice(0,150)); ok(!paraCliente().length,'nada sai antes do toque'); }
+for (const f of ['chamar clientes','Clamar clientes','Chamar cliente','Chama os clientes dos orçamentos','Helena, chama os clientes com orçamentos parados','pode chamar os clientes dos orçamentos do sistema?','chamar clientes dos últimos 30 dias','chame os clientes que tem orçamento']) { const r=await msg(dono,f); ok(/Clientes para chamar/.test(r),'frase: '+f+' => '+r.slice(0,150)); ok(!paraCliente().length,'nada sai antes do toque'); }
 for (const f of ['chama o Gibson','chamar o cliente Ana','os clientes chamaram?','tirar 2']) { KV.delete('chm:ses:91484460'); const r=await msg(dono,f); ok(!/Clientes para chamar/.test(r),'não devia: '+f); }
 let r=await msg(dono,'chamar clientes'); const shots=[['dono','chamar clientes',sent.map(s=>s.txt)]];
 for (const n of ['Ana Exemplo','Dona Bia','Caio Exemplo','Mara Voltou']) ok(r.includes(n),'falta '+n);

@@ -28873,7 +28873,7 @@ async function chmPrevia(env, from, s, soMsg) {
 }
 const chmNome = n => { const p = String(n || '').trim().split(/\s+/); return /^(dona|seu|sr\.?|sra\.?|dr\.?|dra\.?|pastor|padre)$/i.test(p[0]) && p[1] ? p[0] + ' ' + p[1] : nomeDeTratamento(n); };
 const chmCompleta = (x, s) => `Olá, ${chmNome(x.nome)}! Aqui é da HR Mármores e Granitos. ${chmTexto(x, s)} Pode me responder por aqui mesmo.`;
-const RE_CHM = /^(helena )?(pode |quero |vamos )?(chama|chamar|chame|chamando) (todos )?(os |nos )?(meus )?(clientes?|orcamentos?)( (que )?(dos?|com|de|tem|estao|nao fecharam|parados?|pendentes?|abertos?|os|orcamentos?|no|sistema|app|sem resposta))*( (dos )?(ultimos )?(\d{1,3}) dias)?$/;
+const RE_CHM = /^(helena )?(pode |quero |vamos )?(chama|chamar|chame|chamando|clamar|camar|xamar|chamr|chmar) (todos )?(os |nos )?(meus )?(clientes?|orcamentos?)( (que )?(dos?|com|de|tem|estao|nao fecharam|parados?|pendentes?|abertos?|os|orcamentos?|no|sistema|app|sem resposta))*( (dos )?(ultimos )?(\d{1,3}) dias)?$/;
 async function chmComando(env, from, bruto, msg) {
   const mc = String(bruto || '').match(/^([\s\S]*?)\bcondi[cç][aã]o\s*:\s*([\s\S]{3,160})$/i), cond = mc ? mc[2].replace(/\s+/g, ' ').trim() : '';
   const cab = normaliza(mc ? mc[1] : bruto).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(), m = cab.match(RE_CHM);
