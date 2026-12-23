@@ -51,8 +51,9 @@ r=await botao('chm|s|'+s2.id); ok(!paraCliente().length,'toque em dobro não ree
 r=await msg(dono,'chamar clientes'); ok(!/Ana|Bia/.test(r)&&/Caio/.test(r),'não chama de novo quem já foi');
 ok(/CONDIÇÃO AUTORIZADA.*por R\$ 3\.990.*fim do dia 23\/12/.test(KV.get('ca:5574999000001')||''),'assistente sabe a condição');
 ok(shots.slice(1,3).every(z=>!/patrão|chefe|chefia|Hangel/.test(z[2].join(' '))),'prévia igual ao que o cliente recebe');
+ok([...KV.keys()].some(k=>k.startsWith('chm:dia:2027-01-')),'dia guardado');
 // cliente diz não
-await msg('5574999000001','',{type:'button',button:{text:'Agora não',payload:'Agora não'},text:undefined}); ok([...KV.keys()].some(k=>k.startsWith('chm:dia:2027-01-')),'dia guardado'); ok(KV.get('chm:nao:99000001'),'gravou o não');
+await msg('5574999000001','',{type:'button',button:{text:'Agora não',payload:'Agora não'},text:undefined}); ok(![...KV.keys()].some(k=>k.startsWith('chm:dia:2027-01-')),'disse não: o dia volta a ficar livre'); ok(KV.get('chm:nao:99000001'),'gravou o não');
 // condição acima do máximo avisa
 r=await msg(dono,'chamar clientes condição: 20% no Pix'); ok(/passa do seu desconto máximo/.test(r),'aviso de desconto');
 const s3=JSON.parse(KV.get('chm:ses:91484460')); ok(/Caio/.test(r)&&/Ainda precisa/.test(r)&&!/fechar/.test(r.split('Mensagem para')[1]||''),'tom do túmulo');

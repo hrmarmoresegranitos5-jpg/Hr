@@ -29,3 +29,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t44: "chamar clientes" (lista dos orçamentos aguardando, tirar, condição, envio só com toque, sem dobro, túmulo com outro tom). v636.
 - t45: respostas da Helena depois da proposta (sim, pensar, caro, desconto, data, pagamento, prazo, mudança, PDF, garantia, golpe, não; dia ocupado, fora do prazo, dono confirma). v637.
 - t46: auditoria (não repete fala nem pergunta, "ok/sim/não" só valem para a última pergunta, pede só o que falta, orientação da IA, Pix do valor antigo não sai). v638.
+- t47: áudio, "Agora não" + motivo, "oi" no meio da proposta, mensagens seguidas e Pix da entrada com banco de verdade. v641.
