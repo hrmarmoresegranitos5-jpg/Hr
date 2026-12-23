@@ -3109,6 +3109,7 @@ async function tratarBotao(env, from, id, F) {
   if (id.startsWith('rtpl|')) return paradosBotao(env, from, id); // v96
   if (id.startsWith('chm|')) return chmBotao(env, from, id); // v636
   if (id.startsWith('chc|')) return chmAceiteBotao(env, from, id); // v637
+  if (id.startsWith('chd|')) return chmContraBotao(env, from, id); // v642
   if (id.startsWith('radar|')) return radarBotao(env, from, id); // v97
   if (id.startsWith('lq|')) return quenteBotao(env, from, id); // v98
   if (id.startsWith('menu|')) return menuBotao(env, from, id); // v101
@@ -25931,6 +25932,7 @@ async function tratarMensagemBase(env, m, ctx) {
 
   if (dono) {
     if (/\b(versoes|versao|vozes|testar|teste|ouvir|manda|mande|envia|envie)\b.*\b(helena|voz|vozes|versoes)\b/.test(msg) && /\b(versoes|natural|premium|regional|v3|4|quatro|tres)\b/.test(msg)) { await enviar(env, from, 'Gerando as versões da Helena, já mando.'); const r = await vozVersoesWhatsApp(env, VOZ_MSG_TESTE).catch(e => ({ ok: false, versoes: [{ erro: e.message }] })); if (!r.ok) await enviar(env, from, 'Não consegui gerar: ' + ((r.versoes || [])[0] || {}).erro); return; } // v296: "manda as versões da Helena"
+    if (await chmPlacar(env, from, normaliza(bruto).replace(/[.!]+$/, '').trim()).catch(e => { console.log('[CHM] placar', e.message); return false; })) return; // v642
     if (await chmComando(env, from, bruto, msg).catch(async e => { console.log('[CHM]', e.message); await falhou(env, 'chamar clientes', e).catch(() => {}); return false; })) return; // v636
     if (await qrMandarPraEle(env, from, bruto, msg).catch(e => { console.log('[QR] mandar pra ele:', e.message); return false; })) return; // v115
     if (await pontoRespostaTexto(env, from, msg).catch(e => { console.log('[PONTO] texto:', e.message); return false; })) return; // v123
@@ -28842,7 +28844,7 @@ function chmOferta(x, s) { // só os fatos da proposta: vai na mensagem do clien
   const novo = x.dias <= 30 && x.valor > 0, simples = /soleira|peitoril/.test(normaliza(x.projeto)), brinde = s.brinde && !simples && !chmTumulo(x) ? `, e ainda leva de brinde ${s.brinde}` : '';
   let t;
   if (of.t === '3x') t = novo ? `o preço à vista, R$ ${chmR(x.valor)}, em 3x de R$ ${chmR(Math.ceil(x.valor / 3 * 100) / 100)} no cartão${x.prazo > x.valor + 1 ? `, em vez de R$ ${chmR(x.prazo)} a prazo` : ', sem juros'}` : 'o preço à vista em 3x no cartão, sem juros';
-  else t = `${novo ? `de R$ ${chmR(x.valor)} por R$ ${chmR(Math.floor(x.valor * (1 - of.pct / 100)))} no Pix` : `${chmPct(of.pct)}% de desconto no Pix`}, com metade agora e a outra metade só na entrega`;
+  else t = of.total ? `R$ ${chmR(of.total)} no Pix, com metade agora e a outra metade só na entrega` : `${novo ? `de R$ ${chmR(x.valor)} por R$ ${chmR(Math.floor(x.valor * (1 - of.pct / 100)))} no Pix` : `${chmPct(of.pct)}% de desconto no Pix`}, com metade agora e a outra metade só na entrega`;
   return t + brinde + (s.cond ? '. ' + s.cond.replace(/[.\s]+$/, '').replace(/^./, y => y.toUpperCase()) : '');
 }
 // validade: HOJE por padrão (a data é de quem fecha primeiro); "validade: 30/12" muda. Túmulo não recebe pressa: 7 dias.
@@ -28929,7 +28931,7 @@ async function chmBotao(env, from, id) {
     if (x.dia && !x.manual && oc && x.bloco.some(y => oc.has(y))) { mudou.push(x.nome + ' (o dia foi ocupado)'); continue; }
     try { if (await chmEnviar(env, x, s)) ok.push(x.nome); else falhou2.push(x); } catch (e) { console.log('[CHM]', e.message); falhou2.push(x); }
   }
-  await enviar(env, from, [`*Clientes chamados: ${ok.length}*`, ok.length ? ok.join(', ') : null, mudou.length ? `\nNão chamei, porque algo mudou no orçamento ou na conversa: ${mudou.join(', ')}` : null, ok.length ? (s.itens.some(x => x.dia) ? `\n${s.ate === dataBahia() ? 'A proposta vale só hoje' : 'A proposta vale até ' + dataBR(s.ate).slice(0, 5)}. Quem fechar primeiro fica com a data: marque logo na agenda do app.` : '') + '\nQuando alguém responder, eu continuo a conversa e te aviso.' : null, s.resta ? `Ainda tem ${s.resta} para chamar. Mande *chamar clientes* para ver os próximos.` : null].filter(Boolean).join('\n'));
+  await enviar(env, from, [`*Clientes chamados: ${ok.length}*`, ok.length ? ok.join(', ') : null, mudou.length ? `\nNão chamei, porque algo mudou no orçamento ou na conversa: ${mudou.join(', ')}` : null, ok.length ? (s.itens.some(x => x.dia) ? `\n${s.ate === dataBahia() ? 'A proposta vale só hoje' : 'A proposta vale até ' + dataBR(s.ate).slice(0, 5)}. Quem fechar primeiro fica com a data: marque logo na agenda do app.` : '') + '\nQuando alguém responder, eu continuo a conversa e te aviso. Para acompanhar: *resultado das propostas*.' : null, s.resta ? `Ainda tem ${s.resta} para chamar. Mande *chamar clientes* para ver os próximos.` : null].filter(Boolean).join('\n'));
   if (falhou2.length) await enviar(env, from, 'A Meta não deixou eu escrever primeiro para estes. Toque no link e envie você mesmo:\n\n' + falhou2.map(x => `*${x.nome}*\nhttps://wa.me/${x.num}?text=${encodeURIComponent(chmCompleta(x, s))}`).join('\n\n'));
   return true;
 }
@@ -28960,7 +28962,7 @@ async function chmEnviar(env, x, s) {
 //   "Quero fechar": confere validade e agenda, pede nome e endereço e chama o Sr. Hangel [Confirmar] [Eu falo com ele]. Só depois do Confirmar sai a prévia do Pix da ENTRADA, já com o valor da proposta.
 const chmCv = async (env, num) => { try { const c = JSON.parse((await env.HR_KV.get('chm:cv:' + ultimos8(num))) || 'null'); return c && c.etapa !== 'fim' ? c : null; } catch (_) { return null; } };
 const chmCvGravar = (env, c) => env.HR_KV.put('chm:cv:' + ultimos8(c.x.num), JSON.stringify(c), { expirationTtl: 10 * 86400 });
-function chmValores(c) { const { x, s } = c, ok = s.of && x.dias <= 30 && x.valor > 0; if (!ok) return null; if (s.of.t === '3x') return { t: '3x', total: x.valor, parc: Math.ceil(x.valor / 3 * 100) / 100 }; const total = Math.floor(x.valor * (1 - s.of.pct / 100)), ent = Math.ceil(total / 2 * 100) / 100; return { t: 'pix', total, ent, resto: Math.round((total - ent) * 100) / 100 }; }
+function chmValores(c) { const { x, s } = c, ok = s.of && (s.of.total || x.dias <= 30 && x.valor > 0); if (!ok) return null; if (s.of.t === '3x') return { t: '3x', total: x.valor, parc: Math.ceil(x.valor / 3 * 100) / 100 }; const total = s.of.total || Math.floor(x.valor * (1 - s.of.pct / 100)), ent = Math.ceil(total / 2 * 100) / 100; return { t: 'pix', total, ent, resto: Math.round((total - ent) * 100) / 100 }; }
 const CHM_INT = [ // ordem não importa: se bater mais de um assunto, quem responde é a assistente
   ['nao', /^(nao obrigad[oa]|nao quero( mais)?|agora nao|por enquanto nao|nao tenho (mais )?interesse|nao vou (mais )?(fazer|querer)|desisti|ja (fiz|fechei|comprei|coloquei|mandei fazer)\b.*|nao preciso mais)$/],
   ['pensar', /\b(vou pensar|deixa eu (pensar|ver)|vou (ver|falar|conversar) com (meu|minha|o|a)|preciso (pensar|falar|conversar|ver)|te (falo|aviso|respondo|retorno)|depois eu (vejo|falo)|vou ver (aqui|direitinho)|mais tarde)\b/],
@@ -29033,6 +29035,7 @@ async function chmResposta(env, from, bruto, botao) {
     if (q === 'naoso') { if (perg === 'fechar') q = 'nao'; else if (perg === 'pedra' || perg === 'desconto') return diz(`Certo, ${nome}. Se mudar de ideia, é só me chamar por aqui.`); else return calado(); }
     // resposta à pergunta que eu fiz
     if (!q && fala.length <= 200 && !/\?/.test(fala)) {
+      if (perg === 'desconto' && /\d/.test(fala) && await chmContra(env, c, chmAlvo(fala), fala)) { c.pend = { ...(c.pend || {}), desconto: Date.now() }; return diz(`Anotado, ${nome}. Vou ver com o Sr. Hangel e te respondo por aqui.`); }
       if (perg === 'desconto' && /\d/.test(fala)) return passei(`*${c.x.nome}* fecha por: "${fala}" (${chmPedido(c.x)}). Proposta atual: ${chmOferta(c.x, c.s) || 'nenhuma'}.`, 'desconto');
       if (perg === 'data' && /\d|semana|janeiro|fevereiro|marco|abril|maio|junho|comeco|inicio|meio|fim|final|segunda|terca|quarta|quinta|sexta/.test(nf)) return passei(`*${c.x.nome}* prefere esta data: "${fala}" (${chmPedido(c.x)}).`, 'data');
       if (perg === 'muda') return passei(`*${c.x.nome}* quer mudar para: "${fala}" (${chmPedido(c.x)}). Refaça a conta antes de fechar.`, 'muda');
@@ -29042,6 +29045,7 @@ async function chmResposta(env, from, bruto, botao) {
   if (perg === 'pagar' && /\b(cartao|credito|debito)\b/.test(nf) && fala.length < 40) return passei(`*${c.x.nome}* prefere pagar no cartão (${chmPedido(c.x)}${c.x.prazo ? ', a prazo R$ ' + chmR(c.x.prazo) : ''}): "${fala}"`, 'pagar');
   if (!q) { await chmCvGravar(env, c); return false; }
   c.ja = c.ja || {};
+  if (q === 'desconto' && c.ja.desconto && chmAlvo(fala) && await chmContra(env, c, chmAlvo(fala), fala)) { c.pend = { ...(c.pend || {}), desconto: Date.now() }; return diz(`Certo, ${nome}. Vou ver esse valor com o Sr. Hangel e te respondo.`); } // novo valor na mesa
   if (c.ja[q] && !['fechar', 'nao', 'interesse'].includes(q)) { // assunto repetido: nunca a mesma fala
     if (c.pend && c.pend[q] && !c.outro && c.ja[q] < 2) { c.ja[q] = 2; await aviso(`*${c.x.nome}* está esperando a sua resposta (${chmPedido(c.x)}): "${fala.slice(0, 150)}"`); return diz(`Ainda não tenho a resposta do Sr. Hangel, ${nome}. Já lembrei ele e te aviso assim que souber.`); }
     await chmCvGravar(env, c); return false;
@@ -29066,7 +29070,7 @@ async function chmResposta(env, from, bruto, botao) {
   if (q === 'nao') { c.etapa = 'fim'; await env.HR_KV.put('chm:nao:' + ultimos8(from), '1', { expirationTtl: 180 * 86400 }); await chmSoltarDia(env, c); await aviso(`*${c.x.nome}* não quer agora (${chmPedido(c.x)}): "${fala.slice(0, 150)}"`); return diz(`Tudo bem, ${nome}. Obrigada por me responder. Se precisar de mármore ou granito, é só me chamar por aqui.`); }
   if (q === 'pensar') { await aviso(`*${c.x.nome}* vai pensar (${chmPedido(c.x)}): "${fala.slice(0, 150)}"`); return diz(tum ? `Claro, ${nome}, no seu tempo. Quando decidir, é só me chamar por aqui.` : `Claro, ${nome}, pode ver com calma.${vale && !aceitou ? ` Só lembrando que a condição vale ${vale}${dia ? ' e a data vai para quem fechar primeiro' : ''}.` : ''} Se ficar alguma dúvida, me chama por aqui.`); }
   if (q === 'caro') { await aviso(`*${c.x.nome}* achou caro (${chmPedido(c.x)}${c.x.valor ? ', R$ ' + chmR(c.x.valor) : ''}): "${fala.slice(0, 150)}"`); return diz(`Entendo, ${nome}. ${c.x.prazo > 0 && !c.ja.pagar && (!c.s.of || c.s.of.t !== '3x') && c.x.dias <= 30 ? `Se ajudar, também dá para parcelar no cartão, pelo valor a prazo do orçamento, R$ ${chmR(c.x.prazo)}. ` : ''}Outra saída é ver uma pedra mais em conta. Quer que eu peça uma opção ao Sr. Hangel?`, 'pedra'); }
-  if (q === 'desconto') { espera('desconto'); const alvo = fala.match(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{3,6}(?:,\d{2})?)/); await aviso(`*${c.x.nome}* pediu mais desconto (${chmPedido(c.x)}). Proposta atual: ${chmOferta(c.x, c.s) || 'nenhuma'}. Ele disse: "${fala.slice(0, 150)}"`);
+  if (q === 'desconto') { espera('desconto'); const alvo = chmAlvo(fala); if (!(await chmContra(env, c, alvo, fala))) await aviso(`*${c.x.nome}* pediu mais desconto (${chmPedido(c.x)}). Proposta atual: ${chmOferta(c.x, c.s) || 'nenhuma'}. Ele disse: "${fala.slice(0, 150)}"`);
     return diz(alvo || /\d+\s*(%|mil|por cento)/.test(nf) || /\d+\s*%/.test(fala) ? `${nome}, vou levar esse pedido ao Sr. Hangel e te respondo por aqui.` : `${nome}, ${c.s.of ? 'essa já é a melhor condição que eu tenho aqui' : 'eu não consigo dar desconto por conta própria'}, mas posso perguntar ao Sr. Hangel. Qual valor ficaria bom para você fechar?`, alvo ? '' : 'desconto'); }
   if (q === 'data') { espera('data'); await aviso(`*${c.x.nome}* quer outra data (${chmPedido(c.x)}${dia ? ', ofereci ' + dia : ''}): "${fala.slice(0, 150)}"`); return diz(/\b(janeiro|fevereiro|marco|abril|maio|junho|julho|semana que vem|dia \d+|antes)\b/.test(nf) && !/nao/.test(nf) ? `Sem problema, ${nome}. Vou ver com o Sr. Hangel o dia livre mais perto disso e te respondo.` : `Sem problema, ${nome}. Qual semana fica melhor para você?`, /\b(janeiro|fevereiro|marco|abril|maio|junho|julho|semana que vem|dia \d+|antes)\b/.test(nf) && !/nao/.test(nf) ? '' : 'data'); }
   if (q === 'pagar') return v && v.t === 'pix' ? diz(`Nessa condição é no Pix, ${nome}: R$ ${chmR(v.ent)} agora e R$ ${chmR(v.resto)} só na entrega.${c.x.prazo > 0 && !c.ja.caro ? ` No cartão também dá, pelo valor a prazo do orçamento, R$ ${chmR(c.x.prazo)}.` : ' No cartão, vale o valor a prazo.'}${aceitou ? '' : ' Qual fica melhor para você?'}`, aceitou ? '' : 'pagar') : v ? diz(`Nessa condição é no cartão, ${nome}, em 3x de R$ ${chmR(v.parc)}.${aceitou ? '' : ' Posso confirmar?'}`, aceitou ? '' : 'fechar') : diz(`${nome}, trabalhamos com Pix e cartão. Qual você prefere?`, 'pagar');
@@ -29078,6 +29082,40 @@ async function chmResposta(env, from, bruto, botao) {
   if (q === 'garantia') return diz(chmSimples(c.x) ? `Tem, sim, ${nome}. São 12 meses contra defeito de fabricação da peça.` : `Tem, sim, ${nome}. São 12 meses, cobrindo erro de fabricação e a instalação feita pela nossa equipe.`);
   if (q === 'golpe') return diz(`Faz bem em conferir, ${nome}. Aqui é da HR Mármores, de Pilão Arcado.\n\nÉ sobre o seu orçamento de ${chmPedido(c.x)}, de ${dataBR(c.x.data).slice(0, 5)}. Nosso site é hrmarmoresegranitos.com.br.\n\nSe preferir, passe na loja ou fale com o Sr. Hangel antes de pagar.`);
   return false;
+}
+// v642: CONTRAPROPOSTA — o cliente disse um valor ("faz por 3500?"): o Sr. Hangel decide num toque [Aceitar] [Manter] [Eu falo com ele] e a Helena responde na hora
+function chmAlvo(t) { const k = normaliza(t).match(/\b(\d{1,2})(?:,(\d))? ?mil\b(?: e (\d{3}))?/); if (k) return +k[1] * 1000 + (k[2] ? +k[2] * 100 : 0) + (k[3] ? +k[3] : 0); const m = String(t || '').match(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})+|\d{3,6})(?:,\d{2})?(?!\s*(?:%|x\b|cm|mm|m\b))/i); return m ? +m[1].replace(/\./g, '') : 0; }
+async function chmContra(env, c, alvo, fala) { // true = mandou os botões; valor sem sentido (acima do atual ou abaixo de 40%) segue como aviso comum
+  const v = chmValores(c), atual = v ? v.total : c.x.valor; if (!alvo || !atual || c.x.valor <= 0 || alvo >= atual || alvo < c.x.valor * 0.4) return false;
+  c.contra = { valor: alvo, id: chmId(), em: Date.now() }; const pct = Math.round((1 - alvo / c.x.valor) * 100), mx = (await promoCfg(env)).descontoMax;
+  await enviarComBotoes(env, numeroDono(env), [`*${c.x.nome} fecha por R$ ${chmR(alvo)}?*`, chmPedido(c.x), `Orçamento: R$ ${chmR(c.x.valor)} · Proposta: R$ ${chmR(atual)}`, `São ${pct}% abaixo do orçamento${pct > mx ? ` (seu máximo é ${mx}%)` : ''}.`, `Ele disse: "${String(fala).slice(0, 120)}"`, 'wa.me/' + c.x.num].join('\n'), [{ id: `chd|ok|${ultimos8(c.x.num)}|${c.contra.id}`, titulo: ('Aceitar R$ ' + chmR(alvo)).slice(0, 20) }, { id: `chd|no|${ultimos8(c.x.num)}|${c.contra.id}`, titulo: 'Manter o preço' }, { id: `chd|eu|${ultimos8(c.x.num)}|${c.contra.id}`, titulo: 'Eu falo com ele' }]);
+  return true;
+}
+async function chmContraBotao(env, from, id) {
+  if (!ehDono(env, from)) return true;
+  const [, ac, u, k] = id.split('|'), c = await chmCv(env, u); if (!c || !c.contra || c.contra.id !== k) { await enviar(env, from, 'Esse pedido de desconto já foi resolvido ou expirou.'); return true; }
+  if (!(await travaEnvio(env, 'chd:' + k))) return true;
+  const nome = chmNome(c.x.nome), num = c.x.num, alvo = c.contra.valor; delete c.contra;
+  if (ac === 'eu') { c.etapa = 'fim'; await chmCvGravar(env, c); for (const n of variantesNumero(num)) await env.HR_KV.put('humano:' + n, JSON.stringify({ nome: c.x.nome, desde: Date.now(), origem: 'dono' }), { expirationTtl: HUMANO_TTL }); await enviar(env, from, `Certo, parei de responder a ${c.x.nome}. Fale com ele aqui: wa.me/${num}\nPara eu voltar a atender, escreva *devolver*.`); return true; }
+  if (!(await janela24h(env, num).catch(() => false))) { await chmCvGravar(env, c); await enviar(env, from, `Já passou de 24 h da última mensagem de ${c.x.nome}, e o WhatsApp não deixa eu responder. Fale com ele aqui: wa.me/${num}`); return true; }
+  if (c.pend) delete c.pend.desconto; const hoje = dataBahia(); if (chmAte(c.x, c.s) < hoje) { c.s.ate = hoje; c.s.ate7 = hoje; }
+  const aceito = c.etapa === 'aceito'; let t;
+  if (ac === 'ok') { c.s.of = { t: 'pix', pct: Math.round((1 - alvo / c.x.valor) * 1000) / 10, total: alvo }; const v = chmValores(c); t = `Consegui, ${nome}! O Sr. Hangel liberou por R$ ${chmR(alvo)} no Pix.\n\nFica R$ ${chmR(v.ent)} agora e R$ ${chmR(v.resto)} só na entrega.${aceito ? '' : ' Posso confirmar?'}`; }
+  else { const v = chmValores(c); t = `${nome}, falei com o Sr. Hangel e o melhor que ele consegue é ${v && v.t === '3x' ? `R$ ${chmR(v.total)} em 3x no cartão` : v ? `R$ ${chmR(v.total)} no Pix` : 'o valor do orçamento'}.${v && v.t === 'pix' ? `\n\nSão R$ ${chmR(v.ent)} agora e R$ ${chmR(v.resto)} só na entrega.` : ''}${aceito ? '' : ' Posso confirmar?'}`; }
+  c.perg = aceito ? '' : 'fechar'; c.ult = t; c.em = Date.now(); await chmCvGravar(env, c);
+  await chmDizer(env, num, c, '[o Sr. Hangel respondeu ao pedido de desconto]', t, aceito ? null : [{ id: 'chcl|sim', titulo: 'Pode confirmar' }, { id: 'chcl|duv', titulo: 'Tenho uma dúvida' }]);
+  await enviar(env, from, ac === 'ok' ? `Avisei ${c.x.nome}: R$ ${chmR(alvo)}. Quando ele confirmar, eu te chamo.` : `Avisei ${c.x.nome} que o preço continua o mesmo.`);
+  if (aceito) await chmAceite(env, num, c, 'Valor atualizado depois do pedido de desconto.');
+  return true;
+}
+// "resultado das propostas": quem fechou, quem espera você, quem respondeu e quem ainda não respondeu
+async function chmPlacar(env, from, msg) {
+  if (!/^(helena )?((resultado|placar|resumo|andamento|situacao) (d[aeo]s? )?(propostas?|chamados?|clientes chamados|chamar clientes)|como (estao|esta|tao|ta|foi|foram) (as propostas?|os (clientes )?chamados)|quem respondeu( (a proposta|as propostas))?)\??$/.test(msg)) return false;
+  const l = await listarTodas(env, 'chm:cv:').catch(() => ({ keys: [] })), g = { fechou: [], espera: [], resp: [], nada: [], nao: [] };
+  for (const k of l.keys.slice(0, 200)) { let c = null; try { c = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {} if (!c || !c.x) continue; const v = chmValores(c), li = `${c.x.nome}${v ? ' · R$ ' + chmR(v.total) : c.x.valor ? ' · R$ ' + chmR(c.x.valor) : ''}`, p = Object.keys(c.pend || {});
+    if (c.fechou) g.fechou.push(li); else if (c.etapa === 'aceito') g.espera.push(li + ' (quer fechar)'); else if (await env.HR_KV.get('chm:nao:' + ultimos8(c.x.num))) g.nao.push(c.x.nome); else if (c.etapa === 'fim') g.resp.push(li + ' (com você)'); else if (c.contra || p.length) g.espera.push(li + ` (pediu ${p.map(x => ({ data: 'outra data', muda: 'mudança', pedra: 'outra pedra', pagar: 'cartão', pdf: 'o PDF' }[x] || x)).join(', ') || 'desconto'})`); else (c.avisou || c.ja ? g.resp : g.nada).push(li); }
+  const b = (t, a) => a.length ? `*${t}* (${a.length})\n${a.slice(0, 12).map(x => '• ' + x).join('\n')}` : null, tx = [b('Fechados', g.fechou), b('Esperando você', g.espera), b('Conversando', g.resp), b('Ainda não responderam', g.nada), b('Não querem agora', g.nao)].filter(Boolean);
+  await enviar(env, from, tx.length ? tx.join('\n\n') : 'Nenhuma proposta enviada nos últimos 10 dias. Mande *chamar clientes* para começar.'); return true;
 }
 // v638: o que a assistente (IA) precisa saber para não repetir pergunta nem pedir dado à toa enquanto existe proposta aberta ou recém-fechada
 async function chmEstadoIA(env, num) {

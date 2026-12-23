@@ -14,7 +14,7 @@ for (const p1 of ['tá caro','isso é golpe?','tem garantia?','me manda o orçam
 for (const t of ['tá caro','tem desconto?','tem outro dia?','posso parcelar no cartão?','quanto tempo demora?','quero trocar a pedra','me manda o orçamento de novo','tem garantia?','isso é golpe?','vou pensar']) { r=await conv([t,t,t]); const f=r.map(y=>y.c).filter(y=>y&&y!=='[IA]'); ok(new Set(f).size===f.length,'mesma fala: '+t+' '+JSON.stringify(f)); }
 // 3) não pergunta o que o cliente já disse
 r=await conv(['faz por 3500?']); ok(!/Qual valor/.test(r[0].c),'valor já dito'); r=await conv(['só em fevereiro']); ok(!/Qual semana/.test(r[0].c),'data já dita'); r=await conv(['quero trocar a pedra por branco itaúnas']); ok(!/\?/.test(r[0].c),'pedra já dita: '+r[0].c);
-r=await conv(['tem desconto?','3500']); ok(/fecha por: "3500"/.test(r[1].d)&&/Anotado/.test(r[1].c),'valor respondido'); r=await conv(['tem outro dia?','depois do dia 20']); ok(/prefere esta data/.test(r[1].d),'data respondida: '+r[1].d);
+r=await conv(['tem desconto?','3500']); ok(/fecha por R\$ 3\.500\?/.test(r[1].d)&&/Anotado/.test(r[1].c),'valor respondido'); r=await conv(['tem outro dia?','depois do dia 20']); ok(/prefere esta data/.test(r[1].d),'data respondida: '+r[1].d);
 r=await conv(['posso parcelar no cartão?','no pix mesmo','sim']); ok(/Posso confirmar/.test(r[1].c)&&FECHA.test(r[2].d),'pix e fecha');
 // 4) nunca pede endereço (ele já foi medir); nome completo só se o orçamento tem só o primeiro nome
 for (const pj of ['Cozinha','Banheiro','Soleira','Túmulo','Outro']) { r=await conv(['quero fechar','sim'],{projeto:pj}); ok(!/endere|me mande|localiza/i.test(r.map(y=>y.c).join(' ')),pj+' pediu dado: '+r[0].c); }
