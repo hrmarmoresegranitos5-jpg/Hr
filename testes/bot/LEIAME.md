@@ -27,3 +27,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t20: álbum sem ação dupla, 'finalizado' sem cliente vai para o serviço começado, acabador 'finalizado', 'polido', 'saindo pra entrega', 'terminei' com uma tarefa, sem serviço → pergunta. v336.
 - t21: tela Fotos da equipe (decisão gravada, dono corrige/desfaz, IA aprende) com D1 de verdade (d1sqlite.mjs, SQLite do Node). v337.
 - t44: "chamar clientes" (lista dos orçamentos aguardando, tirar, condição, envio só com toque, sem dobro, túmulo com outro tom). v636.
+- t45: respostas da Helena depois da proposta (sim, pensar, caro, desconto, data, pagamento, prazo, mudança, PDF, garantia, golpe, não; dia ocupado, fora do prazo, dono confirma). v637.

@@ -3108,6 +3108,7 @@ async function tratarBotao(env, from, id, F) {
   if (id.startsWith('cub|')) return cubaBotao(env, from, id); // v111
   if (id.startsWith('rtpl|')) return paradosBotao(env, from, id); // v96
   if (id.startsWith('chm|')) return chmBotao(env, from, id); // v636
+  if (id.startsWith('chc|')) return chmAceiteBotao(env, from, id); // v637
   if (id.startsWith('radar|')) return radarBotao(env, from, id); // v97
   if (id.startsWith('lq|')) return quenteBotao(env, from, id); // v98
   if (id.startsWith('menu|')) return menuBotao(env, from, id); // v101
@@ -6362,7 +6363,9 @@ async function atenderClienteIA(env, from, bruto, perfil) {
   try {
     if (!(await limiteCliente(env, from))) return true; // passou do limite diário: fica em silêncio
     if (await pdfImgPedido(env, from, bruto).catch(e => { console.log('[PDFIMG]', e.message); return false; })) return true; // v76
-    if (await orcEnvFechamento(env, from, bruto).catch(e => { console.log('[ORCENV]', e.message); return false; })) return true; // v78
+    const emProposta = await chmCv(env, from).catch(() => null); // v637: com proposta aberta, o Pix do valor antigo não sai
+    if (emProposta && await chmResposta(env, from, bruto).catch(e => { console.log('[CHM] resposta:', e.message); return false; })) return true;
+    if (!emProposta && await orcEnvFechamento(env, from, bruto).catch(e => { console.log('[ORCENV]', e.message); return false; })) return true; // v78
     if (await orcOutroCliente(env, from, bruto).catch(e => { console.log('[ORC] outro:', e.message); return false; })) return true; // v118
     const brutoL = limparMensagemCliente(bruto); // leitura corrigida (abreviações, erros de digitação) para os leitores de código
 
@@ -6475,7 +6478,7 @@ async function atenderClienteIA(env, from, bruto, perfil) {
     // v115: a IA entendeu que o cliente aprovou o orçamento enviado (em qualquer palavra ou áudio): o sistema assume o fechamento
     if (c._extra.orcEnv && saida && saida.aprovou_orcamento === true) {
       const fp = ['pix', 'entrega'].includes(saida.forma_pagamento) ? saida.forma_pagamento : '';
-      if (await orcEnvFechamento(env, from, bruto, { forma: fp }).catch(e => { console.log('[ORCENV] IA:', e.message); return false; })) return true;
+      if (!(await chmCv(env, from).catch(() => null)) && await orcEnvFechamento(env, from, bruto, { forma: fp }).catch(e => { console.log('[ORCENV] IA:', e.message); return false; })) return true;
     }
     // junta o que a IA coletou
     const novo = (saida.dados && typeof saida.dados === 'object') ? saida.dados : {};
@@ -25829,6 +25832,7 @@ async function tratarMensagemBase(env, m, ctx) {
   if (!dono && await grvResposta(env, from, m).catch(e => { console.log('[GRV]', e.message); return false; })) return; // v146
   if (!dono && await pv1Resposta(env, from, m).catch(e => { console.log('[PV1] resposta:', e.message); return false; })) return; // v142
   if (!dono && await pvRespostaCliente(env, from, m).catch(e => { console.log('[BOT] pós-venda:', e.message); return false; })) return; // v46
+  if (!dono && ['text', 'button', 'interactive'].includes(m.type) && await chmEntrada(env, from, m).catch(e => { console.log('[CHM] resposta:', e.message); return false; })) return; // v637
   if (!dono && await tratarRetomadaCliente(env, from, m).catch(e => { console.log('[BOT] retomada cliente:', e.message); return false; })) return; // v43
   if (!dono && await tratarCobrancaCliente(env, from, m).catch(e => { console.log('[BOT] cobrança do cliente:', e.message); return false; })) return; // botões do cartão de cobrança e data de prazo
   if (!dono && await env.HR_KV.get('humano:' + from)) { await repassarAoDono(env, from, m); return; } // dono assumiu: o bot fica quieto
@@ -28800,13 +28804,13 @@ function chmPedido(x) { const p = x.projeto && !/^(outro|outros|ambiente|servico
 //   Sem a agenda atualizada do app (48 h) não inventa dia: o dono manda "dias: 5/1, 7/1". "sem dia" tira.
 const chmSimples = x => /soleira|peitoril/.test(normaliza(x.projeto)), DIAS_CHM = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const chmDiaTxt = iso => `${DIAS_CHM[diaSemanaISO(iso)]}, ${dataBR(iso).slice(0, 5)}`;
-async function chmOcupados(env, ini) { // Set de dias ocupados, ou null se a agenda do app não está atualizada
+async function chmOcupados(env, ini, meu) { // Set de dias ocupados, ou null se a agenda do app não está atualizada
   const snap = await lerSnapshotCompleto(env).catch(() => null), d = snap && snap.dados; if (!d || !Array.isArray(d.agenda)) return null;
   const em = Date.parse(d.geradoEm || '') || +snap.em || 0; if (!em || Date.now() - em > 48 * 3600000) return null;
   const oc = new Set(), dia = v => /^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : '';
   for (const a of d.agenda.filter(a => a && ehAberto(a))) { const f = dia(a.entrega) || dia(a.inicio), i = dia(a.inicio) || f; if (!f || f < ini) continue; for (let x = i < ini ? ini : i, n = 0; x <= f && n < 120; x = isoSomaDias(x, 1), n++) oc.add(x); }
   for (const v of (d.visitasOcupadas || [])) { const x = dia(v && v.data); if (x) oc.add(x); }
-  for (const k of (await listarTodas(env, 'chm:dia:').catch(() => ({ keys: [] }))).keys) oc.add(k.name.slice(8, 18));
+  for (const k of (await listarTodas(env, 'chm:dia:').catch(() => ({ keys: [] }))).keys) if (!meu || (await env.HR_KV.get(k.name)) !== meu) oc.add(k.name.slice(8, 18));
   return oc;
 }
 async function chmMarcarDias(env, itens) {
@@ -28929,6 +28933,7 @@ async function chmEnviar(env, x, s) {
   if (!enviado) return false;
   for (const y of (x.dia ? x.bloco : [])) await env.HR_KV.put('chm:dia:' + y, ultimos8(x.num), { expirationTtl: Math.max(3600, Math.round((Date.parse(chmAte(x, s) + 'T23:59:00-03:00') - Date.now()) / 1000)) });
   await env.HR_KV.put('chm:ja:' + ultimos8(x.num), String(Date.now()), { expirationTtl: 30 * 86400 }); // não chama de novo por 30 dias
+  await chmCvGravar(env, { x, s: { of: s.of, brinde: s.brinde, cond: s.cond, ate: s.ate, ate7: s.ate7 }, etapa: 'oferta', em: Date.now() }); // v637
   const nota = `[A HR chamou este cliente sobre o orçamento ${x.orcNum || ''} de ${dataBR(x.data)}: ${pedido}${x.valor ? ', à vista R$ ' + reais(x.valor) : ''}${x.prazo ? ', a prazo R$ ' + reais(x.prazo) : ''}. ${of ? 'CONDIÇÃO AUTORIZADA pelo Sr. Hangel (só esta): ' + of + (s.of || x.dia ? ', válida até o fim do dia ' + dataBR(chmAte(x, s)) + (x.dia ? '. A data é de quem fechar primeiro' : '') : '') + '. Se ele aceitar, confirme e diga que já vai preparar; NÃO mande Pix, link nem contrato com o valor antigo: o Sr. Hangel ajusta o valor primeiro. Depois da validade, nem a data nem a condição estão garantidas: diga com gentileza que vai ver com o Sr. Hangel o próximo dia livre e a condição. ' : 'Nenhum desconto foi autorizado neste contato. '}Não ofereça outro desconto nem outro dia: se ele pedir, diga que vai consultar o Sr. Hangel. ${x.dias > 30 ? 'O orçamento tem mais de 30 dias: confirme o valor com o Sr. Hangel antes de fechar. ' : ''}Se ele quiser fechar, siga com este orçamento, sem pedir de novo as medidas. Se não quiser, agradeça e não insista.]`;
   for (const v of variantesNumero(x.num)) {
     let c = null; try { c = JSON.parse((await env.HR_KV.get('ca:' + v)) || 'null'); } catch (_) {}
@@ -28940,6 +28945,107 @@ async function chmEnviar(env, x, s) {
     await env.HR_KV.put('rt:' + v, JSON.stringify({ id: Date.now(), num: x.num, nome, pedido, em: Date.now(), status: 'enviado', tipo: 'rtp', oferta: of, msg: enviado.slice(0, 400) }), { expirationTtl: 14 * 86400 });
   }
   await rtpHistAdd(env, { num: x.num, objecao: 'sumiu', mensagem: enviado }, enviado).catch(() => {});
+  return true;
+}
+
+// ── v637: RESPOSTAS DEPOIS DA PROPOSTA — o que a Helena diz quando o cliente chamado responde (sem IA, para não inventar valor, dia nem desconto)
+//   Guarda a proposta em chm:cv:<8 dígitos>. Frase clara → resposta pronta daqui. Frase longa, dois assuntos juntos ou repetida → a assistente (IA) segue com a orientação.
+//   "Quero fechar": confere validade e agenda, pede nome e endereço e chama o Sr. Hangel [Confirmar] [Eu falo com ele]. Só depois do Confirmar sai a prévia do Pix da ENTRADA, já com o valor da proposta.
+const chmCv = async (env, num) => { try { const c = JSON.parse((await env.HR_KV.get('chm:cv:' + ultimos8(num))) || 'null'); return c && c.etapa !== 'fim' ? c : null; } catch (_) { return null; } };
+const chmCvGravar = (env, c) => env.HR_KV.put('chm:cv:' + ultimos8(c.x.num), JSON.stringify(c), { expirationTtl: 10 * 86400 });
+function chmValores(c) { const { x, s } = c, ok = s.of && x.dias <= 30 && x.valor > 0; if (!ok) return null; if (s.of.t === '3x') return { t: '3x', total: x.valor, parc: Math.ceil(x.valor / 3 * 100) / 100 }; const total = Math.floor(x.valor * (1 - s.of.pct / 100)), ent = Math.ceil(total / 2 * 100) / 100; return { t: 'pix', total, ent, resto: Math.round((total - ent) * 100) / 100 }; }
+const CHM_INT = [ // ordem não importa: se bater mais de um assunto, quem responde é a assistente
+  ['nao', /^(nao|nao obrigad[oa]|nao quero( mais)?|agora nao|por enquanto nao|nao tenho (mais )?interesse|nao vou (mais )?(fazer|querer)|desisti|ja (fiz|fechei|comprei|coloquei|mandei fazer)\b.*|nao preciso mais)$/],
+  ['pensar', /\b(vou pensar|deixa eu (pensar|ver)|vou (ver|falar|conversar) com (meu|minha|o|a)|preciso (pensar|falar|conversar|ver)|te (falo|aviso|respondo|retorno)|depois eu (vejo|falo)|vou ver (aqui|direitinho)|mais tarde)\b/],
+  ['caro', /\b(caro|cara|carissimo|puxado|salgado|pesado pra mim|acima do (meu )?orcamento|fora do (meu )?orcamento|achei mais barato|mais barato|nao tenho (esse|o) (valor|dinheiro)|sem dinheiro)\b/],
+  ['desconto', /\b(desconto|melhora (o|esse|um pouco)|menor (preco|valor)|faz por|fecha por|deixa por|abaixa|baixa (o|um|mais)|ultimo preco|melhor preco|consegue menos)\b/],
+  ['data', /\b(outra data|outro dia|outra semana|mudar (a data|o dia)|esse dia (nao|eu nao)|nessa data (nao|eu nao)|pode ser (em|no mes|depois|antes)|mais pra frente|so (em )?(fevereiro|marco|abril|maio)|antes disso|(tem|consegue) (como )?(ser )?antes)\b/],
+  ['pagar', /\b(cartao|parcela\w*|parcelad[oa]|quantas vezes|dinheiro na entrega|forma(s)? de pagamento|como (eu )?(pago|e o pagamento|fica o pagamento)|boleto|carne)\b/],
+  ['prazo', /\b(quanto tempo|quantos dias|demora|quando (fica pronto|entrega|termina|voces? entrega\w*)|prazo)\b/],
+  ['muda', /\b(mudar? (a pedra|a cor|a medida|as medidas|o tamanho)|outra (pedra|cor)|trocar (a|de) (pedra|cor)|mudou a medida|(medida|tamanho) (mudou|diferente)|acrescentar|aumentar|diminuir|tirar uma peca)\b/],
+  ['pdf', /\b(pdf|manda(r)? (o|esse|de novo o) orcamento|ver o orcamento|orcamento de novo|nao (acho|achei|lembro) (d?o )?orcamento|qual orcamento|que orcamento)\b/],
+  ['garantia', /\b(garantia)\b/],
+  ['golpe', /\b(golpe|quem (e|esta falando|fala)|e voce mesmo|numero (e )?(novo|da loja|oficial)|e da hr mesmo|como (vou |eu )?sei)\b/],
+  ['sim', /^((sim|ok|opa|oi|ola|bom dia|boa tarde|boa noite|entao|por favor|pode|quero|claro|com certeza|vamos|bora|isso|certo|fechado|fechou|beleza|combinado|aceito|perfeito|otimo|show|ta bom|sim quero|pode sim|quero sim|pode ser|eu quero|vou querer|ainda quero|pode (reservar|fechar|confirmar|marcar|separar)|quero (reservar|fechar|esse dia|essa data)|vamos fechar|pode mandar( o pix)?|manda( o)? pix|me manda( o)? pix|sim por favor)( |$))+$/],
+];
+function chmIntencao(bruto) {
+  const t = normaliza(String(bruto || '')).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!t || t.length > 140) return '';
+  if (/^((oi|ola|bom dia|boa tarde|boa noite|opa)( |$))+$/.test(t)) return ''; // só cumprimentou: a assistente responde
+  const l = CHM_INT.filter(([, re]) => re.test(t)).map(x => x[0]); return l.length === 1 ? l[0] : l.length === 2 && l.includes('caro') && l.includes('desconto') ? 'desconto' : '';
+}
+const chmDiaL = iso => `dia ${dataBR(iso).slice(0, 5)} (${DIAS_CHM[diaSemanaISO(iso)]})`;
+const chmQuando = c => c.x.dia ? chmDiaL(c.x.dia) : ''; // "dia 11/01 (segunda)"
+async function chmResumo(c) { const v = chmValores(c), d = chmQuando(c); return [chmPedido(c.x), d ? 'começo: ' + d : '', v && v.t === 'pix' ? `R$ ${reais(v.total)} no Pix: R$ ${reais(v.ent)} agora e R$ ${reais(v.resto)} na entrega` : v ? `R$ ${reais(v.total)} em 3x de R$ ${reais(v.parc)} no cartão` : chmOferta(c.x, c.s)].filter(Boolean).join('\n'); }
+async function chmDizer(env, from, c, cli, txt, bts) { // responde e deixa a fala na conversa, para a assistente continuar sabendo
+  if (bts) await enviarComBotoes(env, from, txt, bts); else await enviar(env, from, txt);
+  for (const v of variantesNumero(c.x.num)) { let k = null; try { k = JSON.parse((await env.HR_KV.get('ca:' + v)) || 'null'); } catch (_) {} if (!k) continue; k.hist = [...(k.hist || []), { role: 'user', content: String(cli).slice(0, 400) }, { role: 'assistant', content: txt }].slice(-16); k.ultimaEm = Date.now(); await env.HR_KV.put('ca:' + v, JSON.stringify(k), { expirationTtl: 14 * 86400 }); }
+}
+async function chmDiaTomado(env, c) { // outro serviço entrou na agenda (ou foi guardado para outro cliente) nesse dia?
+  if (!c.x.dia) return false; const oc = await chmOcupados(env, dataBahia(), ultimos8(c.x.num)).catch(() => null); return !!(oc && !c.x.manual && (c.x.bloco || [c.x.dia]).some(y => oc.has(y)));
+}
+async function chmResposta(env, from, bruto, botao) {
+  const c = await chmCv(env, from); if (!c || await env.HR_KV.get('humano:' + from)) return false;
+  if (!botao && pedeAtendimentoHumano(bruto)) return false; // o fluxo de atendente já cuida
+  const nome = chmNome(c.x.nome), hoje = dataBahia(), fim = chmAte(c.x, c.s), venceu = hoje > fim, v = chmValores(c), tum = chmTumulo(c.x), dia = chmQuando(c), link = `\nwa.me/${normalizarBR(from)}`;
+  let q = botao || chmIntencao(bruto); const aviso = t => notificarDono(env, Date.now(), t + link).catch(() => {});
+  if (c.etapa === 'aceito') { // já disse sim: falta nome e endereço
+    const t = String(bruto || '').trim(), falouDados = !c.dados && !q && !/\?/.test(t) && t.split(/\s+/).length >= 3 && t.length <= 300 && /\b(rua|av|avenida|travessa|povoado|fazenda|sitio|bairro|centro|n|numero|casa|proximo|perto|quadra|lote|br|loteamento)\b|\d/.test(normaliza(t));
+    if (falouDados) { c.dados = t.slice(0, 300); await chmCvGravar(env, c); await chmDizer(env, from, c, bruto, `Anotado, ${nome}. Assim que o Sr. Hangel confirmar, eu te aviso por aqui.`); await aviso(`*${c.x.nome}* mandou os dados para fechar: "${c.dados}"`); return true; }
+    if (q === 'sim') { if (c.ja && c.ja.sim2) return true; c.ja = { ...(c.ja || {}), sim2: 1 }; await chmCvGravar(env, c); await chmDizer(env, from, c, bruto, c.dados ? `Certo, ${nome}. Estou só esperando a confirmação do Sr. Hangel e já te aviso.` : `Certo, ${nome}. Só falta me mandar o seu nome completo e o endereço do serviço.`); return true; }
+  }
+  if (!q || (c.ja && c.ja[q] && q !== 'sim')) return false; // não entendi ou já respondi isso: a assistente continua
+  if (!c.avisou) { c.avisou = 1; for (const k of variantesNumero(c.x.num)) { try { const r = JSON.parse((await env.HR_KV.get('rt:' + k)) || 'null'); if (r && r.status === 'enviado') { r.status = 'respondeu'; await env.HR_KV.put('rt:' + k, JSON.stringify(r), { expirationTtl: 14 * 86400 }); } } catch (_) {} } }
+  c.ja = { ...(c.ja || {}), [q]: 1 }; const diz = async (t, b) => { await chmCvGravar(env, c); await chmDizer(env, from, c, bruto || 'Quero continuar', t, b); return true; };
+  const vale = venceu ? '' : fim === hoje ? 'até o fim do dia de hoje' : 'até ' + dataBR(fim).slice(0, 5);
+  if (q === 'interesse') return diz(`Que bom, ${nome}! Fica assim:\n\n${(await chmResumo(c)).replace(/^./, y => y.toUpperCase())}\n\nPosso confirmar?`, [{ id: 'chcl|sim', titulo: 'Pode confirmar' }, { id: 'chcl|duv', titulo: 'Tenho uma dúvida' }]);
+  if (q === 'duvida') return diz(`Claro, ${nome}. Pode perguntar que eu te respondo por aqui.`);
+  if (q === 'sim') {
+    if (venceu) { c.etapa = 'aceito'; await diz(`Que bom, ${nome}! A proposta era até ${dataBR(fim).slice(0, 5)}, então vou ver com o Sr. Hangel se consigo manter o valor${dia ? ' e a data' : ''} para você. Enquanto isso, me mande o seu nome completo e o endereço do serviço.`); await chmAceite(env, from, c, 'Respondeu depois da validade. Confirmar mantém a mesma condição.'); return true; }
+    if (await chmDiaTomado(env, c)) { const y = { ...c.x }; delete y.dia; delete y.bloco; await chmMarcarDias(env, [y]).catch(() => {}); const era = dia; c.ja.sim = 0; if (y.dia) { c.x = y; await chmGuardarDia(env, y, isoSomaDias(hoje, 2)); return diz(`${nome}, outro cliente fechou antes e o ${era} foi ocupado. O próximo livre é o ${chmDiaL(y.dia)}, com a mesma condição. Posso confirmar esse?`, [{ id: 'chcl|sim', titulo: 'Pode confirmar' }, { id: 'chcl|dat', titulo: 'Prefiro outro dia' }]); } c.x = y; }
+    c.etapa = 'aceito'; await chmGuardarDia(env, c.x, isoSomaDias(hoje, 3));
+    const pg = v && v.t === 'pix' ? `e já te mando o Pix da entrada, de R$ ${reais(v.ent)}` : v ? `e já te mando o link do cartão, em 3x de R$ ${reais(v.parc)}` : 'e te passo certinho como fica o pagamento';
+    await diz(`${tum ? 'Certo' : 'Combinado'}, ${nome}! Vou confirmar ${c.x.dia ? 'o ' + chmQuando(c) : 'tudo'} com o Sr. Hangel ${pg}. Enquanto isso, me mande o seu nome completo e o endereço do serviço.`); await chmAceite(env, from, c, ''); return true;
+  }
+  if (q === 'nao') { c.etapa = 'fim'; await env.HR_KV.put('chm:nao:' + ultimos8(from), '1', { expirationTtl: 180 * 86400 }); await chmSoltarDia(env, c); await diz(`Tudo bem, ${nome}. Obrigada por me responder. Se precisar de mármore ou granito, é só me chamar por aqui.`); await aviso(`*${c.x.nome}* não quer agora (${chmPedido(c.x)}): "${String(bruto).slice(0, 150)}"`); return true; }
+  if (q === 'pensar') { await diz(tum ? `Claro, ${nome}, no seu tempo. Quando decidir, é só me chamar por aqui.` : `Claro, ${nome}, pode ver com calma.${vale ? ` Só lembrando que a condição vale ${vale}${dia ? ' e a data vai para quem fechar primeiro' : ''}.` : ''} Se ficar alguma dúvida, me chama por aqui.`); await aviso(`*${c.x.nome}* vai pensar (${chmPedido(c.x)}): "${String(bruto).slice(0, 150)}"`); return true; }
+  if (q === 'caro') { await diz(`Entendo, ${nome}. ${c.x.prazo > 0 && (!c.s.of || c.s.of.t !== '3x') && c.x.dias <= 30 ? `Se ajudar, também dá para parcelar no cartão, pelo valor a prazo do orçamento, R$ ${reais(c.x.prazo)}. ` : ''}Outra saída é ver uma pedra mais em conta. Quer que eu peça uma opção ao Sr. Hangel?`); await aviso(`*${c.x.nome}* achou caro (${chmPedido(c.x)}${c.x.valor ? ', R$ ' + reais(c.x.valor) : ''}): "${String(bruto).slice(0, 150)}"`); return true; }
+  if (q === 'desconto') { await diz(`${nome}, ${c.s.of ? 'essa já é a melhor condição que eu tenho aqui' : 'eu não consigo dar desconto por conta própria'}. Vou perguntar ao Sr. Hangel se dá para fazer algo mais e te respondo. Qual valor ficaria bom para você fechar?`); await aviso(`*${c.x.nome}* pediu mais desconto (${chmPedido(c.x)}). Proposta atual: ${chmOferta(c.x, c.s) || 'nenhuma'}. Ele disse: "${String(bruto).slice(0, 150)}"`); return true; }
+  if (q === 'data') { await diz(`Sem problema, ${nome}. Qual semana fica melhor para você? Vou ver com o Sr. Hangel o dia livre mais perto.`); await aviso(`*${c.x.nome}* quer outra data (${chmPedido(c.x)}${dia ? ', ofereci ' + dia : ''}): "${String(bruto).slice(0, 150)}"`); return true; }
+  if (q === 'pagar') return diz(v && v.t === 'pix' ? `Nessa condição é no Pix, ${nome}: R$ ${reais(v.ent)} agora e R$ ${reais(v.resto)} só na entrega.${c.x.prazo > 0 ? ` No cartão também dá, pelo valor a prazo do orçamento, R$ ${reais(c.x.prazo)}.` : ''} Qual fica melhor para você?` : v ? `Nessa condição é no cartão, ${nome}, em 3x de R$ ${reais(v.parc)}. Fica bom para você?` : `${nome}, trabalhamos com Pix e cartão. Qual você prefere? Assim eu já vejo com o Sr. Hangel como fica.`);
+  if (q === 'prazo') { if (c.x.prazoDias > 0) return diz(`A produção leva cerca de ${c.x.prazoDias} ${c.x.prazoDias > 1 ? 'dias úteis' : 'dia útil'}, ${nome}${dia ? ', começando no ' + dia : ''}. Posso reservar para você?`); await diz(`Vou confirmar o prazo certinho com o Sr. Hangel e te respondo, ${nome}.${dia ? ` O começo seria no ${dia}.` : ''}`); await aviso(`*${c.x.nome}* perguntou o prazo de ${chmPedido(c.x)}. O orçamento não tem dias de produção.`); return true; }
+  if (q === 'muda') { await diz(`Dá para mudar, sim, ${nome}. Me diga o que você quer trocar. O valor pode mudar, então o Sr. Hangel refaz a conta antes de fechar.`); await aviso(`*${c.x.nome}* quer mudar o pedido (${chmPedido(c.x)}): "${String(bruto).slice(0, 200)}"`); return true; }
+  if (q === 'pdf') { let ok = false; try { const r = await orcPdfLer(env, c.x.orcNum, c.x.id), mid = r && await orcPdfMedia(env, r); if (mid) { await postarMsg(env, from, { type: 'document', document: { id: mid, filename: r.arquivo || 'Orcamento.pdf', caption: `Orçamento de ${dataBR(c.x.data)}` } }); ok = true; } } catch (e) { console.log('[CHM] pdf', e.message); }
+    await diz(ok ? `Mandei o seu orçamento, ${nome}. Os valores do arquivo são os originais${vale && c.s.of ? `; a condição que te passei vale ${vale}` : ''}. Ficou alguma dúvida?` : `Vou pedir o seu orçamento ao Sr. Hangel e já te mando, ${nome}. É o de ${chmPedido(c.x)}, feito em ${dataBR(c.x.data).slice(0, 5)}.`); if (!ok) await aviso(`*${c.x.nome}* pediu o PDF do orçamento${c.x.orcNum ? ' ' + c.x.orcNum : ''} e eu não tenho o arquivo. Encaminhe para ele.`); return true; }
+  if (q === 'garantia') return diz(chmSimples(c.x) ? `Tem, sim, ${nome}. São 12 meses contra defeito de fabricação da peça.` : `Tem, sim, ${nome}. São 12 meses, cobrindo erro de fabricação e a instalação feita pela nossa equipe.`);
+  if (q === 'golpe') return diz(`Faz bem em conferir, ${nome}. Aqui é da HR Mármores e Granitos, de Pilão Arcado, e o nosso site é hrmarmoresegranitos.com.br. O seu orçamento é o de ${chmPedido(c.x)}, feito em ${dataBR(c.x.data).slice(0, 5)}. Se preferir, passe na loja ou fale com o Sr. Hangel antes de pagar qualquer coisa.`);
+  return false;
+}
+async function chmEntrada(env, from, m) { // texto e botões; o áudio entra já transcrito, em atenderClienteIA
+  if (m.type === 'text') return chmResposta(env, from, m.text && m.text.body);
+  const id = m.type === 'interactive' ? String(m.interactive?.button_reply?.id || '') : '', tx = m.type === 'button' ? normaliza(m.button?.text || '') : '';
+  const q = { 'chcl|sim': 'sim', 'chcl|duv': 'duvida', 'chcl|dat': 'data' }[id] || (/^(quero continuar|sim)/.test(tx) ? 'interesse' : ''); if (!q) return false;
+  return chmResposta(env, from, m.type === 'interactive' ? m.interactive.button_reply.title : m.button.text, q);
+}
+async function chmGuardarDia(env, x, ate) { for (const y of (x.dia ? x.bloco || [x.dia] : [])) await env.HR_KV.put('chm:dia:' + y, ultimos8(x.num), { expirationTtl: Math.max(3600, Math.round((Date.parse(ate + 'T23:59:00-03:00') - Date.now()) / 1000)) }); }
+async function chmSoltarDia(env, c) { for (const y of (c.x.dia ? c.x.bloco || [c.x.dia] : [])) if ((await env.HR_KV.get('chm:dia:' + y)) === ultimos8(c.x.num)) await env.HR_KV.delete('chm:dia:' + y); }
+async function chmAceite(env, from, c, obs) {
+  const u = ultimos8(from), v = chmValores(c);
+  await enviarComBotoes(env, numeroDono(env), [`*${c.x.nome} quer fechar!*`, await chmResumo(c), obs || null, '', v && v.t === 'pix' ? `Se confirmar, eu aviso o cliente e preparo o Pix da entrada (R$ ${reais(v.ent)}) para você aprovar.` : 'Se confirmar, eu aviso o cliente. O pagamento você combina ou me pede.', 'wa.me/' + normalizarBR(from)].filter(x => x !== null).join('\n'), [{ id: 'chc|ok|' + u, titulo: 'Confirmar' }, { id: 'chc|eu|' + u, titulo: 'Eu falo com ele' }]);
+}
+async function chmAceiteBotao(env, from, id) {
+  if (!ehDono(env, from)) return true;
+  const [, ac, u] = id.split('|'), c = await chmCv(env, u);
+  if (!c || c.etapa !== 'aceito') { await enviar(env, from, 'Esse pedido já foi resolvido ou expirou.'); return true; }
+  const num = c.x.num, nome = chmNome(c.x.nome), v = chmValores(c);
+  if (ac === 'eu') { c.etapa = 'fim'; await chmCvGravar(env, c); for (const n of variantesNumero(num)) await env.HR_KV.put('humano:' + n, JSON.stringify({ nome: c.x.nome, desde: Date.now(), origem: 'dono' }), { expirationTtl: HUMANO_TTL }); await enviar(env, from, `Certo, parei de responder a ${c.x.nome}. Fale com ele aqui: wa.me/${num}\nPara eu voltar a atender, escreva *devolver*.`); return true; }
+  if (!(await travaEnvio(env, 'chc:' + u))) return true;
+  if (await chmDiaTomado(env, c)) { await enviar(env, from, `Atenção: o ${chmQuando(c)} já tem serviço na agenda. Combine outra data com ${c.x.nome} antes de confirmar: wa.me/${num}`); return true; }
+  c.etapa = 'fim'; await chmCvGravar(env, c); await chmGuardarDia(env, c.x, isoSomaDias(dataBahia(), 5));
+  const d = chmQuando(c), t = `Confirmado, ${nome}!${d ? ` O seu serviço começa no ${d}.` : ''} ${v && v.t === 'pix' ? `Vou te mandar agora o Pix da entrada, de R$ ${reais(v.ent)}. O restante, R$ ${reais(v.resto)}, fica para a entrega.` : v ? `Vou te mandar o link do cartão, em 3x de R$ ${reais(v.parc)}.` : 'Já te passo como fica o pagamento.'}`;
+  await enviar(env, from, `Avisei ${c.x.nome}. *Agora no app:* ${v ? `mude o valor para R$ ${reais(v.total)}, ` : ''}marque como aceito${c.x.dia ? ` e ponha na agenda no ${d}` : ''}.${c.dados ? `\nDados que ele mandou: ${c.dados}` : ''}`);
+  await enviar(env, num, t).catch(() => {});
+  if (v && v.t === 'pix') { const r = await cbFerramentaCriar(env, from, { cliente: num.replace(/^55/, ''), nome: c.x.nome, valor: v.ent, descricao: cortarDescricao(`Entrada de 50%: ${chmPedido(c.x)}`, 90), regua: false }); if (r && r.erro) await enviar(env, from, `Não consegui preparar o Pix da entrada: ${r.texto} Mande o Pix de R$ ${reais(v.ent)} para ele.`); }
+  else if (v) await enviar(env, from, `Falta mandar o link do cartão: R$ ${reais(v.total)} em 3x.`);
   return true;
 }
 
