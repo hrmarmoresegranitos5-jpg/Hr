@@ -28796,9 +28796,9 @@ async function chmLista(env, dias = 60) {
 const chmTumulo = x => /tumul|jazig|mausol|lapide|sepult|placa/.test(normaliza(x.projeto));
 function chmPedido(x) { const p = x.projeto && !/^(outro|outros|ambiente|servico)$/.test(normaliza(x.projeto)) ? x.projeto.toLowerCase() : ''; const m = x.material; return (p && m ? `${p} em ${m}` : p || (m ? 'peças em ' + m : 'pedra')).slice(0, 90); }
 function chmTexto(x, cond) { // sem inventar desconto, prazo nem vaga; túmulo tem tom próprio
-  const c = cond ? ' Condição para fechar: ' + cond.replace(/[.\s]+$/, '') + '.' : '', d = dataBR(x.data).slice(0, 5);
+  const c = cond ? (chmTumulo(x) ? ' Condição disponível: ' : ' Condição para fechar: ') + cond.replace(/[.\s]+$/, '') + '.' : '', d = dataBR(x.data).slice(0, 5);
   if (chmTumulo(x)) return `Estou passando para saber se ainda precisa do orçamento de ${chmPedido(x)}, feito em ${d}.${c} Se quiser rever alguma coisa, estamos à disposição, sem pressa.`;
-  return `É sobre o seu orçamento de ${chmPedido(x)}, feito em ${d}. Você ainda pretende fazer esse serviço?${c} Se quiser fechar ou mudar alguma coisa, eu já vejo com o Sr. Hangel.`;
+  return `É sobre o seu orçamento de ${chmPedido(x)}, feito em ${d}. Você ainda pretende fazer esse serviço?${c} Se quiser fechar ou mudar alguma coisa, é só me dizer que eu já resolvo para você.`;
 }
 const chmSes = async (env, from) => { try { return JSON.parse((await env.HR_KV.get('chm:ses:' + ultimos8(from))) || 'null'); } catch (_) { return null; } };
 const chmSesGravar = (env, from, s) => env.HR_KV.put('chm:ses:' + ultimos8(from), JSON.stringify(s), { expirationTtl: 2 * 3600 });

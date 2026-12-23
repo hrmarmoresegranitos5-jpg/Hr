@@ -41,6 +41,7 @@ ok(c.length===2&&c.every(x=>/TEMPLATE hr_continuar_atendimento/.test(x.txt)),'2 
 r=await botao('chm|s|'+s2.id); ok(!paraCliente().length,'toque em dobro não reenvia');
 r=await msg(dono,'chamar clientes'); ok(!/Ana|Bia/.test(r)&&/Caio/.test(r),'não chama de novo quem já foi');
 ok(/CONDIÇÃO AUTORIZADA.*5% de desconto/.test(KV.get('ca:5574999000001')||''),'assistente sabe a condição');
+ok(!/patrão|chefe|chefia|Hangel/.test((shots[1][2]||[]).join(' ')),'prévia igual ao que o cliente recebe');
 // cliente diz não
 await msg('5574999000001','',{type:'button',button:{text:'Agora não',payload:'Agora não'},text:undefined}); ok(KV.get('chm:nao:99000001'),'gravou o não');
 // condição acima do máximo avisa
