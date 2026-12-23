@@ -1,0 +1,53 @@
+// v636: "chamar clientes" — lista dos orçamentos aguardando, nada sai sem o toque do dono, sem envio em dobro (nomes e números fictícios)
+import {T,KV,env,sent,msg} from './sim.mjs';
+import fs from 'fs';
+// relógio fixo dentro do bot: quarta, 10h na Bahia
+const vmDate=T.agoraBahia.constructor('return Date')(); const real=vmDate.now; const fixo=Date.parse('2026-12-23T13:00:00Z');
+T.agoraBahia.constructor('f',`const D=Date; globalThis.Date=class extends D{constructor(...a){ if(a.length) super(...a); else super(f);} static now(){return f}};`)(fixo);
+let e=0; const ok=(c,m)=>{ if(!c){e++;console.log('ERRO',m);} };
+const keep=setInterval(()=>{},1000), dono='5574991484460', D=n=>new Date(fixo-n*86400000).toISOString().slice(0,10);
+const o=(id,cliente,dias,x={})=>({id,orcNum:'ORC-'+id,cliente,projeto:'Cozinha',material:'Preto São Gabriel',valor:3000,prazo:3390,status:'pendente',data:D(dias),...x});
+const tel=n=>'(74) 99900-00'+String(n).padStart(2,'0');
+KV.set('cfg:historico',JSON.stringify({clientes:[{nome:'Ana Exemplo',tel:tel(1)},{nome:'João Repetido',tel:tel(20)},{nome:'João Repetido',tel:tel(21)}],orcamentos:[
+  o('1','Ana Exemplo',5,{valor:4200}),                                   // telefone só no cadastro
+  o('2','Dona Bia Exemplo',9,{tel:tel(2),projeto:'🪨 Soleira',material:'Branco Itaúnas',valor:380}),
+  o('3','Caio Exemplo',12,{tel:tel(3),projeto:'Túmulo',valor:5100}),
+  o('4','Davi Fechou',10,{tel:tel(4)}), o('4b','Davi Fechou',8,{tel:tel(4),status:'aprovado'}),
+  o('5','Eva Conversou',10,{tel:tel(5)}), o('6','Fabio Recusou',10,{tel:tel(6)}), o('7','Gil Perdido',10,{tel:tel(7),status:'perdido'}),
+  o('8','Hugo SemTelefone',6), o('9','Ivo Antigo',90,{tel:tel(9)}), o('10','Joana Hoje',0,{tel:tel(10)}), o('11','Lia Arquivada',9,{tel:tel(11),arquivado:1}),
+  o('12','João Repetido',9), o('13','Mara Voltou',4,{tel:tel(13),projeto:'Banheiro',valor:900}), o('13b','Mara Voltou',40,{tel:tel(13),status:'aprovado'}),
+  o('14','Nilo Produzindo',9,{tel:tel(14),job:{etapa:'producao'}})]}));
+KV.set('ult:5574999000005',String(fixo-3600000));
+KV.set('rt:5574999000006',JSON.stringify({num:'5574999000006',status:'nao',em:fixo-9*86400000}));
+const botao=async id=>msg(dono,'',{type:'interactive',interactive:{type:'button_reply',button_reply:{id,title:'x'}},text:undefined});
+const paraCliente=()=>sent.filter(s=>s.to&&String(s.to).replace(/\D/g,'').slice(-8)!=='91484460');
+for (const f of ['chamar clientes','Chama os clientes dos orçamentos','Helena, chama os clientes com orçamentos parados','pode chamar os clientes dos orçamentos do sistema?','chamar clientes dos últimos 30 dias','chame os clientes que tem orçamento']) { const r=await msg(dono,f); ok(/Clientes para chamar/.test(r),'frase: '+f+' => '+r.slice(0,150)); ok(!paraCliente().length,'nada sai antes do toque'); }
+for (const f of ['chama o Gibson','chamar o cliente Ana','os clientes chamaram?','tirar 2']) { KV.delete('chm:ses:91484460'); const r=await msg(dono,f); ok(!/Clientes para chamar/.test(r),'não devia: '+f); }
+let r=await msg(dono,'chamar clientes'); const shots=[['dono','chamar clientes',sent.map(s=>s.txt)]];
+for (const n of ['Ana Exemplo','Dona Bia','Caio Exemplo','Mara Voltou']) ok(r.includes(n),'falta '+n);
+for (const n of ['Davi','Eva','Fabio','Gil','Ivo','Joana','Lia','Nilo']) ok(!r.includes(n),'não devia ter '+n);
+ok(/Sem telefone no app:[^\n]*Hugo/.test(r)&&/João Repetido/.test(r.split('Sem telefone')[1]||''),'sem telefone / cadastro duvidoso');
+const s1=JSON.parse(KV.get('chm:ses:91484460'));
+r=await msg(dono,'tirar 1'); ok(!/Caio/.test(r),'tirou o 1'); // Caio é o de maior valor
+r=await msg(dono,'condição: 5% no Pix até 30/12'); shots.push(['dono','condição: 5% no Pix até 30/12',sent.map(s=>s.txt)]); ok(/5% no Pix/i.test(r)&&!/passa do seu/.test(r),'condição');
+r=await botao('chm|s|'+s1.id); ok(!paraCliente().length&&/não vale mais/.test(r),'botão velho não envia');
+const s2=JSON.parse(KV.get('chm:ses:91484460'));
+r=await botao('chm|v|'+s2.id); ok(/Dona Bia!/.test(r)&&!paraCliente().length,'ver todas'); 
+// Mara fecha entre a prévia e o toque
+const h=JSON.parse(KV.get('cfg:historico')); h.orcamentos.find(x=>x.id==='13').status='aprovado'; KV.set('cfg:historico',JSON.stringify(h));
+r=await botao('chm|s|'+s2.id); shots.push(['dono','Enviar para 3',sent.filter(s=>String(s.to).slice(-8)==='91484460').map(s=>s.txt)]);
+console.log(r); let c=paraCliente();
+ok(c.length===2&&c.every(x=>/TEMPLATE hr_continuar_atendimento/.test(x.txt)),'2 modelos: '+JSON.stringify(c)); ok(/algo mudou[^\n]*Mara/.test(r),'Mara fora');
+r=await botao('chm|s|'+s2.id); ok(!paraCliente().length,'toque em dobro não reenvia');
+r=await msg(dono,'chamar clientes'); ok(!/Ana|Bia/.test(r)&&/Caio/.test(r),'não chama de novo quem já foi');
+ok(/CONDIÇÃO AUTORIZADA.*5% no Pix/.test(KV.get('ca:5574999000001')||''),'assistente sabe a condição');
+// cliente diz não
+await msg('5574999000001','',{type:'button',button:{text:'Agora não',payload:'Agora não'},text:undefined}); ok(KV.get('chm:nao:99000001'),'gravou o não');
+// condição acima do máximo avisa
+r=await msg(dono,'chamar clientes condição: 20% no Pix'); ok(/passa do seu desconto máximo/.test(r),'aviso de desconto');
+const s3=JSON.parse(KV.get('chm:ses:91484460')); ok(/Caio/.test(r)&&/ainda precisa/.test(r)&&!/fechar/.test(r.split('Mensagem para')[1]||''),'tom do túmulo');
+r=await botao('chm|n|'+s3.id); ok(/não mandei nada/.test(r)&&!paraCliente().length,'cancelar');
+// não-dono não aciona
+sent.length=0; await T.tratarMensagem(env,{from:'5574999000077',id:'z1',timestamp:String(fixo/1000|0),type:'text',text:{body:'chamar clientes'}}); ok(!sent.some(s=>/Clientes para chamar/.test(s.txt)),'só o dono');
+if (process.env.SHOTS) fs.writeFileSync(process.env.SHOTS,JSON.stringify(shots));
+clearInterval(keep); console.log('ERROS:',e); process.exit(e?1:0);
