@@ -28834,13 +28834,15 @@ function chmOferta(x, s) { // só os fatos da proposta: vai na mensagem do clien
   else t = `${novo ? `de R$ ${reais(x.valor)} por R$ ${reais(Math.floor(x.valor * (1 - of.pct / 100)))} no Pix` : `${chmPct(of.pct)}% de desconto no Pix`}, com metade agora e a outra metade só na entrega`;
   return t + brinde + (s.cond ? '. ' + s.cond.replace(/[.\s]+$/, '').replace(/^./, y => y.toUpperCase()) : '');
 }
+// validade: HOJE por padrão (a data é de quem fecha primeiro); "validade: 30/12" muda. Túmulo não recebe pressa: 7 dias.
+const chmAte = (x, s) => chmTumulo(x) && s.ate < s.ate7 ? s.ate7 : s.ate;
 function chmTexto(x, s) { // só promete dia que está guardado; túmulo tem tom próprio, sem apressar
-  const o = chmOferta(x, s), d = dataBR(x.data).slice(0, 5), ate = dataBR(s.ate).slice(0, 5), hoje = dataBahia(), ano = x.dia ? x.dia.slice(0, 4) : String(+hoje.slice(0, 4) + (+hoje.slice(5, 7) >= 11 ? 1 : 0)), pd = chmPedido(x);
+  const o = chmOferta(x, s), d = dataBR(x.data).slice(0, 5), hoje = dataBahia(), fim = chmAte(x, s), ate = dataBR(fim).slice(0, 5), quando = fim === hoje ? 'hoje' : 'até ' + ate, ano = x.dia ? x.dia.slice(0, 4) : String(+hoje.slice(0, 4) + (+hoje.slice(5, 7) >= 11 ? 1 : 0)), pd = chmPedido(x);
   const ag = `Estamos organizando a agenda ${ano === hoje.slice(0, 4) ? 'das próximas semanas' : 'de ' + ano}`;
   const pr = !o ? '' : !s.of ? o : s.of.t === '3x' ? 'fica ' + o : /^de R/.test(o) ? 'sai ' + o : 'tem ' + o;
   if (chmTumulo(x)) return `${ag}${x.dia ? ` e temos a data de ${chmDiaTxt(x.dia)}, livre` : ' e lembramos de você'}, caso ainda precise do serviço de ${pd}, do orçamento de ${d}.${pr ? (s.of ? ` Até ${ate}, ${pr}.` : ` Condição disponível: ${pr}.`) : ''} Se quiser rever alguma coisa, estamos à disposição.`;
   const abre = x.dia ? `${ag} e separei um dia livre para começar o seu serviço de ${pd}: ${chmDiaTxt(x.dia)}.` : `${ag} e lembrei do seu orçamento de ${pd}, feito em ${d}.`;
-  const meio = x.dia ? `Fechando até ${ate}, esse dia fica reservado para você${s.of ? ' e ' + pr : ''}.` : s.of ? `Fechando até ${ate}, ${pr}.` : '';
+  const meio = x.dia ? `Fechando ${quando}, esse dia é seu${s.of ? ' e ' + pr : ''}. A data vai para quem fechar primeiro: se outro cliente fechar antes, ela pode mudar.` : s.of ? `Fechando ${quando}, ${pr}.` : '';
   return [abre, meio, pr && !s.of ? `Condição para fechar: ${pr}.` : '', x.dia ? 'Posso reservar?' : 'Posso fechar para você?'].filter(Boolean).join(' ');
 }
 const chmSes = async (env, from) => { try { return JSON.parse((await env.HR_KV.get('chm:ses:' + ultimos8(from))) || 'null'); } catch (_) { return null; } };
@@ -28854,8 +28856,9 @@ async function chmPrevia(env, from, s, soMsg) {
   }
   const pct = Math.max(s.of && s.of.pct || 0, ...[...String(s.cond || '').matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].map(m => +m[1].replace(',', '.')));
   const nota = [s.of && s.of.t === 'pix' ? `Se todos fecharem, você dá R$ ${reais(tot * s.of.pct / 100)} de desconto e recebe perto de R$ ${reais(tot * (1 - s.of.pct / 100) / 2)} de entrada.` : null, s.brinde ? `Brinde (${s.brinde}) não entra em soleira, peitoril nem túmulo.` : null, pct > mx ? `Atenção: ${chmPct(pct)}% passa do seu desconto máximo (${mx}%).` : null].filter(Boolean).join('\n');
+  const val = `Vale ${s.ate === dataBahia() ? 'só hoje' : 'até ' + dataBR(s.ate).slice(0, 5)}. Para mudar: *validade: amanhã*.`;
   const ex = s.itens.find(x => !chmTumulo(x) && !/soleira|peitoril/.test(normaliza(x.projeto))) || s.itens[0];
-  await enviarComBotoes(env, from, `Mensagem para ${chmNome(ex.nome)}:\n"${chmCompleta(ex, s)}"${nota ? '\n\n' + nota : ''}\n\nPosso enviar?`, [{ id: 'chm|s|' + s.id, titulo: n === 1 ? 'Enviar' : 'Enviar para ' + n }, { id: 'chm|v|' + s.id, titulo: 'Ver todas' }, { id: 'chm|n|' + s.id, titulo: 'Cancelar' }]);
+  await enviarComBotoes(env, from, `Mensagem para ${chmNome(ex.nome)}:\n"${chmCompleta(ex, s)}"\n\n${s.of || s.itens.some(x => x.dia) ? val : ''}${nota ? '\n' + nota : ''}\n\nPosso enviar?`, [{ id: 'chm|s|' + s.id, titulo: n === 1 ? 'Enviar' : 'Enviar para ' + n }, { id: 'chm|v|' + s.id, titulo: 'Ver todas' }, { id: 'chm|n|' + s.id, titulo: 'Cancelar' }]);
 }
 const chmNome = n => { const p = String(n || '').trim().split(/\s+/); return /^(dona|seu|sr\.?|sra\.?|dr\.?|dra\.?|pastor|padre)$/i.test(p[0]) && p[1] ? p[0] + ' ' + p[1] : nomeDeTratamento(n); };
 const chmCompleta = (x, s) => `Olá, ${chmNome(x.nome)}! Aqui é da HR Mármores e Granitos. ${chmTexto(x, s)} Pode me responder por aqui mesmo.`;
@@ -28866,18 +28869,25 @@ async function chmComando(env, from, bruto, msg) {
   if (m) {
     const dias = Math.min(180, Math.max(3, +(cab.match(/(\d{1,3}) dias$/) || [])[1] || 60)), r = await chmLista(env, dias);
     if (!r.itens.length) { await enviar(env, from, `Não achei cliente para chamar nos orçamentos dos últimos ${dias} dias.${r.pulados ? ` ${r.pulados} ficaram de fora porque conversaram há pouco, já foram chamados ou disseram que não querem.` : ''}${r.semTel.length ? ' Sem telefone no app: ' + r.semTel.slice(0, 10).join(', ') + '.' : ''}${r.historico ? '' : ' O app ainda não mandou o histórico: abra o app por uns 30 segundos e peça de novo.'}`); return true; }
-    const s = { id: chmId(), dias, cond, itens: r.itens.slice(0, CHM_LOTE), ate: isoSomaDias(dataBahia(), 7), resta: Math.max(0, r.itens.length - CHM_LOTE), semTel: r.semTel };
+    const s = { id: chmId(), dias, cond, itens: r.itens.slice(0, CHM_LOTE), ate: dataBahia(), ate7: isoSomaDias(dataBahia(), 7), resta: Math.max(0, r.itens.length - CHM_LOTE), semTel: r.semTel };
     await chmMarcarDias(env, s.itens).catch(e => console.log('[CHM] agenda', e.message));
     await chmSesGravar(env, from, s); await chmPrevia(env, from, s); return true;
   }
   const mt = msg.match(/^(?:tira|tirar|tire|remove|remover)(?: (?:o|a|os|as|numero|numeros))* (\d{1,2}(?:(?:\s*,\s*|\s+e\s+|\s+)\d{1,2})*)$/);
   const mp = String(bruto || '').match(/^\s*proposta\s*:?\s*(?:de\s*)?(\d{1,2}(?:[.,]\d)?)\s*%\s*$/i), mb = String(bruto || '').match(/^\s*brinde\s*:\s*([^\n]{3,60})$/i);
   const md = String(bruto || '').match(/^\s*dias?\s*:\s*((?:\d{1,2}\/\d{1,2}(?:\/\d{2,4})?[\s,;e]*)+)$/i), sd = /^(sem dias?|tira(r)? (o|os) dias?)$/.test(msg);
-  if (!mt && !mp && !mb && !md && !sd && !(cond && !cab)) return false;
+  const mv = String(bruto || '').match(/^\s*(?:validade|vale)\s*:?\s*(?:at[eé]\s*)?(hoje|amanh[aã]|\d{1,2}\/\d{1,2})\s*$/i);
+  if (!mt && !mp && !mb && !md && !sd && !mv && !(cond && !cab)) return false;
   const s = await chmSes(env, from); if (!s || s.usado) return false;
   if (mt) { const fora = new Set(mt[1].match(/\d+/g).map(Number)); s.itens = s.itens.filter((_, i) => !fora.has(i + 1)); if (!s.itens.length) { await env.HR_KV.delete('chm:ses:' + ultimos8(from)); await enviar(env, from, 'Tirei todos. Não mandei nada.'); return true; } }
   else if (mp) { s.of = { t: 'pix', pct: +mp[1].replace(',', '.') }; s.cond = ''; }
   else if (mb) { s.brinde = mb[1].trim().replace(/[.\s]+$/, ''); if (!s.of) s.of = { t: 'pix', pct: 5 }; }
+  else if (mv) {
+    const hoje = dataBahia(), v = normaliza(mv[1]); let iso = v === 'hoje' ? hoje : v === 'amanha' ? isoSomaDias(hoje, 1) : '';
+    if (!iso) { const [a, b] = v.split('/'); iso = `${hoje.slice(0, 4)}-${b.padStart(2, '0')}-${a.padStart(2, '0')}`; if (iso < hoje) iso = `${+hoje.slice(0, 4) + 1}${iso.slice(4)}`; }
+    if (isoSomaDias(iso, 0) !== iso || iso > isoSomaDias(hoje, 30)) { await enviar(env, from, 'Essa validade não serve. Mande uma data de até 30 dias. Ex.: *validade: 30/12*'); return true; }
+    s.ate = iso;
+  }
   else if (sd) { s.semDia = 1; for (const x of s.itens) { delete x.dia; delete x.bloco; delete x.cheio; } }
   else if (md) {
     const hoje = dataBahia(), l = [];
@@ -28908,18 +28918,18 @@ async function chmBotao(env, from, id) {
     if (x.dia && !x.manual && oc && x.bloco.some(y => oc.has(y))) { mudou.push(x.nome + ' (o dia foi ocupado)'); continue; }
     try { if (await chmEnviar(env, x, s)) ok.push(x.nome); else falhou2.push(x); } catch (e) { console.log('[CHM]', e.message); falhou2.push(x); }
   }
-  await enviar(env, from, [`*Clientes chamados: ${ok.length}*`, ok.length ? ok.join(', ') : null, mudou.length ? `\nNão chamei, porque algo mudou no orçamento ou na conversa: ${mudou.join(', ')}` : null, ok.length ? (s.itens.some(x => x.dia) ? `\nOs dias ficam guardados até ${dataBR(s.ate).slice(0, 5)} e eu não ofereço para outro cliente. Quando fechar, marque na agenda do app.` : '') + '\nQuando alguém responder, eu continuo a conversa e te aviso.' : null, s.resta ? `Ainda tem ${s.resta} para chamar. Mande *chamar clientes* para ver os próximos.` : null].filter(Boolean).join('\n'));
+  await enviar(env, from, [`*Clientes chamados: ${ok.length}*`, ok.length ? ok.join(', ') : null, mudou.length ? `\nNão chamei, porque algo mudou no orçamento ou na conversa: ${mudou.join(', ')}` : null, ok.length ? (s.itens.some(x => x.dia) ? `\n${s.ate === dataBahia() ? 'A proposta vale só hoje' : 'A proposta vale até ' + dataBR(s.ate).slice(0, 5)}. Quem fechar primeiro fica com a data: marque logo na agenda do app.` : '') + '\nQuando alguém responder, eu continuo a conversa e te aviso.' : null, s.resta ? `Ainda tem ${s.resta} para chamar. Mande *chamar clientes* para ver os próximos.` : null].filter(Boolean).join('\n'));
   if (falhou2.length) await enviar(env, from, 'A Meta não deixou eu escrever primeiro para estes. Toque no link e envie você mesmo:\n\n' + falhou2.map(x => `*${x.nome}*\nhttps://wa.me/${x.num}?text=${encodeURIComponent(chmCompleta(x, s))}`).join('\n\n'));
   return true;
 }
 async function chmEnviar(env, x, s) {
-  const nome = chmNome(x.nome), pedido = chmPedido(x), txt = chmCompleta(x, s), of = [chmOferta(x, s), x.dia ? `dia ${chmDiaTxt(x.dia)} guardado para começar o serviço` : ''].filter(Boolean).join('; '); let enviado = '';
+  const nome = chmNome(x.nome), pedido = chmPedido(x), txt = chmCompleta(x, s), of = [chmOferta(x, s), x.dia ? `dia ${chmDiaTxt(x.dia)} para começar o serviço` : ''].filter(Boolean).join('; '); let enviado = '';
   if (await janela24h(env, x.num).catch(() => false)) { await enviar(env, x.num, txt); enviado = txt; }
   else { const r = await tplCadeiaEnviar(env, x.num, { nome, mensagem: chmTexto(x, s), curta: '', pedido, soRetomada: true }); if (r) enviado = r.enviado; await rtpGarantirModelo(env).catch(() => {}); }
   if (!enviado) return false;
-  for (const y of (x.dia ? x.bloco : [])) await env.HR_KV.put('chm:dia:' + y, ultimos8(x.num), { expirationTtl: Math.max(3600, Math.round((Date.parse(s.ate + 'T23:59:00-03:00') - Date.now()) / 1000)) });
+  for (const y of (x.dia ? x.bloco : [])) await env.HR_KV.put('chm:dia:' + y, ultimos8(x.num), { expirationTtl: Math.max(3600, Math.round((Date.parse(chmAte(x, s) + 'T23:59:00-03:00') - Date.now()) / 1000)) });
   await env.HR_KV.put('chm:ja:' + ultimos8(x.num), String(Date.now()), { expirationTtl: 30 * 86400 }); // não chama de novo por 30 dias
-  const nota = `[A HR chamou este cliente sobre o orçamento ${x.orcNum || ''} de ${dataBR(x.data)}: ${pedido}${x.valor ? ', à vista R$ ' + reais(x.valor) : ''}${x.prazo ? ', a prazo R$ ' + reais(x.prazo) : ''}. ${of ? 'CONDIÇÃO AUTORIZADA pelo Sr. Hangel (só esta): ' + of + (s.of || x.dia ? ', válida até ' + dataBR(s.ate) : '') + '. Se ele aceitar, confirme e diga que já vai preparar; NÃO mande Pix, link nem contrato com o valor antigo: o Sr. Hangel ajusta o valor primeiro. Depois da validade, a condição não vale mais. ' : 'Nenhum desconto foi autorizado neste contato. '}Não ofereça outro desconto nem outro dia: se ele pedir, diga que vai consultar o Sr. Hangel. ${x.dias > 30 ? 'O orçamento tem mais de 30 dias: confirme o valor com o Sr. Hangel antes de fechar. ' : ''}Se ele quiser fechar, siga com este orçamento, sem pedir de novo as medidas. Se não quiser, agradeça e não insista.]`;
+  const nota = `[A HR chamou este cliente sobre o orçamento ${x.orcNum || ''} de ${dataBR(x.data)}: ${pedido}${x.valor ? ', à vista R$ ' + reais(x.valor) : ''}${x.prazo ? ', a prazo R$ ' + reais(x.prazo) : ''}. ${of ? 'CONDIÇÃO AUTORIZADA pelo Sr. Hangel (só esta): ' + of + (s.of || x.dia ? ', válida até o fim do dia ' + dataBR(chmAte(x, s)) + (x.dia ? '. A data é de quem fechar primeiro' : '') : '') + '. Se ele aceitar, confirme e diga que já vai preparar; NÃO mande Pix, link nem contrato com o valor antigo: o Sr. Hangel ajusta o valor primeiro. Depois da validade, nem a data nem a condição estão garantidas: diga com gentileza que vai ver com o Sr. Hangel o próximo dia livre e a condição. ' : 'Nenhum desconto foi autorizado neste contato. '}Não ofereça outro desconto nem outro dia: se ele pedir, diga que vai consultar o Sr. Hangel. ${x.dias > 30 ? 'O orçamento tem mais de 30 dias: confirme o valor com o Sr. Hangel antes de fechar. ' : ''}Se ele quiser fechar, siga com este orçamento, sem pedir de novo as medidas. Se não quiser, agradeça e não insista.]`;
   for (const v of variantesNumero(x.num)) {
     let c = null; try { c = JSON.parse((await env.HR_KV.get('ca:' + v)) || 'null'); } catch (_) {}
     c = c || { dados: {}, hist: [] }; if (!(c.dados && c.dados.nome)) { c.dados = { ...(c.dados || {}), nome }; c.nomeOrigem = 'salvo'; }

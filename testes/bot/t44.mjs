@@ -34,8 +34,9 @@ const it0=JSON.parse(KV.get('chm:ses:91484460')).itens, ds=it0.filter(i=>i.dia).
 ok(ds.length===new Set(ds).size&&!ds.some(d=>['2027-01-04','2027-01-06'].includes(d)||d<'2027-01-02'||[0,6].includes(new Date(d+'T12:00Z').getUTCDay())),'dias livres de verdade: '+ds); ok(!it0.find(i=>/Bia/.test(i.nome)).dia,'soleira sem dia');
 ok(/Qual proposta eu faço/.test(r)&&!/Enviar para/.test(r),'primeiro escolhe a proposta');
 const p0=JSON.parse(KV.get('chm:ses:91484460')); r=await botao('chm|p|'+p0.id+'|5'); shots.push(['dono','5% no Pix',sent.map(s=>s.txt)]);
-ok(/Fechando até 30\/12, esse dia fica reservado para você e sai de R\$ 4\.200,00 por R\$ 3\.990,00 no Pix, com metade agora e a outra metade só na entrega\. Posso reservar\?/.test(r)&&/recebe perto de R\$ 2\.603,00/.test(r)&&!paraCliente().length,'proposta com valor: '+r);
+ok(/Fechando hoje, esse dia é seu e sai de R\$ 4\.200,00 por R\$ 3\.990,00 no Pix, com metade agora e a outra metade só na entrega\. A data vai para quem fechar primeiro: se outro cliente fechar antes, ela pode mudar\. Posso reservar\?/.test(r)&&/recebe perto de R\$ 2\.603,00/.test(r)&&!paraCliente().length,'proposta com valor: '+r);
 r=await botao('chm|p|'+p0.id+'|3x'); ok(/3x de R\$ 1\.400,00 no cartão, em vez de|3x de R\$ 1\.400,00 no cartão/.test(r),'3x: '+r);
+r=await msg(dono,'validade: amanhã'); ok(/Fechando até 24\/12/.test(r)&&/Vale até 24/.test(r),'validade amanhã: '+r); r=await msg(dono,'validade: hoje'); ok(/Fechando hoje/.test(r),'validade hoje');
 r=await msg(dono,'proposta 20%'); ok(/passa do seu desconto máximo/.test(r),'aviso máximo');
 r=await msg(dono,'proposta 5%'); r=await msg(dono,'brinde: uma cuba inox'); shots.push(['dono','brinde: uma cuba inox',sent.map(s=>s.txt)]); ok(/leva de brinde uma cuba inox/.test(r),'brinde');
 r=await botao('chm|s|'+s1.id); ok(!paraCliente().length&&/não vale mais/.test(r),'botão velho não envia');
@@ -48,7 +49,7 @@ console.log(r); let c=paraCliente();
 ok(c.length===2&&c.every(x=>/TEMPLATE hr_continuar_atendimento/.test(x.txt)),'2 modelos: '+JSON.stringify(c)); ok(/algo mudou[^\n]*Mara/.test(r),'Mara fora');
 r=await botao('chm|s|'+s2.id); ok(!paraCliente().length,'toque em dobro não reenvia');
 r=await msg(dono,'chamar clientes'); ok(!/Ana|Bia/.test(r)&&/Caio/.test(r),'não chama de novo quem já foi');
-ok(/CONDIÇÃO AUTORIZADA.*por R\$ 3\.990,00.*30\/12/.test(KV.get('ca:5574999000001')||''),'assistente sabe a condição');
+ok(/CONDIÇÃO AUTORIZADA.*por R\$ 3\.990,00.*fim do dia 23\/12/.test(KV.get('ca:5574999000001')||''),'assistente sabe a condição');
 ok(shots.slice(1,3).every(z=>!/patrão|chefe|chefia|Hangel/.test(z[2].join(' '))),'prévia igual ao que o cliente recebe');
 // cliente diz não
 await msg('5574999000001','',{type:'button',button:{text:'Agora não',payload:'Agora não'},text:undefined}); ok([...KV.keys()].some(k=>k.startsWith('chm:dia:2027-01-')),'dia guardado'); ok(KV.get('chm:nao:99000001'),'gravou o não');
