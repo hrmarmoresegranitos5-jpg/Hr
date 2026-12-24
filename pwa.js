@@ -31,15 +31,12 @@ if('serviceWorker' in navigator){
   //  • nos primeiros segundos (ainda na abertura animada): recarrega uma vez, escondido pela abertura;
   //  • com o app em uso: não interrompe — mostra o aviso "Nova versão · Atualizar";
   //  • trava: no máximo 1 recarregamento automático a cada 2 minutos.
-  var _swTinha = !!navigator.serviceWorker.controller, _swT0 = Date.now(), _swReloading = false;
+  // v4: nunca recarrega sozinho. Recarregar durante a abertura fazia a animação tocar de novo (abria duas vezes).
+  // Versão nova só marca pendente e entra quando a pessoa sair do app (app-atualizar.js).
+  var _swTinha = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', function(){
-    if(_swReloading || !_swTinha) return;
-    var ult = 0; try { ult = +sessionStorage.getItem('hr_swreload') || 0; } catch(e) {}
-    if(Date.now() - _swT0 < 6000 && Date.now() - ult > 120000 && !document.documentElement.classList.contains('hr-entrou')){
-      _swReloading = true;
-      try { sessionStorage.setItem('hr_swreload', String(Date.now())); } catch(e) {}
-      window.location.reload();
-    } else if(window.HRAtualizar && window.HRAtualizar.mostrar) window.HRAtualizar.mostrar();
+    if(!_swTinha) return;
+    if(window.HRAtualizar && window.HRAtualizar.mostrar) window.HRAtualizar.mostrar();
   });
 }
 

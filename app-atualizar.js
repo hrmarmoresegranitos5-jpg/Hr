@@ -73,7 +73,7 @@
   }
   function naAbertura() { return !document.documentElement.classList.contains('hr-entrou'); }
   function longe() { return saiuEm && Date.now() - saiuEm >= FORA_MIN * 60000; }
-  function podeSozinho() { return (naAbertura() && !mexeu) || (longe() && !emAndamento()); } // v9
+  function podeSozinho() { return longe() && !emAndamento(); } // v9; v10: na abertura não recarrega (a animação tocava de novo)
   window.HRMexendo = function () { return !document.hidden && (digitando() || (mexeu && Date.now() - mexeu < 20000)); }; // v7: true = o senhor está usando agora (não redesenhar a tela)
   function recentes() { try { return JSON.parse(sessionStorage.getItem('hr_atu_auto') || '[]').filter(function (t) { return Date.now() - t < 10 * 60000; }); } catch (e) { return []; } }
   function novaVersao() { // até 2 atualizações sozinhas em 10 min (se o GitHub ainda não terminou de publicar, não fica recarregando)
