@@ -1,0 +1,73 @@
+/* cores-hr.css: cor com função (23/12/2026). O Hangel achou tudo da mesma cor.
+   Cada área tem a sua cor (botão principal, item escolhido, luz do fundo, ícone no menu); verde e vermelho de dinheiro não mudam. Carregar por último. */
+:root{--a:#55d69c;--a-rgb:85,214,156;--a-t:#07130f}
+body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on){--a:#84b6ff;--a-rgb:132,182,255}
+#nav .mn-ni[data-mn=vendas]{--i:#84b6ff}
+body:has(:is(#pg3,#pg79).on){--a:#f4b860;--a-rgb:244,184,96}
+#nav .mn-ni[data-mn=producao]{--i:#f4b860}
+body:has(:is(#pg4).on){--a:#55d69c;--a-rgb:85,214,156}
+#nav .mn-ni[data-mn=dinheiro]{--i:#55d69c}
+body:has(:is(#pg30).on){--a:#bda6ff;--a-rgb:189,166,255}
+#nav .mn-ni[data-mn=equipe]{--i:#bda6ff}
+body:has(:is(#pg11).on){--a:#62d2e6;--a-rgb:98,210,230}
+#nav .mn-ni[data-mn=helena]{--i:#62d2e6}
+.hi-at button:nth-child(1){--i:#84b6ff}
+.hi-at button:nth-child(2){--i:#55d69c}
+.hi-at button:nth-child(3){--i:#ff8d85}
+.hi-at button:nth-child(4){--i:#62d2e6}
+.hi-at button:nth-child(5){--i:#f4b860}
+.hi-at button:nth-child(6){--i:#62d2e6}
+.hi-at button:nth-child(7){--i:#bda6ff}
+.hi-at button:nth-child(8){--i:#55d69c}
+body{--hr-luz:radial-gradient(90vmax 44vmax at 0% -6%,rgba(var(--a-rgb),.22),rgba(var(--a-rgb),0) 72%),radial-gradient(60vmax 50vmax at 108% 60%,rgba(var(--a-rgb),.09),rgba(var(--a-rgb),0) 70%)}
+#sApp{background:var(--hr-luz),var(--hr-fundo)!important}
+@media (prefers-color-scheme:dark){:root{--hr-fundo:#0a0d0d;--hr-barra:rgba(29,34,35,.97);--hr-linha:rgba(255,255,255,.13)}.pg{--hr-sup:rgba(43,50,51,.86);--hr-sup2:rgba(255,255,255,.09)}}
+@media (prefers-color-scheme:light){:root{--a:#0a6b48;--a-rgb:10,107,72;--a-t:#fff}
+body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on){--a:#1a5cbd;--a-rgb:26,92,189}
+#nav .mn-ni[data-mn=vendas]{--i:#1a5cbd}
+body:has(:is(#pg3,#pg79).on){--a:#8a4f00;--a-rgb:190,115,10}
+#nav .mn-ni[data-mn=producao]{--i:#8a4f00}
+body:has(:is(#pg4).on){--a:#0a6b48;--a-rgb:10,107,72}
+#nav .mn-ni[data-mn=dinheiro]{--i:#0a6b48}
+body:has(:is(#pg30).on){--a:#5a3ec2;--a-rgb:90,62,194}
+#nav .mn-ni[data-mn=equipe]{--i:#5a3ec2}
+body:has(:is(#pg11).on){--a:#0a6577;--a-rgb:10,120,142}
+#nav .mn-ni[data-mn=helena]{--i:#0a6577}
+.hi-at button:nth-child(1){--i:#1a5cbd}
+.hi-at button:nth-child(2){--i:#0a6b48}
+.hi-at button:nth-child(3){--i:#b3261e}
+.hi-at button:nth-child(4){--i:#0a6577}
+.hi-at button:nth-child(5){--i:#8a4f00}
+.hi-at button:nth-child(6){--i:#0a6577}
+.hi-at button:nth-child(7){--i:#5a3ec2}
+.hi-at button:nth-child(8){--i:#0a6b48}
+body{--hr-luz:radial-gradient(90vmax 44vmax at 0% -6%,rgba(var(--a-rgb),.2),rgba(var(--a-rgb),0) 72%),radial-gradient(60vmax 50vmax at 108% 60%,rgba(var(--a-rgb),.1),rgba(var(--a-rgb),0) 70%)}
+#sApp{background:var(--hr-luz),var(--hr-fundo)!important}
+.pg{--hr-sup:rgba(255,255,255,.86)}}
+/* botão principal e item escolhido na cor da área */
+.btn.btn-g,.hc-btn.gold,.cby,#hrInicio .hi-bt.p,#hrInicio .hi-seg button[aria-pressed=true],#pg0#pg0 .amb-tip.on,#pg4#pg4 .fin-tab.on,#pg0#pg0 .urg-pct-btn.on,#orcModoRow#orcModoRow button.oh-on,#pg0#pg0 .oh-acoes button:first-child,#pg0#pg0 .oh-lados .bd-opt.on,#pg77 #ppEnv{background:var(--a)!important;color:var(--a-t)!important;border-color:var(--a)!important}
+:is(.btn.btn-g,.hc-btn.gold,.cby,#hrInicio .hi-bt.p,#hrInicio .hi-seg button[aria-pressed=true],#pg0#pg0 .amb-tip.on,#pg4#pg4 .fin-tab.on,#pg0#pg0 .urg-pct-btn.on,#orcModoRow#orcModoRow button.oh-on,#pg0#pg0 .oh-acoes button:first-child,#pg0#pg0 .oh-lados .bd-opt.on,#pg77 #ppEnv) *{color:var(--a-t)!important}
+.pg button[style*="background:var(--hr-tinta)"],.pg button[style*="background:var(--gold)"],.pg button[style*="background: var(--hr-tinta)"],.pg button[style*="background: var(--gold)"]{background:var(--a)!important;color:var(--a-t)!important;border-color:var(--a)!important}
+.pg .sl::before{background:var(--a)!important}
+.pg .oh-cab .hr-i,.pg .sl .hr-i,.pg .fin-sec-hd .hr-i,.pg .svhd .hr-i{color:var(--a)!important}
+#pg0 .oh-cab .oh-res.tem{color:var(--a)!important}
+.hi-at .hr-i{color:var(--i)!important}
+.hi-dias>div.h{border-color:var(--a)!important}.hi-dias>div.h b{color:var(--a)}
+/* menu: cada área com a sua cor */
+#nav .mn-ni[data-mn] .ni-i,#nav .mn-ni[data-mn] .ni-i *{color:var(--i,var(--hr-suave))!important}
+#nav#nav .hr-marca{background:var(--a)!important}
+#nav#nav .mn-ni.on,#nav#nav .mn-ni.on .ni-i,#nav#nav .mn-ni.on .ni-i *,body #nav#nav .mn-ni.on .ni-l{color:var(--a-t)!important}
+@media (min-width:900px){#nav#nav .mn-ni.on{background:var(--a)!important}}
+#mnSheet .mn-it .i,#mnSheet .mn-it .i *{color:var(--a)!important}
+/* botão +, RH, agenda, Helena */
+#fabPlus#fabPlus>button:not(.fab-opt){background:var(--a)!important;color:var(--a-t)!important;border-color:transparent!important}#fabPlus#fabPlus>button:not(.fab-opt) *{color:var(--a-t)!important}
+#fabPlus#fabPlus{background:none!important;box-shadow:none!important;border-radius:0!important}
+#fabPlus#fabPlus .fab-main{width:54px;height:54px;box-shadow:0 8px 22px rgba(0,0,0,.32)!important}
+#fabPlus#fabPlus .fab-opt,#fabPlus#fabPlus .fab-opt *{color:var(--hr-tinta)!important}
+#fabPlus#fabPlus .fab-opt{min-height:48px;padding:0 18px!important;font-size:15px!important;font-weight:650;border-radius:16px!important;background:var(--hr-janela)!important;border:1px solid var(--hr-linha)!important;box-shadow:0 8px 22px rgba(0,0,0,.3)!important}
+#fabPlus#fabPlus .fab-opt[data-t=in] .hr-i{color:var(--hr-ok)!important}#fabPlus#fabPlus .fab-opt[data-t=out] .hr-i{color:var(--hr-ruim)!important}#fabPlus#fabPlus .fab-opt[data-t=pend] .hr-i{color:var(--hr-info)!important}
+.pg button[onclick*="abrirFormFuncionario(null)"],#pg3 #btnNewJob{background:var(--a)!important;color:var(--a-t)!important;border-color:var(--a)!important}
+#pg3 #btnNewJob{min-height:52px;font-size:16px!important;font-weight:700!important}
+.cv-card .cv-ic{background:var(--a)!important;color:var(--a-t)!important}.cv-card .cv-ic *{color:var(--a-t)!important}
+#pg30 .hr-i,#pg11 .hr-i{color:var(--a)}#pg11 .cv-card .hr-i{color:var(--a-t)}
+.orc-step.active .orc-step-dot{background:var(--a)!important;border-color:var(--a)!important;color:var(--a-t)!important}
