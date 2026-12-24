@@ -63,7 +63,7 @@
   // v6: abertura completa só na 1ª vez do dia (antes era a cada vez que o app abria, 3 s travando com o app carregando)
   var rapida = false; try { var _dia = new Date().toDateString(); rapida = sessionStorage.getItem('hr_intro') === '1' || localStorage.getItem('hr_intro_dia') === _dia; sessionStorage.setItem('hr_intro', '1'); localStorage.setItem('hr_intro_dia', _dia); } catch (e) {} // v4: marca já no começo — se o app recarregar sozinho (versão nova) no meio da abertura, ela não começa de novo
   // v8: abertura nova (Padrão HR 55 suave). O desenho e o movimento ficam no topo do index.html; aqui só decide a hora de sair.
-  var t0 = performance.now(), MIN = rapida ? 0 : 1250, saiu = false;
+  var t0 = performance.now(), MIN = rapida ? 900 : 1250, saiu = false;
   function pronto() { var a = document.getElementById('sApp'), i = document.getElementById('hrInicio'), p = document.querySelector('.pg.on'); return document.readyState === 'complete' && a && a.classList.contains('on') && p && (p.id !== 'pg12' || (i && i.children.length)); }
   function sair() {
     if (saiu) return; saiu = true;
