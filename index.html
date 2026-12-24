@@ -191,6 +191,11 @@ function sai(t) { return 1 - Math.pow(1 - t, 3); } function vai(t) { return t < 
 function base(c) { c.setTransform(S, 0, 0, S, -58 * S, -58 * S); }
 function prata(c, a, b) { var q = c.createLinearGradient(a, 60, b, 410); q.addColorStop(0, '#f7faf9'); q.addColorStop(.32, '#b4c0bd'); q.addColorStop(.5, '#f2f6f5'); q.addColorStop(.72, '#94a29e'); q.addColorStop(1, '#dfe7e5'); return q; }
 function folha() { var c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(cv.width, cv.height) : document.createElement('canvas'); c.width = cv.width; c.height = cv.height; return c; }
+/* v11: gradientes, a ponta e o nome com sombra são preparados uma vez (antes eram criados a cada quadro) */
+var gRisco = prata(g, 120, 330), gMold = prata(g, 80, 400), gFio = prata(g, 120, 330), spr, nomeCam, tmp, mk, mas;
+var sp = folha(); sp.width = 64; sp.height = 64; var sk = sp.getContext('2d'), rq = sk.createRadialGradient(32, 32, 0, 32, 32, 32); rq.addColorStop(0, 'rgba(255,255,255,1)'); rq.addColorStop(.16, 'rgba(214,240,232,.6)'); rq.addColorStop(1, 'rgba(150,214,198,0)'); sk.fillStyle = rq; sk.fillRect(0, 0, 64, 64); spr = sp;
+nomeCam = folha(); var kn = nomeCam.getContext('2d'); base(kn); kn.shadowColor = 'rgba(0,0,0,.7)'; kn.shadowBlur = 4 * S; kn.shadowOffsetY = 1.5 * S; kn.fillStyle = prata(kn, 110, 360); kn.fill(TX);
+tmp = folha(); mk = folha(); mas = folha(); mas.width = Math.ceil(40 * S); var mg = mas.getContext('2d'), mgr = mg.createLinearGradient(0, 0, mas.width, 0); mgr.addColorStop(0, '#000'); mgr.addColorStop(1, 'rgba(0,0,0,0)'); mg.fillStyle = mgr; mg.fillRect(0, 0, mas.width, mas.height);
 /* letras de mármore encaixadas na pedra: sombra do rebaixo, mármore, luz na quina */
 function monta(img) {
 var c = folha(), k = c.getContext('2d'); base(k);
@@ -204,14 +209,14 @@ function risco(l, a) { // desenha até a fração a e devolve a ponta
 var m = (l.length - 1) * a, k = Math.floor(m), f = m - k, j; g.beginPath(); g.moveTo(l[0][0], l[0][1]); for (j = 1; j <= k; j++) g.lineTo(l[j][0], l[j][1]);
 var p = l[k]; if (k < l.length - 1) { p = [p[0] + (l[k + 1][0] - p[0]) * f, p[1] + (l[k + 1][1] - p[1]) * f]; g.lineTo(p[0], p[1]); } g.stroke(); return p;
 }
-function ponta(p, a) { var q = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], 15); q.addColorStop(0, 'rgba(255,255,255,' + a + ')'); q.addColorStop(.16, 'rgba(214,240,232,' + a * .6 + ')'); q.addColorStop(1, 'rgba(150,214,198,0)'); g.fillStyle = q; g.fillRect(p[0] - 15, p[1] - 15, 30, 30); }
+function ponta(p, a) { g.save(); g.globalAlpha = a * g.globalAlpha; g.drawImage(spr, p[0] - 15, p[1] - 15, 30, 30); g.restore(); }
 function quadro(t) {
 t /= o.v; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); base(g); g.lineCap = g.lineJoin = 'round';
 var a = vai(lim(80, 900, t)), luz = lim(780, 1450, t), fr = 90 + vai(luz) * 400, some = 1 - lim(1000, 1350, t);
 /* 1. o corte: sulco escuro atrás e fio de prata na frente */
 if (a > 0 && some > 0) {
 g.globalAlpha = some; g.fillStyle = 'rgba(2,8,7,' + .62 * lim(300, 950, t) + ')'; g.fill(HR, 'evenodd');
-g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 4; risco(ext, a); risco(int, a); g.strokeStyle = prata(g, 120, 330); g.lineWidth = 1.7; var p1 = risco(ext, a), p2 = risco(int, a);
+g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 4; risco(ext, a); risco(int, a); g.strokeStyle = gRisco; g.lineWidth = 1.7; var p1 = risco(ext, a), p2 = risco(int, a);
 g.globalCompositeOperation = 'lighter'; if (a < 1) { ponta(p1, .95); ponta(p2, .7); } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
 }
 /* 2. a luz passa e deixa o mármore polido */
@@ -220,11 +225,11 @@ g.save(); g.beginPath(); g.moveTo(0, 0); g.lineTo(fr + 60, 0); g.lineTo(fr - 60,
 if (luz < 1) { g.save(); g.clip(HR, 'evenodd'); g.transform(1, 0, -.25, 1, 60, 0); var q = g.createLinearGradient(fr - 46, 0, fr + 8, 0); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(.8, 'rgba(255,255,255,.95)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(fr - 46, 0, 54, 480); g.restore(); }
 }
 /* 3. a moldura da logo fecha em volta, saindo de baixo pelos dois lados */
-var m = vai(lim(620, 1500, t)); if (m > 0) { g.setLineDash([o.ml * m / 2, o.ml]); g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,.5)'; g.save(); g.translate(0, 1.4); lados(); g.restore(); g.strokeStyle = prata(g, 80, 400); lados(); g.setLineDash([]); }
+var m = vai(lim(620, 1500, t)); if (m > 0) { g.setLineDash([o.ml * m / 2, o.ml]); g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,.5)'; g.save(); g.translate(0, 1.4); lados(); g.restore(); /* v11: a moldura nasce dourada, com halo, e assenta em prata */ var ouro = 1 - lim(1500, 2000, t); g.lineWidth = 7; g.strokeStyle = 'rgba(201,168,76,' + (.18 * m * ouro) + ')'; lados(); g.lineWidth = 1.7; g.globalAlpha = 1 - ouro; g.strokeStyle = gMold; lados(); g.globalAlpha = ouro; g.strokeStyle = '#C9A84C'; lados(); g.globalAlpha = 1; g.setLineDash([]); }
 /* 4. o nome */
-var e = lim(1250, 1750, t); if (e > 0) { e = sai(e); g.save(); g.translate(0, (1 - e) * 9); g.beginPath(); g.rect(100, 270, 280 * e, 110); g.clip(); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 4 * S; g.shadowOffsetY = 1.5 * S; g.fillStyle = prata(g, 110, 360); g.fill(TX); g.restore(); }
+var e = lim(1250, 1750, t); if (e > 0) { e = sai(e); g.save(); g.setTransform(1, 0, 0, 1, 0, (1 - e) * 9 * S); if (e >= 1) { g.drawImage(nomeCam, 0, 0); } else { var borda = (42 + 300 * e) * S, fade = mas.width, tc = tmp.getContext('2d'), mc2 = mk.getContext('2d'); tc.setTransform(1, 0, 0, 1, 0, 0); tc.globalCompositeOperation = 'source-over'; tc.clearRect(0, 0, tmp.width, tmp.height); tc.drawImage(nomeCam, 0, 0); mc2.setTransform(1, 0, 0, 1, 0, 0); mc2.clearRect(0, 0, mk.width, mk.height); mc2.fillStyle = '#000'; mc2.fillRect(0, 0, Math.max(0, borda - fade), mk.height); mc2.drawImage(mas, Math.max(0, borda - fade), 0); tc.globalCompositeOperation = 'destination-in'; tc.drawImage(mk, 0, 0); tc.globalCompositeOperation = 'source-over'; g.drawImage(tmp, 0, 0); } g.restore(); }
 /* 5. fio de prata sob o nome, crescendo do centro */
-var fio = lim(1750, 2000, t); if (fio > 0) { var fw = 60 * sai(fio); g.save(); g.fillStyle = prata(g, 120, 330); g.fillRect(237 - fw, 371, 2 * fw, 1.5); g.restore(); }
+var fio = lim(1750, 2000, t); if (fio > 0) { var fw = 60 * sai(fio); g.save(); g.fillStyle = gFio; g.fillRect(237 - fw, 371, 2 * fw, 1.5); g.restore(); }
 }
 function lados() { g.stroke(MO); g.save(); g.translate(478, 0); g.scale(-1, 1); g.stroke(MO); g.restore(); }
 var pede = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (f) { setTimeout(function () { f(performance.now()); }, 16); };
