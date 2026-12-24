@@ -62,98 +62,22 @@
   var ov = document.getElementById('hrIntro'); if (!ov) return;
   // v6: abertura completa só na 1ª vez do dia (antes era a cada vez que o app abria, 3 s travando com o app carregando)
   var rapida = false; try { var _dia = new Date().toDateString(); rapida = sessionStorage.getItem('hr_intro') === '1' || localStorage.getItem('hr_intro_dia') === _dia; sessionStorage.setItem('hr_intro', '1'); localStorage.setItem('hr_intro_dia', _dia); } catch (e) {} // v4: marca já no começo — se o app recarregar sozinho (versão nova) no meio da abertura, ela não começa de novo
-  if (rapida) ov.classList.add('rapida');
-  var t0 = Date.now(), MIN = rapida ? 200 : 1100, saiu = false;
-  // v2: versão, data, números do sistema (contando) e as novidades passando
-  var VERSAO = 533, DESDE = 'Pilão Arcado · Bahia';
-  var NOVIDADES = ['Helena manda o orçamento com o link da página', 'Boletos com Pix e carnê em PDF', 'Cobrança automática dos boletos todo dia', 'Tablet da oficina como relógio de ponto', 'Taxas do Pix e do boleto já no valor final', 'Helena avisa quando não consegue responder'];
-  try {
-    var dt = document.getElementById('hrIntroData'); if (dt) dt.textContent = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
-    var vr = document.getElementById('hrIntroVer'); if (vr) vr.textContent = 'Versão ' + VERSAO;
-    var nv = document.getElementById('hrIntroNV'); if (nv) nv.setAttribute('data-n', VERSAO);
-    var rd = document.getElementById('hrIntroRod'); if (rd) rd.textContent = DESDE;
-    var nmc = +(localStorage.getItem('hr_intro_commits') || 0); if (nmc > 0) { var nm0 = document.getElementById('hrIntroNM'); if (nm0) nm0.setAttribute('data-n', nmc); }
-    var np = document.getElementById('hrIntroNP'); if (np) { var qs = document.querySelectorAll('script[src]').length; if (qs > 50) np.setAttribute('data-n', qs); }
-  } catch (e) {}
-  // melhorias publicadas = atualizações no GitHub (guarda para a próxima abertura; uma consulta por dia)
-  try {
-    var ult = +(localStorage.getItem('hr_intro_commits_em') || 0);
-    if (Date.now() - ult > 86400000 && window.fetch) {
-      localStorage.setItem('hr_intro_commits_em', String(Date.now()));
-      fetch('https://api.github.com/repos/hrmarmoresegranitos5-jpg/Hr/commits?per_page=1').then(function (r) { var l = r.headers.get('link') || '', m = /[?&]page=(\d+)>; rel="last"/.exec(l); if (m) localStorage.setItem('hr_intro_commits', m[1]); }).catch(function () {});
-    }
-  } catch (e) {}
-  [].forEach.call(document.querySelectorAll('#hrIntro .hi-st b'), function (b) { b.textContent = (+b.getAttribute('data-n') || 0).toLocaleString('pt-BR'); }); // v5: números já prontos (contar pelo JS travava com o app carregando)
-
-  // v5: as novidades passam só com CSS
-
-  // saudação
-  var h = new Date().getHours(), sd = document.getElementById('hrIntroSaud');
-  if (sd) sd.textContent = (h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + ', Sr. Hangel';
-
-  // nome letra a letra
-  var nm = document.getElementById('hrIntroNome');
-  if (false && nm && !rapida) { // v7: nome aparece inteiro (letra a letra eram 11 animações a mais)
-    var txt = nm.textContent; nm.textContent = '';
-    for (var i = 0; i < txt.length; i++) { var sp = document.createElement('span'); sp.textContent = txt[i] === ' ' ? ' ' : txt[i]; sp.style.animationDelay = (0.55 + i * 0.045) + 's'; nm.appendChild(sp); }
-  }
-
-  // v5: barra anda só com CSS; completa quando o app termina de carregar
-  var carregou = document.readyState === 'complete', tick = 0;
-
-  // veios de mármore e pó dourado
-  var cv = document.getElementById('hrIntroCanvas'), raf = 0;
-  // v6: os veios desenhados quadro a quadro brigavam com o carregamento do app e travavam; ficam só no celular forte
-  var forte = (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 4) >= 6;
-  if (cv && !rapida && forte && cv.getContext) {
-    var g = cv.getContext('2d', { alpha: true }), W = 0, H = 0, dpr = Math.min(1.25, window.devicePixelRatio || 1);
-    var veios = [], po = [];
-    var tamanho = function () { W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
-    tamanho(); window.addEventListener('resize', tamanho);
-    for (var v = 0; v < 5; v++) veios.push({ y: Math.random(), a: 0.04 + Math.random() * 0.08, f: 1 + Math.random() * 2.5, fase: Math.random() * 6, w: 0.5 + Math.random() * 1.6, vel: 0.15 + Math.random() * 0.3 });
-    for (var p = 0; p < 28; p++) po.push({ x: Math.random(), y: Math.random(), r: 0.4 + Math.random() * 1.6, vy: 0.0006 + Math.random() * 0.0016, a: Math.random() });
-    var ultQ = 0;
-    var desenhar = function (ts) {
-      if (ts - ultQ < 30) { if (!saiu) raf = requestAnimationFrame(desenhar); return; } ultQ = ts; // ~30 quadros por segundo: sobra fôlego para o app carregar
-      var t = ts / 1000; g.clearRect(0, 0, W, H);
-      veios.forEach(function (vv) {
-        g.beginPath();
-        for (var x = 0; x <= W; x += 16) {
-          var k = x / W, y = H * (vv.y + vv.a * Math.sin(k * Math.PI * vv.f + vv.fase + t * vv.vel) + 0.03 * Math.sin(k * 17 + t));
-          if (x === 0) g.moveTo(x, y); else g.lineTo(x, y);
-        }
-        var gr = g.createLinearGradient(0, 0, W, 0);
-        gr.addColorStop(0, 'rgba(201,168,76,0)'); gr.addColorStop(0.5, 'rgba(232,201,106,' + (0.16 + 0.1 * Math.sin(t + vv.fase)).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(201,168,76,0)');
-        g.strokeStyle = gr; g.lineWidth = vv.w + 0.6; g.stroke();
-      });
-      po.forEach(function (q) {
-        q.y -= q.vy; if (q.y < -0.02) { q.y = 1.02; q.x = Math.random(); }
-        var al = 0.25 + 0.55 * Math.abs(Math.sin(t * 1.4 + q.a * 9));
-        g.fillStyle = 'rgba(240,210,120,' + al.toFixed(2) + ')'; g.beginPath(); g.arc(q.x * W, q.y * H, q.r, 0, 6.283); g.fill();
-      });
-      if (!saiu) raf = requestAnimationFrame(desenhar);
-    };
-    raf = requestAnimationFrame(desenhar);
-  }
-
+  // v8: abertura nova (Padrão HR 55 suave). O desenho e o movimento ficam no topo do index.html; aqui só decide a hora de sair.
+  var t0 = performance.now(), MIN = rapida ? 0 : 1250, saiu = false;
+  function pronto() { var a = document.getElementById('sApp'), i = document.getElementById('hrInicio'), p = document.querySelector('.pg.on'); return document.readyState === 'complete' && a && a.classList.contains('on') && p && (p.id !== 'pg12' || (i && i.children.length)); }
   function sair() {
-    if (saiu) return;
-    var falta = MIN - (Date.now() - t0);
-    if (falta > 0) { setTimeout(sair, falta); return; }
-    saiu = true; carregou = true;
-    setTimeout(function () {
-      ov.classList.add('fim');
-      ov.classList.add('saindo');
-      if (!rapida) SOM.chegada();
-      try { sessionStorage.setItem('hr_intro', '1'); } catch (e) {}
-      document.documentElement.classList.add('hr-entrou');
-      setTimeout(function () { cancelAnimationFrame(raf); if (ov.parentNode) ov.parentNode.removeChild(ov); }, rapida ? 380 : 900);
-      try { window.dispatchEvent(new Event('hr:entrou')); } catch (e) {}
-    }, rapida ? 0 : 260);
+    if (saiu) return; saiu = true;
+    document.documentElement.classList.add('hr-entrou'); // o app aparece por baixo, já pintado
+    requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () {
+      ov.classList.add('saindo'); if (!rapida) SOM.chegada();
+      setTimeout(function () { if (ov.parentNode) ov.parentNode.removeChild(ov); try { window.dispatchEvent(new Event('hr:entrou')); } catch (e) {} }, 340);
+    }, 60); }); });
   }
-  if (carregou) sair(); else window.addEventListener('load', function () { carregou = true; sair(); });
-  setTimeout(function () { carregou = true; sair(); }, 9000); // nunca prende o usuário na abertura
-  ov.addEventListener('click', function () { ac(); if (Date.now() - t0 > 900) { MIN = 0; carregou = true; sair(); } });
+  // só sai quando a tela inicial está desenhada e o celular parou de engasgar (3 quadros seguidos em dia)
+  var bons = 0, ant = 0;
+  (function ve(t) { if (saiu) return; bons = ant && t - ant < 40 && pronto() ? bons + 1 : 0; ant = t; if (performance.now() > 9000 || (bons >= 3 && performance.now() - t0 >= MIN)) sair(); else requestAnimationFrame(ve); })(0);
+  setTimeout(sair, 9000); // nunca prende o usuário na abertura
+  ov.addEventListener('click', function () { ac(); MIN = 0; });
 
   // ── DEPOIS DE ENTRAR: botão de som, troca de tela com som, sucesso nos avisos ──
   function depois() {

@@ -2,7 +2,7 @@
    Só lê os dados do app (DB, HR_FUNC); não grava lançamento, pagamento nem orçamento. */
 (function () {
   'use strict';
-  var S = { dias: 15, sel: {}, conta: false, antigo: false, esc: localStorage.getItem('hr_ini_esc') === '1', prim: true };
+  var S = { dias: 15, sel: {}, conta: false, antigo: false, esc: localStorage.getItem('hr_ini_esc') === '1' };
   var DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   function p2(n) { return String(n).padStart(2, '0'); }
   function iso(d) { return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
@@ -120,7 +120,7 @@
     var pg = document.getElementById('pg12'); if (!pg || typeof DB === 'undefined') return;
     var el = document.getElementById('hrInicio'); if (!el) { el = document.createElement('div'); el.id = 'hrInicio'; pg.insertBefore(el, pg.firstChild); ult = ''; }
     var h; try { h = html(); } catch (e) { console.warn('[inicio]', e); mostraAntigo(true); el.remove(); return; }
-    if (h !== ult || forca) { ult = h; el.innerHTML = h; el.classList.toggle('hi-esc', S.esc); if (S.prim) { S.prim = false; el.classList.add('hi-entra'); setTimeout(function () { el.classList.remove('hi-entra'); }, 900); } }
+    if (h !== ult || forca) { ult = h; el.innerHTML = h; el.classList.toggle('hi-esc', S.esc); }
     mostraAntigo(S.antigo);
   }
   function mostraAntigo(v) { var pg = document.getElementById('pg12'); if (pg) [].forEach.call(pg.children, function (x) { if (x.id !== 'hrInicio') x.classList.toggle('hi-antigo-fechado', !v); }); }
@@ -149,7 +149,7 @@
     var pv = document.getElementById('homePosVenda'), pg = document.getElementById('pg12'); if (pv && pg && pv.children.length) pg.appendChild(pv);
     desenhar();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(liga, 60); }); else setTimeout(liga, 60);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { liga(); }); else setTimeout(liga, 60);
   setInterval(function () { var p = document.getElementById('pg12'); if (!document.hidden && p && p.offsetParent !== null) desenhar(); }, 5000);
   window.HRInicio = { desenhar: desenhar, _calcula: calcula };
 })();

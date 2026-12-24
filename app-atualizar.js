@@ -46,12 +46,13 @@
       try {
         if (t.n === 6 && t.cfg != null) { go(6); cfgTab = t.cfg; document.querySelectorAll('.cfgtab').forEach(function (x) { x.classList.toggle('on', String(x.dataset.cftab) === String(t.cfg)); }); if (typeof buildCfg === 'function') buildCfg(); }
         else go(t.n);
-        setTimeout(function () { var pg = document.querySelector('.pg.on'); if (pg && t.top) pg.scrollTop = t.top; }, 350);
+        setTimeout(function () { var pg = document.querySelector('.pg.on'); if (pg && t.top && t.n !== 12) pg.scrollTop = t.top; }, 350);
       } catch (e) {}
     })();
   }
   // volta para a tela guardada depois de uma atualização (ou de o Android ter fechado o app)
-  setTimeout(restaurarTela, 1200);
+  // v8: volta ainda por baixo da abertura (antes, 1,2 s depois, a tela pulava na frente do usuário)
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(restaurarTela, 30); }); else setTimeout(restaurarTela, 30);
   setInterval(function () { if (!document.hidden) salvarTela(); }, 4000);
   var digitouAoSair = false;
   var mostrado = false, conferindo = false, ultima = 0, mexeu = 0, indo = false; // ao abrir, ainda não mexeu: atualiza direto

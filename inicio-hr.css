@@ -57,9 +57,5 @@ button[aria-pressed=true]>.hi-mk{background:var(--hr-ok);border-color:var(--hr-o
 .hi-esc .hi-r{filter:blur(9px);user-select:none}
 #hrInicio .hi-mais{justify-self:center}
 .hi-antigo-fechado{display:none!important}
-@keyframes hiSobe{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-#hrInicio.hi-entra>*{animation:hiSobe .42s cubic-bezier(.2,.8,.2,1) backwards}
-#hrInicio.hi-entra>*:nth-child(2){animation-delay:.05s}#hrInicio.hi-entra>*:nth-child(3){animation-delay:.1s}#hrInicio.hi-entra>*:nth-child(4){animation-delay:.15s}#hrInicio.hi-entra>*:nth-child(n+5){animation-delay:.2s}
 @media (max-width:380px){.hi-num{font-size:38px}#hrInicio .hi-seg button{padding:0 9px}}
 @media (min-width:900px){#hrInicio{grid-template-columns:1.15fr 1fr;padding:26px 28px 8px;align-items:start}.hi-topo,.hi-larga,.hi-at,#hrInicio .hi-mais{grid-column:1/-1}.hi-at{grid-template-columns:repeat(8,1fr)}.hi-topo h1{font-size:32px}.hi-curva svg{height:170px}}
-@media (prefers-reduced-motion:reduce){#hrInicio.hi-entra>*{animation:none}}
