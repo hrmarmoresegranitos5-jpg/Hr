@@ -36,7 +36,7 @@ html:not(.hr-entrou) #shell,html:not(.hr-entrou) #fabPlus{visibility:hidden!impo
 .ab-volta #hrIntro .ab-luz{display:none}.ab-volta #hrIntro .ab-pedra{animation:none}
 @media (prefers-reduced-motion:reduce){#hrIntro *{animation:none!important;transition:none!important}#hrIntro .ab-luz,#hrIntro .ab-e{display:none}}
 </style>
-<script>try{if(localStorage.getItem('hr_intro_dia')===new Date().toDateString()||sessionStorage.getItem('hr_intro')==='1')document.documentElement.classList.add('ab-rapida');var hrTs=JSON.parse(localStorage.getItem('hr_tela_salva')||'null');if(hrTs&&Date.now()-hrTs.em<18e5)document.documentElement.classList.add('ab-volta')}catch(e){}</script>
+<script>try{if(localStorage.getItem('hr_intro_dia')===new Date().toDateString()||sessionStorage.getItem('hr_intro')==='1')document.documentElement.classList.add('ab-rapida');if(/[?&]atualizado=/.test(location.search))document.documentElement.classList.add('ab-volta')}catch(e){}</script>
 <title>HR Mármores e Granitos</title>
 <!-- external scripts loaded on-demand -->
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
