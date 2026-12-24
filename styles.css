@@ -701,7 +701,8 @@ textarea{resize:none;}
 /* Acessibilidade do cartão: área de toque de ~48 px sem mudar o layout; anel de foco pelo teclado */
 .qcard-head [role="button"]{position:relative;}
 .qcard-head [role="button"]::after{content:'';position:absolute;inset:-13px -6px;}
-.qcard-head:focus-visible,.qcard-head [role="button"]:focus-visible{outline:2px solid #fff;outline-offset:3px;}
+.qcard-head:focus-visible{outline:2px solid #fff;outline-offset:3px;}
+.qcard-head [role="button"]:focus-visible{outline:2px solid #fff;outline-offset:1px;}
 .qcard-pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
 .qpill{background:var(--s3);border:1px solid var(--bd2);border-radius:20px;padding:3px 10px;font-size:.75rem;color:var(--t2);}
 .qpill.gold{background:var(--gdim);border-color:var(--gold3);color:var(--gold2);}

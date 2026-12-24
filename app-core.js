@@ -372,7 +372,7 @@ function buildOrcList(list) {
     h +=     '<div class="qcard-meta">'+dateStr+' · '+q.tipo+' · '+escH(q.mat||'')+(grp&&grp.total>1?' · 📑 '+grp.total+' orçamentos':'')+'</div>';
     // Badge de status (A1): fica embaixo do nome, para o nome ganhar a largura toda
     h +=   '<span role="button" tabindex="0" aria-label="Status: '+stCfg.lbl+'. Trocar status" onkeydown="_orcKey(event,function(){orcCicloStatus(\''+q.id+'\')})" onclick="orcCicloStatus(\''+q.id+'\',event)" title="Toque para escolher o status" style="'
-      +'display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:20px;'
+      +'display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:20px;margin-top:5px;'
       +'background:'+stCfg.bg+';border:1px solid '+stCfg.cor+'55;box-shadow:0 1px 3px rgba(0,0,0,.25) inset;'
       +'font-size:.6rem;font-weight:800;letter-spacing:.2px;color:'+stCfg.cor+';cursor:pointer;white-space:nowrap;flex-shrink:0;">'
       +stCfg.ic+' '+stCfg.lbl+'</span>';
