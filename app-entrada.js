@@ -75,8 +75,8 @@
   }
   // só sai quando a tela inicial está desenhada e o celular parou de engasgar (3 quadros seguidos em dia)
   var bons = 0, ant = 0;
-  (function ve(t) { if (saiu) return; bons = ant && t - ant < 40 && pronto() ? bons + 1 : 0; ant = t; if (performance.now() > 9000 || (bons >= 3 && Date.now() - (window.hrAbT0 || t0 + 2500) >= MIN)) sair(); else requestAnimationFrame(ve); })(0);
-  setTimeout(sair, 9000); // nunca prende o usuário na abertura
+  (function ve(t) { if (saiu) return; bons = pronto() ? bons + 1 : 0; ant = t; if ((window.hrAbT0 ? Date.now() - window.hrAbT0 >= 1100 : performance.now() > 1600) || (bons >= 3 && Date.now() - (window.hrAbT0 || t0 + 2500) >= MIN)) sair(); else requestAnimationFrame(ve); })(0);
+  setTimeout(sair, 1600); // nunca prende o usuário na abertura (Padrão HR 55: até 1,6 s)
   ov.addEventListener('click', function () { ac(); MIN = 0; });
 
   // ── DEPOIS DE ENTRAR: botão de som, troca de tela com som, sucesso nos avisos ──
