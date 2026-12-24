@@ -365,13 +365,13 @@ function buildOrcList(list) {
     var pdsCount = (q.pds||[]).length + (q.sfPcs||[]).length;
     var stCfg = _ORC_ST[_orcSecaoDe(q)] || _ORC_ST.pendente;
     h += '<div class="qcard" id="qc-'+q.id+'" onclick="togQCard(\''+q.id+'\')">';
-    h += '<div class="qcard-head">';
+    h += '<div class="qcard-head" role="button" tabindex="0" aria-expanded="false" onkeydown="if(event.target===this)_orcKey(event,function(){togQCard(\''+q.id+'\')})">';
     h +=   '<div class="qcard-badge">'+icon+'</div>';
     h +=   '<div class="qcard-info">';
     h +=     '<div class="qcard-cli">'+escH(q.cli)+'</div>';
     h +=     '<div class="qcard-meta">'+dateStr+' · '+q.tipo+' · '+escH(q.mat||'')+(grp&&grp.total>1?' · 📑 '+grp.total+' orçamentos':'')+'</div>';
     // Badge de status (A1): fica embaixo do nome, para o nome ganhar a largura toda
-    h +=   '<span onclick="orcCicloStatus(\''+q.id+'\',event)" title="Toque para escolher o status" style="'
+    h +=   '<span role="button" tabindex="0" aria-label="Status: '+stCfg.lbl+'. Trocar status" onkeydown="_orcKey(event,function(){orcCicloStatus(\''+q.id+'\')})" onclick="orcCicloStatus(\''+q.id+'\',event)" title="Toque para escolher o status" style="'
       +'display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:20px;'
       +'background:'+stCfg.bg+';border:1px solid '+stCfg.cor+'55;box-shadow:0 1px 3px rgba(0,0,0,.25) inset;'
       +'font-size:.6rem;font-weight:800;letter-spacing:.2px;color:'+stCfg.cor+';cursor:pointer;white-space:nowrap;flex-shrink:0;">'
@@ -380,7 +380,7 @@ function buildOrcList(list) {
     var _stCard = _orcStatusDe(q);
     if (_stCard === 'aceito' || _stCard === 'entregue') {
       var _rpc = _orcResumoPag(q);
-      h += '<div class="qcard-val" onclick="_orcPainelPagamento(\''+q.id+'\',event)" title="Pagamento e entrega" style="cursor:pointer;text-align:right;line-height:1.15;">R$ '+fm(q.vista)
+      h += '<div class="qcard-val" role="button" tabindex="0" aria-label="Pagamento: falta R$ '+fm(_rpc.falta)+'. Registrar pagamento" onkeydown="_orcKey(event,function(){_orcPainelPagamento(\''+q.id+'\')})" onclick="_orcPainelPagamento(\''+q.id+'\',event)" title="Pagamento e entrega" style="cursor:pointer;text-align:right;line-height:1.15;">R$ '+fm(q.vista)
         + '<div style="font-size:.6rem;font-weight:800;color:'+(_rpc.falta>0.005?'#e0a530':'#5dbf7a')+';margin-top:2px;white-space:nowrap;">💰 '+(_rpc.falta>0.005?'falta R$ '+fm(_rpc.falta):'quitado')+'</div></div>';
     } else h +=   '<div class="qcard-val">R$ '+fm(q.vista)+'</div>';
     h +=   '<span class="qcard-chev">▼</span>';
@@ -555,6 +555,7 @@ function _orcAbrirSeletorStatus(q) {
   m.innerHTML = h;
   m.addEventListener('click', function(e){ if(e.target === m) m.remove(); });
   document.body.appendChild(m);
+  _orcDialogo(m, 'Status do orçamento');
 }
 function _orcAceitoSemRecebido(q) {
   var rec = q._valorRecebido || 0;
@@ -1192,16 +1193,16 @@ function _orcPainelPagamento(id, e){
   // registrar pagamento
   h += '<div style="border:1px solid var(--gold3,#C9A84C);border-radius:14px;padding:14px;margin-bottom:16px;background:rgba(201,168,76,.05);">';
   h += '<div style="font-size:.86rem;font-weight:800;color:var(--gold);margin-bottom:10px;">➕ Registrar pagamento</div>';
-  h += '<label style="'+lbl+'">Quanto o cliente pagou</label>';
+  h += '<label for="_pgValor" style="'+lbl+'">Quanto o cliente pagou</label>';
   h += '<div style="display:flex;align-items:center;gap:8px;padding:0 14px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2);margin-bottom:6px;"><span style="color:var(--t3);font-weight:700;">R$</span>'
     + '<input id="_pgValor" type="text" inputmode="decimal" placeholder="0,00" value="" oninput="window._pgSaldo()" style="flex:1;min-width:0;width:auto!important;padding:13px 0!important;border:none!important;background:transparent!important;color:var(--tx);font-size:1.05rem;font-weight:800;outline:none;font-family:Outfit,sans-serif;"></div>';
   if (r.falta > 0.005) h += '<div style="display:flex;gap:6px;margin-bottom:6px;"><button type="button" onclick="window._pgPreenche('+_orcR2(r.falta/2)+')" style="flex:1;padding:7px;border-radius:9px;border:1px solid var(--bd2);background:var(--s2);color:var(--t3);font-size:.72rem;font-weight:700;cursor:pointer;font-family:Outfit,sans-serif;">Metade · R$ '+fm(r.falta/2)+'</button><button type="button" onclick="window._pgPreenche('+_orcR2(r.falta)+')" style="flex:1;padding:7px;border-radius:9px;border:1px solid var(--bd2);background:var(--s2);color:var(--t3);font-size:.72rem;font-weight:700;cursor:pointer;font-family:Outfit,sans-serif;">Tudo que falta · R$ '+fm(r.falta)+'</button></div>';
-  h += '<div id="_pgSaldo" style="font-size:.74rem;color:var(--t3);min-height:16px;margin-bottom:12px;"></div>';
-  h += '<label style="'+lbl+'">Forma</label><input type="hidden" id="_pgForma" value="Pix"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">';
-  formas.forEach(function(f){ h += '<button type="button" data-pgf="'+f+'" onclick="window._pgSetForma(\''+f+'\')" style="flex:1;min-width:44%;padding:10px 6px;border-radius:10px;cursor:pointer;font-family:Outfit,sans-serif;font-size:.78rem;font-weight:'+(f==='Pix'?'800':'600')+';border:1px solid '+(f==='Pix'?'var(--gold3)':'var(--bd2)')+';background:'+(f==='Pix'?'var(--gold3)':'var(--s2)')+';color:'+(f==='Pix'?'#000':'var(--tx)')+';">'+ic[f]+' '+f+'</button>'; });
+  h += '<div id="_pgSaldo" role="status" aria-live="polite" style="font-size:.74rem;color:var(--t3);min-height:16px;margin-bottom:12px;"></div>';
+  h += '<label style="'+lbl+'">Forma</label><input type="hidden" id="_pgForma" value="Pix"><div role="group" aria-label="Forma de pagamento" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">';
+  formas.forEach(function(f){ h += '<button type="button" data-pgf="'+f+'" aria-pressed="'+(f==='Pix'?'true':'false')+'" onclick="window._pgSetForma(\''+f+'\')" style="flex:1;min-width:44%;padding:10px 6px;border-radius:10px;cursor:pointer;font-family:Outfit,sans-serif;font-size:.78rem;font-weight:'+(f==='Pix'?'800':'600')+';border:1px solid '+(f==='Pix'?'var(--gold3)':'var(--bd2)')+';background:'+(f==='Pix'?'var(--gold3)':'var(--s2)')+';color:'+(f==='Pix'?'#000':'var(--tx)')+';">'+ic[f]+' '+f+'</button>'; });
   h += '</div>';
-  h += '<label style="'+lbl+'">Data do pagamento</label><input id="_pgData" type="date" value="'+hoje+'" style="'+inp+'margin-bottom:12px;">';
-  h += '<button type="button" id="_pgComprov" data-on="0" onclick="window._pgTogComprov()" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2);cursor:pointer;margin-bottom:12px;font-family:Outfit,sans-serif;color:var(--tx);font-size:.82rem;font-weight:600;text-align:left;">'
+  h += '<label for="_pgData" style="'+lbl+'">Data do pagamento</label><input id="_pgData" type="date" value="'+hoje+'" style="'+inp+'margin-bottom:12px;">';
+  h += '<button type="button" id="_pgComprov" role="switch" aria-checked="false" data-on="0" onclick="window._pgTogComprov()" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--s2);cursor:pointer;margin-bottom:12px;font-family:Outfit,sans-serif;color:var(--tx);font-size:.82rem;font-weight:600;text-align:left;">'
     + '<span>🧾 Gerar comprovante deste pagamento</span><span id="_pgComprovSw" style="flex:0 0 auto;padding:4px 10px;border-radius:99px;background:var(--bd2);color:var(--t3);font-size:.72rem;font-weight:800;">NÃO</span></button>';
   h += '<button type="button" onclick="window._pgRegistrar()" style="width:100%;padding:14px;border:none;border-radius:12px;background:var(--gold3);color:#000;font-weight:800;font-size:.9rem;cursor:pointer;font-family:Outfit,sans-serif;">Registrar pagamento</button>';
   h += '</div>';
@@ -1220,6 +1221,7 @@ function _orcPainelPagamento(id, e){
   m.innerHTML = h;
   m.addEventListener('click', function(ev){ if (ev.target === m) m.remove(); });
   document.body.appendChild(m);
+  _orcDialogo(m, 'Pagamento e entrega');
   window._pgHelSet = function(kk, v){
     if (kk === 'forma') q.formaPag = v; else if (kk === 'base') q.bolBase = v || ''; else if (kk === 'n') q.bolN = +v; else if (kk === 'dia') q.bolDia = +v || 0;
     else if (kk === 'ent') { var x = parseFloat(String(v || '').replace(/[^\d,.]/g, '').replace(/\./g, '').replace(',', '.')); q.bolEnt = x > 0 ? Math.round(x * 100) / 100 : 0; }
@@ -1246,11 +1248,12 @@ function _orcPainelPagamento(id, e){
   window._pgSetForma = function(f){
     document.getElementById('_pgForma').value = f;
     document.querySelectorAll('[data-pgf]').forEach(function(b){ var on = b.getAttribute('data-pgf') === f;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
       b.style.background = on ? 'var(--gold3)' : 'var(--s2)'; b.style.color = on ? '#000' : 'var(--tx)'; b.style.borderColor = on ? 'var(--gold3)' : 'var(--bd2)'; b.style.fontWeight = on ? '800' : '600'; });
   };
   window._pgTogComprov = function(){
     var b = document.getElementById('_pgComprov'), sw = document.getElementById('_pgComprovSw'), on = b.getAttribute('data-on') !== '1';
-    b.setAttribute('data-on', on ? '1' : '0'); b.style.borderColor = on ? 'var(--gold3)' : 'var(--bd2)';
+    b.setAttribute('data-on', on ? '1' : '0'); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.style.borderColor = on ? 'var(--gold3)' : 'var(--bd2)';
     sw.textContent = on ? 'SIM' : 'NÃO'; sw.style.background = on ? 'var(--gold3)' : 'var(--bd2)'; sw.style.color = on ? '#000' : 'var(--t3)';
   };
   window._pgSaldo();
@@ -14575,7 +14578,27 @@ function gerarPDFTumulo(q){
 }
 function togQCard(id) {
   var el = document.getElementById('qc-'+id);
-  if(el) el.classList.toggle('open');
+  if(!el) return;
+  el.classList.toggle('open');
+  var hd = el.querySelector('.qcard-head');
+  if(hd) hd.setAttribute('aria-expanded', el.classList.contains('open') ? 'true' : 'false');
+}
+// Teclado: Enter ou Espaço aciona o item focado (sem disparar o clique do cartão)
+function _orcKey(ev, fn) {
+  if(ev.key !== 'Enter' && ev.key !== ' ') return;
+  ev.preventDefault(); ev.stopPropagation();
+  fn();
+}
+// Folhas de status e pagamento como diálogo: foco dentro, Esc fecha
+function _orcDialogo(m, nome) {
+  m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', nome);
+  var caixa = m.firstElementChild;
+  if(caixa) { caixa.setAttribute('tabindex', '-1'); try { caixa.focus({ preventScroll: true }); } catch(e) {} }
+  var sair = function(ev) {
+    if(!document.body.contains(m)) { document.removeEventListener('keydown', sair); return; }
+    if(ev.key === 'Escape') { m.remove(); document.removeEventListener('keydown', sair); }
+  };
+  document.addEventListener('keydown', sair);
 }
 
 function orcEditar(id, e){
