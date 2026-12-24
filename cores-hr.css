@@ -1,8 +1,9 @@
 /* cores-hr.css: cor com função (23/12/2026). O Hangel achou tudo da mesma cor.
+   24/12/2026: Serviços (orçamento, clientes) saiu do azul e usa o dourado da logo.
    Cada área tem a sua cor (botão principal, item escolhido, luz do fundo, ícone no menu); verde e vermelho de dinheiro não mudam. Carregar por último. */
 :root{--a:#55d69c;--a-rgb:85,214,156;--a-t:#07130f}
-body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on){--a:#84b6ff;--a-rgb:132,182,255}
-#nav .mn-ni[data-mn=vendas]{--i:#84b6ff}
+body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on){--a:#cfae62;--a-rgb:201,168,84}
+#nav .mn-ni[data-mn=vendas]{--i:#cfae62}
 body:has(:is(#pg3,#pg79).on){--a:#f4b860;--a-rgb:244,184,96}
 #nav .mn-ni[data-mn=producao]{--i:#f4b860}
 body:has(:is(#pg4).on){--a:#55d69c;--a-rgb:85,214,156}
@@ -11,7 +12,7 @@ body:has(:is(#pg30).on){--a:#bda6ff;--a-rgb:189,166,255}
 #nav .mn-ni[data-mn=equipe]{--i:#bda6ff}
 body:has(:is(#pg11).on){--a:#62d2e6;--a-rgb:98,210,230}
 #nav .mn-ni[data-mn=helena]{--i:#62d2e6}
-.hi-at button:nth-child(1){--i:#84b6ff}
+.hi-at button:nth-child(1){--i:#cfae62}
 .hi-at button:nth-child(2){--i:#55d69c}
 .hi-at button:nth-child(3){--i:#ff8d85}
 .hi-at button:nth-child(4){--i:#62d2e6}
@@ -23,8 +24,8 @@ body{--hr-luz:radial-gradient(90vmax 44vmax at 0% -6%,rgba(var(--a-rgb),.22),rgb
 #sApp{background:var(--hr-luz),var(--hr-fundo)!important}
 @media (prefers-color-scheme:dark){:root{--hr-fundo:#0a0d0d;--hr-barra:rgba(29,34,35,.97);--hr-linha:rgba(255,255,255,.13)}.pg{--hr-sup:rgba(43,50,51,.86);--hr-sup2:rgba(255,255,255,.09)}}
 @media (prefers-color-scheme:light){:root{--a:#0a6b48;--a-rgb:10,107,72;--a-t:#fff}
-body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on){--a:#1a5cbd;--a-rgb:26,92,189}
-#nav .mn-ni[data-mn=vendas]{--i:#1a5cbd}
+body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on){--a:#76570f;--a-rgb:160,122,40}
+#nav .mn-ni[data-mn=vendas]{--i:#76570f}
 body:has(:is(#pg3,#pg79).on){--a:#8a4f00;--a-rgb:190,115,10}
 #nav .mn-ni[data-mn=producao]{--i:#8a4f00}
 body:has(:is(#pg4).on){--a:#0a6b48;--a-rgb:10,107,72}
@@ -33,7 +34,7 @@ body:has(:is(#pg30).on){--a:#5a3ec2;--a-rgb:90,62,194}
 #nav .mn-ni[data-mn=equipe]{--i:#5a3ec2}
 body:has(:is(#pg11).on){--a:#0a6577;--a-rgb:10,120,142}
 #nav .mn-ni[data-mn=helena]{--i:#0a6577}
-.hi-at button:nth-child(1){--i:#1a5cbd}
+.hi-at button:nth-child(1){--i:#76570f}
 .hi-at button:nth-child(2){--i:#0a6b48}
 .hi-at button:nth-child(3){--i:#b3261e}
 .hi-at button:nth-child(4){--i:#0a6577}

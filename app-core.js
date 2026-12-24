@@ -69,7 +69,7 @@ function _orcCanon(v){
 function _orcAssin(q){
   return JSON.stringify(_orcCanon({
     cli:_orcNomeKey(q.cli), tel:String(q.tel||'').replace(/\D/g,''), cidade:q.cidade||'', end:q.end||'', obs:q.obs||'',
-    tipo:q.tipo||'', mat:q.mat||'', vista:q.vista||0, parc:q.parc||0, p8:q.p8||0, ent:q.ent||0, m2:q.m2||0,
+    tipo:q.tipo||'', mat:q.mat||'', vista:q.vista||0, parc:q.parc||0, p8:q.p8||0, parcN:q.parcN||0, ent:q.ent||0, m2:q.m2||0,
     acN:q.acN||[], pds:q.pds||[], sfPcs:q.sfPcs||[], desconto:q.desconto||0, descontoPct:q.descontoPct||0,
     descontoMotivo:q.descontoMotivo||'', urgPct:q.urgPct||0, formaPag:q.formaPag||'', mostrarVista:q.mostrarVista,
     brindes:q.brindes||[], ceara:q.ceara||null, ambSnap:q.ambSnap||[]
@@ -177,6 +177,7 @@ function _orcDiffs(a,b){
   if(lo.rem.length||lo.add.length) d.push({l:'Opções',rem:lo.rem,add:lo.add});
   if(Math.round((a.desconto||0)*100)!==Math.round((b.desconto||0)*100)) d.push({l:'Desconto',a:a.desconto>0?R(a.desconto):'sem desconto',b:b.desconto>0?R(b.desconto):'sem desconto'});
   if((a.urgPct||0)!==(b.urgPct||0)) d.push({l:'Urgência',a:(a.urgPct||0)+'%',b:(b.urgPct||0)+'%'});
+  if((a.parcN||0)!==(b.parcN||0)) d.push({l:'Parcelas',a:a.parcN?a.parcN+'×':'—',b:b.parcN?b.parcN+'×':'—'});
   if((a.formaPag||'')!==(b.formaPag||'')) d.push({l:'Forma de pagto',a:a.formaPag||'—',b:b.formaPag||'—'});
   if(String(a.tel||'').replace(/\D/g,'')!==String(b.tel||'').replace(/\D/g,'')) d.push({l:'Telefone',a:a.tel||'—',b:b.tel||'—'});
   esc2('Cidade',a.cidade,b.cidade); esc2('Endereço',a.end,b.end); esc2('Obs.',a.obs,b.obs);
@@ -498,7 +499,7 @@ function orcWhatsApp(id, e) {
       + (q.tipo||'') + (q.mat ? ' · ' + q.mat : '') + '\n\n'
       + 'À vista: R$ ' + fm(q.vista) + '\n'
       + (q.parc ? 'Parcelado 2×: R$ ' + fm(q.parc) + '\n' : '')
-      + (q.p8   ? 'Em até 8×: R$ ' + fm(q.p8) + '\n' : '')
+      + (q.p8   ? 'Em até ' + _nParc(q, 8) + '×: R$ ' + fm(q.parcN ? _vParc(q) : q.p8) + '\n' : '')
       + '\n' + (emp.tel||'');
   }
   var num = (q.tel||'').replace(/\D/g,'');
@@ -653,7 +654,7 @@ function _helenaCombinado(q) {
   if (fp === 'boleto') { var b = _boletoCalc(_bolComEntradaPaga(q)); return { forma: 'boleto', valor: b.total, bol: { n: b.n, ent: b.entrada, tot: b.total, dia: +q.bolDia || 0 }, txt: (b.especial ? 'Entrada + boleto no valor à vista' : 'Entrada + boleto') + ' · entrada R$ ' + fm(b.entrada) + ' · ' + b.n + '× R$ ' + fm(b.parcela) + (b.ultima !== b.parcela ? ' (último R$ ' + fm(b.ultima) + ')' : '') + ' · total R$ ' + fm(b.total) + ' (com R$ ' + fm(b.taxa) + ' de taxas)' + (+q.bolDia ? ' · vence todo dia ' + q.bolDia : '') }; }
   if (fp === 'misto' && typeof _mistoCalc === 'function') { var m = _mistoCalc(q); return { forma: 'prazo', valor: m.total, txt: '50% + juros · entrada R$ ' + fm(m.entrada) + ' · total R$ ' + fm(m.total) }; }
   if (fp === 'tres' && typeof _tresCalc === 'function') { var t = _tresCalc(q); return { forma: 'prazo', valor: t.total, txt: '3x HR · entrada R$ ' + fm(t.entrada) + ' · total R$ ' + fm(t.total) }; }
-  if (fp === 'parcelado' || fp === 'prazo') { var vp = q.parc > 0 ? q.parc : q.vista; return { forma: 'prazo', valor: vp, txt: 'Parcelado no cartão · R$ ' + fm(vp) }; }
+  if (fp === 'parcelado' || fp === 'prazo') { var vp = q.parc > 0 ? q.parc : q.vista; return { forma: 'prazo', valor: vp, txt: 'Parcelado no cartão' + (q.parcN ? ' em até ' + q.parcN + '×' : '') + ' · R$ ' + fm(vp) }; }
   return { forma: 'vista', valor: q.vista || 0, txt: 'À vista · R$ ' + fm(q.vista || 0) };
 }
 function _helenaMsgOrc(q) {
@@ -6993,7 +6994,7 @@ function setUrgPct(pct) {
 function _buildPriceText(q) {
   var urg = q.urgPct > 0 ? '🚨 URGÊNCIA +' + q.urgPct + '% (+R$ ' + fm(q.urgVal) + ')\n\n' : '';
   return urg
-    + 'PARCELADO EM 10×\n10× R$ ' + fm(_p10(q)) + '/mês\n(total parcelado: R$ ' + fm(q.parc) + ')\n\n'
+    + 'PARCELADO EM ' + _nParc(q) + '×\n' + _nParc(q) + '× R$ ' + fm(_vParc(q)) + '/mês\n(total parcelado: R$ ' + fm(q.parc) + ')\n\n'
     + 'À VISTA\nR$ ' + fm(q.vista) + '\n\n'
     + 'Entrada 50%: R$ ' + fm(q.ent) + '\n'
     + 'Entrega 50%: R$ ' + fm(q.ent) + '\n';
@@ -7003,7 +7004,7 @@ function _buildPriceText(q) {
 function _buildPriceTextParcelado(q) {
   var urg = q.urgPct > 0 ? '🚨 URGÊNCIA +' + q.urgPct + '% (+R$ ' + fm(q.urgVal) + ')\n\n' : '';
   return urg
-    + 'PARCELADO NO CARTÃO EM ATÉ 10×\n10× R$ ' + fm(_p10(q)) + '/mês\n(valor total: R$ ' + fm(q.parc) + ')\n';
+    + 'PARCELADO NO CARTÃO EM ATÉ ' + _nParc(q) + '×\n' + _nParc(q) + '× R$ ' + fm(_vParc(q)) + '/mês\n(valor total: R$ ' + fm(q.parc) + ')\n';
 }
 
 // ── Entrada 50% à vista + restante 50% parcelado COM JUROS (% e nº de parcelas definidos na hora) ──
@@ -7109,9 +7110,31 @@ function _buildPriceTextMisto(q) {
     + 'Valor total: R$ ' + fm(m.total) + '\n';
 }
 
-// ── Parcelas no cartão em até 10× (base = valor a prazo q.parc) ──
+// ── Parcelas no cartão: 8× (padrão) ou 10×, escolhidas em cada orçamento e guardadas em q.parcN (base = valor a prazo q.parc) ──
+// Orçamento antigo não tem q.parcN: cada lugar continua com o número que já usava ("antigo"), para sair igual ao que foi enviado.
+var PARC_PADRAO = 8;
 function _parcNx(q, n) { return Math.round(((q && q.parc) || 0) / n * 100) / 100; }
-function _p10(q) { return _parcNx(q, 10); }
+function _nParc(q, antigo) { var n = q ? +q.parcN : 0; return (n === 8 || n === 10) ? n : (antigo || 10); }
+function _vParc(q, antigo) { return _parcNx(q, _nParc(q, antigo)); }
+// Linha "Parcelado N×" do Resultado
+function _parcUI() {
+  if (!pendQ) return;
+  var row = document.getElementById('rdParc'); if (!row) return;
+  var n = _nParc(pendQ, 8), rk = row.querySelector('.rk'), rv = row.querySelector('.rv');
+  if (rk) rk.textContent = 'Parcelado ' + n + '×';
+  if (rv) rv.textContent = n + '× R$ ' + fm(_parcNx(pendQ, n)) + ' (total R$ ' + fm(pendQ.parc) + ')';
+}
+// Botão 8× | 10× abaixo do valor: grava no orçamento e atualiza Resultado, valor grande e texto. Não mexe no total.
+function setParcN(n) {
+  n = +n === 10 ? 10 : 8;
+  if (!pendQ) return;
+  window._orcParcN = n;
+  pendQ.parcN = n;
+  _parcUI();
+  _refreshQuoteBoxText();
+  if (typeof _orcSyncValorCard === 'function') _orcSyncValorCard();
+  if (typeof DB !== 'undefined' && DB.sv) DB.sv();
+}
 // Houve desconto à vista de verdade? (confere o valor, não só o campo q.desconto, que pode ficar sobrando)
 function _temDescVista(q) { return !!(q && q.desconto > 0 && q._vistaCalc > 0 && q.vista < q._vistaCalc - 0.005); }
 // ── Desconto para o PDF do cliente: "preço normal", R$ de desconto e % — sempre calculados pelos valores ──
@@ -7140,10 +7163,10 @@ function _dscHtml(d, rotulo, soRiscado) {
   }
   return h + '<div style="font-size:19px;color:#333;font-weight:700;margin-bottom:2px;">' + rotulo + '</div>';
 }
-// Grade 2× … 10× com o valor de cada parcela
+// Grade 2× … 8× (ou 10×) com o valor de cada parcela
 function _parcGridHtml(q, cols) {
   var h = '<div style="display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:5px 12px;margin-bottom:8px;">';
-  for (var n = 2; n <= 10; n++) {
+  for (var n = 2, _mx = _nParc(q); n <= _mx; n++) {
     h += '<div style="font-size:12px;color:#555;line-height:1.3;white-space:nowrap;"><span style="color:#a06020;font-weight:800;">' + n + '×</span> R$&nbsp;' + fm(_parcNx(q, n)) + '</div>';
   }
   return h + '</div>';
@@ -7153,7 +7176,7 @@ function _buildPriceTextPrazoDesc(q) {
   var urg = q.urgPct > 0 ? '🚨 URGÊNCIA +' + q.urgPct + '% (+R$ ' + fm(q.urgVal) + ')\n\n' : '';
   return urg
     + 'VALOR DO PROJETO\nR$ ' + fm(q.vista) + '\n\n'
-    + 'OU NO CARTÃO EM ATÉ 10×\n10× R$ ' + fm(_p10(q)) + '/mês\n(total parcelado: R$ ' + fm(q.parc) + ')\n';
+    + 'OU NO CARTÃO EM ATÉ ' + _nParc(q) + '×\n' + _nParc(q) + '× R$ ' + fm(_vParc(q)) + '/mês\n(total parcelado: R$ ' + fm(q.parc) + ')\n';
 }
 
 // Escolhe o texto de preço conforme a forma de pagamento
@@ -7460,9 +7483,8 @@ function _applyVistaToUI() {
   if (window._formaPagEscolhida === 'misto') { pendQ.misto = _mistoCalc(pendQ); _mistoRenderResult(); }
   if (window._formaPagEscolhida === 'boleto') _boletoRender();
   var rdV = document.getElementById('rdVistaVal');
-  var rdP = document.getElementById('rdParc');
   if (rdV) rdV.textContent = 'R$ ' + fm(pendQ.vista);
-  if (rdP) { var rv = rdP.querySelector('.rv'); if (rv) rv.textContent = '8× R$ ' + fm(pendQ.p8) + ' (total R$ ' + fm(pendQ.parc) + ')'; }
+  _parcUI();
   // ── Recalcula o selo de economia com base nos valores já ajustados (mesma conta usada no PDF) ──
   var rdEW = document.getElementById('rdEconomiaWrap');
   var rdEV = document.getElementById('rdEconomiaVal');
@@ -7524,6 +7546,7 @@ function novoOrcamento() {
   }
   _limparRascunho();
   pendEditId=null;
+  window._orcParcN=0; // orçamento novo volta para o padrão de parcelas
 
   ['oCliente','oTel','oCidade','oEnd','oObs'].forEach(function(id) {
     var el = document.getElementById(id);
@@ -8024,7 +8047,8 @@ function calcular(){
 
   detHtml+='<div style="border-top:1px solid var(--bd);margin:10px 0 6px;"></div>';
   detHtml+='<div class="rrow"><span class="rk">Total m² de pedra</span><span class="rv">'+totalM2.toFixed(3)+'m²</span></div>';
-  detHtml+='<div class="rrow" id="rdParc"><span class="rk">Parcelado 8×</span><span class="rv" style="color:var(--t3)">8× R$ '+fm(p8)+' (total R$ '+fm(parc)+')</span></div>';
+  var _parcN=window._orcParcN===10?10:PARC_PADRAO; // 8× ou 10×: a escolha do botão continua valendo ao recalcular
+  detHtml+='<div class="rrow" id="rdParc"><span class="rk">Parcelado '+_parcN+'×</span><span class="rv" style="color:var(--t3)">'+_parcN+'× R$ '+fm(parc/_parcN)+' (total R$ '+fm(parc)+')</span></div>';
   detHtml+='<div class="rtot" id="rdVista"><span class="k">À Vista</span><span class="v" id="rdVistaVal">R$ '+fm(vista)+'</span></div>';
   detHtml+='<div id="rdEconomiaWrap" style="text-align:right;margin-top:4px;padding-bottom:6px;'+(economiaVista>0?'':'display:none;')+'">'
     +'<span id="rdEconomiaVal" style="font-size:.62rem;background:rgba(76,218,128,.12);border:1px solid rgba(76,218,128,.3);color:var(--grn);border-radius:20px;padding:3px 10px;font-weight:700;">'
@@ -8237,7 +8261,7 @@ function calcular(){
   var _txtPre='HR MARMORES E GRANITOS\nORCAMENTO — '+cli+'\n\nMaterial: '+mat.nm+' ('+mat.fin+')\n'+txtAmbientes+'\n\n• Fabricacao e acabamento completo\n'+(_avInstTxt?'• '+_avInstTxt+'\n':'')+'\n';
   var _txtFooter='==================\n'+CFG.emp.nome+'\n'+CFG.emp.tel+(cidade?'\n'+cidade:'');
 
-  var txt=_txtPre+_buildPriceTextParcelado({vista:vista,parc:parc,p8:p8,ent:ent,urgPct:urgPct,urgVal:urgVal})+_txtFooter;
+  var txt=_txtPre+_buildPriceTextParcelado({vista:vista,parc:parc,p8:p8,parcN:_parcN,ent:ent,urgPct:urgPct,urgVal:urgVal})+_txtFooter;
   if(_cearaAtivo&&_cearaValor>0){
     txt+='\n\n==================\n🤝 ORCAMENTO CONJUNTO\n==================\n';
     txt+='Bancada em pedra (HR Marmores): R$ '+fm(vista)+'\n';
@@ -8435,7 +8459,7 @@ function calcular(){
   var _tumAmb=ambientes.find(function(a){return a.tipo==='Túmulo'&&a.tumPendOrc;});
   var _tumPendOrcSnap=_tumAmb?JSON.parse(JSON.stringify(_tumAmb.tumPendOrc)):undefined;
   var _soInstQ=ambientes.length>0&&ambientes.every(function(a){return a.tipo===TIPO_INST;});
-  var q={id:Date.now(),date:td(),cli:cli,tel:tel,cidade:cidade,end:end,obs:obs,tipo:ambientes.map(function(a){return a.tipo;}).join('+'),mat:_soInstQ?'Instalação':mat.nm,matPr:_soInstQ?0:mat.pr,matCusto:_soInstQ?0:(mat.custo||0),validade:CFG.emp&&CFG.emp.diasValidade?CFG.emp.diasValidade:7,m2:totalM2,pedT:pedT,acT:totalAcT,acN:allAcN,pds:allPds,sfPcs:[],vista:vista,parc:parc,p8:p8,ent:ent,ambSnap:ambSnap,urgPct:urgPct,urgVal:urgVal,_vistaCalc:vista,_parcCalc:parc,formaPag:'vista',mostrarVista:false,_custoPainel:custoPainel,_txtPre:_txtPre,_txtFooter:_txtFooter,status:'pendente',_trkPdf:true,pdfGerado:false,brindes:[],ceara:(_cearaAtivo&&_cearaValor>0)?{ativo:true,desc:_cearaDesc,valor:_cearaValor,totalCombinado:vista+_cearaValor}:null};
+  var q={id:Date.now(),date:td(),cli:cli,tel:tel,cidade:cidade,end:end,obs:obs,tipo:ambientes.map(function(a){return a.tipo;}).join('+'),mat:_soInstQ?'Instalação':mat.nm,matPr:_soInstQ?0:mat.pr,matCusto:_soInstQ?0:(mat.custo||0),validade:CFG.emp&&CFG.emp.diasValidade?CFG.emp.diasValidade:7,m2:totalM2,pedT:pedT,acT:totalAcT,acN:allAcN,pds:allPds,sfPcs:[],vista:vista,parc:parc,p8:p8,parcN:_parcN,ent:ent,ambSnap:ambSnap,urgPct:urgPct,urgVal:urgVal,_vistaCalc:vista,_parcCalc:parc,formaPag:'vista',mostrarVista:false,_custoPainel:custoPainel,_txtPre:_txtPre,_txtFooter:_txtFooter,status:'pendente',_trkPdf:true,pdfGerado:false,brindes:[],ceara:(_cearaAtivo&&_cearaValor>0)?{ativo:true,desc:_cearaDesc,valor:_cearaValor,totalCombinado:vista+_cearaValor}:null};
   // Marca qual aparelho criou este orçamento (usado nas notificações de
   // "novo orçamento" pros outros dispositivos sincronizados saberem quem fez).
   q.criadoPor = localStorage.getItem('hr_device_name') || '';
@@ -8474,6 +8498,8 @@ function calcular(){
     DB.q.unshift(q);
   }
   DB.sv();pendQ=q;
+  window._orcParcN=q.parcN||0; // orçamento reaproveitado: vale a escolha que já estava nele (antigo fica sem escolha)
+  _parcUI();
   _renderBrindeLista();
   _refreshQuoteBoxText();
   // ── Consultor de Desconto (reconhece cliente pelo nome, aplica bônus por histórico) + auto-save do cliente ──
@@ -8616,7 +8642,7 @@ function gerarPDF(){
   var economia=q.parc-q.vista;
   // ── Forma de pagamento que o cliente escolheu no painel (à vista é o padrão) ──
   // "parcelado" = cliente fechou parcelado OU o vendedor escolheu NÃO mostrar o valor à vista
-  // Padrão novo: o PDF mostra só o valor a prazo (cartão, até 10×). Se o vendedor deu desconto à vista,
+  // Padrão novo: o PDF mostra só o valor a prazo (cartão, em até q.parcN vezes). Se o vendedor deu desconto à vista,
   // mostra "Valor do projeto" + as parcelas no cartão. O valor à vista só aparece se o vendedor marcar "Mostrar à vista = Sim".
   var _pdfSemVista = q.formaPag !== 'misto' && q.formaPag !== 'tres' && q.formaPag !== 'boleto' && q.formaPag !== 'parcelado' && q.mostrarVista === false;
   var _pdfIsPrazoDesc = _pdfSemVista && _temDescVista(q);
@@ -8624,14 +8650,15 @@ function gerarPDF(){
   // Vendedor escolheu NÃO mostrar o à vista: mostra UM valor do projeto bem destacado + opções (8× sem juros ou 50%/50%)
   var _pdfIsProj = _pdfSemVista && !_pdfIsPrazoDesc;
   var _projTotal = (q.parc > 0) ? q.parc : (q.vista || 0);
-  var _proj8 = Math.round(_projTotal / 8 * 100) / 100;
+  var _nPj = _nParc(q, 8), _nCt = _nParc(q, 10); // orçamento antigo: 8× no valor do projeto e 10× nos outros blocos, como já saía
+  var _proj8 = Math.round(_projTotal / _nPj * 100) / 100;
   var _projMeta1 = Math.round(_projTotal / 2 * 100) / 100;
   var _projMeta2 = Math.round((_projTotal - _projMeta1) * 100) / 100;
   // Valor pequeno (< R$ 500): sem entrada, paga tudo na entrega. Cartão em até 8× continua disponível.
   var _projBaixo = _projTotal > 0 && _projTotal < 500;
   // % de desconto do valor parcelado para o à vista (mostrado no selo do cartão À VISTA)
   var _pdfPctVista = (q.parc > 0 && q.vista > 0 && q.parc > q.vista) ? Math.round((q.parc - q.vista) / q.parc * 100) : 0;
-  var _proj8Ult = Math.round((_projTotal - _proj8 * 7) * 100) / 100; // última parcela fecha o total certinho
+  var _proj8Ult = Math.round((_projTotal - _proj8 * (_nPj - 1)) * 100) / 100; // última parcela fecha o total certinho
   var _dProj = _pdfIsProj ? _dscInfo(q, false) : null;
   var _dPrazo = _pdfIsPrazoDesc ? _dscInfo(q, true) : null;
   var _pdfIsMisto = q.formaPag === 'misto';
@@ -9160,7 +9187,7 @@ function gerarPDF(){
             +'<div style="font-size:20px;font-weight:900;color:#3a2000;text-align:center;margin-bottom:12px;">Escolha a forma de pagar:</div>'
             +'<div style="background:#fdfaf3;border:2px solid #e8dfc4;border-radius:12px;padding:14px 16px;margin-bottom:10px;">'
               +'<div style="font-size:19px;font-weight:900;color:#a06020;margin-bottom:4px;">💳 Opção 1 — No cartão de crédito</div>'
-              +'<div style="font-size:32px;font-weight:900;color:#7a4400;line-height:1.15;">8 parcelas de R$ '+fm(_proj8)+'</div>'
+              +'<div style="font-size:32px;font-weight:900;color:#7a4400;line-height:1.15;">'+_nPj+' parcelas de R$ '+fm(_proj8)+'</div>'
               +'<div style="font-size:18px;color:#333;margin-top:4px;line-height:1.5;"><b>Sem juros.</b> O total continua R$ '+fm(_projTotal)+'.'+(Math.abs(_proj8Ult-_proj8)>0.004?' (A última parcela é de R$ '+fm(_proj8Ult)+', para fechar o valor certinho.)':'')+'</div>'
             +'</div>'
             +'<div style="background:#fdfaf3;border:2px solid #e8dfc4;border-radius:12px;padding:14px 16px;margin-bottom:10px;">'
@@ -9179,13 +9206,13 @@ function gerarPDF(){
       ? '<div style="display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:20px;">'
         +'<div style="border:2px solid #C9A84C;border-radius:10px;overflow:hidden;box-shadow:0 3px 16px rgba(201,168,76,0.2);">'
           +'<div style="background:#0f0c00;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;">'
-            +'<div><div style="font-size:18px;font-weight:800;color:#fff;line-height:1.2;">Valor do projeto</div><div style="font-size:13px;color:rgba(255,255,255,0.78);margin-top:2px;">No cartão de crédito, em até 10 vezes</div></div>'
+            +'<div><div style="font-size:18px;font-weight:800;color:#fff;line-height:1.2;">Valor do projeto</div><div style="font-size:13px;color:rgba(255,255,255,0.78);margin-top:2px;">No cartão de crédito, em até '+_nCt+' vezes</div></div>'
             +(q.parcDesconto>0&&q.parcDescontoPct>0?'<span style="background:#C9A84C;color:#000;font-size:13px;font-weight:900;padding:4px 12px;border-radius:20px;">-'+q.parcDescontoPct.toFixed(0)+'% OFF</span>':'')
           +'</div>'
           +'<div style="padding:14px 16px;background:#fff;">'
             +(q.parcDesconto>0&&q._parcCalc>0?'<div style="font-size:13px;color:#aaa;text-decoration:line-through;margin-bottom:2px;">De R$ '+fm(q._parcCalc)+'</div>':'')
-            +'<div style="font-size:28px;font-weight:900;color:#7a4400;line-height:1;margin-bottom:5px;">10× R$ '+fm(_p10(q))+'</div>'
-            +'<div style="font-size:13px;color:#777;margin-bottom:8px;">na fatura do cartão, em até 10 parcelas</div>'
+            +'<div style="font-size:28px;font-weight:900;color:#7a4400;line-height:1;margin-bottom:5px;">'+_nCt+'× R$ '+fm(_vParc(q))+'</div>'
+            +'<div style="font-size:13px;color:#777;margin-bottom:8px;">na fatura do cartão, em até '+_nCt+' parcelas</div>'
             +_parcGridHtml(q,3)
             +'<div style="font-size:14px;color:#7a4400;font-weight:800;border-top:1px solid #ede8dc;padding-top:8px;">Total parcelado: R$ '+fm(q.parc)+'</div>'
           +'</div>'
@@ -9204,7 +9231,7 @@ function gerarPDF(){
           +'<div style="background:#0f0c00;padding:12px 18px;"><div style="font-size:19px;color:#C9A84C;font-weight:900;">'+(_pdfCeara?'Bancada HR':'Valor do projeto')+'</div></div>'
           +'<div style="padding:20px 18px 16px;background:linear-gradient(180deg,#fffdf7,#fbf4e2);text-align:center;">'
             +'<div style="font-size:46px;font-weight:900;color:#3a2000;line-height:1.1;letter-spacing:-1px;">R$ '+fm(_pz)+'</div>'
-            +'<div style="font-size:19px;color:#333;margin-top:6px;">em até <b>10× de R$ '+fm(_p10(q))+'</b> <b style="color:#2e7d32;">sem juros</b></div>'
+            +'<div style="font-size:19px;color:#333;margin-top:6px;">em até <b>'+_nCt+'× de R$ '+fm(_vParc(q))+'</b> <b style="color:#2e7d32;">sem juros</b></div>'
           +'</div>'
           +(_eco>0.004
             ?'<div style="margin:0 16px 16px;border:2px solid #2e7d32;border-radius:12px;overflow:hidden;background:#f3faf3;">'
@@ -9233,11 +9260,11 @@ function gerarPDF(){
       +'<div style="border:1px solid #ddd5c5;border-radius:10px;overflow:hidden;">'
         +'<div style="background:#0f0c00;padding:12px 16px;">'
           +'<div style="font-size:18px;font-weight:800;color:#fff;line-height:1.2;">Parcelado</div>'
-          +'<div style="font-size:13px;color:rgba(255,255,255,0.78);margin-top:2px;">Em até 10 vezes</div>'
+          +'<div style="font-size:13px;color:rgba(255,255,255,0.78);margin-top:2px;">Em até '+_nCt+' vezes</div>'
         +'</div>'
         +'<div style="padding:14px 16px;background:#faf8f4;">'
-          +'<div style="font-size:28px;font-weight:900;color:#555;line-height:1;margin-bottom:5px;">10× R$ '+fm(_p10(q))+'</div>'
-          +'<div style="font-size:13px;color:#777;margin-bottom:8px;">na fatura do cartão, em até 10 parcelas</div>'
+          +'<div style="font-size:28px;font-weight:900;color:#555;line-height:1;margin-bottom:5px;">'+_nCt+'× R$ '+fm(_vParc(q))+'</div>'
+          +'<div style="font-size:13px;color:#777;margin-bottom:8px;">na fatura do cartão, em até '+_nCt+' parcelas</div>'
           +'<div style="font-size:14px;color:#7a4400;font-weight:800;border-top:1px solid #ede8dc;padding-top:8px;">Total parcelado: R$ '+fm(q.parc)+'</div>'
         +'</div>'
       +'</div>'
@@ -9291,7 +9318,7 @@ function gerarPDF(){
       ? (function(){
           var _v=q.vista||0, _pz=(q.parc>0?q.parc:_v), _baixo=_v>0&&_v<(CFG.limiarPagamentoSimples||600), _m1=Math.round(_v/2*100)/100, _m2=Math.round((_v-_m1)*100)/100;
           return '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:12px;padding:18px 20px;margin-bottom:6px;">'
-            +'<div style="font-size:17px;color:#222;line-height:1.65;margin-bottom:12px;"><b style="color:#7a4400;">💳 No cartão:</b> o valor do projeto é <b>R$ '+fm(_pz)+'</b> e pode ser dividido em até 10× <b>sem juros</b>. O cartão é passado uma vez só, quando você assinar, e as parcelas vêm na sua fatura.</div>'
+            +'<div style="font-size:17px;color:#222;line-height:1.65;margin-bottom:12px;"><b style="color:#7a4400;">💳 No cartão:</b> o valor do projeto é <b>R$ '+fm(_pz)+'</b> e pode ser dividido em até '+_nCt+'× <b>sem juros</b>. O cartão é passado uma vez só, quando você assinar, e as parcelas vêm na sua fatura.</div>'
             +(_pz-_v>0.004?'<div style="font-size:17px;color:#222;line-height:1.65;"><b style="color:#2e7d32;">💵 À vista (Pix ou dinheiro):</b> você ganha desconto e paga só <b>R$ '+fm(_v)+'</b> — '
               +(_baixo?'sem entrada, pode ser agora ou no dia da entrega.':'<b>R$ '+fm(_m1)+'</b> quando assinar, para começarmos a produção, e <b>R$ '+fm(_m2)+'</b> no dia da entrega.')+'</div>':'')
           +'</div>';
@@ -9308,7 +9335,7 @@ function gerarPDF(){
       // ── Cliente fechou PARCELADO: explica a mecânica sem repetir os números já mostrados acima ──
       ? '<div style="background:#fdfaf3;border:1px solid #e8dfc4;border-radius:12px;padding:18px 20px;margin-bottom:6px;">'
           +'<div style="font-size:8px;letter-spacing:2.5px;text-transform:uppercase;color:#c0a860;margin-bottom:6px;font-weight:900;">COMO FUNCIONA O PARCELAMENTO</div>'
-          +'<div style="font-size:12.5px;color:#555;line-height:1.7;">O pagamento é feito no cartão de crédito, em até 10 parcelas iguais. Na assinatura o valor é aprovado no cartão, para darmos início à produção, e as parcelas são cobradas mensalmente na sua fatura. Não existe entrada separada nem pagamento na entrega.</div>'
+          +'<div style="font-size:12.5px;color:#555;line-height:1.7;">O pagamento é feito no cartão de crédito, em até '+_nCt+' parcelas iguais. Na assinatura o valor é aprovado no cartão, para darmos início à produção, e as parcelas são cobradas mensalmente na sua fatura. Não existe entrada separada nem pagamento na entrega.</div>'
         +'</div>'
       : (_valorBaixo
       // Orçamento pequeno à vista: sem exigir entrada/entrega, cliente decide quando paga
@@ -9438,15 +9465,15 @@ function gerarPDF(){
     var _tot, _ops;
     if(_pdfIsProj){
       _tot=_projTotal;
-      _ops=_cx('Cartão de crédito','8× R$ '+fm(_proj8),'Sem juros. Total R$ '+fm(_projTotal)+'.')
+      _ops=_cx('Cartão de crédito',_nPj+'× R$ '+fm(_proj8),'Sem juros. Total R$ '+fm(_projTotal)+'.')
         +(_projBaixo?_cx('Na entrega','R$ '+fm(_projTotal),'Sem entrada: paga tudo no dia da entrega.')
                     :_cx('Metade e metade','2× R$ '+fm(_projMeta1),'Metade ao assinar e metade na entrega.'));
     } else if(_pdfIsParc){
       _tot=q.parc||q.vista;
-      _ops=_cx('Cartão de crédito','10× R$ '+fm(_p10(q)),'Total R$ '+fm(_tot)+', na fatura do cartão.');
+      _ops=_cx('Cartão de crédito',_nCt+'× R$ '+fm(_vParc(q)),'Total R$ '+fm(_tot)+', na fatura do cartão.');
     } else {
       _tot=q.vista;
-      _ops=(q.parc>q.vista+0.004?_cx('Cartão de crédito','10× R$ '+fm(_p10(q)),'Total parcelado: R$ '+fm(q.parc)+'.'):'')
+      _ops=(q.parc>q.vista+0.004?_cx('Cartão de crédito',_nCt+'× R$ '+fm(_vParc(q)),'Total parcelado: R$ '+fm(q.parc)+'.'):'')
         +_cx('À vista (Pix ou dinheiro)'+(_pdfPctVista>0?' · '+_pctTxt((q.parc-q.vista)/q.parc*100)+'% off':''),'R$ '+fm(q.vista),
              _valorBaixo?'Pode pagar na hora ou no dia da entrega.':'Metade ao assinar (R$ '+fm(q.ent)+') e metade na entrega.');
     }
@@ -9592,15 +9619,15 @@ function gerarPDF(){
       if(navigator.share){
         enableBtn('pdfBtnShare','&#128242; WhatsApp',function(){
           var pdfFile=new File([pdfBlob],fileName,{type:'application/pdf'});
-          var sd={title:'Orcamento '+orcNum+' — '+q.cli,text:emp.nome+'\n'+(_pdfIsProj?'Valor do projeto R$ '+fm(_projTotal)+(_dProj?' (desconto de R$ '+fm(_dProj.off)+' = '+_pctTxt(_dProj.pct)+'%, de R$ '+fm(_dProj.de)+')':'')+' — até 8× R$ '+fm(_proj8)+' sem juros ou '+(_projBaixo?'tudo na entrega':'50% + 50%'):(_pdfIsParc||_pdfIsPrazoDesc)?(_pdfIsPrazoDesc?'Valor do projeto R$ '+fm(q.vista)+(_dPrazo?' (desconto de R$ '+fm(_dPrazo.off)+' = '+_pctTxt(_dPrazo.pct)+'%)':'')+' ou ':'')+'10× R$ '+fm(_p10(q))+' (total R$ '+fm(q.parc)+')':(_pdfIsTres?'3 etapas: R$ '+fm(_pdfT.entrada)+' + R$ '+fm(_pdfT.meio)+' + R$ '+fm(_pdfT.entrega)+' (total R$ '+fm(_pdfT.total)+')':'R$ '+fm(q.vista)+' a vista'))};
+          var sd={title:'Orcamento '+orcNum+' — '+q.cli,text:emp.nome+'\n'+(_pdfIsProj?'Valor do projeto R$ '+fm(_projTotal)+(_dProj?' (desconto de R$ '+fm(_dProj.off)+' = '+_pctTxt(_dProj.pct)+'%, de R$ '+fm(_dProj.de)+')':'')+' — até '+_nPj+'× R$ '+fm(_proj8)+' sem juros ou '+(_projBaixo?'tudo na entrega':'50% + 50%'):(_pdfIsParc||_pdfIsPrazoDesc)?(_pdfIsPrazoDesc?'Valor do projeto R$ '+fm(q.vista)+(_dPrazo?' (desconto de R$ '+fm(_dPrazo.off)+' = '+_pctTxt(_dPrazo.pct)+'%)':'')+' ou ':'')+_nCt+'× R$ '+fm(_vParc(q))+' (total R$ '+fm(q.parc)+')':(_pdfIsTres?'3 etapas: R$ '+fm(_pdfT.entrada)+' + R$ '+fm(_pdfT.meio)+' + R$ '+fm(_pdfT.entrega)+' (total R$ '+fm(_pdfT.total)+')':'R$ '+fm(q.vista)+' a vista'))};
           // v451: legenda curta que puxa o fechamento + link da página do orçamento (o bot avisa quando o cliente abre)
           try{
             var _pn=String(q.cli||'').trim().split(/\s+/)[0]||'', _u=window._ultimoPdf, _lk=_u&&_u.num===orcNum&&_u.link?_u.link:'';
             var _preco=_pdfIsBol?'Valor total: R$ '+fm(_pdfB.total)+', com '+(_pdfB.livre?'entrada de R$ '+fm(_pdfB.entrada):'50% de entrada')+' e o restante em '+(_pdfB.n>1?_pdfB.n+' boletos de R$ '+fm(_pdfB.parcela):'1 boleto')+', sem juros.'
               :_pdfIsMisto||_pdfIsTres||_pdfIsPrazoDesc||_pdfCeara?null
-              :_pdfIsProj?'Valor total: R$ '+fm(_projTotal)+', em até 8x sem juros no cartão'+(_projBaixo?' ou tudo no dia da entrega.':' ou metade ao assinar e metade na entrega.')
-              :_pdfIsParc?'Valor: 10x de R$ '+fm(_p10(q))+' no cartão (total R$ '+fm(q.parc||q.vista)+').'
-              :(q.parc>q.vista+0.004?'À vista: R$ '+fm(q.vista)+(_pdfPctVista>0?' ('+_pctTxt((q.parc-q.vista)/q.parc*100)+'% de desconto)':'')+', ou 10x de R$ '+fm(_p10(q))+' no cartão.':'Valor: R$ '+fm(q.vista)+'.');
+              :_pdfIsProj?'Valor total: R$ '+fm(_projTotal)+', em até '+_nPj+'x sem juros no cartão'+(_projBaixo?' ou tudo no dia da entrega.':' ou metade ao assinar e metade na entrega.')
+              :_pdfIsParc?'Valor: '+_nCt+'x de R$ '+fm(_vParc(q))+' no cartão (total R$ '+fm(q.parc||q.vista)+').'
+              :(q.parc>q.vista+0.004?'À vista: R$ '+fm(q.vista)+(_pdfPctVista>0?' ('+_pctTxt((q.parc-q.vista)/q.parc*100)+'% de desconto)':'')+', ou '+_nCt+'x de R$ '+fm(_vParc(q))+' no cartão.':'Valor: R$ '+fm(q.vista)+'.');
             if(_preco){ // v452: curta — o que é (peças, acabamento, medida), a pedra e o link
               var _grs=[], _gx={};
               (q.ambSnap||[]).forEach(function(sn){
@@ -13830,7 +13857,7 @@ function gerarPDFTumulo(q){
   // Valores financeiros
   var vista = r.valor_vista || q.vista || 0;
   var juros = CFG.juros || 12;
-  var parcMax = CFG.parcMax || 8;
+  var parcMax = _nParc(q, CFG.parcMax || 8);
   var parc = vista * (1 + juros/100);
   var p8 = parc / parcMax;
   var ent = vista * 0.5;
@@ -14593,6 +14620,7 @@ function orcRefazer(id, e) {
   var q = DB.q.find(function(x){return x.id==id;});
   if(!q) return;
   pendEditId = id;
+  window._orcParcN = q.parcN || 0; // mantém a escolha 8× / 10× ao reabrir
 
   // Preencher dados do cliente
   var cliEl=document.getElementById('oCliente'); if(cliEl)cliEl.value=q.cli||'';
@@ -14723,7 +14751,7 @@ function orcCopiar(id, e) {
     '',
     '==================',
     'PARCELADO',
-    'R$ ' + fm(q.parc) + ' — ate 8x de R$ ' + fm(q.p8 || 0),
+    'R$ ' + fm(q.parc) + ' — ate ' + _nParc(q, 8) + 'x de R$ ' + fm(q.parcN ? _vParc(q) : (q.p8 || 0)),
     '',
     'A VISTA',
     'R$ ' + fm(q.vista),

@@ -99,7 +99,7 @@
 
     // 1. Valor
     h += '<h2>O valor do projeto</h2><div class="cd" style="text-align:center">' +
-      '<div class="big">' + brl(e.vista) + '</div><div class="sub" style="margin-top:6px">à vista' + (e.parc > e.vista ? ' · ou ' + brl(e.parc) + ' em até 10× no cartão' : '') + '</div></div>';
+      '<div class="big">' + brl(e.vista) + '</div><div class="sub" style="margin-top:6px">à vista' + (e.parc > e.vista ? ' · ou ' + brl(e.parc) + ' em até ' + _nParc(typeof pendQ !== 'undefined' ? pendQ : null) + '× no cartão' : '') + '</div></div>';
 
     // 2. Para onde vai
     h += '<h2>Para onde vai cada real</h2><div class="cd">' +

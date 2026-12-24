@@ -979,6 +979,10 @@ function _orcWrapResult() {
     '<div class="orc-valor-label" id="orcValorLabel">VALOR A PRAZO</div>' +
     '<div class="orc-valor-num" id="orcValorNum">R$ —</div>' +
     '<div class="orc-valor-sub" id="orcValorSub"></div>' +
+    '<div id="orcParcRow" class="oh-parc" role="group" aria-label="Parcelas no cartão">' +
+      [8, 10].map(function(n) { return '<button type="button" data-parcn="' + n + '" aria-pressed="false" onclick="setParcN(' + n + ')"><b>' + n + '×</b><span></span></button>'; }).join('') +
+    '</div>' +
+    '<div id="orcParcNota" class="oh-parc-nota" hidden>Orçamento antigo: continua como foi enviado. Toque para escolher.</div>' +
     '<div id="orcModoRow" style="display:flex;justify-content:center;gap:6px;margin-top:12px;position:relative;z-index:2;">' +
       '<button type="button" id="orcModoPrazo" onclick="_orcSetModo(\'prazo\')" style="padding:7px 14px;border-radius:20px;font-size:12px;font-weight:700;font-family:inherit;border:1px solid var(--bd2);background:transparent;color:var(--t3);">💳 A prazo</button>' +
       '<button type="button" id="orcModoVista" onclick="_orcSetModo(\'vista\')" style="padding:7px 14px;border-radius:20px;font-size:12px;font-weight:700;font-family:inherit;border:1px solid var(--bd2);background:transparent;color:var(--t3);">💰 À vista</button>' +
@@ -1045,7 +1049,18 @@ function _orcSyncValorCard() {
   if (vista > 0) {
     // Padrão: mostra o valor A PRAZO (regra do app: à vista × 1,15). O à vista só aparece se o vendedor tocar em "À vista".
     var _modo = window._orcModoValor === 'vista' ? 'vista' : 'prazo';
-    var _parcCard = Math.round(vista * 1.15 * 100) / 100;
+    // Com desconto, usa o valor a prazo guardado no orçamento (o mesmo do Resultado, do texto e do PDF)
+    var _pq = (typeof pendQ !== 'undefined' && pendQ && pendQ.parc > 0 && Math.abs((pendQ.vista || 0) - vista) < 0.011) ? pendQ : null;
+    var _parcCard = Math.round((_pq ? _pq.parc : vista * 1.15) * 100) / 100;
+    var _nCard = _nParc(_pq, _pq ? 10 : PARC_PADRAO), _escolhido = _pq ? (+_pq.parcN || 0) : _nCard;
+    document.querySelectorAll('#orcParcRow [data-parcn]').forEach(function(b) {
+      var n = +b.dataset.parcn, on = n === _escolhido;
+      b.classList.toggle('oh-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.querySelector('span').textContent = 'R$ ' + fm(_parcCard / n);
+    });
+    var _notaParc = document.getElementById('orcParcNota');
+    if (_notaParc) _notaParc.hidden = !!_escolhido;
     numEl.textContent = 'R$ ' + fm(_modo === 'vista' ? vista : _parcCard);
     numEl.style.color = 'var(--gold2)';
     var _lblCard = document.getElementById('orcValorLabel');
@@ -1076,7 +1091,7 @@ function _orcSyncValorCard() {
     if (subEl) {
       subEl.textContent = _modo === 'vista'
         ? 'pagamento à vista'
-        : 'ou 10× de R$ ' + fm(_parcCard / 10) + ' no cartão';
+        : 'ou ' + _nCard + '× de R$ ' + fm(_parcCard / _nCard) + ' no cartão';
     }
   }
 }

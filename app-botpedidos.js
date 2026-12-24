@@ -64,7 +64,7 @@
     });
     // sobra de um pedido do bot (rascunho salvo quando o app foi fechado no meio): não é trabalho do dono
     var sobra = /Pedido via WhatsApp \(bot\)/.test(campos.oObs || '');
-    return { amb: ambientes, campos: campos, pend: pendQ, edit: pendEditId, sobra: sobra };
+    return { amb: ambientes, campos: campos, pend: pendQ, edit: pendEditId, parcN: window._orcParcN || 0, sobra: sobra };
   }
   function novoSilencioso() { // o mesmo "Novo" do app, sem a pergunta de confirmação
     var oc = window.confirm; window.confirm = function () { return true; };
@@ -72,7 +72,7 @@
   }
   function restaurarTela(s) {
     if (s.sobra) { novoSilencioso(); return; }
-    ambientes = s.amb; pendQ = s.pend; pendEditId = s.edit;
+    ambientes = s.amb; pendQ = s.pend; pendEditId = s.edit; window._orcParcN = s.parcN || 0;
     Object.keys(s.campos).forEach(function (id) { var el = document.getElementById(id); if (el) el.value = s.campos[id]; });
     try { renderAmbientes(); } catch (e) {}
     var res = document.getElementById('resArea');

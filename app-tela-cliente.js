@@ -62,7 +62,11 @@
       else g.ls.push({ k: 'item', l: limpaRot(rk), v: v });
     });
     grupos = grupos.filter(function (x) { return x.ls.length; });
-    return { vista: vista, m2: m2, grupos: grupos };
+    var out = { vista: vista, m2: m2, grupos: grupos };
+    // parcelas escolhidas (8× ou 10×) e o valor a prazo do próprio orçamento; orçamento antigo segue como antes
+    var pq = typeof pendQ !== 'undefined' && pendQ && Math.abs((+pendQ.vista || 0) - vista) < 0.011 ? pendQ : null;
+    if (pq && pq.parcN) { out.parcN = +pq.parcN; out.prazo = Math.round((+pq.parc || 0) * 100) / 100; }
+    return out;
   }
   function publicar(d, forcar) {
     var b = base(); if (!b || enviando) return; var s = JSON.stringify(d);

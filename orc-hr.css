@@ -59,6 +59,14 @@
 #orcModoRow button.oh-on,#orcModoRow button.oh-on *{color:var(--hr-inv)!important}
 #orcModoRow button.oh-on{background:var(--hr-tinta)!important;border-color:var(--hr-tinta)!important}
 #orcValorCard .orc-valor-sparkles{display:none!important}
+/* parcelas do cartão: 8× | 10×, vale no Resultado, WhatsApp, PDF, TV e Helena */
+#orcValorCard .oh-parc{position:relative;z-index:2;display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:360px;margin:14px auto 0}
+#orcValorCard .oh-parc button{min-height:56px;padding:6px 8px;border-radius:16px;border:1px solid var(--hr-linha);background:var(--hr-campo);color:var(--hr-tinta);font-family:inherit;line-height:1.25;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#orcValorCard .oh-parc b{display:block;font-size:17px;font-weight:700;color:inherit}
+#orcValorCard .oh-parc span{display:block;font-size:14px;font-weight:500;color:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}
+#orcValorCard .oh-parc button.oh-on{background:var(--hr-tinta)!important;border-color:var(--hr-tinta)!important;color:var(--hr-inv)!important}
+#orcValorCard .oh-parc button:focus-visible{outline:3px solid var(--hr-ok);outline-offset:2px}
+#orcValorCard .oh-parc-nota{position:relative;z-index:2;max-width:360px;margin:8px auto 0;font-size:13.5px;line-height:1.4;color:var(--hr-suave)}
 #pg0 .oh-txt>.btn{margin:8px 10px 0!important;width:calc(100% - 20px)!important}
 #pg0 .oh-txt{padding-bottom:10px!important}
 #resDetail>*{gap:12px}#resDetail :is(b,strong,span):last-child{white-space:nowrap}
