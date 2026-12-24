@@ -1,0 +1,80 @@
+/* orc-hr.css: tela de Orçamento em ordem (23/12/2026). Só aparência: as contas continuam em app-core.js. Ver orc-hr.js. */
+#pg0 .oh-cab{display:flex!important;align-items:center;gap:10px;min-height:52px;padding:8px 14px!important;margin:0!important;cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:left;background:none!important;border:0!important;color:var(--hr-tinta)!important;font-size:15px!important;font-weight:600!important}
+#pg0 .oh-cab::before{display:none!important}
+#pg0 .oh-cab .oh-res{margin-left:auto;font-size:13.5px;font-weight:500;color:var(--hr-fraco);text-align:right;line-height:1.3;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#pg0 .oh-cab .oh-res.tem{color:var(--hr-ok);font-weight:600}
+#pg0 .oh-cab::after{content:""!important;display:block!important;position:static!important;flex:none!important;width:8px!important;height:8px!important;margin:-3px 2px 0 4px!important;border:solid var(--hr-suave)!important;border-width:0 2px 2px 0!important;background:none!important;transform:rotate(45deg);transition:transform .2s}
+#pg0 .oh-aberto>.oh-cab::after{transform:rotate(-135deg);margin-top:4px!important}
+#pg0 .oh-dobra:not(.oh-aberto)>:not(.oh-cab):not(.oh-fica){display:none!important}
+#pg0 .oh-aberto>:not(.oh-cab){animation:ohAbre .2s ease both}
+@keyframes ohAbre{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+/* serviços: uma lista só, em vez de sete caixas */
+#pg0 .svblk.oh-dobra{margin:0!important;border:0!important;border-bottom:1px solid var(--hr-linha)!important;border-radius:0!important;background:none!important;box-shadow:none!important;overflow:visible}
+#pg0 .oh-lista{border:1px solid var(--hr-linha);border-radius:16px;overflow:hidden;background:var(--hr-campo)}
+#pg0 .oh-lista>.svblk:last-child{border-bottom:0!important}
+#pg0 .svblk.oh-aberto{padding-bottom:12px!important}
+#pg0 .svblk .svrow{min-height:48px}
+#pg0 .svblk button{min-height:44px;min-width:44px}
+#pg0 .svblk .svchk{border:1.5px solid var(--hr-suave)!important}
+/* tipo de ambiente: os mais usados primeiro */
+#pg0 .amb-tip{min-height:42px;padding:0 15px!important;font-size:14px!important}
+#pg0 .amb-tip.on{background:var(--hr-tinta)!important;color:var(--hr-inv)!important;border-color:var(--hr-tinta)!important}
+#pg0 .amb-tip.on *{color:var(--hr-inv)!important}
+#pg0 .oh-curto .amb-tip:not(.on):not(.oh-comum){display:none!important}
+#pg0 .oh-mais{min-height:42px;padding:0 13px;border:0;background:none;color:var(--hr-suave);font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#pg0 .amb-rm{min-height:44px;font-size:13.5px!important}
+/* peça: as três medidas numa linha */
+#pg0 .oh-med{display:grid!important;grid-template-columns:1.25fr 1fr .85fr!important;gap:8px!important}
+#pg0 .oh-med label{white-space:nowrap;font-size:12.5px!important}
+#pg0 .oh-lados{border:1px solid var(--hr-linha);border-radius:14px;margin-top:10px}
+#pg0 .oh-lados .bd-opt{min-height:44px!important;font-size:13px!important;color:var(--hr-suave)!important}
+#pg0 .oh-lados .bd-opt.on{background:var(--hr-tinta)!important;color:var(--hr-inv)!important;border-color:var(--hr-tinta)!important}
+#pg0 .oh-lados.oh-aberto>:not(.oh-cab){margin-left:8px!important;margin-right:8px!important}
+/* cliente */
+#pg0 .oh-extra{display:flex;align-items:center;min-height:44px;padding:0 4px;border:0;background:none;color:var(--hr-suave);font-size:14.5px;font-weight:600;cursor:pointer}
+#pg0 .oh-some{display:none!important}
+/* barra de baixo firme: nada aparece por trás do botão */
+#pg0:not(.oh-calc) .oh-barra{position:sticky!important;bottom:0!important;z-index:7;margin:18px 0 0!important;padding:10px 16px 12px!important;background:var(--hr-fundo)!important;border-top:1px solid var(--hr-linha);box-shadow:0 60px 0 60px var(--hr-fundo);clip-path:inset(-1px 0 -60px 0)}
+#pg0 .oh-barra{display:flex!important;align-items:center;gap:14px}
+#pg0 .oh-barra #btnCalc{flex:1 1 auto;width:auto!important;letter-spacing:0!important;min-height:54px;border-radius:16px!important}
+#pg0 .oh-tot{flex:0 0 auto;font-size:12.5px;line-height:1.25;color:var(--hr-suave)}
+#pg0 .oh-tot b{display:block;font-size:18px;color:var(--hr-tinta);font-variant-numeric:tabular-nums;white-space:nowrap}
+#pg0 .oh-tot:empty{display:none}
+/* resultado: valor, ações e só depois os detalhes */
+#pg0.oh-calc #resArea[style*="block"]{display:flex!important;flex-direction:column}
+#resArea>*{order:50;flex:none}
+#resArea>#orcValorCard{order:1}#resArea>.oh-acoes{order:2}#resArea>.oh-det{order:3}#resArea>#vistaAdjSec{order:4}#resArea>.oh-urg{order:5}#resArea>.oh-txt{order:6}#resArea>.oh-conf{order:7}#resArea>.oh-cons{order:8}#resArea>#btnExv{order:9;align-self:stretch}
+#pg0 .oh-acoes{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 16px;margin:4px 0 6px}
+#pg0 .oh-acoes button{min-height:52px;border-radius:16px;border:1px solid var(--hr-linha);background:var(--hr-campo);color:var(--hr-tinta);font-size:15.5px;font-weight:650;cursor:pointer}
+#pg0 .oh-acoes button:first-child{grid-column:1/-1;background:var(--hr-tinta);color:var(--hr-inv);border-color:var(--hr-tinta)}
+#pg0 #resArea>.sec.oh-dobra{margin:8px 16px 0!important;padding:0!important;border:1px solid var(--hr-linha);border-radius:16px;background:var(--hr-campo)}
+#pg0 #resArea>.sec.oh-aberto{padding-bottom:12px!important}
+#pg0 #resArea>.sec.oh-aberto>:not(.oh-cab){margin-left:10px!important;margin-right:10px!important;width:auto}
+#pg0 #resArea>.sec>.oh-cab{justify-content:flex-start!important}
+#pg0 #resArea .oh-cab>span:not(.oh-res){font-size:15px!important;font-weight:600!important;color:var(--hr-tinta)!important}
+#pg0 #resArea .oh-cab>span+span:not(.oh-res){display:none}
+#resArea .urg-pct-btn{min-height:44px;padding:0 16px!important;font-size:14px!important}
+#resArea .urg-pct-btn.on{background:var(--hr-tinta)!important;color:var(--hr-inv)!important;border-color:var(--hr-tinta)!important}
+#orcModoRow button{min-height:44px!important;font-size:14px!important}
+#orcModoRow button.oh-on,#orcModoRow button.oh-on *{color:var(--hr-inv)!important}
+#orcModoRow button.oh-on{background:var(--hr-tinta)!important;border-color:var(--hr-tinta)!important}
+#orcValorCard .orc-valor-sparkles{display:none!important}
+#pg0 .oh-txt>.btn{margin:8px 10px 0!important;width:calc(100% - 20px)!important}
+#pg0 .oh-txt{padding-bottom:10px!important}
+#resDetail>*{gap:12px}#resDetail :is(b,strong,span):last-child{white-space:nowrap}
+@media (min-width:900px){#pg0 .oh-acoes{grid-template-columns:2fr 1fr 1fr}#pg0 .oh-acoes button:first-child{grid-column:auto}}
+@media (prefers-reduced-motion:reduce){#pg0 .oh-aberto>:not(.oh-cab){animation:none}}
+/* acertos */
+@media (max-width:899px){body:has(#pg0.on) #nav.hr-encolhe{transform:none!important;opacity:1!important;pointer-events:auto!important}}
+#pg0 .oh-lados{padding:0!important}#pg0 .oh-lados.oh-aberto{padding-bottom:8px!important}
+#pg0 [id^="bda-"]{padding:0!important;border:0!important;margin-top:10px!important;background:none!important}
+#pg0 [id^="svgw-"] svg{filter:grayscale(1) brightness(1.35)}
+@media (prefers-color-scheme:light){#pg0 [id^="svgw-"] svg{filter:grayscale(1) brightness(.6)}}
+#pg0 .amb-header{padding-top:4px!important;padding-bottom:4px!important;min-height:52px}
+#pg0 .oh-det>.card{border:0!important;background:none!important;box-shadow:none!important;padding:0 6px!important}
+#resDetail>div:has(>[class*="tot"]),#resDetail .tot,#resDetail .rtot{padding-left:12px!important;padding-right:12px!important}
+#pg0 #brindeSec.oh-dobra{border:1px solid var(--hr-linha);border-radius:16px;background:var(--hr-campo);padding:0!important;margin-top:14px!important}
+#pg0 #brindeSec.oh-aberto{padding:0 10px 12px!important}#pg0 #brindeSec.oh-aberto>.oh-cab{margin:0 -10px!important}
+#pg0.oh-calc .oh-barra{position:static!important;background:none!important;border:0!important;box-shadow:none!important}
+#pg0 .oh-cab .oh-res{flex:0 1 auto}#pg0 .oh-cab .oh-res{overflow-wrap:normal;min-width:72px}
+#pg0 #orcPremHdr{background:var(--hr-fundo)!important}
