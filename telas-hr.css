@@ -1,0 +1,46 @@
+/* telas-hr.css: acerto das telas antigas no vidro novo (23/12/2026). Só aparência. */
+/* senha: teclas do mesmo tamanho */
+[style*="grid-template-columns:repeat(3,1fr)"]:has(>.pin-key),[style*="grid-template-columns: repeat(3, 1fr)"]:has(>.pin-key){grid-template-columns:repeat(3,minmax(0,1fr))!important;max-width:288px!important;gap:10px!important}
+.pin-key{min-width:0!important;width:100%!important;height:60px;padding:0!important;font-size:23px!important;border-radius:18px!important;font-variant-numeric:tabular-nums}
+.pin-key[onclick*="closeAll"],.pin-key[onclick*="Del"],.pin-key[onclick*="close"]{font-size:15px!important;color:var(--hr-suave)!important;background:none!important;border-color:transparent!important}
+#adDots>div{border:2px solid var(--hr-suave)!important}
+/* menu de baixo: nome cabe no marcador e o "Mais" não some no canto */
+@media (max-width:899px){#nav#nav{-webkit-mask-image:none!important;mask-image:none!important;padding:6px 5px!important}
+body #nav#nav .mn-ni .ni-l,body #nav#nav .mn-ni.on .ni-l{font-size:10.5px!important;font-weight:600!important;letter-spacing:-.025em!important;overflow:visible!important;max-width:none!important}
+#nav .mn-ni{overflow:visible!important}#nav .hr-marca{margin-left:-2px;box-sizing:content-box;padding-right:4px}}
+/* dinheiro: um painel por assunto, em vez de quinze caixas */
+#pg4 .finhero{padding-bottom:6px!important;background:none!important;border:0!important}
+#pg4 #finMiniCards,#pg4 .fin-cards6{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:0!important;border:1px solid var(--hr-linha);border-radius:18px;background:var(--hr-campo);overflow:hidden}
+#pg4 #finMiniCards{margin:10px 16px 0!important;padding:0!important}
+#pg4 .fin-cards6{margin-top:14px!important;padding:0!important}
+#pg4 #finMiniCards>.fc,#pg4 .fin-card6{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:13px 6px 13px 13px!important;margin:0!important;min-width:0}
+#pg4 #finMiniCards>.fc+.fc,#pg4 .fin-card6+.fin-card6{border-left:1px solid var(--hr-linha)!important}
+#pg4 .fin-card6-i{display:none!important}#pg4 .fin-card6-lbl{font-size:12.5px!important;color:var(--hr-suave)!important}#pg4 .fin-card6-val{font-size:15.5px!important;white-space:nowrap;letter-spacing:-.02em;margin-top:3px}
+#pg4 .fin-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;margin-top:12px!important}
+#pg4 .fin-act{flex-direction:row!important;justify-content:center!important;gap:8px!important;min-height:46px;padding:0 10px!important;border-radius:16px!important;font-size:14.5px!important;font-weight:600!important;border-color:var(--hr-linha)!important;background:none!important;color:var(--hr-suave)!important}
+#pg4 .fin-act.fa-in,#pg4 .fin-act.fa-out{min-height:58px;font-size:16.5px!important;font-weight:700!important;background:var(--hr-campo)!important}
+#pg4 .fin-act.fa-in{background:var(--hr-ok-f)!important;border-color:var(--hr-ok-l)!important;color:var(--hr-ok)!important}
+#pg4 .fin-act.fa-out{background:var(--hr-ruim-f)!important;border-color:var(--hr-ruim-l)!important;color:var(--hr-ruim)!important}
+#pg4 .fin-tab{min-height:42px;display:inline-flex!important;align-items:center;gap:6px;font-size:14px!important;padding:0 15px!important}
+#pg4 .fin-tab.on{background:var(--hr-tinta)!important;color:var(--hr-inv)!important;border-color:var(--hr-tinta)!important}#pg4 .fin-tab.on *{color:var(--hr-inv)!important}
+#pg4 .fin-resumo-btn{min-height:48px;border-radius:16px!important}
+#pg4 .fin-qa-grid:has(>.fin-qa-item:only-child){grid-template-columns:1fr!important}#pg4 .fin-qa-item{min-height:52px}
+#pg4 .fin-sec-hd{min-height:54px;padding:0 4px!important;margin:0!important;border:0!important;border-top:1px solid var(--hr-linha)!important;font-size:15.5px!important;color:var(--hr-tinta)!important;justify-content:flex-start!important;gap:10px;align-items:center}
+#pg4 .fin-sec-hd::before{display:none!important}
+#pg4 .fin-sec-hd::after{content:""!important;flex:none!important;width:8px!important;height:8px!important;margin:-4px 6px 0 auto!important;background:none!important;border:solid var(--hr-suave)!important;border-width:0 2px 2px 0!important;transform:rotate(45deg)!important;transition:transform .2s}
+#pg4 .fin-sec-hd.open::after{transform:rotate(-135deg)!important;margin-top:4px!important}
+#pg4 .sf-edit-btn{min-height:36px;padding:0 13px!important;font-size:13px!important}
+/* acessórios: sem foto, vira linha de lista em vez de quadro branco */
+.cubacard:has(>.ccimg):not(:has(>.ccimg img)){display:flex!important;align-items:flex-start;gap:14px;padding:14px!important;margin:10px 16px!important;border-radius:18px!important}
+.cubacard:not(:has(>.ccimg img))>.ccimg{flex:none!important;width:52px!important;height:52px!important;min-height:0!important;border-radius:14px!important;background:var(--hr-campo)!important}
+.cubacard:not(:has(>.ccimg img))>.ccimg *{font-size:23px!important;color:var(--hr-suave)!important}
+.cubacard:not(:has(>.ccimg img))>.ccbody{flex:1;min-width:0;padding:0!important}
+/* central no celular */
+@media (max-width:899px){#pg77 .pp{padding:14px 16px!important}#pg77 .pp-top{display:grid!important;grid-template-columns:1fr auto;gap:12px!important}#pg77 .pp-cmd{grid-column:1/-1;grid-row:2;width:auto!important;min-width:0}#pg77 .pp-cmd input{flex:1;min-width:0;width:100%}#pg77 .pp-cmd>span{display:none}
+#pg77 .pp-chips{flex-wrap:nowrap!important;overflow-x:auto;margin:0 -16px 14px!important;padding:0 16px;scrollbar-width:none}#pg77 .pp-chips span{flex:none;min-height:42px;display:inline-flex;align-items:center}
+#pg77 .pp-kpis{grid-template-columns:1fr 1fr!important;gap:8px!important}#pg77 .pp-k{min-width:0;padding:13px!important}#pg77 .pp-k b{white-space:nowrap;font-size:20px!important;letter-spacing:-.02em}
+#pg77 .pp-grid{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}#pg77 .pp-c{grid-column:1/-1!important;min-height:0!important}}
+/* menu no computador: janela ao lado do menu, em vez de folha cobrindo a tela */
+@media (min-width:900px){#mnSheet{justify-content:center!important;align-items:center!important}#mnSheet .mn-box{width:min(520px,92vw);border-radius:24px!important;border:1px solid var(--hr-linha)!important;padding:18px!important;max-height:86vh}}
+#mnSheet .mn-it{min-height:60px}#mnSheet .mn-it:last-child{margin-bottom:0}
+#pg8 #acListWrap>div:not(.cubacard){margin:14px 16px 0!important;padding:0!important}

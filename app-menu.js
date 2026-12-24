@@ -25,7 +25,7 @@
       ['👥', 'Clientes', 'Cadastro, telefone e ficha de cada cliente', chama('abrirGestaoClientes'), existe('abrirGestaoClientes')],
       ['💬', 'Conversas com clientes', 'O que a Helena conversou no WhatsApp', chama('abrirConversasClientes'), existe('abrirConversasClientes')],
       ['📜', 'Contratos', 'Contratos gerados e assinados', pagina(10)],
-      ['🛡️', 'Garantias', 'Certificados de garantia dos clientes', chama('abrirGarantias'), existe('abrirGarantias')]
+      ['📄', 'Garantias', 'Certificados de garantia dos clientes', chama('abrirGarantias'), existe('abrirGarantias')]
     ] },
     { k: 'producao', ic: '🏭', nm: 'Produção', pgs: [3, 79], itens: [
       ['🏭', 'Produção', 'Etapas de cada pedido, partes, quem faz e pontos', chama('abrirProducao'), existe('abrirProducao')],
