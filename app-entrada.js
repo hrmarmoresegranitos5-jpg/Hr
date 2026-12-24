@@ -63,14 +63,14 @@
   // v6: abertura completa só na 1ª vez do dia (antes era a cada vez que o app abria, 3 s travando com o app carregando)
   var rapida = false; try { var _dia = new Date().toDateString(); rapida = sessionStorage.getItem('hr_intro') === '1' || localStorage.getItem('hr_intro_dia') === _dia; sessionStorage.setItem('hr_intro', '1'); localStorage.setItem('hr_intro_dia', _dia); } catch (e) {} // v4: marca já no começo — se o app recarregar sozinho (versão nova) no meio da abertura, ela não começa de novo
   // v8: abertura nova (Padrão HR 55 suave). O desenho e o movimento ficam no topo do index.html; aqui só decide a hora de sair.
-  var t0 = Date.now(), MIN = document.documentElement.classList.contains('ab-volta') ? 250 : 2150, saiu = false; // v9: conta a partir do momento em que a logo começou a ser cortada (hrAbT0, no index.html)
+  var t0 = Date.now(), MIN = document.documentElement.classList.contains('ab-volta') ? 250 : 1100, saiu = false; // v9: conta a partir do momento em que a logo começou a ser cortada (hrAbT0, no index.html)
   function pronto() { var a = document.getElementById('sApp'), i = document.getElementById('hrInicio'), p = document.querySelector('.pg.on'); return document.readyState === 'complete' && a && a.classList.contains('on') && p && (p.id !== 'pg12' || (i && i.children.length)); }
   function sair() {
     if (saiu) return; saiu = true;
     document.documentElement.classList.add('hr-entrou'); // o app aparece por baixo, já pintado
     requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () {
       ov.classList.add('saindo'); if (!rapida) SOM.chegada();
-      setTimeout(function () { if (ov.parentNode) ov.parentNode.removeChild(ov); try { if (window.hrAbFim) window.hrAbFim(); window.dispatchEvent(new Event('hr:entrou')); } catch (e) {} }, 580);
+      setTimeout(function () { if (ov.parentNode) ov.parentNode.removeChild(ov); try { if (window.hrAbFim) window.hrAbFim(); window.dispatchEvent(new Event('hr:entrou')); } catch (e) {} }, 400);
     }, 60); }); });
   }
   // só sai quando a tela inicial está desenhada e o celular parou de engasgar (3 quadros seguidos em dia)
