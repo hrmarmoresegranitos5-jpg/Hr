@@ -83,7 +83,7 @@ var DEF_CFG = {
     // 4. Risco técnico: içamento, retrabalho, garantia
     risco_pct: 2.0            // % sobre custo direto total
   },
-  groqKey: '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',
+  groqKey: '', // nunca deixar chave aqui: este repositório é público. A chave fica só no aparelho (Configurações → IA)
   pedras: [
     { id:'p_gabriel', nm:'Preto São Gabriel', cat:'Granito Preto', pr:500,  peso:2950, esp:3 },
     { id:'andorinha', nm:'Cinza Andorinha',   cat:'Granito Cinza', pr:320,  peso:2720, esp:3 },
@@ -99,7 +99,7 @@ if (!CFG_TUM.emp.nome) CFG_TUM.emp.nome = DEF_CFG.emp.nome;
 if (!CFG_TUM.mob)   CFG_TUM.mob   = JSON.parse(JSON.stringify(DEF_CFG.mob));
 if (!CFG_TUM.civil) CFG_TUM.civil = JSON.parse(JSON.stringify(DEF_CFG.civil));
 if (!CFG_TUM.pedras)CFG_TUM.pedras= JSON.parse(JSON.stringify(DEF_CFG.pedras));
-if (typeof CFG_TUM.groqKey === 'undefined') CFG_TUM.groqKey = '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';
+if (typeof CFG_TUM.groqKey === 'undefined') CFG_TUM.groqKey = '';
 // ── Garantir esp=3 em todas as pedras (túmulo usa 3cm como padrão) ──
 CFG_TUM.pedras.forEach(function(p){ if (!p.esp || p.esp < 2) p.esp = 3; });
 // Garantir campos escalares — podem estar ausentes se hr_tum_cfg foi gravado
@@ -370,7 +370,9 @@ function iaAnalisar() {
     'Retorne apenas o JSON. Exemplo parcial: {"preset":"dupla","C":200,"L":70,"N":2,"disp":"vertical","acabamento":"POL","material":"Preto São Gabriel","pecas":{"tampa":true,"lat_esq":true,"lat_dir":false,"frente":true,"fundo":false,"lapide":false,"rodape":false},"opts":{"cruzGranito":false,"foto_porc":false,"jarro":true,"lapide45":false,"gravacao":true},"obs":"Túmulo duplo vertical em granito preto polido, par de jarros, gravação jateada na frente"}'
   ].filter(Boolean).join('\n');
 
-  var groqKey = CFG_TUM.groqKey || '';
+  // sem chave própria do túmulo: usa a chave Groq já configurada no app
+  var _kApp = (typeof CFG !== 'undefined' && CFG && CFG.emp && CFG.emp.apiKey) || '';
+  var groqKey = CFG_TUM.groqKey || (_kApp.indexOf('gsk_') === 0 ? _kApp : '');
   if (!groqKey) {
     status.textContent = '⚠ Chave do Groq não configurada. Vá em Configurações → IA.';
     status.style.background = 'rgba(192,90,74,.1)';
