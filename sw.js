@@ -3,7 +3,7 @@
 // Cache de arquivos versionados (?v=N) + rede primeiro para index.html + app abre offline
 // ═══════════════════════════════════════════════════════
 
-var CACHE_NAME = 'hr-shell-v395';
+var CACHE_NAME = 'hr-shell-v396';
 // Apenas o shell mínimo para não quebrar offline
 var SHELL_FILES = [
   './',
@@ -43,12 +43,13 @@ self.addEventListener('install', function(e) {
   );
 });
 
-// ACTIVATE: apaga caches ANTIGOS (mantém o atual) e assume controle
+// ACTIVATE: apaga só as versões antigas DESTE app. Os outros sistemas usam o mesmo endereço (github.io):
+// apagar tudo deixava a barbearia, a padaria etc. sem abrir quando faltava internet.
 self.addEventListener('activate', function(e) {
   e.waitUntil(
     caches.keys().then(function(keys) {
       return Promise.all(
-        keys.filter(function(key) { return key !== CACHE_NAME; })
+        keys.filter(function(key) { return key.indexOf('hr-shell-') === 0 && key !== CACHE_NAME; })
             .map(function(key) { return caches.delete(key); })
       );
     }).then(function() {
