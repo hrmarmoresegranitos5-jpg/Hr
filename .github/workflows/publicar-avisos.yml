@@ -54,6 +54,20 @@ jobs:
           fi
           curl -s -H "Authorization: Bearer $CF_TOKEN" "$URL" | jq -c '[.result.bindings[] | {name, type}]'
           curl -s -H "Authorization: Bearer $CF_TOKEN" "$URL" | jq -e '[.result.bindings[].name] | (index("AVISOS") != null) and (index("VAPID_D") != null) and (index("AI") != null)' >/dev/null && echo "✅ vínculos AVISOS, VAPID_D e AI presentes"
+      - name: Ligar os gatilhos (consumo do Firebase a cada 30 min; os que já existem ficam)
+        run: |
+          set -e
+          if [ -z "$CF_ACCOUNT" ]; then CF_ACCOUNT=$(curl -s -H "Authorization: Bearer $CF_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id'); fi
+          URL="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/$WORKER/schedules"
+          S=$(curl -s -H "Authorization: Bearer $CF_TOKEN" "$URL")
+          [ "$(echo "$S" | jq -r '.success')" = "true" ] || { echo "::error::Não consegui ler os gatilhos."; echo "$S" | jq -c '.errors'; exit 1; }
+          # mantém os que já existem e só acrescenta o que falta
+          NOVO=$(echo "$S" | jq -c '[.result.schedules[]? | {cron}] + [{cron: "*/30 * * * *"}] | unique_by(.cron)')
+          if [ "$(echo "$S" | jq '[.result.schedules[]? | .cron] | index("*/30 * * * *") != null')" != "true" ]; then
+            R=$(curl -s -X PUT "$URL" -H "Authorization: Bearer $CF_TOKEN" -H 'content-type: application/json' -d "$NOVO"); echo "$R" | jq -c '{success, errors}'
+            [ "$(echo "$R" | jq -r '.success')" = "true" ] || { echo "::error::Não liguei o gatilho."; exit 1; }
+          fi
+          curl -s -H "Authorization: Bearer $CF_TOKEN" "$URL" | jq -c '[.result.schedules[].cron]'
       - name: Conferir que está no ar
         run: |
           sleep 5
@@ -61,3 +75,4 @@ jobs:
           curl -s -X POST https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/hr/pedido -H 'content-type: application/json' -d '{"id":"x"}' | jq -e '.erro=="id"' >/dev/null && echo "✅ rota /hr/pedido nova no ar"
           curl -s -X POST https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/ouvir -H 'content-type: application/json' -d '{}' | jq -e '.erro=="sem login"' >/dev/null && echo "✅ rota /ouvir fechada para quem não tem login"
           curl -s -o /dev/null -D - -X OPTIONS https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/hr/resposta -H 'Origin: https://hrsmart.app.br' | grep -qi 'access-control-allow-origin: https://hrsmart.app.br' && echo "✅ hrsmart.app.br liberado no servidor de avisos"
+          curl -s -X POST https://hrsmart-avisos.hrmarmoresegranitos5.workers.dev/hr/uso -H 'content-type: application/json' -d '{}' | tee /dev/stderr | jq -e '.erro' >/dev/null && echo "✅ rota /hr/uso fechada para quem não tem login"
