@@ -12862,10 +12862,10 @@ const RE_PVD_PROB = /\b(errad[oa]s?|quebr\w+|trinc\w+|rachou|rachad\w+|rachand\w
 async function filaObras(env) {
   const snap = await lerSnapshotCompleto(env).catch(() => null), d = snap && snap.dados; if (!d || !Array.isArray(d.agenda)) return null;
   const em = Date.parse(d.geradoEm || '') || +snap.ts || +snap.em || 0, dia = v => /^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : '', hoje = dataBahia();
-  const l = d.agenda.filter(a => a && a.cliente && ehAberto(a)).map(a => ({ cli: String(a.cliente), serv: String(a.servico || ''), ini: dia(a.inicio), fim: dia(a.entrega), fech: dia(a.fechadoEm), urg: !!a.urgente, esp: a.espera || '', pronto: normaliza(a.etapa || '') === 'pronto' }));
+  const l = d.agenda.filter(a => a && a.cliente && ehAberto(a)).map(a => ({ cli: String(a.cliente), serv: String(a.servico || ''), ini: dia(a.inicio), fim: dia(a.entrega), fech: dia(a.fechadoEm), urg: !!a.urgente, esp: a.espera || '', rap: !!(a.rapida || a.encaixe), enc: !!a.encaixe, pronto: normaliza(a.etapa || '') === 'pronto' }));
   l.sort((a, b) => (a.fech || a.ini || '9').localeCompare(b.fech || b.ini || '9') || (a.ini || '9').localeCompare(b.ini || '9'));
   l.forEach((x, i) => { x.pos = i + 1; });
-  for (const x of l) x.furou = !x.fim || x.pronto ? [] : l.filter(y => y !== x && y.fech && x.fech && y.fech < x.fech && y.fim && y.fim > x.fim && !y.pronto && !y.esp); // x fechou depois e entrega antes
+  for (const x of l) x.furou = !x.fim || x.pronto || x.rap ? [] : l.filter(y => y !== x && y.fech && x.fech && y.fech < x.fech && y.fim && y.fim > x.fim && !y.pronto && !y.esp && !y.rap); // x fechou depois e entrega antes
   return { l, velho: !em || Date.now() - em > 48 * 3600000, em, hoje };
 }
 function filaDoCliente(f, nome) { const tk = tokensPedra(nome || ''); if (!f || !tk.length) return null; const ac = f.l.filter(x => { const s = new Set(tokensPedra(x.cli)); return tk.length > 1 ? tk.filter(w => s.has(w)).length >= 2 : s.has(tk[0]); }); return ac.length === 1 ? ac[0] : null; }
@@ -12911,7 +12911,7 @@ async function filaBotaoDono(env, from, id) {
 }
 async function filaTexto(env) { // comando do dono: "ordem das obras"
   const f = await filaObras(env); if (!f) return 'O cronograma do app ainda não chegou aqui. Abra o app uma vez e me peça de novo.'; if (!f.l.length) return 'Nenhuma obra em aberto no cronograma.';
-  const d = x => x ? dataBR(x).slice(0, 5) : 's/ data', lin = f.l.slice(0, 25).map(x => `${x.pos}. *${x.cli}*${x.fech ? ` · fechou ${d(x.fech)}` : ''} · entrega ${d(x.fim)}${x.pronto ? ' · pronto' : x.esp ? ` · esperando ${x.esp === 'pedra' ? 'a pedra' : 'o cliente'}` : ''}${x.urg ? ' · urgente' : ''}`);
+  const d = x => x ? dataBR(x).slice(0, 5) : 's/ data', lin = f.l.slice(0, 25).map(x => `${x.pos}. *${x.cli}*${x.fech ? ` · fechou ${d(x.fech)}` : ''} · entrega ${d(x.fim)}${x.pronto ? ' · pronto' : x.enc ? ' · encaixe' : x.rap ? ' · peça rápida' : x.esp ? ` · esperando ${x.esp === 'pedra' ? 'a pedra' : 'o cliente'}` : ''}${x.urg ? ' · urgente' : ''}`);
   const fu = f.l.filter(x => x.furou.length), sem = f.l.filter(x => !x.fech).length;
   return `*Ordem das obras* (por dia de fechamento)\n${lin.join('\n')}${f.l.length > 25 ? `\n… e mais ${f.l.length - 25}` : ''}\n\n${fu.length ? `*Fora da ordem:*\n${fu.slice(0, 8).map(x => `• ${x.cli} fechou depois e entrega antes de ${x.furou.slice(0, 3).map(y => y.cli.split(' ')[0]).join(', ')}${x.furou.length > 3 ? ` e mais ${x.furou.length - 3}` : ''}${x.urg ? ' (marcado como urgente)' : ''}`).join('\n')}` : 'Ninguém está na frente de quem fechou antes.'}${sem ? `\n\n${sem} obra(s) sem o dia de fechamento: para essas eu usei a data de início.` : ''}${f.velho ? '\n\n*Atenção:* o cronograma aqui tem mais de 2 dias. Abra o app para atualizar.' : ''}`;
 }

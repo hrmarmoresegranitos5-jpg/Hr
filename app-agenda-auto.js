@@ -276,23 +276,26 @@
   }
 
   // Calcula como a fila deveria ficar. Não altera nada.
-  function planoFila() {
+  // ordem 'fechamento': entre os que podem começar no mesmo dia, vai primeiro quem fechou a venda antes (v9)
+  function chaveFila(j, ordem) { var n = Number(j.id); return ordem === 'fechamento' && j.qId && n > 1577836800000 ? new Date(n).toISOString() : (ordem === 'fechamento' ? j.start + 'T' : j.start); }
+  function foraFila(j) { try { return typeof _jobForaFila === 'function' && _jobForaFila(j); } catch (e) { return false; } }
+  function planoFila(ordem) {
     var h = hoje(), cursor = h;
-    var ativos = jobsAtivos();
+    var ativos = jobsAtivos().filter(function (j) { return !foraFila(j); }); // peça rápida (soleira, peitoril) não ocupa a fila
     ativos.forEach(function (j) {                    // quem já está em produção segura a oficina (urgente não segura)
       if (jaComecou(j, h) && !j.urgente) cursor = maxd(cursor, ocupaAte(j, h));
     });
     var pend = ativos.filter(function (j) { return !jaComecou(j, h); });
     var mud = [];
     while (pend.length) {
-      var melhor = null, melhorPoss = null;
-      pend.forEach(function (j) {                    // escolhe quem pode começar primeiro (urgente e data original desempatam)
-        var poss = j.fixo ? j.start : proxUtil(maxd(maxd(h, cursor), dataBloqueio(j, h) || h));
-        var ganha = !melhor || poss < melhorPoss ||
-          (poss === melhorPoss && ((j.urgente ? 0 : 1) < (melhor.urgente ? 0 : 1) ||
-            ((j.urgente ? 0 : 1) === (melhor.urgente ? 0 : 1) && (j.start < melhor.start || (j.start === melhor.start && String(j.id) < String(melhor.id))))));
-        if (ganha) { melhor = j; melhorPoss = poss; }
-      });
+      // quem pode começar primeiro; no empate: urgente, depois a ordem da fila. Quem só está parado esperando a PEDRA não perde a vez:
+      // outro só entra na frente se terminar antes de a pedra dele chegar (v9)
+      var cand = pend.map(function (j) {
+        var poss = j.fixo ? j.start : proxUtil(maxd(maxd(h, cursor), dataBloqueio(j, h) || h)), wd = Math.max(1, uteisEntre(j.start, j.end));
+        return { j: j, poss: poss, u: j.urgente ? 0 : 1, k: chaveFila(j, ordem), fim: j.fixo ? '' : poss === j.start ? fabFim(j) : somaUteis(poss, j.instala ? Math.max(1, wd - instDias(j)) : wd) };
+      }).sort(function (a, b) { return a.poss !== b.poss ? (a.poss < b.poss ? -1 : 1) : a.u - b.u || (a.k !== b.k ? (a.k < b.k ? -1 : 1) : String(a.j.id) < String(b.j.id) ? -1 : 1); });
+      var livre = cand.filter(function (c) { return c.j.fixo || !c.u || !cand.some(function (o) { return o !== c && o.k < c.k && !o.j.fixo && dataPedra(o.j, h) > h && o.poss > c.poss && c.fim > o.poss; }); })[0] || cand[0];
+      var melhor = livre.j, melhorPoss = livre.poss;
       var j = melhor;
       pend.splice(pend.indexOf(j), 1);
       if (j.fixo) { cursor = maxd(cursor, fabFim(j)); continue; }
@@ -324,7 +327,8 @@
     if (j.start && j.end && dia > j.end) {
       if (jaComecou(j, h)) { if (!j.oficinaFim) j.oficinaFim = fabFim(j); }
       else { var ini = subUteis(dia, Math.max(1, uteisEntre(j.start, j.end))); if (ini > j.start) j.start = ini; if (j.start > h) j.clienteAte = j.start; }
-    } else if (j.start && j.start > dia) j.start = dia;
+    } else if (j.start && j.end && dia < j.end && !jaComecou(j, h)) { var i2 = subUteis(dia, Math.max(1, uteisEntre(j.start, j.end))); if (i2 < h) i2 = h; if (i2 < j.start) j.start = i2; if (j.clienteAte && j.clienteAte > j.start) j.clienteAte = ''; }
+    if (j.start && j.start > dia) j.start = dia;
     j.end = dia; j.promessa = dia; j._reagendado = h;
     logJob(j, 'prazo', de, dia);
     return true;
@@ -601,8 +605,8 @@
     };
   };
 
-  window.hrAbrirPlano = function () {
-    var mud = planoFila();
+  window.hrAbrirPlano = function (ordem) {
+    var mud = planoFila(ordem);
     if (!mud.length) { toast('🧠 A fila está certinha — nada a mudar'); return; }
     var ant = document.getElementById('hrAutoPlanoMd'); if (ant) ant.remove();
     var m = document.createElement('div');
@@ -631,7 +635,7 @@
       });
       m.remove();
       travar.forEach(function (x) { x.job.fixo = true; });
-      var plano = travar.length ? planoFila() : marcar;   // recalcula com os travados
+      var plano = travar.length ? planoFila(ordem) : marcar;   // recalcula com os travados
       aplicarPlano(plano);
       var d = descreverMudancas(plano);
       if (plano.length) responderChat('🧠 Fila reorganizada:\n' + d.texto, d.acoes.concat([{ label: '↩️ Desfazer', fn: 'hrDesfazerPlano()' }]));
@@ -1055,7 +1059,7 @@
   window.__hrAg = {
     hoje: hoje, add: add, diff: diff, esc: esc, norm: norm, fdb: fdb, primeiroNome: primeiroNome, pd: pd, dow: dow,
     jobsAtivos: jobsAtivos, achaJobPorId: achaJobPorId, achaQ: achaQ, achaJobPorTexto: achaJobPorTexto, etapaDe: etapaDe,
-    jaComecou: jaComecou, salvar: salvar, logJob: logJob, responderChat: responderChat, planoFila: planoFila, aplicarPlano: aplicarPlano,
+    jaComecou: jaComecou, instDias: instDias, salvar: salvar, logJob: logJob, responderChat: responderChat, planoFila: planoFila, aplicarPlano: aplicarPlano,
     proxUtil: proxUtil, somaUteis: somaUteis, uteisEntre: uteisEntre, util: util, parseData: parseData, garantirHistorico: garantirHistorico
   };
 

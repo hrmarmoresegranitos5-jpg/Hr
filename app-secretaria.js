@@ -2686,6 +2686,8 @@ function _snapConstruir(meses) {
       etapa: _snapTxt(j.stage, 20), concluido: !!j.done,
       instala: j.instala ? true : false, // o bot só faz a pesquisa de pós-instalação para serviços que têm instalação
       urgente: j.urgente ? true : undefined,
+      rapida: (typeof _jobForaFila === 'function' && _jobForaFila(j)) ? true : undefined, // soleira e peitoril saem fora da fila: não contam como 'passou na frente'
+      encaixe: (function () { try { return j.qId && !j.done && window.hrAgPro && hrAgPro.encaixe(j) ? true : undefined; } catch (e) { return undefined; } })(),
       espera: (j.matChega && !j.matOk && j.matChega > td()) ? 'pedra' : (j.clienteAte && j.clienteAte > td()) ? 'cliente' : undefined, // por que ainda não começou (a Helena usa na ordem da fila)
       // dia em que o serviço foi fechado (o id nasce no fechamento da venda); o bot usa no fechamento das 17h
       fechadoEm: ((j.qId || j.qid) && Number(j.id) > 1577836800000) ? (_snapData(Number(j.id)) || undefined) : undefined

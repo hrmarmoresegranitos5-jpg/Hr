@@ -34,6 +34,6 @@ await ped(PG); snap(AG(),72); r=await diz('quero mudar a data da instalação');
 for(const t of ['quero trocar a pedra','quero trocar a cor','posso adiantar o pagamento?','quero mudar o modelo da cuba']){ await ped(PG); snap(); r=await diz(t); ok(!/fila|ordem de/.test(r),'não confunde com o dia: '+t,r); }
 snap(); r=await dizD('ordem das obras'); ok(/1\. \*Ana Teste[\s\S]*2\. \*Marcos[\s\S]*3\. \*Beto/.test(r)&&/Ninguém está na frente/.test(r),'dono vê a ordem',r);
 const A2=AG(); A2[2].entrega='2027-01-05'; snap(A2); r=await dizD('ordem das obras'); ok(/Beto Teste fechou depois e entrega antes de Ana, Marcos/.test(r),'mostra quem está fora da ordem',r);
-A2[0].espera='pedra'; snap(A2); r=await dizD('ordem das obras'); ok(/entrega antes de Marcos/.test(r)&&/esperando a pedra/.test(r),'quem espera a pedra não conta como ultrapassado',r);
+A2[2].rapida=true; snap(A2); r=await dizD('ordem das obras'); ok(/peça rápida/.test(r)&&/Ninguém está na frente/.test(r),'peça rápida não conta como furar a fila',r); delete A2[2].rapida; A2[0].espera='pedra'; snap(A2); r=await dizD('ordem das obras'); ok(/entrega antes de Marcos/.test(r)&&/esperando a pedra/.test(r),'quem espera a pedra não conta como ultrapassado',r);
 r=await diz('ordem das obras'); ok(!/Beto/.test(r),'cliente não vê a fila dos outros',r);
 console.log('ERROS:',e); clearInterval(keep); process.exit(e?1:0);

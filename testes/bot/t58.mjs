@@ -11,4 +11,12 @@ a.end='2027-01-29'; ok(/Beto/.test(atras()),'do jeito antigo empurrava o Beto');
 c.DB.j=J(); c.hrMudarDiaObra(c.DB.j[0],'2027-01-29'); ok(!atras(),'não começou: ninguém é empurrado',atras()); ok(c.DB.j[0].end==='2027-01-29'&&c.DB.j[0].start>'2027-01-20','início e fim andam juntos',JSON.stringify(c.DB.j[0]));
 c.DB.j=J(); c.DB.j[0].start='2027-01-04'; c.hrMudarDiaObra(c.DB.j[0],'2027-01-29'); ok(!atras(),'já começou: a oficina é liberada',atras());
 c.DB.j=J(); ok(!c.hrMudarDiaObra(c.DB.j[0],'x')&&c.DB.j[0].end==='2027-01-08','data inválida não muda nada');
+// ordem de fechamento (o número da obra é o momento do fechamento)
+const id=d=>Date.parse(d+'T12:00:00Z'), F=()=>[{id:id('2026-12-01'),qId:'a',cli:'Ana',start:'2027-01-13',end:'2027-01-18',instala:true},{id:id('2026-12-10'),qId:'b',cli:'Beto',start:'2027-01-04',end:'2027-01-07',instala:true}];
+c.DB.j=F(); let m=c.hrPlanoFila('fechamento'); const pr=n=>m.find(x=>x.job.cli===n)?.para.s; ok(pr('Beto')===undefined||pr('Ana')<=pr('Beto'),'quem fechou antes não fica atrás',JSON.stringify(m.map(x=>[x.job.cli,x.para])));
+c.DB.j=F(); c.DB.j[1].start='2027-01-05'; c.DB.j[1].end='2027-01-08'; m=c.hrPlanoFila('fechamento'); ok(pr('Ana')==='2027-01-04'&&pr('Beto')>'2027-01-04','ordem de fechamento põe a Ana na frente',JSON.stringify(m.map(x=>[x.job.cli,x.para])));
+c.DB.j=F(); Object.assign(c.DB.j[0],{matChega:'2027-01-06',start:'2027-01-06',end:'2027-01-11'}); Object.assign(c.DB.j[1],{start:'2027-01-11',end:'2027-01-20'}); m=c.hrPlanoFila('fechamento'); ok(!m.some(x=>x.job.cli==='Ana'&&x.tipo==='atrasar'),'quem espera a pedra não perde a vez para obra longa',JSON.stringify(m.map(x=>[x.job.cli,x.para])));
+c.DB.j=F(); Object.assign(c.DB.j[0],{matChega:'2027-01-15',start:'2027-01-15',end:'2027-01-20'}); Object.assign(c.DB.j[1],{start:'2027-01-20',end:'2027-01-25'}); m=c.hrPlanoFila('fechamento'); ok(pr('Beto')==='2027-01-04','se dá tempo, a oficina não fica parada',JSON.stringify(m.map(x=>[x.job.cli,x.para])));
+c._jobForaFila=j=>j.rap; c.DB.j=J(); c.DB.j.push({id:9,cli:'Soleira',rap:1,start:'2027-01-04',end:'2027-01-20'}); ok(!atras(),'peça rápida não empurra a fila',atras());
+c.DB.j=J(); c.hrMudarDiaObra(c.DB.j[2],'2027-01-11'); ok(c.DB.j[2].end==='2027-01-11'&&c.DB.j[2].start==='2027-01-06','mais cedo: início e fim andam juntos',JSON.stringify(c.DB.j[2]));
 console.log('ERROS:',e); process.exit(e?1:0);
