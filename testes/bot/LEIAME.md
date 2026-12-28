@@ -31,3 +31,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t46: auditoria (não repete fala nem pergunta, "ok/sim/não" só valem para a última pergunta, pede só o que falta, orientação da IA, Pix do valor antigo não sai). v638.
 - t47: áudio, "Agora não" + motivo, "oi" no meio da proposta, mensagens seguidas e Pix da entrada com banco de verdade. v641.
 - t48: contraproposta com botões (aceitar, manter, eu falo) e "resultado das propostas". v642.
+- t49: pró-labore com limite ("meu limite 900", "posso gastar 200?", "foi pessoal"), gasto pessoal no extrato do Mercado Pago, correção pelo botão e virada de período. v643.

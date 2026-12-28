@@ -1,3 +1,4 @@
+// v643: PRÓ-LABORE COM LIMITE — "meu limite 900", "posso gastar 200?", "foi pessoal"; gasto pessoal visto no Mercado Pago sai do pró-labore na hora, com aviso do que restou e botão "Foi da loja"
 // v532 (08/12/2026): HR Ponto testado tela por tela — lembretes/push voltam a ligar (Service-Worker-Allowed), botão do tablet some do celular pessoal, "Terminei/Entreguei" não mostra falha quando só o aviso do WhatsApp falhou
 // v531 (08/12/2026): pontos extras (túmulo) só entram no cálculo geral, não quando o cálculo é de um pedido só (não duplica)
 // v530 (08/12/2026): ponto — dia que já passou com só entrada + "saída para o almoço" depois das 14h vira entrada + SAÍDA (pegou direto, sem almoço); corrige os últimos 20 dias de todos uma vez
@@ -2664,6 +2665,11 @@ async function comandoFila(env) {
 // Pró-labore: compara a retirada com o que o APP sugere (dados do snapshot). Devolve texto de aviso ou ''.
 async function avisoRetiradaPL(env, valor) {
   try {
+    if ((await plCfg(env)).lims.length) { // v643: com limite combinado, vale o limite do período
+      let u = null; try { u = JSON.parse((await env.HR_KV.get(String(await env.HR_KV.get('ultimo:fin')))) || 'null'); } catch (_) {}
+      const novo = u && u.cat === 'prolabore' && Math.abs(u.value - valor) < 0.01 && Date.now() - Number(u.id) < 120000 ? u : { waId: '_novo', type: 'out', value: valor, date: dataBahia(), cat: 'prolabore' };
+      return plLinha(await plEstado(env, [novo]));
+    }
     const snap = await lerSnapshotCompleto(env);
     const pl = snap && snap.dados && snap.dados.proLabore;
     if (!pl) return '';
@@ -2741,6 +2747,125 @@ async function resumoMesTexto(env) {
   linhas.push('', `_Números do aplicativo${quando ? ', sincronizados em ' + quando : ''}. Para valor sugerido de retirada, pergunte: quanto posso retirar?_`);
   return linhas.join('\n');
 }
+
+// ══════════════════════════════════════════════════════════════════════
+// v643 · PRÓ-LABORE COM LIMITE
+// O dono combina quanto pode tirar por decêndio ("meu limite 900"). Todo gasto pessoal (falado ou visto no extrato do Mercado Pago)
+// conta nesse limite. O que passa desconta do período seguinte. Baixar o limite vale na hora; aumentar só no próximo período.
+// cfg:pl = { desde: 'AAAA-MM-DD' (início do período em que o limite nasceu), lims: [{ de, v }] }
+// ══════════════════════════════════════════════════════════════════════
+async function plCfg(env) { try { const c = JSON.parse((await env.HR_KV.get('cfg:pl')) || 'null'); if (c && Array.isArray(c.lims)) return c; } catch (_) {} return { desde: '', lims: [] }; }
+function plPeriodo(d) { // início, fim e início do próximo decêndio da data
+  const n = +d.slice(8), ym = d.slice(0, 8), [y, m] = d.split('-').map(Number);
+  if (n <= 10) return { ini: ym + '01', fim: ym + '10', prox: ym + '11' };
+  if (n <= 20) return { ini: ym + '11', fim: ym + '20', prox: ym + '21' };
+  const f = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { ini: ym + '21', fim: ym + String(f).padStart(2, '0'), prox: `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01` };
+}
+const plLimEm = (c, d) => { const l = c.lims.filter(x => x.de <= d).sort((a, b) => a.de.localeCompare(b.de)).pop(); return l ? centavos(l.v) : 0; };
+async function plRetiradas(env, de, ate, novos = []) { // novos: lançamentos feitos agora (a listagem do KV pode demorar a mostrar)
+  const u = await lancamentosUnificados(env, de, ate), vistos = new Set(), out = [];
+  for (const x of u.itens) {
+    if (x.type !== 'out') continue; if (x.waId) vistos.add(x.waId);
+    if (/labore|retirada/i.test(x.cat || '') || (!x.cat && x.catBot === 'prolabore') || (!x.cat && /^(retirada|pr[oó][\s-]?labore)\b/i.test(x.desc || ''))) out.push(x);
+  }
+  for (const x of novos) if (x && x.cat === 'prolabore' && !vistos.has(String(x.waId)) && x.date >= de && x.date <= ate) out.push(x);
+  return out;
+}
+async function plEstado(env, novos = []) {
+  const c = await plCfg(env), hoje = dataBahia(), per = plPeriodo(hoje); if (!c.lims.length) return null;
+  const de = c.desde && c.desde < per.ini ? c.desde : per.ini, porPer = {};
+  for (const x of await plRetiradas(env, de, hoje, novos)) { const k = plPeriodo(x.date).ini; porPer[k] = (porPer[k] || 0) + centavos(x.value); }
+  let deve = 0; for (let p = de; p < per.ini; p = plPeriodo(p).prox) deve = Math.max(0, deve + (porPer[p] || 0) - plLimEm(c, p));
+  const lim = plLimEm(c, per.ini), tirou = porPer[per.ini] || 0, fut = c.lims.find(x => x.de > per.ini) || null;
+  return { lim, tirou, deve, resta: lim - deve - tirou, ini: per.ini, fim: per.fim, prox: per.prox, fut };
+}
+const plR = c => 'R$ ' + reais(c / 100);
+function plLinha(e) {
+  if (!e) return 'Ainda não há limite combinado. Para eu controlar, diga: *meu limite 900* (por período de dez dias).';
+  const d = e.deve ? ` (já descontei ${plR(e.deve)} que passou no período anterior)` : '';
+  if (e.resta < 0) return `*Passou ${plR(-e.resta)} do seu limite*${d}. Esse valor sai do próximo período, que começa em ${dataBR(e.prox).slice(0, 5)}.`;
+  if (e.resta === 0) return `Seu limite acabou${d}. O próximo período começa em ${dataBR(e.prox).slice(0, 5)}.`;
+  return `Ainda pode tirar *${plR(e.resta)}* de ${plR(e.lim)} até ${dataBR(e.fim).slice(0, 5)}${d}.`;
+}
+async function plDefinir(env, v) {
+  const c = await plCfg(env), per = plPeriodo(dataBahia()), atual = plLimEm(c, per.ini);
+  c.lims = c.lims.filter(x => x.de <= per.ini);
+  if (atual && v > atual) c.lims.push({ de: per.prox, v: v / 100 });
+  else { c.lims = c.lims.filter(x => x.de !== per.ini); c.lims.push({ de: per.ini, v: v / 100 }); }
+  if (!c.desde) c.desde = per.ini;
+  await env.HR_KV.put('cfg:pl', JSON.stringify(c));
+  const e = await plEstado(env);
+  return atual && v > atual ? `Anotei. O limite de ${plR(v)} vale a partir de ${dataBR(per.prox).slice(0, 5)}. Aumento não vale no mesmo período, para não mudar no impulso.\n\n${plLinha(e)}` : `Anotei: *${plR(v)}* por período (dia 1 a 10, 11 a 20 e 21 ao fim do mês).\n\n${plLinha(e)}`;
+}
+async function plPosso(env, v) { // "posso gastar 200?"
+  const e = await plEstado(env); if (!e) return '';
+  if (v > e.resta) return `*Não pode.* ${e.resta > 0 ? `Do seu limite só restam ${plR(e.resta)} até ${dataBR(e.fim).slice(0, 5)}.` : `Seu limite já acabou. O próximo período começa em ${dataBR(e.prox).slice(0, 5)}.`} Se gastar mesmo assim, ${plR(v - Math.max(0, e.resta))} saem do próximo período.`;
+  try { // o limite cabe, mas o app diz que o caixa do mês não aguenta
+    const s = await lerSnapshotCompleto(env), D = s && s.dados, pl = D && D.proLabore, em = Date.parse((D && D.geradoEm) || '');
+    if (pl && Number.isFinite(Number(pl.restanteSugerido)) && Date.now() - em < 48 * 3600000 && v > centavos(Number(pl.restanteSugerido))) return `*Melhor não.* Cabe no seu limite, mas passa do que o app sugere tirar neste mês (restam ${plR(centavos(Number(pl.restanteSugerido)))}). O caixa da empresa está apertado.`;
+  } catch (_) {}
+  return `*Pode.* Depois disso ainda restam ${plR(e.resta - v)} até ${dataBR(e.fim).slice(0, 5)}. Quando gastar, me avise se for em dinheiro; no Mercado Pago eu vejo sozinha.`;
+}
+const plFavorecido = desc => String(desc || '').replace(/^(retirada|a identificar)\s*[—-]\s*/i, '').replace(/\s*\(mercado pago\)\s*$/i, '').trim();
+async function plMudarCat(env, k, cat) { // troca a categoria de um lançamento (no app, a correção vai pela fila)
+  let rec = null; try { rec = JSON.parse((await env.HR_KV.get(k)) || 'null'); } catch (_) {}
+  if (!rec || rec.type !== 'out' || !CATS[cat]) return null;
+  if (rec.waId) await pedirCorrecaoCat(env, k, rec, cat);
+  rec.cat = cat; if (cat === 'prolabore') rec.retirada = true; else delete rec.retirada;
+  await env.HR_KV.put(k, JSON.stringify(rec), { expirationTtl: FIN_TTL });
+  const nome = plFavorecido(rec.desc), ch = rec.origem === 'mpx' ? chaveMPX({ desc: nome }) : '';
+  if (ch) await env.HR_KV.put('mpx:r:' + ch, JSON.stringify({ cat, n: 1, nome: nome.slice(0, 40), med: rec.value }), { expirationTtl: MPX_REGRA_TTL }); // n 1: da próxima vez pergunta antes de repetir
+  return rec;
+}
+async function plAvisarAutos(env, autos) { // gasto pessoal que entrou sozinho pelo extrato: avisa uma vez, com o que restou e o botão para corrigir
+  const l = (autos || []).filter(a => a.cat === 'prolabore' && !a.ja && a.rec); if (!l.length) return false;
+  const e = await plEstado(env, l.map(a => a.rec)), nm = a => nomeBonitoMP(plFavorecido(a.nome)) || 'sem nome';
+  const corpo = [`*Gasto pessoal no Mercado Pago*`, ...l.slice(0, 8).map(a => `R$ ${reais(a.valor)} · ${nm(a)}`), ...(l.length > 8 ? [`e mais ${l.length - 8}`] : []), '', `Tirei do seu pró-labore. ${plLinha(e)}`].join('\n');
+  if (l.length === 1) await enviarComBotoes(env, numeroDono(env), corpo, [{ id: `plj|${l[0].rec.k}`, titulo: 'Foi da loja' }]);
+  else await enviarLista(env, numeroDono(env), corpo + '\n\nAlgum foi da loja?', 'Corrigir', l.slice(0, 9).map(a => ({ id: `plj|${a.rec.k}`, titulo: `R$ ${reais(a.valor)}`.slice(0, 24), descricao: nm(a).slice(0, 60) })));
+  return true;
+}
+async function plBotao(env, from, id) { // plj|k → escolhe a categoria · plj|k|cat
+  if (!ehDono(env, from)) return true;
+  const [, k, cat] = id.split('|'); if (!/^fin:\d+-\d+$/.test(k || '')) return true;
+  let rec = null; try { rec = JSON.parse((await env.HR_KV.get(k)) || 'null'); } catch (_) {}
+  if (!rec) { await enviar(env, from, 'Não achei mais esse lançamento. Corrija em Finanças, no app.'); return true; }
+  if (!cat) { await enviarLista(env, from, `R$ ${reais(rec.value)} de ${nomeBonitoMP(plFavorecido(rec.desc)) || 'gasto'} foi com o que, na loja?`, 'Escolher', Object.keys(CATS).filter(c => c !== 'prolabore').slice(0, 10).map(c => ({ id: `plj|${k}|${c}`, titulo: CATS[c].slice(0, 24) }))); return true; }
+  const m = await plMudarCat(env, k, cat); if (!m) return true;
+  const e = await plEstado(env); await enviar(env, from, `Corrigi: R$ ${reais(m.value)} agora está em ${CATS[cat]}, fora do seu pró-labore.${e ? ' ' + plLinha(e) : ''}`); return true;
+}
+async function plComando(env, from, msg, bruto) {
+  if (!ehDono(env, from)) return false;
+  const t = msg.replace(/[?!.,;:]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  if (t.split(' ').length > 16) return false;
+  if (/^(qual (e |eh )?)?(o )?meu (limite|pro ?-?labore)( de retirada)?( agora| hoje)?$|^limite de retirada$/.test(t)) { await enviar(env, from, plLinha(await plEstado(env))); return true; }
+  if (/^((muda|mudar|coloca|bota|quero|define|definir) )?(o )?(meu )?(limite|pro ?-?labore)( de retirada)?( (e|eh|para|pra|de|vai ser|agora e|sera))* (r\$ ?)?\d/.test(t) && !/\b(paguei|tirei|retirei|lanca|anota|ja)\b/.test(t)) {
+    const v = extrairValor(bruto); if (!v || !(v.n > 0)) return false; await enviar(env, from, await plDefinir(env, centavos(v.n))); return true; }
+  if (/^quanto (eu )?(ainda )?(posso|da pra|da para) (ainda )?(tirar|gastar|retirar|pegar)( (hoje|agora|para mim|pra mim|esse periodo|do caixa|da empresa))*$/.test(t)) { const e = await plEstado(env); if (!e) return false; await enviar(env, from, plLinha(e)); return true; }
+  if (/^(sera que )?(eu )?(posso|da pra|da para) (eu )?(gastar|tirar|retirar|pegar|comprar|usar)\b/.test(t) && !/\b(loja|empresa|oficina|marmoraria|chapas?|pedras?|discos?|diesel|gasolina|combustivel|insumos?|cola|obra|cliente|funcionari\w*|equipe)\b/.test(t)) {
+    const v = extrairValor(bruto); if (!v || !(v.n > 0)) return false; const x = await plPosso(env, centavos(v.n)); if (!x) return false; await enviar(env, from, x); return true; }
+  // "foi pessoal", "esse de 45,90 foi pessoal", "o da netflix era meu"
+  const mp = /^(?:(?:n(?:ao|a) )?(?:esse|essa|isso|aquele|aquela|este|o|a|ultimo|gasto|foi)\b.{0,50}?\s)?(?:foi|era|e|eh)?\s*(?:gasto )?(pessoal|de casa|(?:pra|para) (?:a )?(?:minha )?casa|(?:pra|para) mim|gasto meu)$/.exec(t);
+  if (mp && t.split(' ').length >= 2) {
+    const v = extrairValor(bruto), uq = await env.HR_KV.get('mpq:ult'); let pend = null; try { pend = uq ? JSON.parse((await env.HR_KV.get('mpx:p:' + uq)) || 'null') : null; } catch (_) {}
+    if (pend && (!v || Math.abs(pend.valor - v.n) < 0.01)) { const x = await classificarGastoMP(env, { ref: pend.h, categoria: 'prolabore' }); if (!x.erro) { await enviar(env, from, `Anotei R$ ${reais(pend.valor)} como pessoal. ${plLinha(await plEstado(env, [x.rec]))}`); return true; } }
+    const lst = await listarTodas(env, 'fin:'), lim = somaDias(dataBahia(), -10), cs = [];
+    const pal = t.replace(/\b(esse|essa|isso|aquele|aquela|este|ultimo|gasto|foi|era|pessoal|casa|minha|para|pra|mim|meu|reais|dinheiro)\b/g, ' ').split(/[^a-z]+/).filter(w => w.length >= 4);
+    for (const q of lst.keys.slice(-120)) { let x = null; try { x = JSON.parse((await env.HR_KV.get(q.name)) || 'null'); } catch (_) {} if (x && x.type === 'out' && x.cat !== 'prolabore' && x.date >= lim) cs.push(x); }
+    cs.sort((a, b) => b.id - a.id); const acha = cs.filter(x => (!v || Math.abs(x.value - v.n) < 0.01) && pal.every(w => normaliza(x.desc).includes(w)));
+    if (!acha.length || (!v && !pal.length && Date.now() - acha[0].id > 3 * 3600000)) return false; // sem pista e sem gasto recente: a IA pergunta qual foi
+    if (acha.length > 1 && (v || pal.length)) { await enviarLista(env, from, 'Achei mais de um. Qual deles foi pessoal?', 'Escolher', acha.slice(0, 9).map(x => ({ id: `plp|${x.k}`, titulo: `R$ ${reais(x.value)} · ${dataBR(x.date).slice(0, 5)}`.slice(0, 24), descricao: plFavorecido(x.desc).slice(0, 60) }))); return true; }
+    return plVirarPessoal(env, from, acha[0].k);
+  }
+  return false;
+}
+async function plVirarPessoal(env, from, k) {
+  const m = await plMudarCat(env, k, 'prolabore'); if (!m) { await enviar(env, from, 'Não achei esse lançamento.'); return true; }
+  await enviarComBotoes(env, from, `Mudei: R$ ${reais(m.value)} de ${nomeBonitoMP(plFavorecido(m.desc)) || 'gasto'} saiu das despesas da loja e entrou no seu pró-labore. ${plLinha(await plEstado(env, [m]))}`, [{ id: `plj|${k}`, titulo: 'Foi da loja' }]); return true;
+}
+// assinatura e lazer de uma pessoa: não existe dúvida, entra direto como pessoal (com o botão "Foi da loja")
+const PL_CERTO = /\b(netflix|spotify|globoplay|disney ?plus|hbo ?max|prime ?video|youtube ?(premium|music)|deezer|crunchyroll|playstation|xbox|steam ?games|nintendo|roblox|garena)\b/i;
 
 // ── Lançamentos financeiros por WhatsApp (só o dono) ─────────────────
 // O dono escreve "gastei 150 com cimento"; o Worker guarda o lançamento no KV
@@ -3220,6 +3345,8 @@ async function tratarBotao(env, from, id, F) {
   if (/^eqd_(ok|no)\|/.test(id)) return eqDescobrirBotao(env, from, id); // v223
   if (/^rela_(ok|no)\|/.test(id)) return relAutBotao(env, from, id); // v229
   if (/^mpq\|/.test(id)) return mpqBotao(env, from, id); // v236
+  if (/^plj\|/.test(id)) return plBotao(env, from, id); // v643
+  if (/^plp\|/.test(id) && ehDono(env, from)) return plVirarPessoal(env, from, id.slice(4)); // v643
   if (/^mpig\|/.test(id)) return mpigBotao(env, from, id); // v269
   if (/^fimc\|/.test(id)) return fimConfBotao(env, from, id); // v274
   if (/^etpc\|/.test(id)) return etapaConfBotao(env, from, id); // v279
@@ -13010,6 +13137,7 @@ async function diagnosticoFinanceiro(env) {
   return parecer ? [corpo, ('*Parecer*\n' + String(parecer).trim()).slice(0, 3900)] : corpo; // v397b: o parecer vinha cortado pelo limite de tamanho → vai em mensagem separada
 }
 async function equipeExtrasComando(env, from, msg, bruto) {
+  if (await plComando(env, from, msg, bruto).catch(e => { console.log('[PL]', e.message); return false; })) return true; // v643: limite do pró-labore
   if (await etpcProcurarComando(env, from, msg).catch(e => { console.log('[ETPC] procurar:', e.message); return false; })) return true; // v398b
   if (await prodFaltaAcabDono(env, from, msg).catch(e => { console.log('[PROD] falta acab:', e.message); return false; })) return true; // v481
   if (await etpajPerguntarAoFunc(env, from, msg).catch(e => { console.log('[ETPAJ] perguntar:', e.message); return false; })) return true; // v480: "pergunta a ele" quem ajudou
@@ -20439,7 +20567,7 @@ async function lancamentosUnificados(env, de, ate) {
       pendentes.push({ k: r.k || k.name, waId: r.waId ? String(r.waId) : '', id: r.id, ...base });
     }
     if (r.importado) { const ch = `${f.date}|${f.type}|${f.value.toFixed(2)}`; gemeos[ch] = (gemeos[ch] || 0) + 1; }
-    if (f.date >= de && f.date <= ate) itens.push({ date: f.date, type: f.type, value: f.value, desc: f.desc, cat: rotuloCat(f.cat), origem: r.origem || 'bot', estado, waId: r.waId ? String(r.waId) : '' });
+    if (f.date >= de && f.date <= ate) itens.push({ date: f.date, type: f.type, value: f.value, desc: f.desc, cat: rotuloCat(f.cat), origem: r.origem || 'bot', estado, catBot: r.cat || '', waId: r.waId ? String(r.waId) : '' });
   }
   for (const x of appItens) {
     if (x.waId && waBot.has(x.waId)) continue; // já representado pelo registro do bot (com a versão do app)
@@ -21700,7 +21828,7 @@ async function mpqBotao(env, from, id) { // mpq|h|cat  ·  mpq|h|nl (não lembro
   }
   const res = await classificarGastoMP(env, { ref: h, categoria: c });
   const rr = res.erro ? null : true, amb = lojaAmbiguaMP((res && res.nome) || '') || lojaAmbiguaMP(String((await env.HR_KV.get('mpx:nm:' + h)) || ''));
-  await enviar(env, from, res.erro ? 'Não consegui lançar esse.' : `Lancei em ${CATS[c]}.${amb ? ' Como esse lugar pode ser da equipe ou pessoal, nas próximas vezes eu pergunto de novo, já com o palpite pelo horário.' : ' Da próxima vez que aparecer esse nome, eu lanço sozinho.'}`);
+  await enviar(env, from, res.erro ? 'Não consegui lançar esse.' : `Lancei em ${CATS[c]}.${amb ? ' Como esse lugar pode ser da equipe ou pessoal, nas próximas vezes eu pergunto de novo, já com o palpite pelo horário.' : ' Da próxima vez que aparecer esse nome, eu lanço sozinha.'}${!res.erro && c === 'prolabore' ? '\n\n' + plLinha(await plEstado(env, [res.rec])) : ''}`);
   return true;
 }
 // v58: pergunta, em texto livre, sobre gasto com favorecido desconhecido (até 3 por vez; o resto fica no app)
@@ -21716,8 +21844,9 @@ async function perguntarDesconhecidosMPX(env, hs) {
     if (!(await travaEnvio(env, 'mpqenv:' + r.h))) continue; // v254: duas rotinas ao mesmo tempo mandavam a mesma pergunta duas vezes
     const pi = await finPistas(env, r).catch(() => ({ sug: null, linhas: [] }));
     const bts = (pi.sugs && pi.sugs.length ? pi.sugs : (pi.sug ? [pi.sug] : [])).filter(c => CATS[c]).slice(0, 2).map(c => ({ id: `mpq|${r.h}|${c}`, titulo: (CAT_CURTA[c] || CATS[c]).slice(0, 20) }));
+    if (!bts.some(b => b.id.endsWith('|prolabore'))) { bts.length = Math.min(bts.length, 1); bts.push({ id: `mpq|${r.h}|prolabore`, titulo: CAT_CURTA.prolabore }); } // v643: "foi pessoal" sempre a um toque
     bts.push({ id: `mpq|${r.h}|nl`, titulo: 'Não lembro' });
-    const corpo = `*Gasto no Mercado Pago*\n*R$ ${reais(r.valor)}* · ${nome(r)}\n${pi.linhas.join('\n')}\n\nCom o que foi? Responda do seu jeito (ex.: _diesel_, _almoço da equipe_)${bts.length ? ' ou toque no palpite' : ''}.`;
+    const corpo = `*Gasto no Mercado Pago*\n*R$ ${reais(r.valor)}* · ${nome(r)}\n${pi.linhas.join('\n')}\n\nFoi da loja ou pessoal? Responda do seu jeito (ex.: _diesel_, _almoço da equipe_)${bts.length ? ' ou toque no palpite' : ''}.`;
     await env.HR_KV.put('mpq:ult', r.h, { expirationTtl: 7 * 86400 }).catch(() => {}); // v383: a resposta em texto vai para o último perguntado (sem código visível)
     await enviarComBotoes(env, numeroDono(env), corpo, bts).catch(() => notificarDono(env, Date.now(), corpo));
   }
@@ -21753,12 +21882,13 @@ async function classificarGastoMP(env, a) {
   }
   if (!CATS[cat]) return { erro: true, texto: 'Categoria inválida: use material, mao_obra, insumos, fixo, combustivel, ferramentas, prolabore, outros ou nao.' };
   const desc = ((descr ? descr.charAt(0).toUpperCase() + descr.slice(1) + ' — ' : '') + String(r.desc || tipoFaladoMPX(r)).replace(/^pix enviado( para)?\s*/i, '')).slice(0, 64) + ' (Mercado Pago)';
-  await registrarLancamento(env, { type: 'out', value: r.valor, desc: desc.slice(0, 80), date: r.data, cat, origem: 'mpx', semUltimo: true });
+  const rec = await registrarLancamento(env, { type: 'out', value: r.valor, desc: desc.slice(0, 80), date: r.data, cat, origem: 'mpx', semUltimo: true });
   await env.HR_KV.put('mpx:l:' + h, 'lancado', { expirationTtl: MPX_TTL }); await env.HR_KV.delete('mpx:p:' + h); await env.HR_KV.delete('mpx:pq:' + h);
   await movMPStatus(env, h, 'lancado').catch(() => {});
   const ch = chaveMPX(r);
   if (ch) await env.HR_KV.put('mpx:r:' + ch, JSON.stringify({ cat, n: 2, nome: String(r.desc).slice(0, 40), med: r.valor, descr }), { expirationTtl: MPX_REGRA_TTL });
-  return { texto: `Lancei R$ ${reais(r.valor)} em ${CATS[cat]}${descr ? ' (' + descr + ')' : ''}, ${dataBR(r.data).slice(0, 5)}. ${ch ? 'Guardei o favorecido: da próxima vez entra sozinho com essa descrição.' : ''} Confirme ao Sr. Hangel em UMA frase.`, nota: `classificou gasto MP R$ ${reais(r.valor)} → ${cat}` };
+  const plTx = cat === 'prolabore' ? ' Diga também: ' + plLinha(await plEstado(env, [rec])) : ''; // v643
+  return { rec, texto: `Lancei R$ ${reais(r.valor)} em ${CATS[cat]}${descr ? ' (' + descr + ')' : ''}, ${dataBR(r.data).slice(0, 5)}. ${ch ? 'Guardei o favorecido: da próxima vez entra sozinho com essa descrição.' : ''} Confirme ao Sr. Hangel em UMA frase.${plTx}`, nota: `classificou gasto MP R$ ${reais(r.valor)} → ${cat}` };
 }
 
 // decisão tomada no app (mesma regra dos botões do WhatsApp)
@@ -21844,6 +21974,7 @@ async function gpixProcessar(env, opc = {}) {
     const r = await mpxAplicarItens(env, outs, pend);
     for (const x of outs) if (x._h) { x.st = 'ok'; x.h = x._h; delete x._h; await env.HR_KV.put('gpix:' + x.id, JSON.stringify(x), { expirationTtl: 10 * 86400 }); }
     const dono = numeroDono(env);
+    r.lancados = r.lancados.filter(x => x.cat !== 'prolabore'); // v643: o pessoal já foi avisado com o limite
     if (r.lancados.length) await enviar(env, dono, ['📧 *Pix do Gmail — lancei sozinho* (já conheço quem recebeu):', ...r.lancados.slice(0, 10).map(x => `• R$ ${reais(x.valor)} ${x.desc} → ${x.cat === 'nao' ? 'não é gasto' : (CATS[x.cat] || x.cat)}`)].join('\n')).catch(() => {});
     for (const x of r.paraRH.slice(0, 6)) await enviarComBotoes(env, dono, `📧 *${x.f.nome}${x.f.socio ? ' (sócio)' : ''}:* Pix de R$ ${reais(x.valor)} em ${dataBR(x.data).slice(0, 5)}${x.hora ? ' às ' + x.hora : ''}. O que foi?`, [{ id: `mprh|${x.h}|vale`, titulo: 'Vale' }, { id: `mprh|${x.h}|decendio`, titulo: 'Decêndio' }, { id: `mprh|${x.h}|adiantamento`, titulo: 'Adiantamento' }]).catch(() => {});
     if (r.comNome.length && !opc.semPerguntar) await perguntarDesconhecidosMPX(env, r.comNome.map(x => x.h)).catch(() => {});
@@ -21990,17 +22121,19 @@ async function mpxAplicarItens(env, itens, pend) {
       const ra = await regraDoApp(env, novo).catch(() => null); const rg = ra ? { cat: ra.cat, app: true } : await lerRegraMPX(env, novo).catch(() => null);
       if (rg && rg.cat && rg.cat !== 'nao' && (CATS[rg.cat] || rg.app)) cat = rg.cat;
       else if (rg && rg.cat === 'nao') cat = 'nao';
-      else { const c2 = categoriaDe(String(novo.desc).replace(/\b(das|da|de|dos|do|e|vale)\b/gi, ' ')); if (c2 && c2 !== 'outros') cat = c2; }
+      else { const c2 = PL_CERTO.test(novo.desc) ? 'prolabore' : categoriaDe(String(novo.desc).replace(/\b(das|da|de|dos|do|e|vale)\b/gi, ' ')); if (c2 && c2 !== 'outros') cat = c2; }
     }
+    if (cat && cat !== 'nao' && lojaAmbiguaMP(novo.desc) && !(await regraDoApp(env, novo).catch(() => null))) cat = null; // v643: mercado, padaria, restaurante: pode ser da equipe ou pessoal, pergunta
     await env.HR_KV.put('mpx:p:' + r.h, JSON.stringify({ h: r.h, ...novo }), { expirationTtl: MPX_PEND_TTL });
     if (await movMPTabela(env)) await env.HR_DB.prepare('UPDATE mp_mov SET descr = ?, atualizado = ? WHERE h = ?').bind(String(novo.desc).slice(0, 140), Date.now(), r.h).run().catch(() => {});
     if (cat && (CATS[cat] || cat === 'nao')) {
       const res = await decidirMPXApp(env, r.h, cat === 'nao' ? 'ignorar' : 'lancar', cat).catch(() => null);
-      if (res && res.ok) { lancados.push({ ...novo, cat }); continue; }
+      if (res && res.ok) { lancados.push({ ...novo, cat, rec: res.rec }); continue; }
     }
     await env.HR_KV.delete('mpx:pq:' + r.h).catch(() => {}); // pergunta de novo, agora com o nome
     comNome.push({ ...novo, h: r.h });
   }
+  await plAvisarAutos(env, lancados.map(x => ({ valor: x.valor, nome: x.desc, cat: x.cat, rec: x.rec }))).catch(e => falhou(env, 'mpxAplicarItens: gasto pessoal', e)); // v643
   return { lancados, comNome, semPar, paraRH };
 }
 async function tratarPrintExtratoMP(env, from, m) {
@@ -22140,12 +22273,12 @@ async function decidirMPXApp(env, h, acao, cat) {
   const entrada = r.sentido === 'in';
   if (!entrada && !CATS[cat]) return { ok: false, erro: 'Escolha a categoria do gasto.' };
   const desc = (entrada ? `Recebido de ${r.desc || 'Mercado Pago'}` : (r.desc || tipoFaladoMPX(r))) + ' (Mercado Pago)';
-  await registrarLancamento(env, { type: r.sentido, value: r.valor, desc: desc.slice(0, 80), date: r.data, cat: entrada ? undefined : cat, origem: 'mpx', mpId: entrada && /^\d+$/.test(r.id) ? r.id : undefined, semUltimo: true });
+  const rec = await registrarLancamento(env, { type: r.sentido, value: r.valor, desc: desc.slice(0, 80), date: r.data, cat: entrada ? undefined : cat, origem: 'mpx', mpId: entrada && /^\d+$/.test(r.id) ? r.id : undefined, semUltimo: true });
   await env.HR_KV.put('mpx:l:' + h, 'lancado', { expirationTtl: MPX_TTL });
   await env.HR_KV.delete('mpx:p:' + h);
   await movMPStatus(env, h, 'lancado').catch(() => {});
   if (!entrada) await aprenderMPX(env, r, cat).catch(() => {});
-  return { ok: true, status: 'lancado' };
+  return { ok: true, status: 'lancado', rec };
 }
 
 // ── Lê o CSV e separa o que precisa de pergunta ──
@@ -22184,8 +22317,8 @@ async function ingerirRelatorioMP(env, csv, de, ate, max = 0) {
     }
     if (r.sentido === 'out') { const sp = await mpxSempre(env, r).catch(() => null); // v270: Pix fixo combinado ("Ellen é sempre pró-labore")
       if (sp) { if (sp.cat === 'nao') { await marca(h, 'ignorado'); ignoradas++; continue; }
-        try { await registrarLancamento(env, { type: 'out', value: r.valor, desc: ((sp.cat === 'prolabore' ? 'Retirada — ' : '') + (r.desc || tipoFaladoMPX(r)) + ' (Mercado Pago)').slice(0, 80), date: r.data, cat: sp.cat, origem: 'mpx', semUltimo: true });
-          await marca(h, 'lancado'); autos.push({ valor: r.valor, nome: sp.nome, cat: sp.cat }); continue; } catch (e) { console.log('[MPX] fixo:', e.message); } } }
+        try { const rec = await registrarLancamento(env, { type: 'out', value: r.valor, desc: ((sp.cat === 'prolabore' ? 'Retirada — ' : '') + (r.desc || tipoFaladoMPX(r)) + ' (Mercado Pago)').slice(0, 80), date: r.data, cat: sp.cat, origem: 'mpx', semUltimo: true });
+          await marca(h, 'lancado'); autos.push({ valor: r.valor, nome: sp.nome, cat: sp.cat, rec }); continue; } catch (e) { console.log('[MPX] fixo:', e.message); } } }
     if (r.sentido === 'out' && !(igual[chaveIgual(r)] > 1)) { // v269: o senhor já falou esse gasto? (valor igual ou bem parecido, no mesmo dia ou um dia antes/depois)
       if (!outsFin) outsFin = await gastosDigitadosMPX(env, somaDias(de, -1), somaDias(ate, 1));
       const perto = outsFin.filter(f => !f.usado && Math.abs(Date.parse(f.date + 'T12:00:00Z') - Date.parse(r.data + 'T12:00:00Z')) <= 86400000).map(f => ({ f, d: Math.abs(f.value - r.valor) })).sort((x, y) => x.d - y.d);
@@ -22213,8 +22346,8 @@ async function ingerirRelatorioMP(env, csv, de, ate, max = 0) {
         if (rg.cat === 'nao') { await marca(h, 'ignorado'); ignoradas++; continue; }
         if (CATS[rg.cat] || rg.app) {
           try {
-            await registrarLancamento(env, { type: 'out', value: r.valor, desc: ((r.desc || tipoFaladoMPX(r)) + ' (Mercado Pago)').slice(0, 80), date: r.data, cat: rg.cat, origem: 'mpx', semUltimo: true });
-            await marca(h, 'lancado'); autos.push({ valor: r.valor, nome: rg.nome, cat: rg.cat }); continue;
+            const rec = await registrarLancamento(env, { type: 'out', value: r.valor, desc: ((r.desc || tipoFaladoMPX(r)) + ' (Mercado Pago)').slice(0, 80), date: r.data, cat: rg.cat, origem: 'mpx', semUltimo: true });
+            await marca(h, 'lancado'); autos.push({ valor: r.valor, nome: rg.nome, cat: rg.cat, rec }); continue;
           } catch (e) { console.log('[BOT] extrato regra:', e.message); }
         }
       }
@@ -22229,7 +22362,7 @@ async function ingerirRelatorioMP(env, csv, de, ate, max = 0) {
         const entrada = r.sentido === 'in';
         const rg2 = entrada ? null : (await regraDoApp(env, r).catch(() => null)) || (await lerRegraMPX(env, r).catch(() => null));
         if (!entrada && rg2 && rg2.cat === 'nao') { await marca(h, 'ignorado'); ignoradas++; continue; }
-        const catDesc = entrada ? null : categoriaDe(String(r.desc || '').replace(/\b(das|da|de|dos|do|e|vale)\b/gi, ' ')); // nome de pessoa ("Maria das Dores") não vira imposto DAS
+        const catDesc = entrada ? null : PL_CERTO.test(String(r.desc || '')) ? 'prolabore' : categoriaDe(String(r.desc || '').replace(/\b(das|da|de|dos|do|e|vale)\b/gi, ' ')); // nome de pessoa ("Maria das Dores") não vira imposto DAS
         if (!entrada && !(rg2 && (CATS[rg2.cat] || rg2.app)) && catDesc === 'outros' && String(env.MPX_PERGUNTAR_DESCONHECIDO || '1') !== '0') {
           // v58: favorecido que o bot não conhece → pergunta ao Sr. Hangel com o que foi o gasto (resposta livre)
           r.perguntar = true;
@@ -22239,9 +22372,9 @@ async function ingerirRelatorioMP(env, csv, de, ate, max = 0) {
         }
         const cat = entrada ? undefined : ((rg2 && (CATS[rg2.cat] || rg2.app) && rg2.cat) || catDesc);
         const desc = (entrada ? `Recebido de ${r.pagador && !ehNomeDeBanco(r.pagador) ? r.pagador : 'cliente'}` : (rg2 && rg2.descr ? (rg2.descr.charAt(0).toUpperCase() + rg2.descr.slice(1) + ' — ' + String(r.desc || '').replace(/^pix enviado( para)?\s*/i, '')).slice(0, 64) : (r.desc || tipoFaladoMPX(r)))) + ' (Mercado Pago)';
-        await registrarLancamento(env, { type: r.sentido, value: r.valor, desc: desc.slice(0, 80), date: r.data, cat, origem: 'mpx', mpId: entrada && /^\d+$/.test(r.id) ? r.id : undefined, semUltimo: true });
+        const rec = await registrarLancamento(env, { type: r.sentido, value: r.valor, desc: desc.slice(0, 80), date: r.data, cat, origem: 'mpx', mpId: entrada && /^\d+$/.test(r.id) ? r.id : undefined, semUltimo: true });
         await marca(h, 'lancado');
-        autos.push({ valor: r.valor, nome: (r.desc || tipoFaladoMPX(r)).slice(0, 30), cat: entrada ? 'entrada' : cat });
+        autos.push({ valor: r.valor, nome: (r.desc || tipoFaladoMPX(r)).slice(0, 30), cat: entrada ? 'entrada' : cat, rec });
         continue;
       } catch (e) { console.log('[BOT] MP automático:', e.message); }
     }
@@ -22324,14 +22457,15 @@ async function tratarBotaoExtrato(env, from, id) {
   } else if (acao === 'ext_i' || (acao === 'ext_c' && CATS[cat])) {
     const entrada = r.sentido === 'in';
     const desc = (entrada ? `Recebido de ${r.desc || 'Mercado Pago'}` : (r.desc || tipoFaladoMPX(r))) + ' (Mercado Pago)';
+    let recX = null;
     try {
-      await registrarLancamento(env, { type: r.sentido, value: r.valor, desc: desc.slice(0, 80), date: r.data, cat: entrada ? undefined : cat, origem: 'mpx', mpId: entrada && /^\d+$/.test(r.id) ? r.id : undefined, semUltimo: true });
+      recX = await registrarLancamento(env, { type: r.sentido, value: r.valor, desc: desc.slice(0, 80), date: r.data, cat: entrada ? undefined : cat, origem: 'mpx', mpId: entrada && /^\d+$/.test(r.id) ? r.id : undefined, semUltimo: true });
     } catch (e) { await enviar(env, from, 'Não consegui lançar agora. Toque de novo na opção ou escreva *pendentes mp*.'); return true; }
     await env.HR_KV.put('mpx:l:' + h, 'lancado', { expirationTtl: MPX_TTL });
     await env.HR_KV.delete('mpx:p:' + h);
     await movMPStatus(env, h, 'lancado').catch(() => {});
     const n = entrada ? 0 : await aprenderMPX(env, r, cat);
-    await enviar(env, from, `Lancei ${entrada ? 'a entrada' : 'o gasto'} de R$ ${reais(r.valor)}${entrada ? '' : ` em ${CATS[cat]}`} (${dataBR(r.data)}).${n >= 2 ? ' Anotei: da próxima vez igual eu lanço sozinho.' : ''}`);
+    await enviar(env, from, `Lancei ${entrada ? 'a entrada' : 'o gasto'} de R$ ${reais(r.valor)}${entrada ? '' : ` em ${CATS[cat]}`} (${dataBR(r.data)}).${n >= 2 ? ' Anotei: da próxima vez igual eu lanço sozinho.' : ''}${!entrada && cat === 'prolabore' ? '\n\n' + plLinha(await plEstado(env, [recX])) : ''}`);
   } else return true;
   const prox = await perguntarProximasMPX(env, from, 1).catch(() => null);
   if (prox && !prox.enviadas && !(await listarTodas(env, 'mpx:p:')).keys.length) await enviar(env, from, await resumoDiaMPX(env)).catch(e => falhou(env, 'tratarBotaoExtrato: resumoDiaMPX', e));
@@ -22416,6 +22550,7 @@ async function extratoMPTick(env, opts = {}) {
   }
   await env.HR_KV.delete('mpx:lock').catch(() => {});
   if (res.saldo != null) await env.HR_KV.put('mpx:saldo', JSON.stringify({ valor: res.saldo, data: est.ate, em: Date.now() }), { expirationTtl: 30 * 86400 }).catch(() => {});
+  await plAvisarAutos(env, res.autos).catch(e => falhou(env, 'extratoMPTick: gasto pessoal', e)); // v643: avisa mesmo na leitura silenciosa
   if (res.parcial) { // continua no próximo minuto (o painel aberto e o relógio chamam de novo)
     await env.HR_KV.put('mpx:progresso', JSON.stringify({ em: Date.now(), total: res.total }), { expirationTtl: 3600 }).catch(() => {});
     if (res.desconhecidos && res.desconhecidos.length) await perguntarDesconhecidosMPX(env, res.desconhecidos).catch(e => falhou(env, 'extratoMPTick: desconhecidos (lote)', e));
@@ -45395,6 +45530,7 @@ const LOJA_CATS = [
   [/supermercado|mercadinho|mercado\b|atacad|assa[ií]|atacarejo|hortifrut|a(c|ç)ougue|frigor[ií]fico|mercearia/i, ['prolabore', 'insumos']],
   [/farm[aá]cia|drogaria|drogasil|pague\s*menos|cl[ií]nica|hospital|laborat[oó]rio|odonto/i, ['prolabore']],
   [/coelba|neoenergia|energia|embasa|saneamento|\bvivo\b|\bclaro\b|\btim\b|\boi\b|internet|telecom|fibra|net\s*virtua|starlink/i, ['fixo']],
+  [/roupas?\b|cal(c|ç)ados?|boutique|\bmodas?\b|riachuelo|renner|\bc\s*&\s*a\b|shein|cosmetic|botic[aá]rio|natura\b|perfum|sal[aã]o\b|barbear|est[eé]tica|brinqued|escola|col[eé]gio|academia|\bpet\b|cinema|hotel|pousada|presentes?\b|joalher/i, ['prolabore', 'outros']], // v643
   [/transport|frete|logistic|correios|jadlog|mudan(c|ç)/i, ['material', 'outros']],
   [/contabil|contador|advoca|cart[oó]rio|prefeitura|receita\s*federal|detran|sefaz/i, ['fixo']],
 ];
