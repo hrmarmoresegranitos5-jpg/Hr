@@ -1,3 +1,4 @@
+// v646: ASAAS COM PROVA — 'asaas conferir' testa no próprio Asaas quanto o Pix cobra depois do prazo, não diz OK sem a taxa informada e mostra cobrança criada direto no painel; tiradas as correções únicas da v566 (rodariam de novo)
 // v645: MULTA E JUROS — mudar a data de boleto atrasado não zera mais os encargos; avisa quem pagou atrasado sem eles e boleto que está sem a regra no Asaas; fim de semana e feriado iguais ao banco
 // v644: ASAAS CONFIÁVEL — vigia de 2 em 2 h (aviso de pagamento, pagamentos perdidos, carnês parados), carnê que parou no meio é aproveitado, dinheiro entra antes da baixa, estorno sai das Finanças, transferência Asaas→Mercado Pago não conta 2 vezes, 'asaas conferir'
 // v643: PRÓ-LABORE COM LIMITE — "meu limite 900", "posso gastar 200?", "foi pessoal"; gasto pessoal visto no Mercado Pago sai do pró-labore na hora, com aviso do que restou e botão "Foi da loja"
@@ -12033,10 +12034,12 @@ async function asaasWebhookVer(env) { // só olha, não muda nada
   return !w.length ? 'não existe no Asaas' : w.some(x => x.enabled && !x.interrupted) ? (await env.HR_KV.get('asaas:recusado') ? 'ligado, mas com a senha errada' : 'ligado') : w.some(x => x.interrupted) ? 'fila parada' : 'desligado no Asaas';
 }
 async function bolConciliar(env, dias) { // pergunta ao Asaas quem pagou e dá baixa no que ficou para trás
-  const de = '&paymentDate%5Bge%5D=' + somaDias(dataBahia(), -(dias || 7)), baixas = []; baixas.semEnc = [];
+  const de = '&paymentDate%5Bge%5D=' + somaDias(dataBahia(), -(dias || 7)), baixas = [], memo = {}; baixas.semEnc = []; baixas.fora = { n: 0, total: 0 };
   for (const q of ['RECEIVED' + de, 'RECEIVED_IN_CASH' + de, 'CONFIRMED', 'DUNNING_RECEIVED' + de]) for (let of = 0; of < 300; of += 100) {
     const r = await asaasApi(env, '/payments?status=' + q + '&limit=100&offset=' + of);
-    for (const pg of r.data || []) { const ref = await env.HR_KV.get('bol:pay:' + pg.id); if (!ref) continue; const ler = async () => { const b = await bolLer(env, ref); return { b, x: b && b.parcelas.find(p => p.id === pg.id) }; };
+    for (const pg of r.data || []) { const ref = await env.HR_KV.get('bol:pay:' + pg.id);
+      if (!ref) { if (dias > 7 && !/^TESTE/.test(pg.externalReference || '')) { baixas.fora.n++; baixas.fora.total += +pg.value || 0; const se = /^\d{4}-/.test(pg.dueDate || '') && pg.billingType !== 'CREDIT_CARD' && bolFaltouEncargo({ venc: pg.dueDate, valor: +pg.originalValue || +pg.value }, pg, +pg.value); if (se) baixas.semEnc.push({ nome: await asaasNome(env, pg.customer, memo), n: 0, ...se }); } continue; }
+      const ler = async () => { const b = await bolLer(env, ref); return { b, x: b && b.parcelas.find(p => p.id === pg.id) }; };
       const a = await ler(); if (!a.x) continue; const se = bolFaltouEncargo(a.x, pg, +pg.value || a.x.valor); if (se && !a.b.teste) baixas.semEnc.push({ nome: a.b.nome, n: a.x.n, ...se }); if (a.x.st === 'paga') continue;
       await bolEvento(env, { event: 'PAYMENT_RECEIVED', payment: pg }); const d = await ler(); if (d.x && d.x.st === 'paga') baixas.push({ nome: a.b.nome, n: a.x.n, valor: d.x.pago }); }
     if (!r.hasMore) break;
@@ -12151,15 +12154,35 @@ async function bolSincParcela(env, b, x) { // confere no Asaas; se já pagou e o
   return x;
 }
 // v645: boleto em aberto que vai cobrar menos do que o contrato. Pergunta ao dono (uma vez por boleto) se é para corrigir
+function bolTaxas(pg, v) { // v646: null = o Asaas não informou (não é o mesmo que certo)
+  const num = o => o && typeof o === 'object' && o.value != null && o.value !== '' && !isNaN(+o.value) ? +o.value : null;
+  let m = num(pg.fine); const j = num(pg.interest); if (m != null && pg.fine.type === 'FIXED') m = v > 0 ? Math.round(m / v * 10000) / 100 : m;
+  return { m, j, falta: m == null || j == null, certo: m != null && j != null && Math.abs(m - 2) < 0.02 && Math.abs(j - 1) < 0.005 };
+}
 async function bolEncargosVer(env, b, x, pg) {
   if (b.teste || !pg || !bolAberta(x)) return null;
-  const sem = o => o && typeof o === 'object' && 'value' in o && !(+o.value > 0);
-  return x.perdeu ? { k: 'data', txt: `estava com ${x.perdeu.dias} dia(s) de atraso e a data foi mudada para ${dataBR(x.venc)}. Com isso saíram R$ ${reais(x.perdeu.enc)} de multa e juros` } : sem(pg.fine) || sem(pg.interest) ? { k: 'regra', txt: `está no Asaas sem ${sem(pg.fine) && sem(pg.interest) ? 'multa e sem juros' : sem(pg.fine) ? 'multa' : 'juros'}` } : null;
+  if (x.perdeu) return { k: 'data', txt: `estava com ${x.perdeu.dias} dia(s) de atraso e a data foi mudada para ${dataBR(x.venc)}. Com isso saíram R$ ${reais(x.perdeu.enc)} de multa e juros` };
+  const t = bolTaxas(pg, x.valor), pc = n => String(n).replace('.', ',') + '%';
+  return t.certo ? null : t.falta ? { k: 'mudo' } : { k: 'regra', txt: !t.m && !t.j ? 'está no Asaas sem multa e sem juros' : `está no Asaas com multa de ${pc(t.m)} e juros de ${pc(t.j)}` };
+}
+// v646: PROVA REAL — pergunta ao próprio Asaas quanto o Pix deste boleto cobra 5 dias depois do prazo (ou hoje, se já atrasou)
+async function bolPixProva(env, x) {
+  const hoje = dataBahia(), dia = bolAtraso(x, hoje) ? hoje : somaDias(bolLimite(x.venc), 5), a = bolAtualizado(x, dia);
+  const qr = await asaasApi(env, '/payments/' + x.id + '/pixQrCode'); if (!qr.payload) throw new Error('o Asaas não deu o Pix');
+  const d = await asaasApi(env, '/pix/qrCodes/decode', { method: 'POST', body: { payload: qr.payload, expectedPaymentDate: dia } });
+  const veio = d.totalValue != null ? +d.totalValue : d.value != null && (d.interest != null || d.fine != null) ? +d.value + (+d.interest || 0) + (+d.fine || 0) - (+d.discount || 0) : NaN;
+  if (!(veio > 0)) throw new Error('o Asaas não informou o valor');
+  return { dia, veio: Math.round(veio * 100) / 100, certo: a.total, ok: veio >= a.total - Math.max(0.05, (a.multa + a.juros) * 0.1) };
 }
 async function bolEncargosPerguntar(env, b, x, q) {
   return enviarComBotoes(env, numeroDono(env), `*${b.nome}* · boleto ${x.n} (R$ ${reais(x.valor)}, vence ${dataBR(x.venc)}) ${q.txt}.\n\nQuer cobrar como no contrato (2% + 1% ao mês)?`, [{ id: 'bolenc|' + b.ref + '|' + x.id, titulo: 'Cobrar' }, { id: 'bolenc|' + b.ref + '|nao|' + x.id, titulo: 'Deixar sem' }]);
 }
 async function bolEncargosBotao(env, from, id) {
+  if (id.startsWith('bolenc|asaas|')) { const [, , pid, nao] = id.split('|'); if (nao) { await enviar(env, from, 'Certo, esse fica como está.'); return true; } // v646: boleto criado no painel do Asaas
+    try { const pg = await asaasApi(env, '/payments/' + pid); if (!/^(PENDING|OVERDUE)$/.test(pg.status || '')) { await enviar(env, from, 'Essa cobrança já foi paga ou cancelada.'); return true; }
+      await asaasApi(env, '/payments/' + pid, { method: 'PUT', body: { billingType: pg.billingType, value: pg.value, dueDate: pg.dueDate, ...BOL_FINE } });
+      await enviar(env, from, `Pronto: cobrança de R$ ${reais(pg.value)}, vence ${dataBR(pg.dueDate)}, agora com multa de 2% e juros de 1% ao mês.${pg.invoiceUrl ? `\nMande o link de novo ao cliente: ${pg.invoiceUrl}` : ''}`);
+    } catch (e) { await enviar(env, from, `O Asaas não deixou mudar: ${String(e.message).slice(0, 160)}`); } return true; }
   const [, ref, a, c] = id.split('|'), b = await bolLer(env, ref), x = b && b.parcelas.find(p => p.id === (a === 'nao' ? c : a)); if (!x || !bolAberta(x)) { await enviar(env, from, 'Esse boleto já foi pago ou não existe mais.'); return true; }
   if (a === 'nao') { delete x.perdeu; await bolSalvar(env, b); await enviar(env, from, `Certo, o boleto ${x.n} de ${b.nome} fica como está.`); return true; }
   const novo = Math.round((x.valor + (x.perdeu ? x.perdeu.enc : 0)) * 100) / 100;
@@ -12169,16 +12192,27 @@ async function bolEncargosBotao(env, from, id) {
   await enviar(env, from, `Pronto. O boleto ${x.n} de *${b.nome}* está em R$ ${reais(novo)}, vence ${dataBR(x.venc)}, com multa de 2% e juros de 1% ao mês se atrasar.\nO PDF antigo pode estar com o valor velho. Mande este link a ele: ${bolLink(env, b)}`); return true;
 }
 async function bolEncargosTodos(env, forca) { // passa em todos os abertos (em lista: poucas chamadas ao Asaas)
-  let n = 0, ruins = 0;
+  const r0 = { n: 0, ruins: 0, mudos: [], provas: [], fora: [], semProva: '' }, abertos = [];
   for (const st of ['OVERDUE', 'PENDING']) for (let of = 0; of < 400; of += 100) {
     const r = await asaasApi(env, '/payments?status=' + st + '&limit=100&offset=' + of);
-    for (const pg of r.data || []) { const ref = await env.HR_KV.get('bol:pay:' + pg.id); if (!ref) continue; const b = await bolLer(env, ref), x = b && b.parcelas.find(p => p.id === pg.id); if (!x || b.teste || !bolAberta(x)) continue; n++;
-      if (await bolAjustarDoAsaas(env, b, x, pg)) await bolSalvar(env, b); const q = await bolEncargosVer(env, b, x, pg); if (!q) continue; ruins++;
+    for (const pg of r.data || []) { const ref = await env.HR_KV.get('bol:pay:' + pg.id);
+      if (!ref) { if (forca && !pg.deleted && pg.billingType !== 'CREDIT_CARD' && !/^(TESTE|B\d{8}$)/.test(pg.externalReference || '') && !bolTaxas(pg, +pg.value).certo) r0.fora.push(pg); continue; }
+      const b = await bolLer(env, ref), x = b && b.parcelas.find(p => p.id === pg.id); if (!x || b.teste || !bolAberta(x)) continue; r0.n++;
+      if (await bolAjustarDoAsaas(env, b, x, pg)) await bolSalvar(env, b); if (!bolAberta(x)) continue; const q = await bolEncargosVer(env, b, x, pg); abertos.push({ b, x, mudo: q && q.k === 'mudo' }); if (!q) continue;
+      if (q.k === 'mudo') { r0.mudos.push(x.id); continue; } r0.ruins++;
       if (forca || await umaVez(env, 'bolenc:' + x.id + ':' + q.k + ':' + x.venc, 60)) await bolEncargosPerguntar(env, b, x, q).catch(() => {}); }
     if (!r.hasMore) break;
   }
-  return { n, ruins };
+  // prova real nos mais próximos: na conferência, até 4; na rotina, quem venceu ou vence em até 3 dias (uma vez por boleto e vencimento)
+  const hoje = dataBahia(); abertos.sort((p, q) => p.x.venc.localeCompare(q.x.venc)); let feitas = 0;
+  for (const { b, x } of abertos) { if (feitas >= 4) break; if (!forca && (diasCorridos(hoje, x.venc) > 3 || !(await umaVez(env, 'bolprova:' + x.id + ':' + x.venc, 60)))) continue; feitas++;
+    try { const pv = await bolPixProva(env, x); r0.provas.push({ nome: b.nome, n: x.n, valor: x.valor, id: x.id, ...pv });
+      if (!pv.ok && !forca) await bolEncargosPerguntar(env, b, x, { txt: `está cobrando errado no Pix do Asaas: em ${dataBR(pv.dia)} sairia por R$ ${reais(pv.veio)}, e o certo é R$ ${reais(pv.certo)}` }).catch(() => {}); }
+    catch (e) { r0.semProva = String(e.message).slice(0, 120); console.log('[ASAAS] prova do Pix:', e.message); if (/^Asaas 40[13]/.test(e.message)) break; } }
+  r0.mudos = r0.mudos.filter(id => !r0.provas.some(p => p.id === id && p.ok));
+  return r0;
 }
+async function asaasNome(env, id, memo) { if (!id) return 'cliente'; if (memo[id] === undefined) memo[id] = Object.keys(memo).length < 8 ? await asaasApi(env, '/customers/' + id).then(c => c.name || 'cliente', () => 'cliente') : 'cliente'; return memo[id]; }
 async function bolPixDe(env, b, x) {
   const hoje = dataBahia(), ck = 'bol:pix:' + x.id + ':' + hoje;
   try { const c = JSON.parse((await env.HR_KV.get(ck)) || 'null'); if (c) return c; } catch (_) {}
@@ -12449,8 +12483,16 @@ async function bolComandoDono(env, from, bruto, msg) {
   if (/^(?:conferir|confere|confira|corrigir|arrumar) (?:o )?asaas$|^asaas (?:conferir|confere|corrigir|arrumar)$/.test(msg) && asaasAtivo(env)) { // v644: confere tudo agora
     await enviar(env, from, 'Conferindo o Asaas...'); const l = [];
     try { const w = await asaasWebhook(env); l.push(w.st === 'ok' ? 'OK · Aviso de pagamento funcionando.' : w.st === 'consertado' ? `Consertei · Aviso de pagamento religado (${w.motivo}).` : 'Atenção · Aviso de pagamento desligado. Escreva _asaas ligar_.'); } catch (e) { l.push('Atenção · Aviso de pagamento: ' + String(e.message).slice(0, 140)); }
-    try { const bx = await bolConciliar(env, 60); l.push(bx.length ? `Consertei · Achei ${bx.length} pagamento(s) que não tinha(m) entrado e já dei baixa:\n${bx.slice(0, 12).map(x => `• ${x.nome}, boleto ${x.n}: R$ ${reais(x.valor)}`).join('\n')}` : 'OK · Todo boleto pago nos últimos 60 dias já está com baixa.'); l.push(bx.semEnc.length ? `Atenção · Pagaram atrasado sem toda a multa e os juros:\n${bx.semEnc.slice(0, 12).map(x => `• ${x.nome}, boleto ${x.n}: ${x.dias} dia(s), faltaram R$ ${reais(x.falta)}`).join('\n')}` : 'OK · Ninguém pagou atrasado sem multa e juros nos últimos 60 dias.'); } catch (e) { l.push('Atenção · Pagamentos: ' + String(e.message).slice(0, 140)); }
-    try { const q = await bolEncargosTodos(env, 1); l.push(q.ruins ? `Atenção · ${q.ruins} boleto(s) em aberto vai(vão) cobrar menos que o contrato; mandei um por um acima.` : `OK · Multa e juros certos nos ${q.n} boleto(s) em aberto.`); } catch (e) { l.push('Atenção · Multa e juros: ' + String(e.message).slice(0, 140)); }
+    try { const bx = await bolConciliar(env, 60); l.push(bx.length ? `Consertei · Achei ${bx.length} pagamento(s) que não tinha(m) entrado e já dei baixa:\n${bx.slice(0, 12).map(x => `• ${x.nome}, boleto ${x.n}: R$ ${reais(x.valor)}`).join('\n')}` : 'OK · Todo boleto pago nos últimos 60 dias já está com baixa.'); l.push(bx.semEnc.length ? `Atenção · Pagaram atrasado sem toda a multa e os juros:\n${bx.semEnc.slice(0, 12).map(x => `• ${x.nome}${x.n ? ', boleto ' + x.n : ' (criado no painel)'}: ${x.dias} dia(s), faltaram R$ ${reais(x.falta)}`).join('\n')}` : 'OK · Ninguém pagou atrasado sem multa e juros nos últimos 60 dias.'); if (bx.fora.n) l.push(`Atenção · Entraram ${bx.fora.n} pagamento(s) no Asaas de cobrança criada fora do sistema (R$ ${reais(bx.fora.total)}). Esses não vão sozinhos para as Finanças: confira se já lançou.`); } catch (e) { l.push('Atenção · Pagamentos: ' + String(e.message).slice(0, 140)); }
+    try { const q = await bolEncargosTodos(env, 1);
+      l.push(q.ruins ? `Atenção · ${q.ruins} boleto(s) em aberto está(ão) diferente(s) do contrato; mandei um por um acima.` : q.mudos.length ? `Atenção · O Asaas não informou a multa e os juros de ${q.mudos.length} dos ${q.n} boleto(s) em aberto. Não posso dizer que estão certos.` : `OK · Multa de 2% e juros de 1% nos ${q.n} boleto(s) em aberto.`);
+      const pv = q.provas[0], mal = q.provas.filter(p => !p.ok);
+      if (mal.length) l.push(`Atenção · Testei no Asaas e o Pix atrasado sairia errado:\n${mal.map(p => `• ${p.nome}, boleto ${p.n}: em ${dataBR(p.dia)} cobraria R$ ${reais(p.veio)}; o certo é R$ ${reais(p.certo)}`).join('\n')}`);
+      else if (pv) l.push(`OK · Testei no Asaas o Pix de ${q.provas.length} boleto(s). Exemplo: o ${pv.n}º de ${pv.nome} é R$ ${reais(pv.valor)}; se ele pagar em ${dataBR(pv.dia)}, o Asaas cobra R$ ${reais(pv.veio)}.`);
+      else if (q.n) l.push(`Não consegui testar o valor do Pix atrasado${q.semProva ? ' (' + q.semProva + ')' : ''}.`);
+      if (q.fora.length) { const memo = {}; for (const pg of q.fora.slice(0, 5)) await enviarComBotoes(env, from, `*${await asaasNome(env, pg.customer, memo)}* · cobrança criada direto no Asaas, R$ ${reais(pg.value)}, vence ${dataBR(pg.dueDate)}, ${bolTaxas(pg, +pg.value).falta ? 'sem multa e juros informados' : 'com multa e juros diferentes de 2% e 1%, ou sem'}.\n\nColoco multa de 2% e juros de 1% ao mês? Só toque em Colocar se isso foi combinado com o cliente.`, [{ id: 'bolenc|asaas|' + pg.id, titulo: 'Colocar' }, { id: 'bolenc|asaas|' + pg.id + '|nao', titulo: 'Deixar assim' }]).catch(() => {});
+        l.push(`Atenção · ${q.fora.length} cobrança(s) em aberto criada(s) direto no painel do Asaas sem a multa e os juros de sempre; mandei ${q.fora.length > 5 ? 'as 5 primeiras' : 'uma por uma'} acima.`); }
+    } catch (e) { l.push('Atenção · Multa e juros: ' + String(e.message).slice(0, 140)); }
     let ger = 0; const pd = await bolPendentes(env); for (const p of pd) if (await bolEnviarCarne(env, p).catch(() => false)) ger++;
     l.push(!pd.length ? 'OK · Nenhum carnê esperando.' : ger === pd.length ? `Consertei · ${ger} carnê(s) que esperava(m) foi(ram) gerado(s) e enviado(s).` : `Atenção · ${pd.length - ger} carnê(s) ainda não saiu(íram); veja o aviso acima.`);
     await enviar(env, from, '*Conferência do Asaas*\n' + l.join('\n')); return true;
@@ -30356,26 +30398,6 @@ async function fix573Pend(env) { // v573: o que já estava esperando confirmaç�
   for (const f of (cfg.funcs || [])) for (let i = 0; i <= 7; i++) { const d = dataBahia(-i), l = await pontoDia(env, d, f.id).catch(() => []);
     for (const x of l) if (x.status === 'pendente' && n < 25) { n++; await pontoAvisarDono(env, `🕐 *HR Ponto*: batida de *${f.nome}* (${PONTO_TIPOS[x.tipo] || x.tipo}${d === dataBahia() ? '' : ` de ${d.slice(8)}/${d.slice(5, 7)}`}, ${x.hora}) está *aguardando*: ${x.motivo || 'confira'}.`, [{ id: `pb_ok|${d}|${f.id}|${x.id}`, titulo: '✅ Confirmar' }, { id: `pb_no|${d}|${f.id}|${x.id}`, titulo: '❌ Recusar' }]); } }
 }
-async function fix566Moises(env) { // v566: o pedido do Moisés saiu com as peças do ORC-0617 (soleiras em Cinza Andorinha de outro cliente); o certo é o orçamento dele pelo id
-  const num = '5574999211090', id = await pedidoIdDoCliente(env, num), ped = id ? await lerPedido(env, id) : null; if (!ped) return;
-  const o = await onbLer(env, num), qId = ped.qId || (o && o.orc && o.orc.qId) || '';
-  const pdf = qId ? await orcPdfLer(env, '', qId).catch(() => null) : null;
-  if (!pdf || !pdf.resumo || (pdf.cliente && !/^moises/.test(normaliza(pdf.cliente))) || /soleir/i.test(JSON.stringify(pdf.resumo))) { await pontoAvisarDono(env, `⚠️ Pedido do Moisés: não achei o orçamento certo pelo id${qId ? ' (' + qId + ')' : ''}. Confira no app antes de mandar a ficha ao Fabrício.`).catch(() => {}); return; }
-  ped.resumoApp = pdf.resumo; ped.pecas = pecasDoResumo(pdf.resumo); ped.cor = pdf.resumo.pedra || ped.cor; if (pdf.orcNum) ped.orcNum = pdf.orcNum; if (pdf.projeto) ped.projetoApp = pdf.projeto; ped.corrigido566 = Date.now();
-  await salvarPedido(env, ped);
-  if (o && o.orc && pdf.orcNum) { o.orc.orcNum = pdf.orcNum; await onbSalvar(env, o).catch(() => {}); }
-  const pc = pecasTxt({ resumoApp: pdf.resumo }).replace(/\*/g, '');
-  await pontoAvisarDono(env, `✅ Corrigi o pedido do Moisés: ${pdf.orcNum || ''} · ${pdf.projeto || ped.projetoApp || ''} em ${pdf.resumo.pedra || ''}\n${pc}\nA ficha do Fabrício sai com isso.`).catch(() => {});
-  // o Sr. Hangel preferiu não mandar a correção ao cliente
-}
-async function fix566CarneDup(env) { // v566: o Moisés ganhou DOIS carnês no Asaas (o Pix da entrada foi processado 2x). Fica o carnê que foi mandado a ele; o outro é cancelado.
-  const num = '5574999211090', id = await pedidoIdDoCliente(env, num), ped = id ? await lerPedido(env, id) : null; if (!ped || !ped.boleto) return;
-  const ref = 'B' + String(ped.id).slice(-8), b = ped.boleto.ref ? await bolLer(env, ped.boleto.ref).catch(() => null) : null, fica = b && b.inst;
-  const l = await asaasApi(env, '/payments?externalReference=' + ref + '&limit=40').catch(() => null); if (!l || !fica) { await pontoAvisarDono(env, '⚠️ Não consegui conferir os boletos duplicados do Moisés no Asaas. Confira lá: devem existir só 5 boletos de R$ 975,70.').catch(() => {}); return; }
-  const outros = [...new Set((l.data || []).filter(x => !x.deleted && x.installment && x.installment !== fica && x.status === 'PENDING').map(x => x.installment))];
-  for (const inst of outros) await asaasApi(env, '/installments/' + inst, { method: 'DELETE' }).catch(e => console.log('[FIX566] apagar carnê:', e.message));
-  await pontoAvisarDono(env, outros.length ? `✅ Boletos do Moisés: havia ${outros.length + 1} carnês no Asaas. Cancelei ${outros.length === 1 ? 'o repetido' : 'os repetidos'} e ficou só o que foi mandado a ele (5 boletos de R$ 975,70).` : '✅ Boletos do Moisés conferidos no Asaas: só existe um carnê, nada repetido.').catch(() => {});
-}
 async function fix374Site(env) { // v374: tira do site os prints (orçamento da Zenilda em "Detalhes") e as fotos de outras empresas (@ de Instagram)
   if (await env.HR_KV.get('fix:v374site') || !(await travaEnvio(env, 'fix374site'))) return; await env.HR_KV.put('fix:v374site', '1', { expirationTtl: 60 * 86400 });
   const c = await siteDetLer(env); let tiradosDet = 0;
@@ -44735,8 +44757,6 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__gar455) { globalThis.__gar455 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:gar510', 30)) await garSoleiraCancelar(env); })().catch(e => console.log('[GAR455]', e.message))); } // v455
     if (ctx && ctx.waitUntil && !globalThis.__fix573) { globalThis.__fix573 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:pend573', 30)) await fix573Pend(env); })().catch(e => console.log('[FIX573]', e.message))); } // v573
     if (ctx && ctx.waitUntil && !globalThis.__fix568) { globalThis.__fix568 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:venc568', 30)) await fix568Venc(env); })().catch(e => console.log('[FIX568]', e.message))); } // v568
-    if (ctx && ctx.waitUntil && !globalThis.__fix566b) { globalThis.__fix566b = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:carne566', 30)) await fix566CarneDup(env); })().catch(e => console.log('[FIX566B]', e.message))); } // v566
-    if (ctx && ctx.waitUntil && !globalThis.__fix566) { globalThis.__fix566 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:moises566', 30)) await fix566Moises(env); })().catch(e => console.log('[FIX566]', e.message))); } // v566
     if (ctx && ctx.waitUntil && !globalThis.__fix561) { globalThis.__fix561 = 1; ctx.waitUntil((async () => { if (await umaVez(env, 'fix:ig561', 30)) await fix561Ig(env); })().catch(e => console.log('[FIX561]', e.message))); } // v561
     if (ctx && ctx.waitUntil && !globalThis.__fix374) { globalThis.__fix374 = 1; ctx.waitUntil(fix374Site(env).catch(e => console.log('[FIX374]', e.message))); } // v374
     if (ctx && ctx.waitUntil && globalThis.__fix365 !== 6) { globalThis.__fix365 = 6; ctx.waitUntil((async () => { // v365: as correções de hoje rodam já (não esperam a rotina)

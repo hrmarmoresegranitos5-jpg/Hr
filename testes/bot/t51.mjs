@@ -42,7 +42,7 @@ await atrasa('2027-01-10'); P(0).status='PENDING'; P(1).fine={value:0}; P(1).int
 // pagou atrasado
 const paga=async(v,o={})=>{ await atrasa('2027-02-06'); Object.assign(P(0),{status:'RECEIVED',value:v,paymentDate:'2027-02-06',clientPaymentDate:'2027-02-06',...o}); await ev('PAYMENT_RECEIVED',P(0)); return D(); };
 ok(/10 dias de atraso[\s\S]*Faltaram R\$ 11,67/.test(await paga(500)),'pagou sem encargos: avisa',D()); console.log('---\n'+D()+'\n---'); ok(!/Atenção/.test(await paga(511.67,{originalValue:500})),'pagou certo: sem alarme',D()); ok(!/Atenção/.test(await paga(500,{clientPaymentDate:'2027-01-27',paymentDate:'2027-01-29'})),'pagou no dia e compensou depois: sem alarme',D());
-await paga(500); solta(); await msg(dono,'asaas conferir'); ok(/Maria Exemplo, boleto 1: 10 dia\(s\), faltaram R\$ 11,67/.test(D())&&/Multa e juros certos/.test(D()),'conferir mostra',D());
+await paga(500); solta(); await msg(dono,'asaas conferir'); ok(/Maria Exemplo, boleto 1: 10 dia\(s\), faltaram R\$ 11,67/.test(D())&&/OK · Multa de 2%/.test(D()),'conferir mostra',D());
 // lembrete no fim de semana
 { const tx=(v,h)=>(T.bolTextoDia({nome:'Maria',parcelas:[{n:1,st:'aberta',venc:v,valor:500}]},h,'L')||{}).texto||''; ok(/último dia para pagar sem multa/.test(tx('2027-01-30','2027-02-01'))&&!/atraso|venceu/.test(tx('2027-01-30','2027-02-01'))&&/Hoje|hoje vence|oje vence/.test(tx('2027-01-27','2027-01-27')),'lembrete certo',tx('2027-01-30','2027-02-01')+tx('2027-01-27','2027-01-27')); }
 clearInterval(keep); console.log('ERROS:',e); process.exit(e?1:0);
