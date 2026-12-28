@@ -37,3 +37,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t52: asaas conferir com prova real do Pix (quanto cobra depois do prazo), taxa não informada, cobrança criada no painel do Asaas. v646.
 - t53: taxas do Pix e dos boletos embutidas no 50% + boleto. v647.
 - t54: conversas de fechamento repetidas do começo ao fim (dados inventados): endereço sem rua, CEP pela cidade e por áudio, resumo do contrato, aviso só 1 vez por dia. v648.
+- t55: o que o cliente fala no meio do fechamento (oi, desistiu, vou pensar, corrigir cadastro, concordo escrito, boleto recusado, lembretes). v649.

@@ -1,3 +1,4 @@
+// v649: MEIO DO FECHAMENTO — 'oi' volta ao passo certo (não abre menu), 'não quero mais' avisa o dono e para os lembretes, correção de cadastro em qualquer etapa, 'concordo' escrito vale, boletos recusados não são oferecidos de novo; a IA sabe o que falta
 // v648: CONVERSA DE FECHAMENTO — pede o nome da rua quando falta; entende o CEP pelo nome da cidade e por áudio; pergunta no meio dos documentos é respondida; aviso de 1º contato só 1 vez por dia; contrato com resumo curto junto do botão; 'banda' vira 'bancada'
 // v647: taxa do Pix e dos boletos também quando a Helena monta o plano; contrato mostra o total já com ela
 // v646: ASAAS COM PROVA — 'asaas conferir' testa no próprio Asaas quanto o Pix cobra depois do prazo, não diz OK sem a taxa informada e mostra cobrança criada direto no painel; tiradas as correções únicas da v566 (rodariam de novo)
@@ -6502,7 +6503,7 @@ async function atenderClienteIA(env, from, bruto, perfil) {
   try {
     if (!(await limiteCliente(env, from))) return true; // passou do limite diário: fica em silêncio
     if (await pdfImgPedido(env, from, bruto).catch(e => { console.log('[PDFIMG]', e.message); return false; })) return true; // v76
-    const emProposta = await chmEstadoIA(env, from).catch(() => ''); if (env._ctx) env._ctx.chmEstado = emProposta; // v637: com proposta aberta, o Pix do valor antigo não sai
+    const emProposta = await chmEstadoIA(env, from).catch(() => ''); if (env._ctx) env._ctx.chmEstado = emProposta || await onbEstadoIA(env, from).catch(() => ''); // v637: com proposta aberta, o Pix do valor antigo não sai
     if (emProposta && await chmResposta(env, from, bruto).catch(e => { console.log('[CHM] resposta:', e.message); return false; })) return true;
     if (!emProposta && await orcEnvFechamento(env, from, bruto).catch(e => { console.log('[ORCENV]', e.message); return false; })) return true; // v78
     if (await orcOutroCliente(env, from, bruto).catch(e => { console.log('[ORC] outro:', e.message); return false; })) return true; // v118
@@ -11087,7 +11088,7 @@ async function onbBotaoDono(env, from, id) {
     if (o.etapa !== 'bol_aprov') { await enviar(env, from, 'Essa ficha já foi respondida.'); return true; }
     const pn = nomeDeTratamento(o.dados.nome || o.nome);
     if (v === 'ok') { o.bolAprov = Date.now(); o.etapa = 'dados_ok'; await onbSalvar(env, o); await enviar(env, from, `Aprovado: ${o.dados.nome || o.nome} paga com entrada + boletos. Sigo com o orçamento completo e o contrato.`); await enviar(env, o.num, `${pn ? pn + ', b' : 'B'}oa notícia: o pagamento em boletos foi aprovado! ✅ Agora vou te mandar o orçamento completo e o contrato.`); await onbAvancar(env, o); return true; }
-    o.formaPag = '?'; o.etapa = 'dados_ok'; await onbSalvar(env, o); await enviar(env, from, `Certo. Vou oferecer a ${o.dados.nome || o.nome} só à vista ou cartão.`);
+    o.formaPag = '?'; o.bolNegado = Date.now(); o.etapa = 'dados_ok'; o._volta = 1; await onbSalvar(env, o); await enviar(env, from, `Certo. Vou oferecer a ${o.dados.nome || o.nome} só à vista ou cartão.`);
     await enviar(env, o.num, `${pn ? pn + ', d' : 'D'}esta vez não consigo liberar o pagamento em boletos. Posso fazer à vista com desconto ou parcelado no cartão.`); await onbAvancar(env, o); return true;
   }
   if (ac === 'onb_fp') { await env.HR_KV.delete(ONB_D); o.formaPag = v; await onbSalvar(env, o); await enviar(env, from, v === '?' ? `Certo, eu pergunto a ${nomeDeTratamento(o.nome) || 'ele'}.` : `Anotado: ${ONB_FP_TXT[v]}.`); await onbAvancar(env, o); return true; }
@@ -11285,7 +11286,7 @@ async function onbBolMsg(env, from, m) { // v442: CEP + documento + comprovante 
   let txt = m.type === 'text' ? String(m.text?.body || '') : String(m.image?.caption || m.document?.caption || '');
   if (m.type === 'audio') { txt = m._texto || (await ouvirAudio(env, from, m, false).catch(() => '')) || ''; m._texto = txt; if (env._ctx) env._ctx.voz = true; } // v648: o áudio também conta (antes era ignorado)
   const nt = normaliza(txt); let cep = cepDe(txt); if (!cep && !o.dados.cep && RE_PILAO.test(nt)) { cep = CEP_PILAO; if (!o.dados.cidade) o.dados.cidade = 'Pilão Arcado'; } if (cep) o.dados.cep = cep;
-  if (!cep && ['text', 'audio'].includes(m.type) && /\?|\bdia \d|\b(quanto|valor|juros|multa|cartao|desconto|desist\w*|cancel\w*|posso|por que|porque|quando)\b/.test(txt.includes('?') ? txt : nt) && !/\bmandei\b/.test(nt)) return false; // v648: pergunta ou dia do vencimento não vira "recebi sim"; segue para quem responde
+  if (!cep && ['text', 'audio'].includes(m.type) && (txt.includes('?') || !/\b(mandei|enviei|enviad\w*|mandad\w*|ja foi|ta ai|olha ai|pronto|chegou|recebeu|certinho|tudo certo|ta certo)\b/.test(nt))) return false; // v649: só "já mandei" recebe a lista; pergunta, reclamação e pedido de falar com o dono seguem para quem responde
   if (!o.dados.cep) { const c = await env.HR_KV.get('bolcep:' + o.num).catch(() => ''); if (c) o.dados.cep = c; }
   const { docs, falta } = await bolFalta(env, o);
   o.docs = docs.slice(-8); await onbSalvar(env, o);
@@ -11297,6 +11298,62 @@ async function onbBolMsg(env, from, m) { // v442: CEP + documento + comprovante 
   const rec = n > 1 ? 'Recebi as fotos' : ultimo === 'doc' ? 'Recebi o documento' : ultimo === 'comp' ? 'Recebi o comprovante de residência' : ultimo === 'outro' ? 'Recebi a foto, mas ela não parece documento nem conta' : 'Recebi';
   await enviar(env, from, `${rec}${pn ? ', ' + pn : ''}! ${ultimo === 'outro' && n < 2 ? 'Pode mandar de novo? ' : ''}Falta${falta.length > 1 ? 'm' : ''}: ${listaE(falta)}.`);
   return true;
+}
+// v649: MEIO DO FECHAMENTO — cumprimento, "não quero mais", "vou ver com meu marido", correção de cadastro, troca de pagamento e "concordo" escrito.
+//   Antes: "oi" trazia o menu de orçamento, "quero falar com o Hangel" virava "recebi sim" e desistência não chegava ao dono.
+function onbFaltaTxt(o) { // o que falta, em uma frase (também vai para a IA)
+  const d = o.dados || {}, docs = o.docs || [];
+  return { dados: listaE([!d.nome && 'o nome completo', !d.cpf && 'o CPF', !d.end && 'o endereço da obra', o.ruaPedida === 1 && 'o nome da rua da obra'].filter(Boolean)), dados_conf: 'confirmar se os dados do cadastro estão certos', forma_cli: 'dizer como prefere pagar', forma_vista: 'dizer se paga em dinheiro ou Pix',
+    bol_docs: listaE([!d.cep && 'o CEP', !docs.some(x => x.k === 'doc') && 'a foto do documento (RG ou CNH)', !docs.some(x => x.k === 'comp') && 'o comprovante de residência'].filter(Boolean)), contrato: 'ler o resumo do contrato e tocar em *Li e concordo*' }[o.etapa] || '';
+}
+async function onbPendencia(env, o, abre) { // responde e volta para o passo em que parou
+  const f = onbFaltaTxt(o), bt = (t, b) => enviarComBotoes(env, o.num, `${abre} ${t}`, b);
+  if (o.etapa === 'dados_conf') return bt('Os dados que te mandei estão certos?', [{ id: 'onb_dc_ok|' + o.num, titulo: 'Está certo' }, { id: 'onb_dc_no|' + o.num, titulo: 'Corrigir' }]);
+  if (o.etapa === 'contrato') return bt('Para eu seguir com o seu pedido, só falta você ler o resumo do contrato e tocar em *Li e concordo*. Se tiver dúvida, é só perguntar.', [{ id: 'onb_ct_ok|' + o.num, titulo: 'Li e concordo' }, { id: 'onb_ct_dv|' + o.num, titulo: 'Tenho uma dúvida' }]);
+  if (o.etapa === 'forma_vista') return bt(o.vistaPix ? 'Quer fazer o Pix agora ou na entrega?' : 'Vai pagar em dinheiro ou no Pix?', o.vistaPix ? [{ id: 'onb_fv|' + o.num + '|pixagora', titulo: 'Pix agora' }, { id: 'onb_fv|' + o.num + '|pixent', titulo: 'Pix na entrega' }] : [{ id: 'onb_fv|' + o.num + '|din', titulo: 'Dinheiro' }, { id: 'onb_fv|' + o.num + '|pix', titulo: 'Pix' }]);
+  if (o.etapa === 'forma_cli') return bt('Como você prefere pagar?', onbBotoesForma(env, o));
+  return enviar(env, o.num, `${abre} ${o.etapa === 'bol_aprov' ? 'O Sr. Hangel está vendo a aprovação dos seus boletos. Assim que ele responder, eu te aviso.' : ['pdf', 'dados_ok'].includes(o.etapa) ? 'Estou terminando de preparar o seu orçamento e o contrato. Já te mando por aqui.' : f ? `Para eu seguir com o seu pedido, só falta: ${f}.` : 'O seu pedido segue comigo por aqui.'}`);
+}
+const onbBotoesForma = (env, o) => [{ id: 'onb_cf|' + o.num + '|vista', titulo: 'À vista (Pix/dinheiro)' }, { id: 'onb_cf|' + o.num + '|prazo', titulo: 'Parcelado no cartão' }, ...(asaasAtivo(env) && !o.bolNegado ? [{ id: 'onb_cf|' + o.num + '|boleto', titulo: 'Entrada + boletos' }] : [])];
+async function onbAntes(env, from, m) {
+  const bruto = m.type === 'text' ? String(m.text?.body || '').trim() : ''; if (!bruto || bruto.length > 220) return false;
+  const o = await onbLer(env, normalizarBR(from)); if (!o || ['intro', 'modelo', 'fluxo', 'fim', 'cancelado'].includes(o.etapa)) return false;
+  const t = normaliza(bruto).replace(/[.!,;]+/g, ' ').replace(/\s+/g, ' ').trim(), n = t.split(' ').length, pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), v = pn ? ', ' + pn : '', perg = bruto.includes('?');
+  if (o.desistiu) {
+    if (/\b(mudei de ideia|quero sim|vou querer|pode seguir|vamos (fechar|seguir)|quero (fazer|fechar|continuar))\b/.test(t)) { delete o.desistiu; delete o.motivoDes; await onbSalvar(env, o); await pontoAvisarDono(env, `*${o.nome}* voltou atrás e quer seguir com o pedido.`).catch(() => {}); await onbPendencia(env, o, `Que bom${v}!`); return true; }
+    if (!o.motivoDes && !perg && n >= 2 && !/^(ok|ta|certo|obrigad|valeu|tchau)/.test(t)) { o.motivoDes = bruto.slice(0, 200); await onbSalvar(env, o); await pontoAvisarDono(env, `Motivo de *${o.nome}*: "${bruto.slice(0, 200)}"\nwa.me/${o.num}`).catch(() => {}); await enviar(env, from, `Obrigada por me contar${v}. Vou passar para o Sr. Hangel. Se quiser retomar, é só me chamar.`); return true; }
+    return false; }
+  if (!perg && n <= 7 && !/\b(boletos?|cartao|pix|dinheiro|entrega|instala\w*|parcel\w*|mais (barat|uma|um|peca))\b/.test(t) && /\b(desisti|desisto|nao (vou |quero |vamos )?(mais )?(quer\w*|fazer|fechar|continuar) mais|nao quero mais|nao vou (mais )?(querer|fazer|fechar)|cancela\w*|deixa pra la|nao vai dar( certo)?)\b/.test(t)) {
+    o.desistiu = Date.now(); await onbSalvar(env, o); await pontoAvisarDono(env, `*${o.nome} disse que não quer mais*: "${bruto.slice(0, 160)}"\nR$ ${reais((o.orc && o.orc.valor) || 0)} · parei os lembretes. Vale o senhor ligar: wa.me/${o.num}`).catch(() => {});
+    await enviar(env, from, `Tudo bem${v}, eu parei por aqui. Se puder me contar: foi o valor, o prazo ou outro motivo?`); return true; }
+  if (!perg && /\b(vou (ver|falar|conversar|pensar|olhar)|deixa eu (ver|pensar)|depois (eu )?(te )?(falo|respondo|mando|vejo)|mais tarde|amanha (eu )?(mando|vejo|respondo|te))\b/.test(t) && n <= 14) { o.lembEm = Date.now() + 12 * 3600000; o.lemb10 = o.etapa; await onbSalvar(env, o); await enviar(env, from, `Sem pressa${v}. Quando decidir, é só me responder aqui que eu sigo de onde paramos.`); return true; }
+  if (o.etapa === 'contrato' && !perg && n <= 6 && /^(li e |eu |sim )?(concordo|aceito|de acordo|estou de acordo|to de acordo)\b/.test(t)) return onbContratoAceito(env, o, from);
+  const RE_CAD = /\b(nome|cpf|endereco|cep|rua|bairro)\b/, RE_COR = /\b(mudou|mudei|errad\w*|corrig\w*|agora e|o certo e|na verdade|nao e (esse|essa))\b/;
+  if (RE_CAD.test(t) && RE_COR.test(t) && o.etapa !== 'dados') { // corrige em qualquer etapa antes do aceite: confere de novo e, se for o caso, refaz o contrato
+    const x = await onbExtrair(env, bruto); let novo = false; o.dados = o.dados || {};
+    if (String(x.nome_completo || '').trim().split(/\s+/).length >= 2) { o.dados.nome = String(x.nome_completo).trim().slice(0, 80); novo = true; }
+    if (x.cpf && cpfOk(x.cpf)) { o.dados.cpf = String(x.cpf).replace(/\D/g, ''); novo = true; }
+    if (String(x.endereco || '').length >= 6) { o.dados.end = String(x.endereco).slice(0, 160); novo = true; } if (x.cidade) o.dados.cidade = String(x.cidade).slice(0, 50);
+    if (['pdf', 'contrato'].includes(o.etapa) || o.etapa === 'bol_aprov') await pontoAvisarDono(env, `*${o.nome}* corrigiu o cadastro depois de conferir: "${bruto.slice(0, 160)}". Vou conferir com ele e refazer o que já tinha saído.`).catch(() => {});
+    delete o.doCad; o.etapa = novo ? 'dados_conf' : 'dados'; o._volta = 1; await onbSalvar(env, o);
+    if (novo) await onbPedirConfirmacao(env, o); else await enviar(env, from, `Sem problema${v}! Me mande só o que está errado, já com o dado certo.`);
+    return true; }
+  if (o.etapa === 'dados_conf' && /^(ta |esta |tem (algo|coisa) )?errad\w*$|^nao( esta)?$/.test(t)) { o.etapa = 'dados'; o._volta = 1; await onbSalvar(env, o); await enviar(env, from, `Sem problema${v}! Me mande só o que está errado, já com o dado certo.`); return true; }
+  if (['forma_cli', 'forma_vista'].includes(o.etapa) && !perg && n <= 8) { const f = /\b(cartao|credito|parcelad\w*)\b/.test(t) ? 'prazo' : /\b(boletos?|carne)\b/.test(t) && asaasAtivo(env) && !o.bolNegado ? 'boleto' : o.etapa === 'forma_cli' && /\b(a vista|pix|dinheiro)\b/.test(t) ? 'vista' : '';
+    if (f && !/\bnao\b/.test(t)) { o.formaPag = f; o.etapa = 'forma_cli'; if (o.fechForma !== 'din') delete o.fechForma; delete o.vistaPix; delete o.pagNota; o.pix = false; o._volta = 1; const esc = f === 'vista' ? (/\bdinheiro\b/.test(t) ? 'din' : /\bpix\b/.test(t) ? 'pix' : '') : '';
+      if (esc) { o.etapa = 'forma_vista'; await onbSalvar(env, o); return onbFormaVista(env, o, from, esc); }
+      await onbSalvar(env, o); await enviar(env, from, `Anotado: ${ONB_FP_TXT[f]}.`); await onbAvancar(env, o); return true; } }
+  const soEmoji = !t && /^[\p{Extended_Pictographic}\s\u200d\ufe0f\u{1F3FB}-\u{1F3FF}]+$/u.test(bruto);
+  if (soEmoji && o.etapa === 'dados_conf' && /👍|👌|✅/u.test(bruto)) return onbDadosConfirmados(env, o, from);
+  if (/^(oi+e?|ola|opa|alo|bom dia|boa tarde|boa noite|e ai|tudo bem|oi (tudo bem|bom dia|boa tarde|boa noite))( \w+)?$/.test(t)) { await onbPendencia(env, o, `${/bom dia|boa tarde|boa noite/.test(t) ? saudacaoHora() : 'Oi'}${v}!`); return true; }
+  if (/^(muito )?(obrigad[oa]|obg|brigad[oa]|valeu|vlw)( \w+)?$/.test(t)) { await onbPendencia(env, o, 'Por nada!'); return true; }
+  if ((soEmoji || (RE_ACK.test(t) && n <= 3)) && ['dados', 'contrato', 'forma_cli', 'forma_vista', 'bol_docs'].includes(o.etapa)) { await onbPendencia(env, o, `Certo${v}!`); return true; }
+  return false;
+}
+async function onbEstadoIA(env, from) { // a IA precisa saber em que passo o cliente está (ela disse "cadastro completo" faltando o CEP)
+  const o = await onbLer(env, normalizarBR(from)).catch(() => null); if (!o || ['intro', 'modelo', 'fluxo', 'fim', 'cancelado'].includes(o.etapa)) return '';
+  const f = onbFaltaTxt(o), r = o.orc || {}, p = o.formaPag === 'boleto' ? bolPlanoOrc(r) : null;
+  return `FECHAMENTO EM ANDAMENTO: este cliente JÁ APROVOU o orçamento${r.projeto ? ' de ' + r.projeto : ''}${r.material ? ' em ' + r.material : ''}, R$ ${reais(p ? p.total : r.valor || 0)}${p ? ` (entrada de R$ ${reais(p.entrada)} + ${p.n} boletos de R$ ${reais(p.parcela)}; atraso: multa de 2% e juros de 1% ao mês)` : ''}. ${o.desistiu ? 'Ele disse que NÃO quer mais: seja gentil e não insista.' : f ? `FALTA: ${f}.` : 'Não falta nada do cliente: a equipe está preparando.'} NÃO ofereça orçamento novo, menu nem visita; NUNCA diga que o cadastro está completo, que recebeu documento, que foi aprovado ou que o pagamento caiu (quem avisa isso é o sistema); não prometa desconto nem data. Responda a dúvida em 1 ou 2 frases${f && !o.desistiu ? ' e lembre o que falta' : ''}.`;
 }
 async function onbClienteMsg(env, from, m) {
   const num = normalizarBR(from), o = await onbLer(env, num); if (!o || ['fluxo', 'fim'].includes(o.etapa)) return false;
@@ -11324,6 +11381,7 @@ async function onbClienteMsg(env, from, m) {
   if (o.etapa === 'dados_conf' && m.type === 'text') { const t = normaliza(String(m.text?.body || ''));
     if (/^(sim|isso|ok|certo|esta certo|ta certo|tudo certo|correto|esta correto|confirmo|pode seguir|pode)\b/.test(t) && t.split(' ').length <= 5) return onbDadosConfirmados(env, o, from);
     if (/\b(pix|dinheiro|cartao|vista|boleto|parcel|entrega|retir|codigo|chave|quando|que horas|valor|desconto)\b/.test(t) && !/\d{5,}|corrig|errad/.test(t)) return false; // v586: "PIX" não é correção de cadastro
+    if (!/\d{2}|errad|corrig|rua|avenida|bairro|nome|cpf|endereco/.test(t)) return false; // v649: "obrigada" ou uma dúvida não reabre o cadastro
     o.etapa = 'dados'; o._volta = 1; await onbSalvar(env, o); } // mandou correção: volta a ler os dados
   if (btn.startsWith('onb_fv|')) return onbFormaVista(env, o, from, btn.split('|')[2]); // v547
   if (o.etapa === 'forma_vista' && m.type === 'text') { const t = normaliza(String(m.text?.body || '')); // v547: respondeu escrevendo
@@ -11345,7 +11403,7 @@ async function onbClienteMsg(env, from, m) {
   if (x.cpf && cpfOk(x.cpf)) { o.dados.cpf = String(x.cpf).replace(/\D/g, ''); novo = true; } else if (x.cpf) o.cpfInvalido = 1;
   if (x.endereco && String(x.endereco).length >= 6 && !(o.confirmadoEm && o.dados.end && !/corrig|errad|endereco da obra|mudou|outro endereco/.test(normaliza(texto)))) { o.dados.end = String(x.endereco).slice(0, 160); novo = true; } // v586: o endereço já confirmado não vira o ponto de referência da entrega
   if (x.cidade) { o.dados.cidade = String(x.cidade).slice(0, 50); novo = true; }
-  if (o.etapa === 'forma_cli' && asaasAtivo(env) && /\b(boletos?|carne)\b/.test(normaliza(texto))) x.forma = 'boleto'; // v442
+  if (o.etapa === 'forma_cli' && asaasAtivo(env) && !o.bolNegado && /\b(boletos?|carne)\b/.test(normaliza(texto))) x.forma = 'boleto'; // v442
   if (o.etapa === 'forma_cli' && (x.forma === 'vista' || x.forma === 'prazo' || x.forma === 'boleto')) { o.formaPag = x.forma; await onbSalvar(env, o); await enviar(env, from, `Anotado: ${ONB_FP_TXT[o.formaPag]}. 👍`); await onbAvancar(env, o); return true; }
   if (!novo) { await onbSalvar(env, o); return false; } // dúvida/conversa: a secretária responde
   await onbSalvar(env, o);
@@ -11406,7 +11464,7 @@ async function onbAvancar(env, o) {
   if (o.formaPag === '?') {
     if (o.etapa === 'forma_cli') return;
     o.etapa = 'forma_cli'; await onbSalvar(env, o);
-    await enviarComBotoes(env, o.num, `Como você prefere pagar os R$ ${reais(o.orc.valor)}?`, [{ id: 'onb_cf|' + o.num + '|vista', titulo: 'À vista (Pix/dinheiro)' }, { id: 'onb_cf|' + o.num + '|prazo', titulo: 'Parcelado no cartão' }, ...(asaasAtivo(env) ? [{ id: 'onb_cf|' + o.num + '|boleto', titulo: 'Entrada + boletos' }] : [])]); // v442
+    await enviarComBotoes(env, o.num, `Como você prefere pagar os R$ ${reais(o.orc.valor)}?`, onbBotoesForma(env, o)); // v442
     return;
   }
   if (o.formaPag === 'boleto' && !o.bolAprov) { // v442: boleto → CEP, documento e comprovante; o dono aprova antes do contrato
@@ -11415,6 +11473,7 @@ async function onbAvancar(env, o) {
       if (!o.orc.bol) { const h = await orcDoHistPorId(env, o.orc.qId, o.orc.orcNum).catch(() => null); if (h && h.bol) o.orc.bol = h.bol; } // v496
       const p = bolPlanoOrc(o.orc); o.etapa = 'bol_docs'; o.docs = o.docs || []; await onbSalvar(env, o);
       const pn = nomeDeTratamento(o.dados.nome || o.nome);
+      if (o.docs.length) { const { falta } = await bolFalta(env, o); if (!falta.length) return bolConcluir(env, o.num, o, pn); } // v649: corrigiu o cadastro e já tinha mandado tudo
       await enviar(env, o.num, `Combinado${pn ? ', ' + pn : ''}! Fica assim: ${o.entradaPaga ? `entrada de R$ ${reais(o.entradaPaga)} já recebida e ${p.n} boleto${p.n > 1 ? 's' : ''} mensa${p.n > 1 ? 'is' : 'l'} de R$ ${reais(p.parcela)}` : bolPlanoTxt(p)}, ${(+o.bolDia || +(o.orc.bol && o.orc.bol.dia)) ? `vencendo todo dia ${+o.bolDia || +o.orc.bol.dia} (o primeiro cerca de 30 dias depois da entrada)` : 'com o primeiro boleto 30 dias depois da entrada (se preferir um dia do mês para pagar, é só me dizer, ex.: todo dia 10)'}.\n\nPara o pagamento em boletos eu preciso também:\n• *CEP* do endereço\n• *Foto do documento* (RG ou CNH)\n• *Foto de um comprovante de residência* (conta de luz ou água)\n\nPode mandar por aqui. Seus dados ficam só com a HR para o contrato e a cobrança.`);
       return; } }
   o.etapa = 'pdf'; await onbSalvar(env, o);
@@ -11450,12 +11509,15 @@ async function onbRotina(env) {
     let o = null; try { o = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
     if (o && o.dados && o.dados.nome && o.dados.cpf && !['intro', 'modelo', 'dados', 'dados_conf'].includes(o.etapa) && !o.cadOk) { await cadSalvar(env, o.num, { ...o.dados, docs: (o.docs || []).filter(x => x.k !== 'outro') }).catch(() => {}); o.cadOk = 1; await env.HR_KV.put(k.name, JSON.stringify(o), { expirationTtl: 30 * 86400 }).catch(() => {}); } // v539: quem já confirmou antes também fica guardado
     if (o && o.num && ['intro', 'modelo', 'dados'].includes(o.etapa) && await numeroDaCasa(env, o.num)) { await onbApagar(env, o.num).catch(() => {}); await env.HR_KV.delete('tplpend:' + o.num).catch(() => {}); continue; } // v534: atendimento aberto por engano num número da equipe
-    if (o && ['dados', 'dados_conf', 'bol_docs', 'forma_cli'].includes(o.etapa) && o.lemb10 !== o.etapa && !(o.lembEm && Date.now() - o.lembEm < 60 * 60000) && !(o.etapa === 'dados_conf' && o.formaPag && o.formaPag !== '?') && o.at && Date.now() - o.at > 10 * 60000 && Date.now() - o.at < 20 * 3600000 && await janela24h(env, o.num)) { // v537: 10 min sem terminar o cadastro → a Helena chama
+    if (o && o.desistiu) continue; // v649
+    if (o && ['dados', 'dados_conf', 'bol_docs', 'forma_cli', 'forma_vista', 'contrato'].includes(o.etapa) && !(o.etapa === 'contrato' && Date.now() - (o.at || 0) < 2 * 3600000) && o.lemb10 !== o.etapa && !(o.lembEm && Date.now() - o.lembEm < 60 * 60000) && !(o.etapa === 'dados_conf' && o.formaPag && o.formaPag !== '?') && o.at && Date.now() - o.at > 10 * 60000 && Date.now() - o.at < 20 * 3600000 && await janela24h(env, o.num)) { // v537: 10 min sem terminar o cadastro → a Helena chama
       { const uc = env.HR_DB ? await env.HR_DB.prepare("SELECT MAX(ts) AS t FROM crm_msg WHERE num = ? AND q = 'c'").bind(normalizarBR(o.num)).first().catch(() => null) : null; if (uc && uc.t && Date.now() - uc.t < 10 * 60000) continue; } // v586: o cliente está conversando — não cobra cadastro no meio
       const pn = nomeDeTratamento((o.dados && o.dados.nome) || o.nome), d = o.dados || {}, docs = o.docs || [];
       const falta = o.etapa === 'bol_docs' ? [!d.cep && 'o CEP', !docs.some(x => x.k === 'doc') && 'a foto do documento (RG ou CNH)', !docs.some(x => x.k === 'comp') && 'o comprovante de residência (foto ou PDF da conta de luz ou água)'].filter(Boolean).reduce((t, x, i, l) => t + (i === 0 ? '' : i === l.length - 1 ? ' e ' : ', ') + x, '')
         : o.etapa === 'dados' ? [!d.nome && 'nome completo', !d.cpf && 'CPF', !d.end && 'endereço da obra'].filter(Boolean).reduce((t, x, i, l) => t + (i === 0 ? '' : i === l.length - 1 ? ' e ' : ', ') + x, '') : '';
       const txt = o.etapa === 'dados_conf' ? `Oi${pn ? ', ' + pn : ''}! Ficou faltando só você confirmar se os seus dados estão certos (é só tocar em *Está certo* na mensagem acima, ou me dizer o que corrigir).`
+        : o.etapa === 'contrato' ? `Oi${pn ? ', ' + pn : ''}! Conseguiu ver o contrato? Se estiver tudo certo, é só tocar em *Li e concordo* que eu sigo com o seu pedido. Se ficou alguma dúvida, me pergunte por aqui.`
+        : o.etapa === 'forma_vista' ? `Oi${pn ? ', ' + pn : ''}! Ficou faltando só você me dizer se paga em dinheiro ou no Pix, para eu seguir com o seu pedido.`
         : o.etapa === 'forma_cli' ? `Oi${pn ? ', ' + pn : ''}! Ficou faltando só você me dizer como prefere pagar, para eu seguir com o seu pedido.`
         : `Oi${pn ? ', ' + pn : ''}! Ficou faltando só terminar o seu cadastro para eu seguir com o seu pedido${falta ? ': me mande ' + falta : ''}. Pode mandar por aqui, eu fico esperando. 😊`;
       o.lemb10 = o.etapa; await onbSalvar(env, o);
@@ -11600,7 +11662,7 @@ async function onbContrato(env, o) {
   } catch (e) { await pontoAvisarDono(env, `⚠️ Não consegui gerar o contrato de ${o.nome}: ${String(e.message).slice(0, 140)}`).catch(() => {}); }
 }
 async function onbContratoAceito(env, o, from) {
-  if (o.etapa !== 'contrato') { await enviar(env, from, 'Já está registrado, obrigada! 😊'); return true; }
+  if (o.etapa !== 'contrato') { if (['fluxo', 'fim'].includes(o.etapa)) await enviar(env, from, 'Já está registrado, obrigada! 😊'); else await onbPendencia(env, o, 'Esse contrato mudou, e eu vou te mandar o novo.'); return true; } // v649: botão do contrato antigo não vale
   let ct = {}; try { ct = JSON.parse((await env.HR_KV.get('contrato:' + o.num)) || '{}'); } catch (_) {}
   ct.aceito = { em: Date.now(), num: o.num }; await env.HR_KV.put('contrato:' + o.num, JSON.stringify(ct), { expirationTtl: 400 * 86400 });
   try { const gl = await garDoNumero(env, o.num); const g0 = gl.find(x => x.contrato_n === ct.n) || gl[0]; if (g0) { const gf = await garLer(env, g0.id); gf.aceite_em = Date.now(); await garSalvar(env, gf); await garEvento(env, gf.id, 'contrato aceito', `Aceite pelo WhatsApp (${fmtNumero(o.num)})`); } } catch (e) { console.log('[GAR] aceite:', e.message); } // v144
@@ -17639,7 +17701,7 @@ async function reenviarPixCliente(env, from, ped) {
     if (pixVencido(ped) && mpAtivo(env)) {
       try {
         await renovarPix(env, ped, Number(ped.mp.valor) || Number(ped.valor) || 0);
-        await enviar(env, from, 'O código anterior já venceu, então gerei um novo para o senhor.');
+        await enviar(env, from, 'O código anterior já venceu, então gerei um novo para você.');
       } catch (e) {
         console.log('[BOT] renovar Pix:', e.message);
         await notificarDono(env, Date.now(), `*O Pix de ${ped.nome || 'cliente'} venceu e não consegui gerar outro* (${String(e.message).slice(0, 160)}). Confira o pedido.\nwa.me/${from}`).catch(e => falhou(env, 'reenviarPixCliente: notificarDono', e));
@@ -26199,6 +26261,7 @@ async function tratarMensagemBase(env, m, ctx) {
   if (!dono && (m.type === 'audio' || m.type === 'text')) await kvGravarSeMudou(env, 'clivoz:' + ultimos8(from), m.type === 'audio' ? '1' : '0', 3 * 24 * 60 * 60).catch(() => {});
   if (!dono) await kvUltimoCliente(env, from).catch(() => {});
   if (!dono && m.type === 'text' && ehRespostaAutomatica(m.text && m.text.body)) { await tratarRespostaAutomatica(env, from, m.text.body); return; } // v115 · v259: antes de tudo (antes a apresentação ainda saía para a resposta automática)
+  if (!dono && await onbAntes(env, from, m).catch(e => { console.log('[ONB] antes:', e.message); return false; })) return; // v649
   if (!dono && await onbBolMsg(env, from, m).catch(e => { console.log('[ONB] boleto:', e.message); return false; })) return; // v442
   if (!dono && await garDadosMsg(env, from, m).catch(e => { console.log('[GAR] dados:', e.message); return false; })) return; // v163
   if (!dono && await rcbClienteMsg(env, from, m).catch(e => { console.log('[RCB] cliente:', e.message); return false; })) return; // v157
