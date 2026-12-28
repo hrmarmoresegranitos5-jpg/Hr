@@ -32,3 +32,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t47: áudio, "Agora não" + motivo, "oi" no meio da proposta, mensagens seguidas e Pix da entrada com banco de verdade. v641.
 - t48: contraproposta com botões (aceitar, manter, eu falo) e "resultado das propostas". v642.
 - t49: pró-labore com limite ("meu limite 900", "posso gastar 200?", "foi pessoal"), gasto pessoal no extrato do Mercado Pago, correção pelo botão e virada de período. v643.
+- t50: Asaas com servidor de mentira: carnê que parou no meio, aviso perdido, fila parada, estorno, lembrete não entregue, transferência para o Mercado Pago. HRBOT=caminho roda em outra versão. v644.
