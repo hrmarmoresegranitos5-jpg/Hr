@@ -20,7 +20,7 @@ for(const x of [PG,EN]) for(const t of ['a pedra veio errada','quebrou um pedaç
 r=await diz('e a cuba também tá solta'); ok(/Já passei isso também/.test(r)&&/cuba também/.test(D()),'segunda reclamação também chega',r+D());
 passa(1); sent.length=0; await msg(cli,'',{type:'image',image:{id:'foto1'},text:undefined}); ok(sent.some(s=>s.type==='image'&&/91484460$/.test(String(s.to)))&&/Recebi a foto/.test(C()),'foto do problema vai ao dono',JSON.stringify(sent));
 await ped(PX); r=await diz('quero cancelar'); ok(/está esperando o Pix, quem resolve/.test(r)&&/cancelar/.test(D()),'cancelar',r); r=await diz('achei o prazo muito longo'); ok(/Obrigada por me contar/.test(r)&&/prazo muito longo/.test(D()),'motivo do cancelamento',r);
-await ped(PG); r=await diz('quero mudar a data da instalação'); ok(/Qual dia/.test(r)&&/mudar o dia/.test(D()),'mudar o dia',r); r=await diz('sexta de manhã'); ok(/quando a equipe confirmar/.test(r)&&/sexta de manhã/.test(D()),'dia preferido chega, sem prometer',r);
+await ped(PG); r=await diz('quero mudar a data da instalação'); ok(/seguem uma fila/.test(r)&&!/Qual dia/.test(r)&&/mudar o dia/.test(D()),'mudar o dia: sem cronograma, não oferece data',r+D());
 await ped(PG); r=await diz('o endereço mudou, agora é Rua Nova 20'); ok(/Anotado/.test(r)&&/Rua Nova 20/.test(D()),'endereço novo chega',r);
 for(const t of ['quero acrescentar uma soleira','vocês consertam pedra trincada?','quanto custa uma pia?']){ await ped(PG); r=await diz(t); ok(/\[IA\]/.test(r),'segue para a conversa normal: '+t,r); }
 limpa(); r=await diz('oi'); ok(/Orçar soleira/.test(r),'cliente novo continua com o menu',r); r=await diz('digitei errado'); ok(!/Sinto muito/.test(r),'"digitei errado" não é reclamação',r);

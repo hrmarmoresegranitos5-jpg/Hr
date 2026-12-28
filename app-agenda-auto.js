@@ -316,6 +316,20 @@
   }
   window.hrPlanoFila = planoFila;
 
+  // Mudar o dia da obra SEM empurrar os outros (v8): antes só a data final mudava, a obra ficava "esticada" e segurava a oficina até o dia novo.
+  // Já começou → a oficina é liberada no dia em que já seria; não começou → início e fim andam juntos e ela só entra na fila perto do dia novo.
+  window.hrMudarDiaObra = function (j, dia) {
+    if (!j || !/^\d{4}-\d{2}-\d{2}$/.test(String(dia || ''))) return false;
+    var h = hoje(), de = j.end;
+    if (j.start && j.end && dia > j.end) {
+      if (jaComecou(j, h)) { if (!j.oficinaFim) j.oficinaFim = fabFim(j); }
+      else { var ini = subUteis(dia, Math.max(1, uteisEntre(j.start, j.end))); if (ini > j.start) j.start = ini; if (j.start > h) j.clienteAte = j.start; }
+    } else if (j.start && j.start > dia) j.start = dia;
+    j.end = dia; j.promessa = dia; j._reagendado = h;
+    logJob(j, 'prazo', de, dia);
+    return true;
+  };
+
   function guardarDesfazer(mud) {
     try {
       localStorage.setItem('hr_plano_undo', JSON.stringify({

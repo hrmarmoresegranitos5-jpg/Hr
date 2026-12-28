@@ -171,7 +171,7 @@
         if (qd && /^\d{4}-\d{2}-\d{2}$/.test(String(t.dia || ''))) {
           qd.prazoEntrega = t.dia; qd._fixarDatas = true; qd._diaPeloCliente = t.dia;
           jd = (DB.j || []).find(function (j) { return j && j.qId === qd.id; });
-          if (jd) { jd.end = t.dia; if (jd.start && jd.start > t.dia) jd.start = t.dia; }
+          if (jd) { if (typeof window.hrMudarDiaObra === 'function') window.hrMudarDiaObra(jd, t.dia); else { jd.end = t.dia; if (jd.start && jd.start > t.dia) jd.start = t.dia; } } // v9: não empurra os outros da fila
           try { DB.sv(); } catch (e) {} try { if (typeof renderOrc === 'function') renderOrc(); } catch (e) {}
           if (typeof toast === 'function') toast('📅 ' + (qd.cli || 'Cliente') + ': instalação em ' + t.dia.split('-').reverse().join('/'));
         }

@@ -1,4 +1,4 @@
-// v650: QUEM JÁ COMPROU — problema, cancelamento, mudança de dia e endereço avisam o dono na hora (com foto); 'oi' fala do pedido; IA sabe a situação real; com o dono na conversa a Helena não atropela
+// v650: QUEM JÁ COMPROU — problema, cancelamento e endereço novo avisam o dono na hora (com foto); FILA DAS OBRAS: quem muda vai para o fim, quem quer adiantar espera vaga na ordem, 'ordem das obras' mostra quem está fora; 'oi' fala do pedido; IA sabe a situação real; com o dono na conversa a Helena não atropela
 // v649: MEIO DO FECHAMENTO — 'oi' volta ao passo certo (não abre menu), 'não quero mais' avisa o dono e para os lembretes, correção de cadastro em qualquer etapa, 'concordo' escrito vale, boletos recusados não são oferecidos de novo; a IA sabe o que falta
 // v648: CONVERSA DE FECHAMENTO — pede o nome da rua quando falta; entende o CEP pelo nome da cidade e por áudio; pergunta no meio dos documentos é respondida; aviso de 1º contato só 1 vez por dia; contrato com resumo curto junto do botão; 'banda' vira 'bancada'
 // v647: taxa do Pix e dos boletos também quando a Helena monta o plano; contrato mostra o total já com ela
@@ -3345,6 +3345,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^(fch|fchf)\|/.test(id)) return fechBotao(env, from, id); // v134
   if (/^onb_(ini|no|q|fp|bl)\|/.test(id)) return onbBotaoDono(env, from, id); // v143 · v442
   if (/^seg_(off|meu|ok)\|/.test(id)) return segBotaoDono(env, from, id); // v540
+  if (id.startsWith('filad|') && ehDono(env, from)) return filaBotaoDono(env, from, id); // v650
   if (id.startsWith('bolenc|') && ehDono(env, from)) return bolEncargosBotao(env, from, id); // v645
   if (id.startsWith('bolneg|')) { const [, ref, pid] = id.split('|'); return bolNegativar(env, from, ref, pid); } // v442
   if (/^gar_(pdf|ct|env)\|/.test(id)) return garBotaoDono(env, from, id); // v144
@@ -12523,6 +12524,7 @@ async function bolTesteEntradaPaga(env, pid) { // passo 2: entrada paga → carn
   return true;
 }
 async function bolComandoDono(env, from, bruto, msg) {
+  if (/^(?:me (?:mostra|manda|diz) )?(?:a |o )?(?:ordem|fila|cronograma) d(?:as|e) (?:obras?|instalac\w+|servicos?|producao|clientes?)$|^(?:quem (?:esta|ta) (?:passando )?na frente|quem furou a fila|cronograma)$/.test(msg)) { await enviar(env, from, await filaTexto(env)); return true; } // v650
   if (/^(?:ativar|ativa|liberar|libera|ligar|liga) (?:o )?tablet(?: d[oa] (?:ponto|oficina))?$|^tablet (?:do |de )?ponto$|^ponto no tablet$/.test(msg)) { // v507
     const r = await pontoKioskCodigo(env);
     await enviarTextoPuro(env, from, `Tablet da oficina para o ponto:\n1) No tablet, abra: ${r.link}\n2) Digite o código: *${r.codigo}* (vale 24 h)\n\nDepois disso, qualquer funcionário toca no próprio nome e bate o ponto com o rosto, como no celular. As batidas ficam marcadas como "pelo tablet". Para desligar: desativar tablet`); return true; }
@@ -12852,12 +12854,72 @@ function pvdSituacao(p) {
   return { k: 'producao', d, t: 'está em produção' };
 }
 const RE_PVD_PROB = /\b(errad[oa]s?|quebr\w+|trinc\w+|rachou|rachad\w+|rachand\w+|manch(ou|ad\w+|ando)|lasc(ou|ad\w+|ando)|defeito|solt(ou|ando|a|o)|descol\w+|tort[oa]|vazando|vazament\w*|mal feit\w+|reclama\w*|pessim\w+|insatisfeit\w+|nao gostei|nao ficou bo[ma]|ficou (ruim|feio|horrivel)|(nao e|nao era) (essa|esse|a|o) (pedra|cor|peca))\b/;
+// ── FILA DAS OBRAS (v650): ninguém passa na frente de ninguém ──
+//   • ordem = dia em que a venda foi fechada (sem isso, o início no app). • quem pede para mudar vai para o próximo dia livre DEPOIS de todos; os outros não mexem.
+//   • quem pede para adiantar não fura: entra na lista e, se abrir vaga, a oferta segue a ordem da fila. • só o dono confirma mudança.
+async function filaObras(env) {
+  const snap = await lerSnapshotCompleto(env).catch(() => null), d = snap && snap.dados; if (!d || !Array.isArray(d.agenda)) return null;
+  const em = Date.parse(d.geradoEm || '') || +snap.ts || +snap.em || 0, dia = v => /^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : '', hoje = dataBahia();
+  const l = d.agenda.filter(a => a && a.cliente && ehAberto(a)).map(a => ({ cli: String(a.cliente), serv: String(a.servico || ''), ini: dia(a.inicio), fim: dia(a.entrega), fech: dia(a.fechadoEm), urg: !!a.urgente, esp: a.espera || '', pronto: normaliza(a.etapa || '') === 'pronto' }));
+  l.sort((a, b) => (a.fech || a.ini || '9').localeCompare(b.fech || b.ini || '9') || (a.ini || '9').localeCompare(b.ini || '9'));
+  l.forEach((x, i) => { x.pos = i + 1; });
+  for (const x of l) x.furou = !x.fim || x.pronto ? [] : l.filter(y => y !== x && y.fech && x.fech && y.fech < x.fech && y.fim && y.fim > x.fim && !y.pronto && !y.esp); // x fechou depois e entrega antes
+  return { l, velho: !em || Date.now() - em > 48 * 3600000, em, hoje };
+}
+function filaDoCliente(f, nome) { const tk = tokensPedra(nome || ''); if (!f || !tk.length) return null; const ac = f.l.filter(x => { const s = new Set(tokensPedra(x.cli)); return tk.length > 1 ? tk.filter(w => s.has(w)).length >= 2 : s.has(tk[0]); }); return ac.length === 1 ? ac[0] : null; }
+async function filaReservas(env) { try { return JSON.parse((await env.HR_KV.get('fila:res')) || '[]').filter(x => Date.now() - x.em < 10 * 86400000); } catch (_) { return []; } } // dia já escolhido por outro cliente e que o app ainda não mostrou
+async function filaReservar(env, num, dia) { const l = (await filaReservas(env)).filter(x => x.num !== num); if (dia) l.push({ num, dia, em: Date.now() }); await env.HR_KV.put('fila:res', JSON.stringify(l.slice(-40)), { expirationTtl: 12 * 86400 }); }
+async function filaPedido(env, from, p, pn, bruto, quando) {
+  const v = pn ? ', ' + pn : '', f = await filaObras(env).catch(() => null), eu = filaDoCliente(f, p.nome), sit = eu && eu.fim ? `O seu está previsto para ${olDiaTxt(eu.fim)}.` : '';
+  const dono = t => pontoAvisarDono(env, `${t}\n"${bruto.slice(0, 300)}"\nwa.me/${from}`).catch(() => {});
+  if (quando === 'cedo') {
+    let c = []; try { c = JSON.parse((await env.HR_KV.get('fila:cedo')) || '[]'); } catch (_) {}
+    if (!c.some(x => x.num === from)) { c.push({ num: from, nome: p.nome, fech: (eu && eu.fech) || '', em: Date.now() }); await env.HR_KV.put('fila:cedo', JSON.stringify(c.slice(-40)), { expirationTtl: 90 * 86400 }); }
+    await dono(`*${p.nome} quer adiantar a obra*${eu ? `\n${eu.pos}º da fila${eu.fim ? ', prevista para ' + dataBR(eu.fim) : ''}` : ''}\nExpliquei que segue a ordem e anotei para o caso de abrir vaga.`);
+    await enviar(env, from, `Eu entendo${v}. ${sit ? sit + ' ' : ''}As obras seguem a ordem de fechamento, para ninguém passar na frente de ninguém. Já anotei o seu pedido: se abrir uma vaga antes, a gente chama pela ordem da fila.`); return true; }
+  const res = await filaReservas(env), livres = f && !f.velho && eu && eu.fim ? (await olDiasLivres(env, { link: { prazo: 3 } }).catch(() => [])).filter(d => d > eu.fim && !res.some(x => x.dia === d && x.num !== from)).slice(0, 2) : [];
+  if (!livres.length) { await dono(`*${p.nome} quer mudar o dia*\nNão ofereci data: ${!f || f.velho ? 'o cronograma do app está desatualizado (abra o app)' : eu ? 'não achei dia livre' : 'não achei a obra dele no cronograma'}.`); await enviar(env, from, `Entendi${v}. ${sit ? sit + ' ' : ''}Já avisei o Sr. Hangel. Como as obras seguem uma fila, ele vai ver o próximo dia livre e te responde por aqui.`); return true; }
+  await env.HR_KV.put('fila:ped:' + from, JSON.stringify({ de: eu.fim, livres, nome: p.nome, qId: p.qId || '', pos: eu.pos, bruto: bruto.slice(0, 200), em: Date.now() }), { expirationTtl: 3 * 86400 });
+  await enviarComBotoes(env, from, `Dá para mudar, sim${v}. ${sit} As obras seguem uma fila, e os dias antes já são de outros clientes. Se mudar, você vai para o próximo dia livre e o seu dia atual passa para outra pessoa.\n\nO que prefere?`, [{ id: 'filac|manter', titulo: 'Manter ' + dataBR(eu.fim || dataBahia()).slice(0, 5) }, ...livres.map(d => ({ id: 'filac|' + d, titulo: olDiaTxt(d).slice(0, 20) }))]);
+  return true;
+}
+async function filaEscolha(env, from, bt) {
+  const e = bt.split('|')[1]; let r = null; try { r = JSON.parse((await env.HR_KV.get('fila:ped:' + from)) || 'null'); } catch (_) {}
+  if (!r) { await enviar(env, from, 'Esse pedido de mudança expirou. Se ainda quiser mudar, é só me dizer.'); return true; }
+  const pn = nomeDeTratamento(r.nome), v = pn ? ', ' + pn : '';
+  if (e === 'manter') { await env.HR_KV.delete('fila:ped:' + from); await enviar(env, from, `Combinado${v}. Fica como estava: ${olDiaTxt(r.de)}.`); return true; }
+  if (!r.livres.includes(e)) return true;
+  if ((await filaReservas(env)).some(x => x.dia === e && x.num !== from)) { await enviar(env, from, 'Esse dia acabou de ser escolhido por outro cliente. Me peça de novo para mudar o dia, que eu mostro os próximos livres.'); return true; }
+  await filaReservar(env, from, e);
+  r.dia = e; await env.HR_KV.put('fila:ped:' + from, JSON.stringify(r), { expirationTtl: 7 * 86400 });
+  await enviar(env, from, `Anotado${v}: ${olDiaTxt(e)}. Vou confirmar com o Sr. Hangel e já te respondo. Até lá, vale o dia de antes.`);
+  await enviarComBotoes(env, numeroDono(env), `*${r.nome}* quer passar a obra de ${dataBR(r.de)} para *${dataBR(e)}*.\n"${r.bruto}"\n\nVai para depois de todos, e ninguém é empurrado. Confirmo?`, [{ id: 'filad|ok|' + from, titulo: 'Confirmar' }, { id: 'filad|no|' + from, titulo: 'Não mudar' }]).catch(() => {});
+  return true;
+}
+async function filaBotaoDono(env, from, id) {
+  const [, ac, num] = id.split('|'); let r = null; try { r = JSON.parse((await env.HR_KV.get('fila:ped:' + num)) || 'null'); } catch (_) {}
+  if (!r || !r.dia) { await enviar(env, from, 'Esse pedido já foi resolvido.'); return true; } await env.HR_KV.delete('fila:ped:' + num);
+  const pn = nomeDeTratamento(r.nome), v = pn ? pn + ', ' : '', manda = async t => { if (await janela24h(env, num)) { await enviar(env, num, t); return ''; } return ` Ele está fora das 24 h: avise pelo wa.me/${num}`; };
+  if (ac !== 'ok') { await filaReservar(env, num, null); const x = await manda(`${v}não consegui mudar o dia desta vez. Continua valendo ${olDiaTxt(r.de)}. Se precisar, o Sr. Hangel fala com você.`); await enviar(env, from, `Certo, ${r.nome} continua em ${dataBR(r.de)}.${x}`); return true; }
+  if (r.qId) await confEnfileirar(env, { tipo: 'orc_data', orcId: r.qId, dia: r.dia, cliente: r.nome });
+  const x = await manda(`${v}mudança confirmada: a sua obra ficou para ${olDiaTxt(r.dia)}. Na véspera a gente confirma o horário.`);
+  let c = []; try { c = JSON.parse((await env.HR_KV.get('fila:cedo')) || '[]'); } catch (_) {} c = c.filter(y => y.num !== num).sort((a, b) => (a.fech || '9').localeCompare(b.fech || '9'));
+  await enviar(env, from, `Confirmado: *${r.nome}* em ${dataBR(r.dia)}. ${r.qId ? 'Mudo no cronograma quando o app abrir, sem empurrar ninguém.' : '*Mude no app*: esse pedido não tem o orçamento ligado, então não consigo mudar sozinha.'}${x}\n\n*Abriu vaga em ${dataBR(r.de)}.* ${c.length ? `Quem pediu para adiantar, na ordem da fila:\n${c.slice(0, 5).map((y, i) => `${i + 1}. ${y.nome}${y.fech ? ' (fechou em ' + dataBR(y.fech) + ')' : ''} · wa.me/${y.num}`).join('\n')}` : 'Ninguém pediu para adiantar.'}`);
+  return true;
+}
+async function filaTexto(env) { // comando do dono: "ordem das obras"
+  const f = await filaObras(env); if (!f) return 'O cronograma do app ainda não chegou aqui. Abra o app uma vez e me peça de novo.'; if (!f.l.length) return 'Nenhuma obra em aberto no cronograma.';
+  const d = x => x ? dataBR(x).slice(0, 5) : 's/ data', lin = f.l.slice(0, 25).map(x => `${x.pos}. *${x.cli}*${x.fech ? ` · fechou ${d(x.fech)}` : ''} · entrega ${d(x.fim)}${x.pronto ? ' · pronto' : x.esp ? ` · esperando ${x.esp === 'pedra' ? 'a pedra' : 'o cliente'}` : ''}${x.urg ? ' · urgente' : ''}`);
+  const fu = f.l.filter(x => x.furou.length), sem = f.l.filter(x => !x.fech).length;
+  return `*Ordem das obras* (por dia de fechamento)\n${lin.join('\n')}${f.l.length > 25 ? `\n… e mais ${f.l.length - 25}` : ''}\n\n${fu.length ? `*Fora da ordem:*\n${fu.slice(0, 8).map(x => `• ${x.cli} fechou depois e entrega antes de ${x.furou.slice(0, 3).map(y => y.cli.split(' ')[0]).join(', ')}${x.furou.length > 3 ? ` e mais ${x.furou.length - 3}` : ''}${x.urg ? ' (marcado como urgente)' : ''}`).join('\n')}` : 'Ninguém está na frente de quem fechou antes.'}${sem ? `\n\n${sem} obra(s) sem o dia de fechamento: para essas eu usei a data de início.` : ''}${f.velho ? '\n\n*Atenção:* o cronograma aqui tem mais de 2 dias. Abra o app para atualizar.' : ''}`;
+}
 async function pvdMsg(env, from, m, falado) {
   const k = 'pvd:' + from, est = JSON.parse((await env.HR_KV.get(k).catch(() => null)) || 'null'), agora = Date.now();
   if (m.type === 'image' && est && est.t === 'prob' && m.image && m.image.id) { // foto do problema vai direto ao dono
     const ped0 = await pvdPedido(env, from).catch(() => null);
     await postarMsg(env, numeroDono(env), { type: 'image', image: { id: m.image.id, caption: `Foto do problema · ${(ped0 && ped0.nome) || est.nome || 'cliente'} · wa.me/${from}` } });
     if (await travaEnvio(env, 'pvdfoto:' + from)) await enviar(env, from, 'Recebi a foto, obrigada. Já mandei para o Sr. Hangel ver.'); return true; }
+  { const bt = m.type === 'interactive' ? String(m.interactive?.button_reply?.id || '') : ''; if (bt.startsWith('filac|')) return filaEscolha(env, from, bt); }
   const bruto = String(falado || (m.type === 'text' ? m.text?.body : '') || '').trim(); if (!bruto || bruto.length > 500) return false;
   const t = normaliza(bruto).replace(/[.!,;]+/g, ' ').replace(/\s+/g, ' ').trim(), n = t.split(' ').length, perg = bruto.includes('?');
   const p = await pvdPedido(env, from), pn = nomeDeTratamento((p && p.nome) || ''), v = pn ? ', ' + pn : '', s = p ? pvdSituacao(p) : null;
@@ -12869,10 +12931,11 @@ async function pvdMsg(env, from, m, falado) {
     if (ja) { await enviar(env, from, `Entendi${v}. Já passei isso também para o Sr. Hangel.`); return true; }
     await enviar(env, from, `Sinto muito por isso${v}. Já avisei o Sr. Hangel agora mesmo. Pode me mandar uma foto de onde está o problema? Assim ele já vê antes de falar com você.`); return true; }
   if (!p) return false;
-  if (est && est.t === 'dia' && agora - est.em < 6 * 3600000 && !perg && n <= 14 && /\b(segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha|depois de amanha|semana|dia \d|\d{1,2}\/\d|\d{1,2} ?h|manha|tarde|qualquer)\b/.test(t)) { await avisa('Dia que o cliente prefere', 'diaok'); await enviar(env, from, `Anotado${v}. Passei para o Sr. Hangel, e o dia fica valendo quando a equipe confirmar com você.`); return true; }
   if (s.k !== 'entregue' && n <= 14 && /\b(cancela\w*|desisti|desisto|nao quero mais|quero meu dinheiro|devolver (o|meu) dinheiro|estorno)\b/.test(t) && !/\bvisita\b/.test(t)) { if (!recente('canc')) { await avisa('Cliente quer cancelar', 'canc'); await enviar(env, from, `Entendi${v}. Como o seu pedido ${s.c || s.t}, quem resolve isso é o Sr. Hangel. Já avisei ele, e ele fala com você. Se puder, me conta o motivo?`); return true; } await avisa('Cliente quer cancelar (mais)', 'canc'); await enviar(env, from, `Obrigada por me contar${v}. Já passei para o Sr. Hangel.`); return true; }
   if (recente('canc') && !perg && n >= 2 && !/^(ok|obrigad|certo|ta bom)/.test(t)) { await avisa('Motivo do cancelamento', 'cancok'); await enviar(env, from, `Obrigada por me contar${v}. Já passei para o Sr. Hangel.`); return true; }
-  if (s.k !== 'entregue' && /\b(mudar|trocar|remarcar|adiar|antecipar|desmarcar|outro dia|outra data)\b/.test(t) && /\b(dia|data|horario|hora|instala\w*|entrega|semana)\b/.test(t)) { await avisa('Cliente quer mudar o dia', 'dia'); await enviar(env, from, `Sem problema${v}. Já avisei o Sr. Hangel. Qual dia e horário ficam bons para você?`); return true; }
+  if (s.k !== 'entregue' && !/\b(visita|pix|pag\w*|parcela\w*|boleto\w*|dinheiro|entrada|cor|modelo)\b/.test(t)) { // dia da obra: segue a fila
+    const cedo = /\b(adianta\w*|antecip\w*|mais cedo|antes do (dia|prazo)|passar na frente|urgente|urgencia|pressa)\b/.test(t), dia = /\b(dia|data|horario|instala\w*|entrega|semana|mes|prazo|obra)\b/.test(t);
+    if (/\b(adiar|remarcar|desmarcar|adianta(r|m|sse)?|antecip\w*|passar na frente)\b/.test(t) || (dia && /\b(mudar|mude|trocar|outr[oa]|mais cedo|mais tarde|antes do|urgente|urgencia|pressa)\b/.test(t))) return filaPedido(env, from, p, pn, bruto, cedo ? 'cedo' : 'tarde'); }
   if (s.k !== 'entregue' && /\b(endereco|rua|local)\b/.test(t) && /\b(mudou|mudei|errad\w*|agora e|outro|corrig\w*)\b/.test(t)) { await avisa('Endereço mudou', 'end'); await enviar(env, from, /\d|\brua\b|\bbairro\b|\bavenida\b/.test(t.replace(/\bmudou\b/, '')) ? `Anotado${v}. Já passei o endereço novo para o Sr. Hangel.` : `Certo${v}. Me mande o endereço novo completo, por favor.`); return true; }
   if (/^[\p{Extended_Pictographic}\s\u200d\ufe0f\u{1F3FB}-\u{1F3FF}]+$/u.test(bruto)) return s.k !== 'pix'; // só emoji: encerra a conversa
   if (p.etapa && !['concluido', 'entregue', 'fim'].includes(p.etapa) && !p.entregueEm) return false; // ainda respondendo uma pergunta do pedido
@@ -26326,7 +26389,7 @@ async function tratarMensagemBase(env, m, ctx) {
   if (!dono && await dividaClienteMsg(env, from, m).catch(e => { console.log('[DIV] cliente:', e.message); return false; })) return; // v252
   if (!dono && !(comHumano && falaCli) && await onbClienteMsg(env, from, m).catch(e => { console.log('[ONB] cliente:', e.message); return false; })) return; // v143
   if (!dono && await garClienteMsg(env, from, m).catch(e => { console.log('[GAR] cliente:', e.message); return false; })) return; // v144
-  if (!dono && !comHumano && await pvdMsg(env, from, m).catch(e => { console.log('[PVD]', e.message); return false; })) return; // v650: quem já comprou
+  if (!dono && (!comHumano || m.type === 'interactive') && await pvdMsg(env, from, m).catch(e => { console.log('[PVD]', e.message); return false; })) return; // v650: quem já comprou
   if (!dono && await grvResposta(env, from, m).catch(e => { console.log('[GRV]', e.message); return false; })) return; // v146
   if (!dono && await pv1Resposta(env, from, m).catch(e => { console.log('[PV1] resposta:', e.message); return false; })) return; // v142
   if (!dono && await pvRespostaCliente(env, from, m).catch(e => { console.log('[BOT] pós-venda:', e.message); return false; })) return; // v46
