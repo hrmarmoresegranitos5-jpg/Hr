@@ -1,3 +1,4 @@
+// v651: VÍDEO DO DIA DESLIGADO de fábrica (só monta quando o dono pede) e os antigos saem da fila; 'avisos automaticos' mostra e desliga cada aviso; 'para de mandar isso' funciona em qualquer jeito de falar.
 // v650: QUEM JÁ COMPROU — problema, cancelamento e endereço novo avisam o dono na hora (com foto); FILA DAS OBRAS: quem muda vai para o fim, quem quer adiantar espera vaga na ordem, 'ordem das obras' mostra quem está fora; 'oi' fala do pedido; IA sabe a situação real; com o dono na conversa a Helena não atropela
 // v649: MEIO DO FECHAMENTO — 'oi' volta ao passo certo (não abre menu), 'não quero mais' avisa o dono e para os lembretes, correção de cadastro em qualquer etapa, 'concordo' escrito vale, boletos recusados não são oferecidos de novo; a IA sabe o que falta
 // v648: CONVERSA DE FECHAMENTO — pede o nome da rua quando falta; entende o CEP pelo nome da cidade e por áudio; pergunta no meio dos documentos é respondida; aviso de 1º contato só 1 vez por dia; contrato com resumo curto junto do botão; 'banda' vira 'bancada'
@@ -12524,6 +12525,7 @@ async function bolTesteEntradaPaga(env, pid) { // passo 2: entrada paga → carn
   return true;
 }
 async function bolComandoDono(env, from, bruto, msg) {
+  if (await avisosComando(env, from, msg)) return true; // v651
   if (/^(?:me (?:mostra|manda|diz) )?(?:a |o )?(?:ordem|fila|cronograma) d(?:as|e) (?:obras?|instalac\w+|servicos?|producao|clientes?)$|^(?:quem (?:esta|ta) (?:passando )?na frente|quem furou a fila|cronograma)$/.test(msg)) { await enviar(env, from, await filaTexto(env)); return true; } // v650
   if (/^(?:ativar|ativa|liberar|libera|ligar|liga) (?:o )?tablet(?: d[oa] (?:ponto|oficina))?$|^tablet (?:do |de )?ponto$|^ponto no tablet$/.test(msg)) { // v507
     const r = await pontoKioskCodigo(env);
@@ -30858,13 +30860,13 @@ async function acvConfirmar(env, from, id, n) { // espera o álbum terminar (15 
   if (baixa) await env.HR_KV.put('acv:dicaDoc', '1', { expirationTtl: 30 * 86400 });
   const on = await estEditorOnline(env), par = await estEditorPareado(env), cfg = await vdCfg(env);
   await enviar(env, from, cartaoDono('Obra guardada no acervo', [`${o.desc}${o.pedra && !normaliza(o.desc).includes(normaliza(o.pedra)) ? ' · ' + o.pedra : ''}`, `${f} foto(s)${v ? ', ' + v + ' vídeo(s)' : ''}${noSite ? ` · ${noSite} no catálogo de serviços feitos` : ''}`,
-    par ? (on ? 'O computador já está guardando os originais.' : 'O computador do editor está desligado: ligue em até 7 dias para ele guardar os originais.') : 'Para os vídeos do dia, conecte o editor do computador: mande *editor*.',
-    cfg.ligado ? `Ela entra nos vídeos do dia (todo dia às ${cfg.hora}h, para o senhor aprovar). Uma imagem de cada vídeo também vai para o álbum do site.` : 'Vídeo do dia está desligado: *video do dia ligar*.',
+    !cfg.ligado ? null : par ? (on ? 'O computador já está guardando os originais.' : 'O computador do editor está desligado: ligue em até 7 dias para ele guardar os originais.') : 'Para os vídeos do dia, conecte o editor do computador: mande *editor*.',
+    cfg.ligado ? `Ela entra nos vídeos do dia (todo dia às ${cfg.hora}h, para o senhor aprovar). Uma imagem de cada vídeo também vai para o álbum do site.` : null,
     o.semNome ? 'Para dar nome à obra: *obra: cozinha da Maria em granito preto*.' : null,
-    baixa ? 'Dica de qualidade: no WhatsApp, mande como *Documento* (clipe → Documento) para chegar o arquivo original, sem compressão.' : null, 'Tudo o que o senhor mandar nos próximos 10 minutos entra nesta mesma obra. Para fazer o vídeo agora: *video do dia*.']));
+    baixa ? 'Dica de qualidade: no WhatsApp, mande como *Documento* (clipe → Documento) para chegar o arquivo original, sem compressão.' : null, 'Tudo o que o senhor mandar nos próximos 10 minutos entra nesta mesma obra.' + (cfg.ligado ? ' Para fazer o vídeo agora: *video do dia*.' : '')]));
 }
 // ── vídeo do dia ──
-async function vdCfg(env) { let c = {}; try { c = JSON.parse((await env.HR_KV.get('vd:cfg')) || '{}'); } catch (_) {} return { ligado: c.ligado !== false && String(env.VIDEO_DIA || '1') !== '0', hora: Number.isFinite(c.hora) ? c.hora : (Number(env.VIDEO_DIA_HORA) || 8) }; }
+async function vdCfg(env) { let c = {}; try { c = JSON.parse((await env.HR_KV.get('vd:cfg')) || '{}'); } catch (_) {} return { ligado: c.ligado === true && c.v651 === 1 && String(env.VIDEO_DIA || '1') !== '0', hora: Number.isFinite(c.hora) ? c.hora : (Number(env.VIDEO_DIA_HORA) || 8) }; }
 const RE_NAO_OBRA = /\b(sistema|atras\w*|cronograma|aviso|comunicad\w*|desculp\w*|brinde|feriado|natal|ano novo|pontos|equipe|vaga|contrata\w*|promoc\w*|sorteio|black friday|bom dia|boa noite)\b/; // anúncios/avisos que vieram do Instagram
 function acvDisponiveis(o) { // índices das mídias que o computador tem (ou que ainda estão no bot / no Instagram)
   const vivo = o.origem === 'instagram' || Date.now() - (o.atualizado || o.criado) < 6.5 * 86400000;
@@ -30952,6 +30954,34 @@ async function acvMigrarSoltos(env) {
   await enviar(env, numeroDono(env), cartaoDono('Juntei os vídeos numa obra só', [`Os ${soltos.length} vídeos que o senhor mandou agora não vão mais ser editados um por um: viraram a obra *${o.desc}* no acervo.`, 'O computador guarda os originais, coloca uma imagem de cada vídeo no álbum de serviços feitos do site e monta o vídeo do dia com eles (o primeiro sai já já).', 'Para dar nome: *obra: cozinha da Maria em granito preto*. Para postar um vídeo sozinho, mande com a legenda *postar*.']));
   await vdCriar(env, false);
 }
+async function vdLimparFila(env) { // v651: desligado → os vídeos que ela montaria sozinha saem da fila do computador (o que o dono pediu fica)
+  if (await env.HR_KV.get('vd:limpo')) return; await env.HR_KV.put('vd:limpo', '1', { expirationTtl: 7 * 86400 });
+  let fila = []; try { fila = JSON.parse((await env.HR_KV.get('ed:fila')) || '[]'); } catch (_) {} if (!fila.length) return;
+  const fica = [];
+  for (const id of fila) { const j = await estLer(env, id); if (j && j.montagem && j.pedidoDono === false && !j.cartao && j.estado === 'na_fila') { j.estado = 'cancelado'; j.motivo = 'vídeo do dia desligado'; await estGravar(env, j); } else fica.push(id); }
+  if (fica.length !== fila.length) await env.HR_KV.put('ed:fila', JSON.stringify(fica));
+}
+// ── AVISOS AUTOMÁTICOS (v651): os opcionais, que o dono liga e desliga. Dinheiro, cliente esperando, ponto e fechamento não entram aqui. ──
+const AVISOS_AUTO = [['video', 'Vídeo do dia', /\bvideos?\b|\beditor\b|\bedicao\b/], ['dica', 'Dica do dia', /\bdicas?\b/], ['insta', 'Lembrete de postar no Instagram', /\binsta(gram)?\b|\bpost(s|ar|agem|agens)?\b/], ['parados', 'Orçamentos parados para retomar', /\borcamentos? parados?\b|\bretoma\w*/], ['ia', 'Gastos da IA (segunda-feira)', /\bgastos? (da|de|com) (ia|inteligencia)\b/]];
+async function avisosOff(env) { try { return JSON.parse((await env.HR_KV.get('avisos:off')) || '{}'); } catch (_) { return {}; } }
+async function avisoLigado(env, k) { if (k === 'video') return (await vdCfg(env)).ligado; if (k === 'dica') return (await env.HR_KV.get('cfg:dicas')) !== '0'; return !(await avisosOff(env))[k]; }
+async function avisoMudar(env, k, on) {
+  if (k === 'video') { let c = {}; try { c = JSON.parse((await env.HR_KV.get('vd:cfg')) || '{}'); } catch (_) {} c.ligado = on; if (on) c.v651 = 1; await env.HR_KV.put('vd:cfg', JSON.stringify(c)); await env.HR_KV.delete('vd:limpo'); if (!on) await vdLimparFila(env); return; }
+  if (k === 'dica') { if (on) await env.HR_KV.delete('cfg:dicas'); else await env.HR_KV.put('cfg:dicas', '0'); return; }
+  const o = await avisosOff(env); if (on) delete o[k]; else o[k] = 1; await env.HR_KV.put('avisos:off', JSON.stringify(o));
+}
+async function avisosComando(env, from, msg) {
+  const lista = async t => { const L = []; for (const [k, n] of AVISOS_AUTO) L.push(`${n}: ${await avisoLigado(env, k) ? '*ligado*' : 'desligado'}`); await enviar(env, from, `${t}\n\n${L.join('\n')}\n\nPara mudar, escreva por exemplo *desligar avisos de dica* ou *ligar avisos de post*. Pagamento, cliente esperando, ponto e fechamento continuam sempre.`); return true; };
+  if (/^(ver |quais |meus )?avisos automaticos$|^(ligar|desligar|configurar) avisos$/.test(msg)) return lista('*Avisos automáticos*');
+  if (msg.length > 160 || /\b(client\w*|boletos?|pix|cobranca\w*|funcionari\w*|equipe|ponto)\b|wa\.me|\d{6}/.test(msg)) return false;
+  const off = /\b(para|pare|parar|chega) (de|com) (me )?(mandar|manda|enviar|avisar|falar|lembrar|cobrar|mensage\w*|avisos?|essas?|esses?|isso|videos?)\b|\bnao (quero|precisa|preciso)( mais)? (receber|mandar|me mandar|que (voce )?(me )?mande|(de )?(avisos?|mensage\w*|lembretes?))\b|\bnao (me )?(mande|manda) mais\b|^(desligar?|parar?|tirar?|cancelar?) (os |as |o |a )?(avisos?|mensage\w*|lembretes?) (de|do|da|dos|das|sobre)\b/.test(msg);
+  const on = !off && /^(ligar?|voltar?|religar?) (os |as |o |a )?(avisos?|mensage\w*|lembretes?) (de|do|da|dos|das|sobre)\b/.test(msg);
+  if (!off && !on) return false;
+  const a = AVISOS_AUTO.find(x => x[2].test(msg)); if (!a) return off && msg.split(' ').length <= 8 ? lista('Qual destes o senhor não quer mais receber?') : false;
+  await avisoMudar(env, a[0], on);
+  await enviar(env, from, on ? `Pronto, Sr. Hangel: *${a[1]}* ligado de novo.` : `Pronto, Sr. Hangel: não mando mais *${a[1]}*.${a[0] === 'video' ? ' Só monto vídeo quando o senhor pedir.' : ''} Para ver todos: *avisos automaticos*.`);
+  return true;
+}
 async function vdRotina(env) {
   await cliFilaTick(env).catch(e => console.log('[FILA]', e.message)); // v91
   await rtpGarantirModelo(env).catch(e => console.log('[TPL] continuar:', e.message)); // v94
@@ -30960,7 +30990,7 @@ async function vdRotina(env) {
   if (await env.HR_KV.get('ig:imp:ligado') && !(await env.HR_KV.get('ig:imp:tick'))) { await env.HR_KV.put('ig:imp:tick', '1', { expirationTtl: 300 }); const r = await igImportarAntigos(env, 8).catch(e => { console.log('[IG] importar:', e.message); return { resta: true }; }); if (!r.resta) await env.HR_KV.delete('ig:imp:ligado'); }
   if (await igToken(env)) await igImportarNovos(env).catch(e => console.log('[IG] novos:', e.message)); // v616
   await acvMigrarSoltos(env).catch(e => console.log('[ACERVO] juntar:', e.message));
-  const cfg = await vdCfg(env); if (!cfg.ligado) return;
+  const cfg = await vdCfg(env); if (!cfg.ligado) { await vdLimparFila(env).catch(e => console.log('[VIDEO DIA] limpar:', e.message)); return; }
   const { min } = agoraBahia(), hoje = dataBahia();
   // computador não pegou o vídeo em 2 h: avisa uma vez
   try { const u = JSON.parse((await env.HR_KV.get('vd:ultimo')) || 'null'); if (u && Date.now() - u.em > 2 * 3600000 && !(await env.HR_KV.get('vd:avOff:' + u.pid))) { const j = await estLer(env, u.pid); if (j && j.estado === 'na_fila') { await env.HR_KV.put('vd:avOff:' + u.pid, '1', { expirationTtl: 7 * 86400 }); await enviar(env, numeroDono(env), 'O vídeo do dia está esperando o computador do editor: ele está desligado ou com a janela do editor fechada. Assim que ligar, ele monta e eu mando a prévia.'); } } } catch (_) {}
@@ -31077,9 +31107,9 @@ async function vdComandoDono(env, from, bruto, msg) {
   const mv = msg.match(/^(?:o )?video do dia(?: (.+))?$/); if (!mv) return false;
   const a = String(mv[1] || '').trim(); let c = {}; try { c = JSON.parse((await env.HR_KV.get('vd:cfg')) || '{}'); } catch (_) {}
   if (/^(desligar|desliga|parar|pausar|off)$/.test(a)) { c.ligado = false; await env.HR_KV.put('vd:cfg', JSON.stringify(c)); await enviar(env, from, 'Vídeo do dia *desligado*. Para voltar: *video do dia ligar*.'); return true; }
-  if (/^(ligar|liga|voltar|on)$/.test(a)) { c.ligado = true; await env.HR_KV.put('vd:cfg', JSON.stringify(c)); await enviar(env, from, `Vídeo do dia *ligado*: todo dia às ${(await vdCfg(env)).hora}h.`); return true; }
+  if (/^(ligar|liga|voltar|on)$/.test(a)) { c.ligado = true; c.v651 = 1; await env.HR_KV.put('vd:cfg', JSON.stringify(c)); await enviar(env, from, `Vídeo do dia *ligado*: todo dia às ${(await vdCfg(env)).hora}h.`); return true; }
   const mh = a.match(/^(?:as |a |às )?(\d{1,2})(?:h|:00)?$/);
-  if (mh && +mh[1] >= 5 && +mh[1] <= 21) { c.hora = +mh[1]; c.ligado = true; await env.HR_KV.put('vd:cfg', JSON.stringify(c)); await enviar(env, from, `Combinado: o vídeo do dia chega para o senhor aprovar todo dia às ${c.hora}h.`); return true; }
+  if (mh && +mh[1] >= 5 && +mh[1] <= 21) { c.hora = +mh[1]; c.ligado = true; c.v651 = 1; await env.HR_KV.put('vd:cfg', JSON.stringify(c)); await enviar(env, from, `Combinado: o vídeo do dia chega para o senhor aprovar todo dia às ${c.hora}h.`); return true; }
   if (a && !/^(agora|hoje|ja|fazer|faz|novo|outro)$/.test(a)) return false;
   const r = await vdCriar(env, true); if (!r) return true;
   const on = await estEditorOnline(env);
@@ -31885,7 +31915,7 @@ async function igAgendarBotao(env, from, id) { // igq|pid|ts
   return true;
 }
 async function igLembretePostar(env, dia, min) { // segunda e quinta de manhã: Instagram parado há 5+ dias → lembra com 1 ideia
-  if (String(env.IG_LEMBRAR_POSTAR || '1') === '0' || ![1, 4].includes(dia) || min < 9 * 60 || min >= 11 * 60) return;
+  if (String(env.IG_LEMBRAR_POSTAR || '1') === '0' || ![1, 4].includes(dia) || min < 9 * 60 || min >= 11 * 60 || !(await avisoLigado(env, 'insta'))) return;
   const k = 'ig:lembpost:' + dataBahia(); if (await env.HR_KV.get(k)) return;
   await env.HR_KV.put(k, '1', { expirationTtl: 3 * 86400 });
   const r = await igApi(env, '/me/media?fields=timestamp&limit=1').catch(() => null);
@@ -34181,7 +34211,7 @@ async function rotinaDiaria(env, opts = {}) {
   await passo('snapshot', () => avisoSnapshotVelho(e2, snap));
   if (diaSemanaISO(hoje) === 1 || opts.semana) {
     await passo('semanal', async () => { if (!(await jaAvisou(e2, 'semana:' + hoje))) await avisarDono(e2, await resumoSemanal(e2, snap)); });
-    if (String(env.RELATORIO_GASTOS ?? '1') !== '0') await passo('gastos da semana', async () => { const t = await custosSemanaTexto(e2); if (t && !(await jaAvisou(e2, 'custosem:' + hoje))) await avisarDono(e2, t); }); // v491
+    if (String(env.RELATORIO_GASTOS ?? '1') !== '0') await passo('gastos da semana', async () => { if (!(await avisoLigado(e2, 'ia'))) return; const t = await custosSemanaTexto(e2); if (t && !(await jaAvisou(e2, 'custosem:' + hoje))) await avisarDono(e2, t); }); // v491
   }
   await passo('clientes', async () => { const r = await rotinaClientes(e2, opts); if (r && r.length) feitos.push(...r); });
   await passo('cartões de feriado', () => cartoesDatas(e2)); // v91
@@ -38712,7 +38742,7 @@ async function dicaDoDia(env) {
   if (t) await notificarDono(env, Date.now(), `💡 *Dica do dia:* ${t}\n\n_Escreva *dica* para ver outra, ou *parar dicas*._`, { rotina: true }).catch(() => {});
 }
 async function followupOrcamentosDiario(env) {
-  if (String(env.FOLLOWUP || '1') === '0') return;
+  if (String(env.FOLLOWUP || '1') === '0' || !(await avisoLigado(env, 'parados'))) return;
   const agora = agoraBahia(), hoje = dataBahia();
   if (agora.min < 9 * 60 || agora.min > 12 * 60) return;
   if (new Date(hoje + 'T12:00:00Z').getUTCDay() === 0) return;
