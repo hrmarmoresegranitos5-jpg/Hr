@@ -1,3 +1,4 @@
+// v645: MULTA E JUROS — mudar a data de boleto atrasado não zera mais os encargos; avisa quem pagou atrasado sem eles e boleto que está sem a regra no Asaas; fim de semana e feriado iguais ao banco
 // v644: ASAAS CONFIÁVEL — vigia de 2 em 2 h (aviso de pagamento, pagamentos perdidos, carnês parados), carnê que parou no meio é aproveitado, dinheiro entra antes da baixa, estorno sai das Finanças, transferência Asaas→Mercado Pago não conta 2 vezes, 'asaas conferir'
 // v643: PRÓ-LABORE COM LIMITE — "meu limite 900", "posso gastar 200?", "foi pessoal"; gasto pessoal visto no Mercado Pago sai do pró-labore na hora, com aviso do que restou e botão "Foi da loja"
 // v532 (08/12/2026): HR Ponto testado tela por tela — lembretes/push voltam a ligar (Service-Worker-Allowed), botão do tablet some do celular pessoal, "Terminei/Entreguei" não mostra falha quando só o aviso do WhatsApp falhou
@@ -3335,6 +3336,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^(fch|fchf)\|/.test(id)) return fechBotao(env, from, id); // v134
   if (/^onb_(ini|no|q|fp|bl)\|/.test(id)) return onbBotaoDono(env, from, id); // v143 · v442
   if (/^seg_(off|meu|ok)\|/.test(id)) return segBotaoDono(env, from, id); // v540
+  if (id.startsWith('bolenc|') && ehDono(env, from)) return bolEncargosBotao(env, from, id); // v645
   if (id.startsWith('bolneg|')) { const [, ref, pid] = id.split('|'); return bolNegativar(env, from, ref, pid); } // v442
   if (/^gar_(pdf|ct|env)\|/.test(id)) return garBotaoDono(env, from, id); // v144
   if (/^prm_(pag|no)\|/.test(id)) return premioBotao(env, from, id); // v148
@@ -11663,8 +11665,17 @@ const BOL = 'bol:r:', bolLer = async (env, ref) => { try { return JSON.parse((aw
 const bolLink = (env, b) => 'https://' + (env.DOMINIO_SITE || DOMINIO_SITE) + '/b/' + b.tk;
 async function bolTk(env, b) { if (b.tk) return b.tk; b.tk = crypto.randomUUID().replace(/-/g, '').slice(0, 16); await env.HR_KV.put('bol:tk:' + b.tk, b.ref, { expirationTtl: 3 * 365 * 86400 }); await bolSalvar(env, b); return b.tk; }
 // v496: valor de hoje de uma parcela vencida — multa de 2% + juros de 1% ao mês (proporcional aos dias), como no contrato e no Asaas
+// v645: venceu em sábado, domingo ou feriado nacional → pode pagar até o próximo dia útil sem multa nem juros (regra do Banco Central, é o que o Asaas cobra)
+const BOL_FINE = { fine: { value: 2, type: 'PERCENTAGE' }, interest: { value: 1 } };
+function bolLimite(venc) { let d = venc; for (let i = 0; i < 10; i++) { const w = new Date(d + 'T12:00:00Z').getUTCDay(); if (w !== 0 && w !== 6 && !bolFeriado(d)) return d; d = somaDias(d, 1); } return venc; }
+function bolFeriado(d) { // só os nacionais (os da cidade o banco não considera)
+  if (/-(01-01|04-21|05-01|09-07|10-12|11-02|11-15|11-20|12-25)$/.test(d)) return true;
+  const pas = pascoaISO(+d.slice(0, 4));
+  return [-48, -47, -2, 60].some(n => somaDias(pas, n) === d);
+}
+const bolAtraso = (x, hoje) => hoje <= bolLimite(x.venc) ? 0 : Math.max(0, diasCorridos(x.venc, hoje));
 function bolAtualizado(x, hoje) {
-  const d = Math.max(0, diasCorridos(x.venc, hoje || dataBahia())), v = +x.valor || 0;
+  const d = bolAtraso(x, hoje || dataBahia()), v = +x.valor || 0;
   if (!d) return { valor: v, multa: 0, juros: 0, dias: 0, total: v };
   const multa = Math.round(v * 0.02 * 100) / 100, juros = Math.round(v * 0.01 * d / 30 * 100) / 100;
   return { valor: v, multa, juros, dias: d, total: Math.round((v + multa + juros) * 100) / 100 };
@@ -11712,8 +11723,7 @@ async function bolCriarCarne(env, ped) {
     if (vivas.length > lista.length) await pontoAvisarDono(env, `⚠️ ${bo.nome || ped.nome} tem boletos repetidos no Asaas (${vivas.length}; o certo são ${bo.n}). Vou usar um carnê só. Apague o repetido no painel: ${asaasPainel(env)} → Cobranças.`).catch(() => {});
   } else {
     customer = await asaasCliente(env, { nome: bo.nome || ped.nome, cpf: bo.cpf, num: ped.numero, end: bo.end, cidade: bo.cidade, cep: bo.cep });
-    const corpo = { customer, billingType: 'BOLETO', dueDate: bolPrimeiroVenc(bo.dia), description: `HR Mármores e Granitos – ${[ped.projetoApp, ped.orcNum].filter(Boolean).join(' · ') || 'pedido ' + ped.id}`.slice(0, 480), externalReference: ref,
-      fine: { value: 2, type: 'PERCENTAGE' }, interest: { value: 1 } };
+    const corpo = { customer, billingType: 'BOLETO', dueDate: bolPrimeiroVenc(bo.dia), description: `HR Mármores e Granitos – ${[ped.projetoApp, ped.orcNum].filter(Boolean).join(' · ') || 'pedido ' + ped.id}`.slice(0, 480), externalReference: ref, ...BOL_FINE };
     if (bo.n > 1) { corpo.installmentCount = bo.n; corpo.totalValue = bo.resto; } else corpo.value = bo.resto;
     const p = await asaasApi(env, '/payments', { method: 'POST', body: corpo }); inst = p.installment || '';
     for (let i = 0; i < 3; i++) { lista = inst ? ((await asaasApi(env, `/installments/${inst}/payments?limit=20`)).data || []) : [p]; if (lista.length >= bo.n) break; await new Promise(r => setTimeout(r, 1200)); }
@@ -11954,6 +11964,11 @@ async function rotaAsaas(req, env, ctx) {
   if (ctx && ctx.waitUntil) ctx.waitUntil(tarefa); else await tarefa;
   return new Response(JSON.stringify({ received: true }), { headers: { 'Content-Type': 'application/json' } });
 }
+function bolFaltouEncargo(x, pg, valor) { // v645: pagou depois do prazo e o valor veio sem multa e juros?
+  const dt = String(pg.clientPaymentDate || pg.paymentDate || '').slice(0, 10); if (!/^\d{4}-/.test(dt) || pg.status === 'RECEIVED_IN_CASH' || pg.billingType === 'RECEIVED_IN_CASH') return null;
+  const orig = +pg.originalValue || +x.valor || 0, a = bolAtualizado({ ...x, valor: orig }, dt), f = Math.round((a.total - valor) * 100) / 100;
+  return a.dias && f > Math.max(0.05, (a.multa + a.juros) * 0.1) ? { dias: a.dias, falta: f } : null;
+}
 const bolAberta = p => !['paga', 'cancelada', 'estornada'].includes(p.st);
 async function bolEvento(env, ev) {
   const pago = /^PAYMENT_(RECEIVED|CONFIRMED|RECEIVED_IN_CASH|DUNNING_RECEIVED)$/.test(ev.event);
@@ -11971,13 +11986,13 @@ async function bolEvento(env, ev) {
     b = (await bolLer(env, ref)) || b; x = b.parcelas.find(p => p.id === pg.id) || x; // outra parcela pode ter mudado nesse meio-tempo
     x.st = 'paga'; x.pagaEm = data === hoje ? Date.now() : Date.parse(data + 'T15:00:00Z'); x.pago = valor; await bolSalvar(env, b);
     if (visto) await env.HR_KV.put(visto, '1', { expirationTtl: 30 * 86400 }).catch(() => {});
-    const faltam = b.parcelas.filter(bolAberta);
+    const faltam = b.parcelas.filter(bolAberta), semEnc = bolFaltouEncargo(x, pg, valor);
     const ped = b.pid && !b.teste ? await lerPedido(env, b.pid).catch(() => null) : null;
     if (ped) { await livAuto(env, { cliente: b.nome, tel: b.num, desc: livDescPedido(ped), valor: Number(ped.valor) || 0, pagamento: { valor: x.pago, forma: 'Boleto', data, ref: 'asaas-' + pg.id, origem: 'asaas', obs: `boleto ${x.n}/${b.parcelas.length}` } }, 'boleto Asaas'); if (!faltam.length) { ped.restantePago = true; await salvarPedido(env, ped).catch(() => {}); } }
     if (b.negativado && !faltam.length) await pontoAvisarDono(env, `*${b.nome}* quitou tudo. A negativação no Serasa sai automaticamente quando a cobrança é paga; confira no painel do Asaas em Negativações.`).catch(() => {});
     const pn = nomeDeTratamento(b.nome);
     if (await janela24h(env, b.num).catch(() => false)) await enviar(env, b.num, `${pn ? pn + ', r' : 'R'}ecebi o pagamento do boleto ${x.n} (R$ ${reais(x.pago)}). Obrigada! ✅${faltam.length ? ` Falta${faltam.length > 1 ? 'm' : ''} ${faltam.length}.` : ' Agora está tudo quitado. 🎉'}`).catch(() => {});
-    await pontoAvisarDono(env, `Boleto ${x.n}/${b.parcelas.length} de *${b.nome}* pago: R$ ${reais(x.pago)}${data === hoje ? '' : ' em ' + dataBR(data)}.${faltam.length ? ` Falta${faltam.length > 1 ? 'm' : ''} ${faltam.length} (R$ ${reais(faltam.reduce((s, p) => s + p.valor, 0))}).` : ' Quitado.'}`).catch(() => {});
+    await pontoAvisarDono(env, `Boleto ${x.n}/${b.parcelas.length} de *${b.nome}* pago: R$ ${reais(x.pago)}${data === hoje ? '' : ' em ' + dataBR(data)}.${faltam.length ? ` Falta${faltam.length > 1 ? 'm' : ''} ${faltam.length} (R$ ${reais(faltam.reduce((s, p) => s + p.valor, 0))}).` : ' Quitado.'}${semEnc ? `\n\n*Atenção:* pagou com ${semEnc.dias} dia${semEnc.dias > 1 ? 's' : ''} de atraso e veio sem toda a multa e os juros. Faltaram R$ ${reais(semEnc.falta)}.` : ''}`).catch(() => {});
     return;
   }
   if (ev.event === 'PAYMENT_OVERDUE') { if (bolAberta(x)) { x.st = 'atrasada'; await bolSalvar(env, b); } }
@@ -12018,11 +12033,11 @@ async function asaasWebhookVer(env) { // só olha, não muda nada
   return !w.length ? 'não existe no Asaas' : w.some(x => x.enabled && !x.interrupted) ? (await env.HR_KV.get('asaas:recusado') ? 'ligado, mas com a senha errada' : 'ligado') : w.some(x => x.interrupted) ? 'fila parada' : 'desligado no Asaas';
 }
 async function bolConciliar(env, dias) { // pergunta ao Asaas quem pagou e dá baixa no que ficou para trás
-  const de = '&paymentDate%5Bge%5D=' + somaDias(dataBahia(), -(dias || 7)), baixas = [];
+  const de = '&paymentDate%5Bge%5D=' + somaDias(dataBahia(), -(dias || 7)), baixas = []; baixas.semEnc = [];
   for (const q of ['RECEIVED' + de, 'RECEIVED_IN_CASH' + de, 'CONFIRMED', 'DUNNING_RECEIVED' + de]) for (let of = 0; of < 300; of += 100) {
     const r = await asaasApi(env, '/payments?status=' + q + '&limit=100&offset=' + of);
     for (const pg of r.data || []) { const ref = await env.HR_KV.get('bol:pay:' + pg.id); if (!ref) continue; const ler = async () => { const b = await bolLer(env, ref); return { b, x: b && b.parcelas.find(p => p.id === pg.id) }; };
-      const a = await ler(); if (!a.x || a.x.st === 'paga') continue;
+      const a = await ler(); if (!a.x) continue; const se = bolFaltouEncargo(a.x, pg, +pg.value || a.x.valor); if (se && !a.b.teste) baixas.semEnc.push({ nome: a.b.nome, n: a.x.n, ...se }); if (a.x.st === 'paga') continue;
       await bolEvento(env, { event: 'PAYMENT_RECEIVED', payment: pg }); const d = await ler(); if (d.x && d.x.st === 'paga') baixas.push({ nome: a.b.nome, n: a.x.n, valor: d.x.pago }); }
     if (!r.hasMore) break;
   }
@@ -12036,6 +12051,7 @@ async function bolVigia(env) {
   const erro = async (onde, e) => { console.log('[ASAAS] vigia ' + onde + ':', e.message); if (await umaVez(env, 'bolvigia:erro:' + onde + ':' + hoje, 1)) await falhou(env, 'Asaas: ' + onde, e); };
   try { const w = await asaasWebhook(env); if (w.st === 'consertado' && w.motivo !== 'faltavam tipos de aviso' && await umaVez(env, 'bolvigia:wh:' + hoje, 1)) await pontoAvisarDono(env, `O aviso de pagamento do Asaas não estava funcionando (${w.motivo}). Já religuei e estou conferindo quem pagou.`).catch(() => {}); } catch (e) { await erro('aviso de pagamento', e); }
   try { await bolConciliar(env, 7); } catch (e) { await erro('conferir pagamentos', e); }
+  if (await umaVez(env, 'bolenc:dia:' + hoje, 1)) try { await bolEncargosTodos(env); } catch (e) { await erro('multa e juros', e); }
   for (const ped of await bolPendentes(env)) await bolEnviarCarne(env, ped, 1).catch(e => console.log('[ASAAS] carnê pendente:', e.message));
 }
 async function bolPendentes(env) { // entrada paga e carnê ainda não gerado
@@ -12069,7 +12085,7 @@ async function bolRegua(env) {
 function bolTextoDia(b, hoje, link) {
   const ab = b.parcelas.filter(x => !['paga', 'cancelada', 'estornada'].includes(x.st));
   const pn = nomeDeTratamento(b.nome), oi = (a, A) => pn ? pn + ', ' + a : A;
-  const atras = ab.filter(x => diasCorridos(x.venc, hoje) >= 1), hojeV = ab.filter(x => diasCorridos(x.venc, hoje) === 0), amanha = ab.filter(x => diasCorridos(x.venc, hoje) === -1);
+  const atras = ab.filter(x => bolAtraso(x, hoje) >= 1), hojeV = ab.filter(x => bolLimite(x.venc) === hoje), amanha = ab.filter(x => diasCorridos(x.venc, hoje) === -1);
   const pagar = `\nPague pelo Pix em 1 minuto (QR Code ou copia e cola) ou pelo código de barras:\n${link}`;
   if (atras.length) {
     const at = atras.map(x => ({ x, a: bolAtualizado(x, hoje) })), d = Math.max(...at.map(y => y.a.dias)), tot = at.reduce((t, y) => t + y.a.total, 0);
@@ -12080,7 +12096,7 @@ function bolTextoDia(b, hoje, link) {
       `Olá${pn ? ', ' + pn : ''}! O pagamento abaixo continua em aberto:\n${lista}${at.length > 1 ? `\nTotal hoje: R$ ${reais(tot)}` : ''}\nQuitando hoje, para de correr juros.${pagar}`];
     return { tipo: 'atraso', dias: d, texto: d === 1 ? `${oi('o', 'O')} boleto venceu ontem e não identifiquei o pagamento:\n${lista}\nHoje ainda dá para pagar com pouco acréscimo (multa de 2% e juros de 1% ao mês, como no contrato).${pagar}\nSe já pagou, me mande o comprovante por aqui.` : vars[d % 3] };
   }
-  if (hojeV.length) return { tipo: 'hoje', texto: `${oi('h', 'H')}oje vence ${hojeV.map(x => `o boleto ${x.n} de R$ ${reais(x.valor)}`).join(' e ')}.${pagar}\nPagando hoje não tem juros. 😊` };
+  if (hojeV.length) return { tipo: 'hoje', texto: `${oi('h', 'H')}oje vence ${hojeV.map(x => `o boleto ${x.n} de R$ ${reais(x.valor)}`).join(' e ')}.${pagar}\nPagando hoje não tem juros. 😊`.replace(/oje vence/, hojeV.some(x => x.venc < hoje) ? 'oje é o último dia para pagar sem multa' : 'oje vence') };
   if (amanha.length) return { tipo: 'amanha', texto: `${oi('p', 'P')}assando para lembrar: amanhã (${dataBR(amanha[0].venc)}) vence ${amanha.map(x => `o boleto ${x.n} de R$ ${reais(x.valor)}`).join(' e ')}.${pagar}` };
   return null;
 }
@@ -12120,7 +12136,7 @@ const BOL_PAGO_ASAAS = /^(RECEIVED|CONFIRMED|RECEIVED_IN_CASH|DUNNING_RECEIVED)$
 async function bolAjustarDoAsaas(env, b, x, pg) {
   if (!pg || ['paga', 'cancelada', 'estornada'].includes(x.st)) return false;
   let mudou = false; const antes = x.venc;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(pg.dueDate || '') && pg.dueDate !== x.venc) { x.venc = pg.dueDate; mudou = true; if (x.st === 'atrasada' && pg.status !== 'OVERDUE') x.st = 'aberta'; }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(pg.dueDate || '') && pg.dueDate !== x.venc) { const an = bolAtualizado(x); if (an.dias && pg.dueDate > x.venc && Math.abs((+pg.value || 0) - x.valor) < 0.01) x.perdeu = { venc: x.venc, dias: an.dias, enc: Math.round((an.total - an.valor) * 100) / 100 }; x.venc = pg.dueDate; mudou = true; if (x.st === 'atrasada' && pg.status !== 'OVERDUE') x.st = 'aberta'; }
   const v = Number(pg.value); if (v > 0 && Math.abs(v - (+x.valor || 0)) >= 0.01) { x.valor = v; mudou = true; }
   if (pg.deleted || pg.status === 'DELETED') { x.st = 'cancelada'; mudou = true; }
   if (mudou) { await env.HR_KV.delete('bol:pix:' + x.id + ':' + dataBahia()).catch(() => {}); if (antes !== x.venc) console.log('[ASAAS] venc ' + b.ref + ' #' + x.n + ': ' + antes + ' -> ' + x.venc); }
@@ -12133,6 +12149,35 @@ async function bolSincParcela(env, b, x) { // confere no Asaas; se já pagou e o
   if (BOL_PAGO_ASAAS.test(pg.status || '') && x.st !== 'paga') { await bolEvento(env, { event: 'PAYMENT_RECEIVED', payment: pg }); const nb = await bolLer(env, b.ref); if (nb) { Object.assign(b, nb); return b.parcelas.find(p => p.id === x.id) || x; } }
   else if (pg.status === 'OVERDUE' && x.st === 'aberta') { x.st = 'atrasada'; await bolSalvar(env, b); }
   return x;
+}
+// v645: boleto em aberto que vai cobrar menos do que o contrato. Pergunta ao dono (uma vez por boleto) se é para corrigir
+async function bolEncargosVer(env, b, x, pg) {
+  if (b.teste || !pg || !bolAberta(x)) return null;
+  const sem = o => o && typeof o === 'object' && 'value' in o && !(+o.value > 0);
+  return x.perdeu ? { k: 'data', txt: `estava com ${x.perdeu.dias} dia(s) de atraso e a data foi mudada para ${dataBR(x.venc)}. Com isso saíram R$ ${reais(x.perdeu.enc)} de multa e juros` } : sem(pg.fine) || sem(pg.interest) ? { k: 'regra', txt: `está no Asaas sem ${sem(pg.fine) && sem(pg.interest) ? 'multa e sem juros' : sem(pg.fine) ? 'multa' : 'juros'}` } : null;
+}
+async function bolEncargosPerguntar(env, b, x, q) {
+  return enviarComBotoes(env, numeroDono(env), `*${b.nome}* · boleto ${x.n} (R$ ${reais(x.valor)}, vence ${dataBR(x.venc)}) ${q.txt}.\n\nQuer cobrar como no contrato (2% + 1% ao mês)?`, [{ id: 'bolenc|' + b.ref + '|' + x.id, titulo: 'Cobrar' }, { id: 'bolenc|' + b.ref + '|nao|' + x.id, titulo: 'Deixar sem' }]);
+}
+async function bolEncargosBotao(env, from, id) {
+  const [, ref, a, c] = id.split('|'), b = await bolLer(env, ref), x = b && b.parcelas.find(p => p.id === (a === 'nao' ? c : a)); if (!x || !bolAberta(x)) { await enviar(env, from, 'Esse boleto já foi pago ou não existe mais.'); return true; }
+  if (a === 'nao') { delete x.perdeu; await bolSalvar(env, b); await enviar(env, from, `Certo, o boleto ${x.n} de ${b.nome} fica como está.`); return true; }
+  const novo = Math.round((x.valor + (x.perdeu ? x.perdeu.enc : 0)) * 100) / 100;
+  try { await asaasApi(env, '/payments/' + x.id, { method: 'PUT', body: { billingType: 'BOLETO', value: novo, dueDate: x.venc, ...BOL_FINE } }); }
+  catch (e) { await enviar(env, from, `O Asaas não deixou mudar: ${String(e.message).slice(0, 160)}`); return true; }
+  x.valor = novo; delete x.perdeu; await bolSalvar(env, b); await env.HR_KV.delete('bol:pix:' + x.id + ':' + dataBahia()).catch(() => {});
+  await enviar(env, from, `Pronto. O boleto ${x.n} de *${b.nome}* está em R$ ${reais(novo)}, vence ${dataBR(x.venc)}, com multa de 2% e juros de 1% ao mês se atrasar.\nO PDF antigo pode estar com o valor velho. Mande este link a ele: ${bolLink(env, b)}`); return true;
+}
+async function bolEncargosTodos(env, forca) { // passa em todos os abertos (em lista: poucas chamadas ao Asaas)
+  let n = 0, ruins = 0;
+  for (const st of ['OVERDUE', 'PENDING']) for (let of = 0; of < 400; of += 100) {
+    const r = await asaasApi(env, '/payments?status=' + st + '&limit=100&offset=' + of);
+    for (const pg of r.data || []) { const ref = await env.HR_KV.get('bol:pay:' + pg.id); if (!ref) continue; const b = await bolLer(env, ref), x = b && b.parcelas.find(p => p.id === pg.id); if (!x || b.teste || !bolAberta(x)) continue; n++;
+      if (await bolAjustarDoAsaas(env, b, x, pg)) await bolSalvar(env, b); const q = await bolEncargosVer(env, b, x, pg); if (!q) continue; ruins++;
+      if (forca || await umaVez(env, 'bolenc:' + x.id + ':' + q.k + ':' + x.venc, 60)) await bolEncargosPerguntar(env, b, x, q).catch(() => {}); }
+    if (!r.hasMore) break;
+  }
+  return { n, ruins };
 }
 async function bolPixDe(env, b, x) {
   const hoje = dataBahia(), ck = 'bol:pix:' + x.id + ':' + hoje;
@@ -12165,7 +12210,7 @@ function bolPaginaHtml(b, sel, pix, whats) {
   const vivas = b.parcelas.filter(x => !['cancelada', 'estornada'].includes(x.st)), pagas = vivas.filter(x => x.st === 'paga');
   const abertas = vivas.filter(x => x.st !== 'paga'), aberto = abertas.reduce((t, x) => t + bolAtualizado(x, hoje).total, 0);
   const pct = vivas.length ? Math.round(pagas.length / vivas.length * 100) : 0;
-  const situ = x => { if (x.st === 'paga') return ['Pago', 'ok']; const d = diasCorridos(x.venc, hoje); return d > 0 ? [`Vencido há ${d} dia${d > 1 ? 's' : ''}`, 'at'] : d === 0 ? ['Vence hoje', 'hj'] : d === -1 ? ['Vence amanhã', 'hj'] : ['Em dia', 'ab']; };
+  const situ = x => { if (x.st === 'paga') return ['Pago', 'ok']; const d = diasCorridos(x.venc, hoje); return d > 0 && !bolAtraso(x, hoje) ? ['Sem multa até ' + dataBR(bolLimite(x.venc)).slice(0, 5), 'hj'] : d > 0 ? [`Vencido há ${d} dia${d > 1 ? 's' : ''}`, 'at'] : d === 0 ? ['Vence hoje', 'hj'] : d === -1 ? ['Vence amanhã', 'hj'] : ['Em dia', 'ab']; };
   const a = sel ? bolAtualizado(sel, hoje) : null;
   const ic = { copia: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>', pix: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2.6 7.6 7h1.6c.7 0 1.4.3 1.9.8L12 8.7l.9-.9c.5-.5 1.2-.8 1.9-.8h1.6L12 2.6Zm-7 6.1L2.6 11.1a1.3 1.3 0 0 0 0 1.8L5 15.3h2.6c.4 0 .8-.2 1.1-.5l1.9-1.9a1.3 1.3 0 0 1 1.8 0l1.9 1.9c.3.3.7.5 1.1.5H19l2.4-2.4a1.3 1.3 0 0 0 0-1.8L19 8.7h-3.6c-.4 0-.8.2-1.1.5l-1.9 1.9a1.3 1.3 0 0 1-1.8 0L8.7 9.2c-.3-.3-.7-.5-1.1-.5H5Zm2.6 8.3H6.4L12 21.4l4.4-4.4h-1.6c-.7 0-1.4-.3-1.9-.8l-.9-.9-.9.9c-.5.5-1.2.8-1.9.8Z"/></svg>' };
   const linhaFmt = t => String(t || '').replace(/(\d{5})(\d{5})(\d{5})(\d{6})(\d{5})(\d{6})(\d)(\d{14})/, '$1.$2 $3.$4 $5.$6 $7 $8');
@@ -12370,16 +12415,17 @@ async function bolComandoDono(env, from, bruto, msg) {
       const dia = +md[1], l = await env.HR_KV.list({ prefix: BOL, limit: 1000 }).catch(() => ({ keys: [] })), cand = [];
       for (const k of l.keys) { const b = await bolLer(env, k.name.slice(BOL.length)).catch(() => null); if (!b || b.teste || !b.parcelas.some(x => !['paga', 'cancelada', 'estornada'].includes(x.st))) continue;
         const ps = normaliza(b.nome || '').split(' ').filter(w => w.length >= 3); if (ps.some(w => new RegExp('\\b' + w + '\\b').test(msg))) cand.push(b); }
-      if (cand.length !== 1) { await enviar(env, from, cand.length ? `Achei boletos de: ${cand.map(b => b.nome).join(', ')}. De qual? (ex.: _boletos do ${String(cand[0].nome).split(' ')[0]} pro dia ${dia}_)` : `Não achei boleto em aberto com esse nome. Diga assim: _mude os boletos do Moisés pro dia ${dia}_.`); return true; }
+      if (cand.length !== 1) { await enviar(env, from, cand.length ? `Achei boletos de: ${cand.map(b => b.nome).join(', ')}. De qual? (ex.: _mude a data dos boletos de ${String(cand[0].nome).split(' ')[0]} pro dia ${dia}_)` : `Não achei boleto em aberto com esse nome. Diga assim: _mude os boletos do Moisés pro dia ${dia}_.`); return true; }
       const b = cand[0], hoje = dataBahia(), feitos = [], erros = [];
       for (const x of b.parcelas) { if (['paga', 'cancelada', 'estornada'].includes(x.st)) continue;
         const [y, mo] = x.venc.split('-').map(Number); let nv = `${y}-${String(mo).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
         if (nv < hoje) { const d2 = new Date(Date.UTC(y, mo, dia)); nv = d2.toISOString().slice(0, 10); }
         if (nv === x.venc) { feitos.push(x); continue; }
-        try { await asaasApi(env, '/payments/' + x.id, { method: 'PUT', body: { dueDate: nv } }); x.venc = nv; if (x.st === 'atrasada') x.st = 'aberta'; await env.HR_KV.delete('bol:pix:' + x.id + ':' + hoje).catch(() => {}); feitos.push(x); }
+        const an = bolAtualizado(x, hoje), leva = an.dias && !/\bsem (os )?(juros|multa)\b|\bperdo/.test(msg), vn = leva ? an.total : x.valor; // v645: mudar a data zerava a multa e os juros de quem já estava atrasado
+        try { await asaasApi(env, '/payments/' + x.id, { method: 'PUT', body: { billingType: 'BOLETO', value: vn, dueDate: nv, ...BOL_FINE } }); if (leva) { x.encSomado = Math.round((an.total - an.valor) * 100) / 100; x.valor = vn; } x.venc = nv; delete x.perdeu; if (x.st === 'atrasada') x.st = 'aberta'; await env.HR_KV.delete('bol:pix:' + x.id + ':' + hoje).catch(() => {}); feitos.push(x); }
         catch (e) { erros.push(`${x.n}º: ${String(e.message).slice(0, 80)}`); } }
       await bolSalvar(env, b);
-      await enviar(env, from, `Boletos de *${b.nome}* agora vencem todo dia ${dia}:\n${feitos.map(x => `• ${x.n}º boleto: R$ ${reais(x.valor)}, vence ${dataBR(x.venc)}`).join('\n')}${erros.length ? `\n\n⚠️ O Asaas não deixou mudar: ${erros.join('; ')}` : ''}\n\nOs lembretes e a página do boleto já seguem a data nova. O cliente não foi avisado.`);
+      await enviar(env, from, `Boletos de *${b.nome}* agora vencem todo dia ${dia}:\n${feitos.map(x => `• ${x.n}º boleto: R$ ${reais(x.valor)}, vence ${dataBR(x.venc)}${x.encSomado ? ` (já com R$ ${reais(x.encSomado)} de multa e juros do atraso)` : ''}`).join('\n')}${erros.length ? `\n\n⚠️ O Asaas não deixou mudar: ${erros.join('; ')}` : ''}\n\nOs lembretes e a página do boleto já seguem a data nova. O cliente não foi avisado. O PDF antigo pode estar com a data ou o valor velho: mande este link a ele: ${bolLink(env, b)}${feitos.some(x => x.encSomado) ? `\n\nPara perdoar, escreva da próxima vez: _mude a data dos boletos de ${String(b.nome).split(' ')[0]} pro dia ${dia} sem juros_` : ''}`); for (const x of b.parcelas) delete x.encSomado; await bolSalvar(env, b);
       return true;
     } }
   if (/^(apagar|cancelar|excluir) (o )?(teste (d[eo]s? )?boletos?|boletos? (de )?teste)$/.test(msg)) {
@@ -12403,7 +12449,8 @@ async function bolComandoDono(env, from, bruto, msg) {
   if (/^(?:conferir|confere|confira|corrigir|arrumar) (?:o )?asaas$|^asaas (?:conferir|confere|corrigir|arrumar)$/.test(msg) && asaasAtivo(env)) { // v644: confere tudo agora
     await enviar(env, from, 'Conferindo o Asaas...'); const l = [];
     try { const w = await asaasWebhook(env); l.push(w.st === 'ok' ? 'OK · Aviso de pagamento funcionando.' : w.st === 'consertado' ? `Consertei · Aviso de pagamento religado (${w.motivo}).` : 'Atenção · Aviso de pagamento desligado. Escreva _asaas ligar_.'); } catch (e) { l.push('Atenção · Aviso de pagamento: ' + String(e.message).slice(0, 140)); }
-    try { const bx = await bolConciliar(env, 60); l.push(bx.length ? `Consertei · Achei ${bx.length} pagamento(s) que não tinha(m) entrado e já dei baixa:\n${bx.slice(0, 12).map(x => `• ${x.nome}, boleto ${x.n}: R$ ${reais(x.valor)}`).join('\n')}` : 'OK · Todo boleto pago nos últimos 60 dias já está com baixa.'); } catch (e) { l.push('Atenção · Pagamentos: ' + String(e.message).slice(0, 140)); }
+    try { const bx = await bolConciliar(env, 60); l.push(bx.length ? `Consertei · Achei ${bx.length} pagamento(s) que não tinha(m) entrado e já dei baixa:\n${bx.slice(0, 12).map(x => `• ${x.nome}, boleto ${x.n}: R$ ${reais(x.valor)}`).join('\n')}` : 'OK · Todo boleto pago nos últimos 60 dias já está com baixa.'); l.push(bx.semEnc.length ? `Atenção · Pagaram atrasado sem toda a multa e os juros:\n${bx.semEnc.slice(0, 12).map(x => `• ${x.nome}, boleto ${x.n}: ${x.dias} dia(s), faltaram R$ ${reais(x.falta)}`).join('\n')}` : 'OK · Ninguém pagou atrasado sem multa e juros nos últimos 60 dias.'); } catch (e) { l.push('Atenção · Pagamentos: ' + String(e.message).slice(0, 140)); }
+    try { const q = await bolEncargosTodos(env, 1); l.push(q.ruins ? `Atenção · ${q.ruins} boleto(s) em aberto vai(vão) cobrar menos que o contrato; mandei um por um acima.` : `OK · Multa e juros certos nos ${q.n} boleto(s) em aberto.`); } catch (e) { l.push('Atenção · Multa e juros: ' + String(e.message).slice(0, 140)); }
     let ger = 0; const pd = await bolPendentes(env); for (const p of pd) if (await bolEnviarCarne(env, p).catch(() => false)) ger++;
     l.push(!pd.length ? 'OK · Nenhum carnê esperando.' : ger === pd.length ? `Consertei · ${ger} carnê(s) que esperava(m) foi(ram) gerado(s) e enviado(s).` : `Atenção · ${pd.length - ger} carnê(s) ainda não saiu(íram); veja o aviso acima.`);
     await enviar(env, from, '*Conferência do Asaas*\n' + l.join('\n')); return true;

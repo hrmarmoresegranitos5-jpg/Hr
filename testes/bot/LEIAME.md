@@ -33,3 +33,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t48: contraproposta com botões (aceitar, manter, eu falo) e "resultado das propostas". v642.
 - t49: pró-labore com limite ("meu limite 900", "posso gastar 200?", "foi pessoal"), gasto pessoal no extrato do Mercado Pago, correção pelo botão e virada de período. v643.
 - t50: Asaas com servidor de mentira: carnê que parou no meio, aviso perdido, fila parada, estorno, lembrete não entregue, transferência para o Mercado Pago. HRBOT=caminho roda em outra versão. v644.
+- t51: multa e juros: data mudada em boleto atrasado, boleto sem a regra, pagou atrasado sem encargos, fim de semana e feriado. v645.
