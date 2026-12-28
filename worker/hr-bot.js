@@ -1,3 +1,4 @@
+// v656: ACESSO A TUDO — saldo do Mercado Pago na hora (relatório + Pix que entraram e saíram depois), cartão a liberar entra na conta com data, avisos dos outros bancos pelo Gmail, 'procura no email ...', 'acessos' mostra o que está ligado.
 // v655: ELA PERGUNTA O SALDO (seg, qua e sex cedo) E CONFERE — se falta dinheiro que ninguém anotou, pergunta com o que foi; 'ver gastos' lista tudo e aponta repetido, sem categoria e pessoal no meio da loja; a carteira do fechamento das 17h vale também.
 // v654: CONTADOR E FREIO — 'como estamos' mostra o dinheiro livre de verdade (saldo − boletos, equipe, contas do mês, imposto e dia a dia em 30 dias); 'posso comprar X por Y' responde sim ou não com motivo e data; avisa antes de faltar.
 // v653: PRAZO ÚNICO — dono, cliente e app usam a mesma vaga da fila (quem adiou não trava mais os outros); cliente que pergunta o dia recebe a data real, e data em risco vai para o dono decidir.
@@ -3350,6 +3351,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^(fch|fchf)\|/.test(id)) return fechBotao(env, from, id); // v134
   if (/^onb_(ini|no|q|fp|bl)\|/.test(id)) return onbBotaoDono(env, from, id); // v143 · v442
   if (/^seg_(off|meu|ok)\|/.test(id)) return segBotaoDono(env, from, id); // v540
+  if (id.startsWith('gban|') && ehDono(env, from)) return gbanBotao(env, from, id); // v656
   if (id.startsWith('ctd|') && ehDono(env, from)) return ctDifBotao(env, from, id); // v655
   if (id.startsWith('ctg|') && ehDono(env, from)) return ctGastoBotao(env, from, id); // v655
   if (id.startsWith('ctn|') && ehDono(env, from)) return ctBotao(env, from, id); // v654
@@ -13077,7 +13079,7 @@ async function crFerramenta(env, from, a) {
   else if (ac === 'ver_obra') { const r = crAchar(C, a.cliente); if (r.erro) t = r.erro; else { const j = r.j, p = crPrev(C, C.h)[j.i], f = crFrente(C, j, C.h); t = `${j.c} (${j.d}): etapa ${j.st}, começa ${dataBR(j.s)}, entrega ${dataBR(j.e)}${p && p.e !== j.e ? `, a fila aponta ${dataBR(p.e)}` : ''}${j.mc ? `, pedra chega ${dataBR(j.mc)}` : ''}${j.ca ? `, cliente libera ${dataBR(j.ca)}` : ''}${j.p ? `, prometido ${dataBR(j.p)}` : ''}${j.sal ? `, falta receber R$ ${reais(j.sal)}` : ''}${f.length ? `, está na frente de ${f.map(y => y.c).join(', ')} (fecharam antes)` : ''}.`; } } else return { erro: true, texto: 'Ação inexistente.' };
   return t ? { texto: t + '\n[Repasse isto ao Sr. Hangel do jeito que está, sem mudar nomes nem datas. Se for um pedido de mudança, nada foi executado além do que o texto diz.]' } : { texto: 'Já mandei ao Sr. Hangel a simulação com os botões para confirmar. Nada mudou ainda. Responda apenas OK.' };
 }
-const CT_TOOL = { name: 'contador', description: 'CONTADOR E FREIO DO SR. HANGEL. Use SEMPRE que ele falar em gastar, comprar, investir ou contratar algo que ainda não foi pago (posso_gastar: responde sim ou não com o motivo), perguntar como está o dinheiro, quanto está livre, se vai faltar, o que cortar (painel), de onde saiu a conta (conta), ou disser quanto tem no banco ou em dinheiro (informar_saldo), ou quiser ver/conferir os gastos (ver_gastos). NUNCA diga que ele pode gastar sem usar esta ferramenta. Gasto que JÁ aconteceu é lancar_financeiro.', input_schema: { type: 'object', properties: { acao: { type: 'string', enum: ['painel', 'conta', 'posso_gastar', 'informar_saldo', 'ver_gastos'] }, dias: { type: 'number', description: 'para ver_gastos: quantos dias para trás' }, valor: { type: 'number' }, item: { type: 'string' }, pessoal: { type: 'boolean', description: 'true se é gasto dele ou da família, false se é da loja' }, conta: { type: 'string', description: 'banco, dinheiro ou mercado pago' } }, required: ['acao'] } };
+const CT_TOOL = { name: 'contador', description: 'CONTADOR E FREIO DO SR. HANGEL. Use SEMPRE que ele falar em gastar, comprar, investir ou contratar algo que ainda não foi pago (posso_gastar: responde sim ou não com o motivo), perguntar como está o dinheiro, quanto está livre, se vai faltar, o que cortar (painel), de onde saiu a conta (conta), ou disser quanto tem no banco ou em dinheiro (informar_saldo), ou quiser ver/conferir os gastos (ver_gastos), achar algo no Gmail dele (procurar_email) ou saber o que está ligado (acessos). NUNCA diga que ele pode gastar sem usar esta ferramenta. Gasto que JÁ aconteceu é lancar_financeiro.', input_schema: { type: 'object', properties: { acao: { type: 'string', enum: ['painel', 'conta', 'posso_gastar', 'informar_saldo', 'ver_gastos', 'acessos', 'procurar_email'] }, dias: { type: 'number', description: 'para ver_gastos: quantos dias para trás' }, valor: { type: 'number' }, item: { type: 'string', description: 'o que ele quer comprar; em procurar_email, as palavras a procurar (nome de quem mandou é o melhor)' }, pessoal: { type: 'boolean', description: 'true se é gasto dele ou da família, false se é da loja' }, conta: { type: 'string', description: 'banco, dinheiro ou mercado pago' } }, required: ['acao'] } };
 const CR_TOOL = { name: 'cronograma', description: 'CRONOGRAMA DAS OBRAS (fila da oficina, dias de entrega e instalação). Use SEMPRE para: o que tem para fazer na oficina, ordem das obras, situação de uma obra, prazo que dá para prometer, mudar o dia de uma obra (mostra quem é afetado e pede confirmação), arrumar a fila, pedra que chegou ou atrasou, cliente que ainda não liberou a obra, medidas conferidas, obra urgente. Nunca calcule prazo de obra sozinha. Para "ficou pronto" e "já entreguei" continue usando pedir_acao_app agenda_etapa. Visita técnica NÃO é aqui (use marcar_visita).',
   input_schema: { type: 'object', properties: { acao: { type: 'string', enum: ['resumo', 'ordem', 'ver_obra', 'prazo', 'mudar_dia', 'arrumar_fila', 'pedra_chegou', 'pedra_chega_em', 'cliente_libera_em', 'cliente_liberou', 'medidas_conferidas', 'urgente', 'tirar_urgencia'] }, cliente: { type: 'string', description: 'nome do cliente, como ele falou' }, dia: { type: 'string', description: 'AAAA-MM-DD' }, dias: { type: 'number', description: 'duração do serviço em dias, para acao prazo' } }, required: ['acao'] } };
 async function filaTexto(env) { // comando do dono: "ordem das obras"
@@ -22539,27 +22541,30 @@ function gpixLer(it) {
 }
 async function gpixChave(env) { let k = await env.HR_KV.get('cfg:gpixkey'); if (!k) { k = estId(10) + estId(10); await env.HR_KV.put('cfg:gpixkey', k); } return k; }
 async function gpixRota(req, env, url, ctx) {
-  if (url.pathname === '/gpix/cfg') { const k = String(url.searchParams.get('k') || ''); if (!k || k !== (await env.HR_KV.get('cfg:gpixkey'))) return jsonR({ erro: 'chave' }, 401); if (!(await env.HR_KV.get('gpix:v2'))) { await env.HR_KV.put('gpix:v2', '1'); await enviar(env, numeroDono(env), '📧 *Gmail atualizado!* Agora, além dos Pix enviados, eu acompanho:\n• *Pix recebido* de cliente → pergunto se dou baixa no saldo dele;\n• *Compras no Mercado Livre* → lanço o gasto com o nome do produto e aviso quando sai e quando chega;\n• *Boletos, faturas e contas* que chegam no e-mail → pergunto se cadastro no app como conta a pagar.').catch(() => {}); } return jsonR({ q: GPIX_Q }); }
+  if (url.pathname === '/gpix/cfg') { const k = String(url.searchParams.get('k') || ''); if (!k || k !== (await env.HR_KV.get('cfg:gpixkey'))) return jsonR({ erro: 'chave' }, 401);
+    { const v = Math.min(9, +url.searchParams.get('v') || 2), g = await gmailVer(env); if (!g || g.v !== v || Date.now() - g.em > 20 * 60000) await env.HR_KV.put('cfg:gpixvisto', JSON.stringify({ v, em: Date.now() })); } // v656: a última vez que o Gmail falou com ela
+    if (!(await env.HR_KV.get('gpix:v2'))) { await env.HR_KV.put('gpix:v2', '1'); await enviar(env, numeroDono(env), '📧 *Gmail atualizado!* Agora, além dos Pix enviados, eu acompanho:\n• *Pix recebido* de cliente → pergunto se dou baixa no saldo dele;\n• *Compras no Mercado Livre* → lanço o gasto com o nome do produto e aviso quando sai e quando chega;\n• *Boletos, faturas e contas* que chegam no e-mail → pergunto se cadastro no app como conta a pagar.').catch(() => {}); } const qs = [...GPIX_Q]; if (+url.searchParams.get('v') >= 3) { const bf = +(await env.HR_KV.get('cfg:gpixbf')) || 0; if (bf < 12) { await env.HR_KV.put('cfg:gpixbf', String(bf + 1)); qs.push({ ...GPIX_Q.find(x => x.t === 'conta'), dias: 45, max: 4 }); if (!bf) await enviar(env, numeroDono(env), 'Gmail atualizado. Agora leio também os avisos dos bancos, já estou olhando as contas dos últimos 45 dias que ainda vão vencer, e posso procurar e-mail antigo: _procura no email a nota da J.C. Brito_.').catch(() => {}); } for (const b of await ctLista(env, 'gpix:busca')) qs.push({ t: 'busca', id: b.id, q: b.q, livre: 1 }); } return jsonR({ q: qs }); }
   if (url.pathname === '/gpix/script') { // página com o código pronto para colar (link de uso único mandado ao Sr. Hangel)
     const t = String(url.searchParams.get('t') || '').replace(/[^a-z0-9]/gi, ''); if (!t || !(await env.HR_KV.get('gpix:tok:' + t))) return new Response('Link expirado. Peça de novo à Helena: "ligar o gmail".', { status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     const base = await urlDoWorker(env), k = await gpixChave(env);
     const cod = GPIX_SCRIPT.replace('__URL__', base + '/gpix').replace('__CHAVE__', k);
     const e = x => String(x).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-    return new Response(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pix do Gmail → HR</title><style>body{font-family:system-ui;background:#111;color:#eee;margin:0;padding:18px}pre{background:#000;border:1px solid #444;border-radius:10px;padding:12px;white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:45vh;overflow:auto}button{background:#c9a84c;border:0;border-radius:10px;padding:14px 18px;font-size:16px;font-weight:700;width:100%;margin:10px 0}ol li{margin:8px 0;line-height:1.4}a{color:#e6cc7e}</style></head><body><h2>Pix do Gmail → bot da HR</h2><ol><li>Toque em <b>Copiar o código</b>.</li><li>Abra <a href="https://script.google.com/home/projects/create" target="_blank">script.google.com</a> (com a conta do Gmail que recebe os Pix).</li><li>Apague o que estiver escrito, cole o código e toque no disquete (<b>Salvar</b>).</li><li>No menu de cima escolha a função <b>instalar</b> e toque em <b>Executar</b>.</li><li>Ele pede permissão: <b>Revisar permissões</b> → sua conta → <b>Avançado</b> → <b>Acessar projeto (não seguro)</b> → <b>Permitir</b>. (É o seu próprio programa; só lê os e-mails do Mercado Pago.)</li><li>Pronto: a Helena avisa no WhatsApp quando chegar o primeiro Pix.</li></ol><button onclick="navigator.clipboard.writeText(document.getElementById('c').textContent).then(()=>this.textContent='✅ Copiado')">Copiar o código</button><pre id="c">${e(cod)}</pre></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+    return new Response(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pix do Gmail → HR</title><style>body{font-family:system-ui;background:#111;color:#eee;margin:0;padding:18px}pre{background:#000;border:1px solid #444;border-radius:10px;padding:12px;white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:45vh;overflow:auto}button{background:#c9a84c;border:0;border-radius:10px;padding:14px 18px;font-size:16px;font-weight:700;width:100%;margin:10px 0}ol li{margin:8px 0;line-height:1.4}a{color:#e6cc7e}</style></head><body><h2>Pix do Gmail → bot da HR</h2><ol><li>Toque em <b>Copiar o código</b>.</li><li>Abra <a href="https://script.google.com/home/projects/create" target="_blank">script.google.com</a> (com a conta do Gmail que recebe os Pix).</li><li>Apague o que estiver escrito, cole o código e toque no disquete (<b>Salvar</b>).</li><li>No menu de cima escolha a função <b>instalar</b> e toque em <b>Executar</b>.</li><li>Ele pede permissão: <b>Revisar permissões</b> → sua conta → <b>Avançado</b> → <b>Acessar projeto (não seguro)</b> → <b>Permitir</b>. (É o seu próprio programa. Ele manda à Helena os e-mails de Pix, bancos, boletos, contas e Mercado Livre, e o que você pedir para procurar. Não apaga nem responde e-mail.)</li><li>Pronto: a Helena avisa no WhatsApp quando chegar o primeiro Pix.</li></ol><button onclick="navigator.clipboard.writeText(document.getElementById('c').textContent).then(()=>this.textContent='✅ Copiado')">Copiar o código</button><pre id="c">${e(cod)}</pre></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
   }
   if (req.method !== 'POST') return new Response('ok');
   const b = await req.json().catch(() => null); if (!b || b.chave !== (await env.HR_KV.get('cfg:gpixkey'))) return jsonR({ ok: false, erro: 'chave' }, 401);
+  if (b.busca) { await gmailAchou(env, b); return jsonR({ ok: true }); } // v656
   let novos = 0;
   const outros = [];
   for (const it of (Array.isArray(b.itens) ? b.itens : []).slice(0, 60)) {
     const id = String(it.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 40); if (!id || await env.HR_KV.get('gpix:' + id) || await env.HR_KV.get('gx:' + id)) continue;
-    if (it.tipo === 'ml' || it.tipo === 'conta') { await env.HR_KV.put('gx:' + id, JSON.stringify({ st: 'rec', em: Date.now() }), { expirationTtl: 10 * 86400 }); outros.push({ ...it, id }); continue; } // v362
+    if (it.tipo === 'ml' || it.tipo === 'conta' || it.tipo === 'banco') { await env.HR_KV.put('gx:' + id, JSON.stringify({ st: 'rec', em: Date.now() }), { expirationTtl: 10 * 86400 }); outros.push({ ...it, id }); continue; } // v362
     const x = gpixLer(it); if (!(x.valor > 0)) continue;
     await env.HR_KV.put('gpix:' + id, JSON.stringify({ id, ...x, st: 'p', em: Date.now(), txt: String(it.txt || '').slice(0, 600) }), { expirationTtl: 10 * 86400 }); novos++;
   }
   if (novos && !(await env.HR_KV.get('gpix:ligado'))) { await env.HR_KV.put('gpix:ligado', '1'); await pontoAvisarDono(env, '📧 *Gmail ligado!* Os Pix do Mercado Pago que chegam no seu e-mail já vêm para mim com o nome de quem recebeu. Eu lanço sozinho os que já conheço e pergunto só a categoria dos novos.').catch(() => {}); }
   if (novos) await gpixProcessar(env).catch(e => console.log('[GPIX]', e.message));
-  if (outros.length) { const t = (async () => { for (const it of outros) await (it.tipo === 'ml' ? gmlTratar(env, it) : gctaTratar(env, it)).catch(e => console.log('[GMAIL]', it.tipo, e.message)); })(); if (ctx && ctx.waitUntil) ctx.waitUntil(t); else await t; } // v362
+  if (outros.length) { const t = (async () => { for (const it of outros) await (it.tipo === 'ml' ? gmlTratar(env, it) : it.tipo === 'banco' ? gbanTratar(env, it) : gctaTratar(env, it)).catch(e => console.log('[GMAIL]', it.tipo, e.message)); })(); if (ctx && ctx.waitUntil) ctx.waitUntil(t); else await t; } // v362
   return jsonR({ ok: true, novos, outros: outros.length });
 }
 async function gpixProcessar(env, opc = {}) {
@@ -22629,6 +22634,7 @@ async function gctaTratar(env, it) {
   const txt = `De: ${String(it.de || '').slice(0, 120)}\nAssunto: ${String(it.assunto || '').slice(0, 200)}\n\n${String(it.txt || '').slice(0, 3500)}`;
   const o = it.pdf && env.AI_KEY && String(env.AI_PROVIDER || '').toLowerCase() === 'anthropic' ? await iaDocJSON(env, sis, it.pdf, txt) : lerJsonIA(await chamarIA(env, sis, [], txt, { maxTokens: 500, cat: 'gmail' }));
   if (!o || !o.cobranca || !(Number(o.valor) > 0)) return;
+  if (Date.now() - (Number(it.ts) || Date.now()) > 4 * 86400000 && !(String(o.vencimento || '') >= dataBahia())) return; // v656: e-mail antigo só interessa se ainda vai vencer
   const linha = String(o.linha || '').replace(/\D/g, '').slice(0, 60), forn = String(o.fornecedor || 'Fornecedor').slice(0, 60), venc = /^\d{4}-\d{2}-\d{2}$/.test(String(o.vencimento || '')) ? o.vencimento : '';
   const kd = 'gcta:' + (linha || normaliza(forn + '|' + o.valor + '|' + venc).replace(/[^a-z0-9|.]/g, '').slice(0, 80)); if (await env.HR_KV.get(kd)) return; await env.HR_KV.put(kd, '1', { expirationTtl: 120 * 86400 });
   { const k2 = 'gcta2:' + normaliza(forn).replace(/[^a-z0-9]/g, '').slice(0, 30) + '|' + Number(o.valor).toFixed(2); if (await env.HR_KV.get(k2)) return; await env.HR_KV.put(k2, '1', { expirationTtl: 5 * 86400 }); } // v396: o mesmo boleto em 2 e-mails (um com vencimento, outro sem) vinha 2 vezes
@@ -22659,7 +22665,9 @@ async function gpixComando(env, from, msg) { // "ligar o gmail" / "pix do gmail"
   if (!/^(ligar|conectar|ativar|configurar|atualizar|reinstalar)( o)? (gmail|e-?mail)|^(pix|gastos) (do|pelo) (gmail|e-?mail)$|^gmail( pix)?$/.test(msg)) return false;
   const t = estId(12); await env.HR_KV.put('gpix:tok:' + t, '1', { expirationTtl: 2 * 86400 }); await gpixChave(env);
   const base = await urlDoWorker(env);
-  await enviar(env, from, `📧 *Ligar os Pix do Gmail ao bot* (uns 5 minutos, pelo celular):\n\n1. Abra este link (vale 2 dias, só para o senhor): ${base}/gpix/script?t=${t}\n2. Toque em *Copiar o código* e siga os passos da página.\n\nSe travar em alguma tela, me mande o print.`);
+  await enviar(env, from, `*Ligar o Gmail à Helena* (uns 5 minutos, uma vez só):\n\n1. Abra este link (vale 2 dias, só para o senhor): ${base}/gpix/script?t=${t}\n2. Toque em *Copiar o código* e siga os passos da página.\n\nSe você já tinha ligado antes, abra o projeto antigo em script.google.com, apague o código e cole este no lugar, para não ficarem dois.
+
+Se travar em alguma tela, me mande o print.`);
   return true;
 }
 const GPIX_SCRIPT = `// HR Mármores — manda ao bot os e-mails do Mercado Pago (Pix), do Mercado Livre (compras e entregas)
@@ -22667,18 +22675,18 @@ const GPIX_SCRIPT = `// HR Mármores — manda ao bot os e-mails do Mercado Pago
 const URL_BOT = '__URL__', CHAVE = '__CHAVE__';
 function pixParaHR() {
   const lbl = GmailApp.getUserLabelByName('HR-bot') || GmailApp.createLabel('HR-bot');
-  let cfg = null; try { cfg = JSON.parse(UrlFetchApp.fetch(URL_BOT + '/cfg?k=' + CHAVE, { muteHttpExceptions: true }).getContentText()); } catch (e) {}
+  let cfg = null; try { cfg = JSON.parse(UrlFetchApp.fetch(URL_BOT + '/cfg?v=3&k=' + CHAVE, { muteHttpExceptions: true }).getContentText()); } catch (e) {}
   const qs = (cfg && cfg.q) || [{ t: 'pix', q: 'from:mercadopago (subject:pix OR subject:pagamento OR subject:transferencia)' }];
   qs.forEach(function (Q) {
-    const th = GmailApp.search(Q.q + ' -label:HR-bot newer_than:3d', 0, 25); if (!th.length) return;
+    const th = GmailApp.search(Q.livre ? Q.q : Q.q + ' -label:HR-bot newer_than:' + (Q.dias || 3) + 'd', 0, Q.livre ? 6 : Q.max || 25); if (!th.length && !Q.livre) return;
     const itens = [];
     th.forEach(function (t) { t.getMessages().forEach(function (m) {
       const it = { id: m.getId(), ts: m.getDate().getTime(), assunto: m.getSubject(), de: m.getFrom(), txt: (m.getPlainBody() || '').slice(0, 4000), tipo: Q.t };
       if (Q.anexo) { const a = m.getAttachments().filter(function (x) { return /pdf/i.test(x.getContentType()) && x.getSize() < 2500000; })[0]; if (a) it.pdf = Utilities.base64Encode(a.getBytes()); }
       itens.push(it);
     }); });
-    const r = UrlFetchApp.fetch(URL_BOT, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ chave: CHAVE, itens: itens }), muteHttpExceptions: true });
-    if (r.getResponseCode() === 200) th.forEach(function (t) { t.addLabel(lbl); });
+    const r = UrlFetchApp.fetch(URL_BOT, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ chave: CHAVE, busca: Q.livre ? Q.id : undefined, itens: Q.livre ? itens.slice(0, 12) : itens }), muteHttpExceptions: true });
+    if (r.getResponseCode() === 200 && !Q.livre) th.forEach(function (t) { t.addLabel(lbl); });
   });
 }
 function instalar() {
@@ -22687,10 +22695,12 @@ function instalar() {
   pixParaHR();
 }
 `;
+const GBAN_Q = 'from:(nubank.com.br OR bancointer.com.br OR inter.co OR caixa.gov.br OR bb.com.br OR bradesco.com.br OR itau.com.br OR itau-unibanco.com.br OR santander.com.br OR sicoob.com.br OR sicredi.com.br OR bnb.gov.br OR picpay.com OR c6bank.com.br OR pagseguro.com.br OR pagbank.com.br) (subject:pix OR subject:transferencia OR subject:compra OR subject:pagamento OR subject:saque OR subject:deposito OR subject:debito OR subject:recebeu)';
 const GPIX_Q = [ // v362: o que o script do Gmail procura (muda aqui, sem mexer no Google)
   { t: 'pix', q: 'from:mercadopago (subject:pix OR subject:pagamento OR subject:transferencia OR subject:recebeu)' },
   { t: 'ml', q: 'from:mercadolivre (subject:compra OR subject:pedido OR subject:caminho OR subject:entregue OR subject:enviamos OR subject:chega OR subject:chegou OR subject:saiu)' },
   { t: 'conta', anexo: 1, q: '(subject:boleto OR subject:fatura OR subject:"nota fiscal" OR subject:nfe OR subject:"nf-e" OR subject:vencimento OR subject:cobranca OR subject:"conta de") -from:mercadolivre -from:mercadopago -from:me' },
+  { t: 'banco', q: GBAN_Q }, // v656
 ];
 // v361: casa itens com nome (linhas do print do extrato, ou e-mails "Seu Pix foi enviado" do Gmail) com os Pix do Mercado Pago que estão sem nome
 async function mpxPendentes(env) { const pend = []; let cursor; for (let i = 0; i < 3; i++) { const l = await env.HR_KV.list({ prefix: 'mpx:p:', cursor, limit: 1000 }).catch(() => null); if (!l) break; for (const k of l.keys) pend.push(k.name.slice(6)); if (l.list_complete || !l.cursor) break; cursor = l.cursor; } return pend; }
@@ -23150,7 +23160,7 @@ async function extratoMPTick(env, opts = {}) {
     return { erro: e.message };
   }
   await env.HR_KV.delete('mpx:lock').catch(() => {});
-  if (res.saldo != null) await env.HR_KV.put('mpx:saldo', JSON.stringify({ valor: res.saldo, data: est.ate, em: Date.now() }), { expirationTtl: 30 * 86400 }).catch(() => {});
+  if (res.saldo != null) await env.HR_KV.put('mpx:saldo', JSON.stringify({ valor: res.saldo, data: est.ate, em: Date.now(), ts: est.criadoEm - 5 * 60000 }), { expirationTtl: 30 * 86400 }).catch(() => {});
   await plAvisarAutos(env, res.autos).catch(e => falhou(env, 'extratoMPTick: gasto pessoal', e)); // v643: avisa mesmo na leitura silenciosa
   if (res.parcial) { // continua no próximo minuto (o painel aberto e o relógio chamam de novo)
     await env.HR_KV.put('mpx:progresso', JSON.stringify({ em: Date.now(), total: res.total }), { expirationTtl: 3600 }).catch(() => {});
@@ -23163,7 +23173,7 @@ async function extratoMPTick(env, opts = {}) {
     await notificarDono(env, Date.now(), `*Extrato do Mercado Pago:* baixei o relatório, mas não reconheci as colunas. Me mande esta linha para eu ajustar o leitor:\n\n${res.cabecalho.join(' | ').slice(0, 700)}`);
     return { erro: 'colunas' };
   }
-  if (res.saldo != null) await env.HR_KV.put('mpx:saldo', JSON.stringify({ valor: res.saldo, data: est.ate, em: Date.now() }), { expirationTtl: 30 * 86400 });
+  if (res.saldo != null) await env.HR_KV.put('mpx:saldo', JSON.stringify({ valor: res.saldo, data: est.ate, em: Date.now(), ts: est.criadoEm - 5 * 60000 }), { expirationTtl: 30 * 86400 });
   await env.HR_KV.put('mpx:ultimaLeitura', String(Date.now()), { expirationTtl: 30 * 86400 });
   await env.HR_KV.delete('mpx:erro').catch(() => {});
   const minimo = Number(await env.HR_KV.get('cfg:mpx:min')) || 0;
@@ -30213,8 +30223,8 @@ const CT_DIAS = 30, ctR = v => 'R$ ' + reais(Math.round(v)), ctD = d => olDiaTxt
 async function ctCfg(env) { try { const c = JSON.parse((await env.HR_KV.get('cfg:ct')) || '{}') || {}; c.contas = c.contas || {}; return c; } catch (_) { return { contas: {} }; } }
 async function ctGrava(env, c) { await env.HR_KV.put('cfg:ct', JSON.stringify(c)); }
 async function ctSaldo(env) { // Mercado Pago pelo extrato + o que ele disse que tem nas outras contas
-  const c = await ctCfg(env), hoje = dataBahia(), partes = []; let mp = null; try { mp = JSON.parse((await env.HR_KV.get('mpx:saldo')) || 'null'); } catch (_) {}
-  const dito = c.contas['Mercado Pago']; if (mp && Number.isFinite(+mp.valor) && mp.data >= isoSomaDias(hoje, -5) && !(dito && dito.em > (mp.em || 0))) partes.push({ nome: 'Mercado Pago', v: +mp.valor, data: mp.data });
+  const c = await ctCfg(env), hoje = dataBahia(), partes = [], mp = await ctMP(env);
+  const dito = c.contas['Mercado Pago']; if (mp && mp.data >= isoSomaDias(hoje, -5) && !(dito && dito.em > (mp.em || 0))) partes.push({ nome: 'Mercado Pago', v: mp.v, data: mp.data, hora: mp.hora });
   for (const [nome, x] of Object.entries(c.contas)) { if (partes.some(p => p.nome === nome)) continue; const data = new Date(x.em - 3 * 3600000).toISOString().slice(0, 10); if (data >= isoSomaDias(hoje, -10)) partes.push({ nome, v: +x.v, data }); }
   return { partes, total: partes.reduce((t, p) => t + p.v, 0), tem: partes.length > 0, velho: partes.filter(p => p.data < isoSomaDias(hoje, -4)), cfg: c };
 }
@@ -30225,6 +30235,7 @@ async function ctEstado(env) {
   // boletos e recebimentos com data (a mesma lista da previsão de caixa)
   const p = await caixaPrevisao(env, CT_DIAS + 1).catch(() => ({ todos: [] })); let atrasado = 0;
   for (const x of p.todos) { if (x.t === 's') sai.push({ d: x.d < hoje ? hoje : x.d, v: x.v, n: x.n, tipo: 'boleto', venc: x.d < hoje }); else if (x.late) atrasado += x.v; else ent.push({ d: isoSomaDias(x.d, 2), v: x.v, n: x.n }); }
+  for (const x of await ctLiberar(env)) if (x.d <= fim) ent.push({ d: x.d < hoje ? hoje : x.d, v: x.v, n: 'Cartão a liberar (Mercado Pago)' }); // v656
   const boletos = sai.reduce((t, x) => t + x.v, 0);
   // folha dos decêndios
   const media = nDias ? soma(x => /mao de obra/.test(cat(x))) / nDias * 10 : 0, prev = (await rhPrevias(env).catch(() => [])).filter(x => x.pv);
@@ -30288,6 +30299,68 @@ async function ctBotao(env, from, id) {
   const f = await ctLista(env, 'ct:furos'); f.push({ v: n.v, item: n.item, em: Date.now() }); await env.HR_KV.put('ct:furos', JSON.stringify(f.slice(-40)), { expirationTtl: 200 * 86400 }); const mes = dataBahia().slice(0, 7), dm = f.filter(x => new Date(x.em - 3 * 3600000).toISOString().slice(0, 7) === mes), E = await ctEstado(env), cb = E.cobrar.slice(0, 2);
   await enviar(env, from, `Certo, a decisão é sua. Anotei que passou por cima do freio${dm.length > 1 ? `: já são ${dm.length} vezes neste mês, somando ${ctR(dm.reduce((t, x) => t + x.v, 0))}` : ''}.${cb.length ? `\n\nPara não faltar, cobre hoje: ${cb.map(x => `${x.n.replace(/ \(.*/, '')} (${ctR(x.v)})`).join(' e ')}.` : ''}`); return true;
 }
+// ── v656: MERCADO PAGO NA HORA ──
+async function ctMP(env) { // saldo do último relatório + o que entrou (API) e o que saiu (e-mail do Pix) depois dele
+  let s = null; try { s = JSON.parse((await env.HR_KV.get('mpx:saldo')) || 'null'); } catch (_) {} if (!s || !Number.isFinite(+s.valor)) return null; const base = { v: +s.valor, data: s.data, em: s.em || 0, ts: +s.ts || 0 };
+  if (!mpAtivo(env) || !base.ts || Date.now() - base.ts > 3 * 86400000) return base; try { const c = JSON.parse((await env.HR_KV.get('ct:mpv')) || 'null'); if (c && c.b === base.ts && Date.now() - c.em < 10 * 60000) return { ...base, v: c.v, hora: c.em, data: dataBahia(), em: Math.max(base.em, c.em) }; } catch (_) {}
+  try {
+    const ap = await mpBuscarPagamentos(env, { range: 'date_approved', begin_date: new Date(base.ts).toISOString(), end_date: new Date().toISOString(), status: 'approved' }, 3), ag = Date.now(); let v = base.v;
+    for (const x of ap.itens) { const q = Date.parse(x.date_approved || ''), rel = x.money_release_date ? Date.parse(x.money_release_date) : q; if (!(q > base.ts) || rel > ag) continue; v += Number(x.transaction_details && x.transaction_details.net_received_amount) || 0; }
+    for (const k of (await listarTodas(env, 'gpix:')).keys) { if (/^gpix:(tok|ligado|v\d|bf)/.test(k.name)) continue; let x = null; try { x = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {} if (x && x.sentido === 'out' && x.valor > 0 && Date.parse(`${x.data}T${x.hora || '00:00'}:00-03:00`) > base.ts) v -= x.valor; }
+    v = Math.round(v * 100) / 100; await env.HR_KV.put('ct:mpv', JSON.stringify({ b: base.ts, v, em: ag }), { expirationTtl: 3600 }); return { ...base, v, hora: ag, data: dataBahia(), em: Math.max(base.em, ag) };
+  } catch (e) { console.log('[CT] MP na hora:', e.message); return base; }
+}
+async function ctLiberar(env) { // vendas no cartão que ainda vão cair no saldo: [{ d, v }]
+  if (!mpAtivo(env)) return []; try { const c = JSON.parse((await env.HR_KV.get('ct:lib')) || 'null'); if (c && Date.now() - c.em < 3600000) return c.l; } catch (_) {}
+  try { const ag = Date.now(), g = {}, ap = await mpBuscarPagamentos(env, { range: 'date_approved', begin_date: new Date(ag - 45 * 86400000).toISOString(), end_date: new Date(ag).toISOString(), status: 'approved' }, 6);
+    for (const x of ap.itens) { const rel = x.money_release_date ? Date.parse(x.money_release_date) : 0; if (!rel || rel <= ag || x.money_release_status === 'released') continue; const d = new Date(rel - 3 * 3600000).toISOString().slice(0, 10); g[d] = (g[d] || 0) + (Number(x.transaction_details && x.transaction_details.net_received_amount) || 0); }
+    const l = Object.entries(g).map(([d, v]) => ({ d, v: Math.round(v * 100) / 100 })).filter(x => x.v > 0); await env.HR_KV.put('ct:lib', JSON.stringify({ l, em: ag }), { expirationTtl: 7200 }); return l; } catch (e) { console.log('[CT] a liberar:', e.message); return []; }
+}
+// ── v656: AVISOS DOS OUTROS BANCOS PELO GMAIL (só remetente do próprio banco; nunca dá baixa em cliente sem perguntar) ──
+const GBAN = [['Nubank', /@([\w-]+\.)*nubank\.com\.br$/], ['Inter', /@([\w-]+\.)*(bancointer|inter)\.com\.br$|@([\w-]+\.)*inter\.co$/], ['Caixa', /@([\w-]+\.)*caixa\.gov\.br$/], ['Banco do Brasil', /@([\w-]+\.)*bb\.com\.br$/], ['Bradesco', /@([\w-]+\.)*bradesco\.com\.br$/], ['Itaú', /@([\w-]+\.)*itau(-unibanco)?\.com\.br$/], ['Santander', /@([\w-]+\.)*santander\.com\.br$/], ['Sicoob', /@([\w-]+\.)*sicoob\.com\.br$/], ['Sicredi', /@([\w-]+\.)*sicredi\.com\.br$/], ['Banco do Nordeste', /@([\w-]+\.)*bnb\.gov\.br$/], ['PicPay', /@([\w-]+\.)*picpay\.com$/], ['C6', /@([\w-]+\.)*c6bank\.com(\.br)?$/], ['PagBank', /@([\w-]+\.)*(pagseguro|pagbank)\.(uol\.)?com\.br$/]];
+function gbanLer(it) {
+  const de = String(it.de || '').toLowerCase().trim(), end = (de.match(/<([^<>]+)>\s*$/) || [, de])[1], b = GBAN.find(x => x[1].test(end) && !/@.*@/.test(end)); if (!b) return null;
+  const tx = `${it.assunto || ''}\n${it.txt || ''}`.replace(/\*/g, ''), n = normaliza(tx).replace(/\s+/g, ' '), inn = /\b(voce recebeu|pix recebido|recebeu (um|uma) (pix|transferencia|pagamento)|transferencia recebida|deposito (recebido|efetuado|confirmado)|credito em conta)\b/.test(n), out = /\b(pix (enviado|realizado|agendado e realizado)|voce (fez|enviou|pagou) (um|uma)?|transferencia (enviada|realizada|efetuada)|compra (aprovada|realizada|no debito|no credito)|pagamento (efetuado|realizado|enviado|confirmado)|saque (realizado|efetuado)|debito (realizado|em conta|automatico))\b/.test(n);
+  if (inn === out || /\b(oferta|aproveite|cashback|convide|sorteio|limite aumentado|simule|emprestimo pre)\b/.test(n.slice(0, 160))) return null; // propaganda ou não deu para ter certeza
+  const m = tx.match(/R\$\s*([\d.]+,\d{2}|\d+(?:\.\d{3})*)/), valor = m ? Number(m[1].replace(/\./g, '').replace(',', '.')) : 0; if (!(valor > 0)) return null;
+  const sd = tx.match(/saldo(?: dispon[ií]vel| atual| em conta| da conta)?[^\n\d]{0,25}R\$\s*([\d.]+,\d{2})/i), nm = (tx.match(inn ? /\b(?:[Dd]e|[Pp]or|[Pp]agador|[Rr]emetente|[Oo]rigem):?\s+([A-ZÀ-Ú][\wÀ-ú.&'\- ]{2,50})/ : /\b(?:[Pp]ara|[Ee]m|[Ff]avorecido|[Dd]estinat[aá]rio|[Ee]stabelecimento):?\s+([A-ZÀ-Ú][\wÀ-ú.&'\-* ]{2,50})/) || [])[1] || '', ts = Number(it.ts) || Date.now(), d = new Date(ts - 3 * 3600000).toISOString();
+  return { banco: b[0], sentido: inn ? 'in' : 'out', valor, nome: nm.replace(/\s+(no valor|em \d|no dia|via|com|foi|CPF|CNPJ|às).*$/i, '').replace(/\s+/g, ' ').trim().slice(0, 60), saldo: sd ? Number(sd[1].replace(/\./g, '').replace(',', '.')) : null, data: d.slice(0, 10), hora: d.slice(11, 16), ts, credito: /compra (aprovada |realizada )?(no|com) (cartao de )?credito|cartao de credito/.test(n) };
+}
+const RE_CT_EU = /\bgiliard|\bhangel\b|\bhr marmores\b/;
+async function gbanTratar(env, it) {
+  const x = gbanLer(it); if (!x || x.credito || Date.now() - x.ts > 5 * 86400000) return; const dono = numeroDono(env);
+  if (x.saldo != null) { const c = await ctCfg(env); if (!c.contas.Banco || c.contas.Banco.em < x.ts) { c.contas.Banco = { v: x.saldo, em: x.ts }; await ctGrava(env, c); } }
+  if (RE_CT_EU.test(normaliza(x.nome))) return; // transferência entre contas dele
+  const u = await lancamentosUnificados(env, isoSomaDias(x.data, -1), isoSomaDias(x.data, 1)); if (u.itens.some(y => y.type === x.sentido && Math.abs(y.value - x.valor) < 0.01)) return; // já anotado
+  const qd = `${dataBR(x.data).slice(0, 5)} às ${x.hora}`; await env.HR_KV.put('gx:b' + it.id, JSON.stringify(x), { expirationTtl: 10 * 86400 });
+  if (x.sentido === 'in') { const l = x.nome ? livAchar(await livTodos(env), x.nome).filter(r => livTemSaldo(r) && +r.valor > 0) : []; if (l.length === 1) return gpixRecebido(env, { id: it.id, valor: x.valor, nome: x.nome, sentido: 'in', data: x.data, hora: x.hora }); await enviarComBotoes(env, dono, `*Entrou no ${x.banco}:* R$ ${reais(x.valor)}${x.nome ? ` de *${x.nome}*` : ''}, ${qd}.\nLanço como entrada da loja?`, [{ id: `gban|${it.id}|ent`, titulo: 'Lançar entrada' }, { id: `gban|${it.id}|nao`, titulo: 'Não é da loja' }]); return; }
+  const cat = x.nome ? categoriaDe(x.nome) : ''; if (cat && cat !== 'outros' && CATS[cat] && cat !== 'prolabore' && !lojaAmbiguaMP(x.nome)) { await env.HR_KV.delete('gx:b' + it.id); await confirmarLancamento(env, dono, { type: 'out', value: x.valor, desc: `${x.nome} (${x.banco})`.slice(0, 80), date: x.data, cat }, await getFalas(env), false); return; }
+  await enviarComBotoes(env, dono, `*Saiu do ${x.banco}:* R$ ${reais(x.valor)}${x.nome ? ` para *${x.nome}*` : ''}, ${qd}.\nFoi da loja ou pessoal?`, [{ id: `gban|${it.id}|loja`, titulo: 'Foi da loja' }, { id: `gban|${it.id}|pes`, titulo: 'Foi pessoal' }, { id: `gban|${it.id}|nao`, titulo: 'Ignorar' }]);
+}
+async function gbanBotao(env, from, id) {
+  const [, gid, ac] = id.split('|'); let x = null; try { x = JSON.parse((await env.HR_KV.get('gx:b' + gid)) || 'null'); } catch (_) {} if (!x) { await enviar(env, from, 'Esse aviso já foi resolvido.'); return true; } await env.HR_KV.delete('gx:b' + gid); if (ac === 'nao') { await enviar(env, from, 'Certo, não lancei.'); return true; }
+  const desc = `${x.nome || (x.sentido === 'in' ? 'Recebido' : 'Pagamento')} (${x.banco})`.slice(0, 80); if (ac === 'pes') { const rec = await registrarLancamento(env, { type: 'out', value: x.valor, desc: 'Retirada — ' + desc, date: x.data, cat: 'prolabore' }); await enviar(env, from, `Lancei R$ ${reais(x.valor)} como pessoal. ${plLinha(await plEstado(env, [rec]))}`); return true; }
+  const c = categoriaDe(x.nome || ''); await confirmarLancamento(env, from, x.sentido === 'in' ? { type: 'in', value: x.valor, desc, date: x.data, forma: 'pix' } : { type: 'out', value: x.valor, desc, date: x.data, cat: c && CATS[c] && c !== 'prolabore' ? c : 'outros' }, await getFalas(env), false); return true;
+}
+// ── v656: PROCURAR NO GMAIL e ver o que está ligado ──
+const RE_GSEG = /\b(codigo de (verificacao|acesso|seguranca|confirmacao)|verification code|senha|password|token|redefin\w+)\b/;
+async function gmailVer(env) { try { return JSON.parse((await env.HR_KV.get('cfg:gpixvisto')) || 'null'); } catch (_) { return null; } }
+async function gmailBuscar(env, from, termo) {
+  const g = await gmailVer(env), q = String(termo || '').replace(/["\\{}]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); if (q.length < 3) { await enviar(env, from, 'O que eu procuro no e-mail? Ex.: _procura no email a nota da J.C. Brito_'); return true; }
+  if (!g || g.v < 3 || Date.now() - g.em > 3 * 3600000) { await enviar(env, from, !g || g.v < 3 ? 'Para eu procurar e-mails antigos, o Gmail precisa de uma atualização de 5 minutos, uma vez só. Escreva *atualizar gmail* e siga os passos.' : `O Gmail está sem me responder desde ${new Date(g.em - 3 * 3600000).toISOString().slice(11, 16)}. Escreva *atualizar gmail* para religar.`); return true; }
+  const l = await ctLista(env, 'gpix:busca'); l.push({ id: estId(8), q, em: Date.now() }); await env.HR_KV.put('gpix:busca', JSON.stringify(l.slice(-3)), { expirationTtl: 1800 }); await enviar(env, from, `Procurando *${q}* no seu e-mail. Em até 5 minutos eu respondo.`); return true;
+}
+async function gmailAchou(env, b) { // resultado da busca: só mostra ao dono, não guarda o e-mail
+  const l = await ctLista(env, 'gpix:busca'), x = l.find(y => y.id === b.busca); if (!x) return; await env.HR_KV.put('gpix:busca', JSON.stringify(l.filter(y => y !== x)), { expirationTtl: 1800 });
+  const its = (Array.isArray(b.itens) ? b.itens : []).filter(i => !RE_GSEG.test(normaliza(`${i.assunto || ''} ${String(i.txt || '').slice(0, 300)}`))).sort((p, q) => (+q.ts || 0) - (+p.ts || 0)).slice(0, 5);
+  await enviar(env, numeroDono(env), its.length ? `*No e-mail: ${x.q}*\n\n${its.map(i => { const v = (String(i.txt || '').match(/R\$\s*[\d.]+,\d{2}/) || [])[0]; return `*${dataBR(new Date((+i.ts || 0) - 3 * 3600000).toISOString().slice(0, 10))}* · ${String(i.de || '').replace(/\s*<.*>/, '').replace(/"/g, '').slice(0, 40)}\n${String(i.assunto || 'sem assunto').slice(0, 90)}${v ? ` · ${v}` : ''}\n${String(i.txt || '').replace(/https?:\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 160)}`; }).join('\n\n')}`.slice(0, 3800) : `Não achei nenhum e-mail com *${x.q}*. Tente só o nome de quem mandou.`);
+}
+async function acessosTexto(env) {
+  const h = t => new Date(t - 3 * 3600000).toISOString(), quando = t => `${h(t).slice(0, 10) === dataBahia() ? 'hoje' : dataBR(h(t).slice(0, 10)).slice(0, 5)} às ${h(t).slice(11, 16)}`, L = ['*O que eu consigo ver*'];
+  if (!mpAtivo(env)) L.push('*Mercado Pago:* desligado. Falta a chave no Cloudflare.'); else { const m = await ctMP(env), lib = (await ctLiberar(env)).reduce((t, x) => t + x.v, 0); let er = null; try { er = JSON.parse((await env.HR_KV.get('mpx:erro')) || 'null'); } catch (_) {} L.push(`*Mercado Pago:* ligado. ${m ? `Saldo ${ctR(m.v)}, visto ${quando(m.hora || m.ts || m.em)}.` : 'Ainda sem saldo: escreva _extrato mp_.'}${lib ? ` Cartão a liberar: ${ctR(lib)}.` : ''}${er ? `\nÚltimo problema (${quando(er.em)}): ${String(er.msg).slice(0, 160)}` : ''}`); }
+  const g = await gmailVer(env), lig = await env.HR_KV.get('gpix:ligado'); L.push(!g && !lig ? '*Gmail:* desligado. Escreva _ligar gmail_ e siga os passos (5 minutos, uma vez só).' : `*Gmail:* ${!g ? 'já foi ligado, mas ainda não vi a leitura de hoje' : Date.now() - g.em < 2 * 3600000 ? `ligado, última leitura ${quando(g.em)}` : `*parado* desde ${quando(g.em)}. Escreva _atualizar gmail_`}.\nLeio: Pix do Mercado Pago, compras do Mercado Livre, boletos e contas, e avisos dos bancos.${!g || g.v < 3 ? '\nPara eu também procurar e-mails antigos: _atualizar gmail_.' : ''}`);
+  L.push(`*Boletos (Asaas):* ${asaasAtivo(env) ? 'ligado' : 'desligado'}.`, '*Outros bancos:* só pelo e-mail de aviso. No app do banco, ligue as notificações por e-mail.', '*Não consigo ver:* dinheiro em mãos e o que for pago sem aviso. Isso você me diz.'); return L.join('\n\n');
+}
 // ── v655: PERGUNTA O SALDO E CONFERE OS GASTOS ──
 const ctTs = x => { const m = /^wa(\d{13})/.exec(x.waId || ''); return m ? +m[1] : 0; }, ctK = x => { const m = /^wa(\d{13})(\d+)$/.exec(x.waId || ''); return m ? `fin:${m[1]}-${m[2]}` : ''; };
 async function ctPend(env) { const l = []; for (const q of (await listarTodas(env, 'mpx:p:')).keys.slice(0, 60)) { try { const r = JSON.parse((await env.HR_KV.get(q.name)) || 'null'); if (r && +r.valor > 0) l.push(r); } catch (_) {} } return l; }
@@ -30296,24 +30369,24 @@ async function ctConfere(env) { // compara com a última vez: saldo de antes + e
   if (a) { const nd = Object.keys(a.contas).filter(n => n !== 'Mercado Pago' && !(n === 'Banco' && c.soMP) && (!c.contas[n] || c.contas[n].em < agora - 3600000)); if (nd.length && agora - a.em < 16 * 86400000) return { faltou: nd }; } // disse só uma das contas: não acusa falta
   c.conf = { em: agora, contas: foto, dif: 0, ign: [] }; let r = null;
   if (a && agora - a.em < 16 * 86400000 && agora - a.em > 3 * 3600000) {
-    const nomes = Object.keys(foto).filter(n => a.contas[n]), mp = nomes.includes('Mercado Pago'), fora = nomes.some(n => n !== 'Mercado Pago'), d0 = new Date(a.em - 3 * 3600000).toISOString().slice(0, 10), m0 = mp ? a.contas['Mercado Pago'].data : '', m1 = mp ? foto['Mercado Pago'].data : '';
+    const nomes = Object.keys(foto).filter(n => a.contas[n] && n !== 'Mercado Pago'), d0 = new Date(a.em - 3 * 3600000).toISOString().slice(0, 10);
     if (nomes.length) {
-      let dev = nomes.reduce((t, n) => t + a.contas[n].v, 0), ent = 0, sai = 0, volta = 0; const antes = dev, u = await lancamentosUnificados(env, isoSomaDias(m0 && m0 < d0 ? m0 : d0, -1), dataBahia()), soma = (t, v) => { if (t === 'in') ent += v; else sai += v; };
-      for (const x of u.itens) { if (x.origem === 'asaas' || (a.ign || []).includes(x.waId)) continue; const ts = ctTs(x);
-        if (x.origem === 'mpx' || x.origem === 'mp') { if (mp && x.date > m0 && x.date <= m1) soma(x.type, x.value); continue; }
-        if (!fora) continue; if (ts ? ts <= a.em || x.date < d0 : x.date <= d0) continue; if (a.dif > 0 && x.type === 'out' && ts && ts < a.em + 12 * 3600000) { const q = Math.min(a.dif - volta, x.value); volta += q; if (x.value > q) soma('out', x.value - q); continue; } soma(x.type, x.value); } // o que ele explicou logo depois da outra conferência já estava descontado
-      const pd = mp ? (await ctPend(env)).filter(x => x.data > m0 && x.data <= m1) : [], pdS = pd.filter(x => x.sentido === 'out').reduce((t, x) => t + +x.valor, 0), pdE = pd.filter(x => x.sentido !== 'out').reduce((t, x) => t + +x.valor, 0);
-      dev = dev + ent - sai - pdS + pdE; const tem = nomes.reduce((t, n) => t + foto[n].v, 0); r = { desde: d0, antes, ent: ent + pdE, sai: sai + pdS, dev, tem, dif: Math.round((tem - dev) * 100) / 100, pend: pd.length }; if (r.dif < -50) c.conf.dif = -r.dif; }
+      const antes = nomes.reduce((t, n) => t + a.contas[n].v, 0), tem = nomes.reduce((t, n) => t + foto[n].v, 0); let ent = 0, sai = 0, volta = 0; const u = await lancamentosUnificados(env, isoSomaDias(d0, -1), dataBahia());
+      for (const x of u.itens) { if (['asaas', 'mpx', 'mp'].includes(x.origem) || (a.ign || []).includes(x.waId)) continue; const ts = ctTs(x); if (ts ? ts <= a.em || x.date < d0 : x.date <= d0) continue; let v = x.value;
+        if (a.dif > 0 && x.type === 'out' && ts && ts < a.em + 12 * 3600000) { const q = Math.min(a.dif - volta, v); volta += q; v -= q; } if (x.type === 'in') ent += v; else sai += v; } // o que ele explicou logo depois da outra conferência já estava descontado
+      const dev = antes + ent - sai; let dif = Math.round((tem - dev) * 100) / 100, transf = 0;
+      if (Math.abs(dif) > 50) { const s2 = dif > 0 ? 'out' : 'in', mv = [...(await ctPend(env)).filter(x => (x.sentido === 'out' ? 'out' : 'in') === s2 && x.data >= d0).map(x => +x.valor)]; try { if (await movMPTabela(env)) for (const x of ((await env.HR_DB.prepare("SELECT valor FROM mp_mov WHERE sentido = ? AND data >= ? AND status = 'ignorado' LIMIT 60").bind(s2, d0).all()).results || [])) mv.push(+x.valor); } catch (_) {} const alvo = Math.abs(dif), um = mv.find(x => Math.abs(x - alvo) <= Math.max(5, alvo * 0.03)), td = mv.reduce((t, x) => t + x, 0); if (um || Math.abs(td - alvo) <= Math.max(5, alvo * 0.03)) { transf = um || td; dif = 0; } } // foi transferência entre o banco e o Mercado Pago
+      r = { desde: d0, antes, ent, sai, dev, tem, dif, transf }; if (r.dif < -50) c.conf.dif = -r.dif; }
   }
   await ctGrava(env, c); return r;
 }
 async function ctDepoisDoSaldo(env, from) { // ele informou o saldo: confere e mostra como está, numa mensagem só
   let r = await ctConfere(env); const ft = r && r.faltou; if (ft) r = null; const E = await ctEstado(env), rv = ctRever(E.itens, isoSomaDias(E.hoje, -7)), cor = E.falta ? `*Vermelho:* em ${ctD(E.dFalta)} faltam ${ctR(E.falta)}.` : E.precisa ? `*Amarelo:* até ${dataBR(E.fim).slice(0, 5)} ainda precisa entrar ${ctR(E.precisa)}.` : `*Verde:* ${ctR(E.livre)} livres de verdade.`;
   const L = [`Anotei: ${E.sd.partes.map(p => `${p.nome} ${ctR(p.v)}`).join(', ')}. Total *${ctR(E.sd.total)}*.`, cor]; if (ft) { L.push(`Para eu conferir os gastos, falta o ${ft.map(n => n === 'Dinheiro' ? 'dinheiro em mãos' : n.toLowerCase()).join(' e o ')}. Quanto tem? Se for nada, escreva _nada ${ft[0] === 'Dinheiro' ? 'em dinheiro' : 'no banco'}_.`); await env.HR_KV.put('ct:pede', String(Date.now()), { expirationTtl: 6 * 3600 }); } else if (!r) L.push('Da próxima vez eu já confiro se os gastos batem com este saldo.');
-  if (r && Math.abs(r.dif) <= 50) L.push(`Desde ${dataBR(r.desde).slice(0, 5)} os gastos batem com o saldo.`);
+  if (r && Math.abs(r.dif) <= 50) L.push(`Desde ${dataBR(r.desde).slice(0, 5)} os gastos batem com o saldo${r.transf ? `, contando ${ctR(r.transf)} que passou entre o Mercado Pago e o banco` : ''}.`);
   if (rv.length) L.push(`Tem ${rv.length} gasto${rv.length > 1 ? 's' : ''} para você olhar: escreva _ver gastos_.`);
   await enviar(env, from, L.join('\n\n') + ctNotas(E));
-  if (r && r.dif < -50) { const k = estId(8); await env.HR_KV.put('ct:dif:' + k, JSON.stringify({ v: -r.dif, desde: r.desde }), { expirationTtl: 3 * 86400 }); await enviarComBotoes(env, from, `*Faltam ${ctR(-r.dif)} que ninguém anotou.*\n\nEm ${dataBR(r.desde).slice(0, 5)} tinha ${ctR(r.antes)}. De lá para cá entrou ${ctR(r.ent)} e saiu ${ctR(r.sai)}. Deveria ter ${ctR(r.dev)}, mas tem ${ctR(r.tem)}.\n\nLembra com o que foi? Pode me escrever, por exemplo: _200 de almoço da equipe, 150 de gasolina_.`, [{ id: 'ctd|pes|' + k, titulo: 'Foi pessoal' }, { id: 'ctd|loja|' + k, titulo: 'Foi da loja' }, { id: 'ctd|nao|' + k, titulo: 'Não sei' }]); }
+  if (r && r.dif < -50) { const k = estId(8); await env.HR_KV.put('ct:dif:' + k, JSON.stringify({ v: -r.dif, desde: r.desde }), { expirationTtl: 3 * 86400 }); await enviarComBotoes(env, from, `*Faltam ${ctR(-r.dif)} que ninguém anotou.*\n\nEm ${dataBR(r.desde).slice(0, 5)} tinha ${ctR(r.antes)} no banco e em mãos. De lá para cá entrou ${ctR(r.ent)} e saiu ${ctR(r.sai)}. Deveria ter ${ctR(r.dev)}, mas tem ${ctR(r.tem)}.\n\nLembra com o que foi? Pode me escrever, por exemplo: _200 de almoço da equipe, 150 de gasolina_.`, [{ id: 'ctd|pes|' + k, titulo: 'Foi pessoal' }, { id: 'ctd|loja|' + k, titulo: 'Foi da loja' }, { id: 'ctd|nao|' + k, titulo: 'Não sei' }]); }
   else if (r && r.dif > 50) await enviar(env, from, `Tem *${ctR(r.dif)} a mais* do que eu esperava. Algum cliente pagou e não foi lançado? Me diga assim: _recebi 500 da Maria_.`);
   return true;
 }
@@ -30356,7 +30429,7 @@ function ctLerSaldos(bruto) { // "3500 no banco e 200 em dinheiro" · "3500, 200
 async function ctGuardar(env, o) { const c = await ctCfg(env); for (const [n, v] of Object.entries(o)) c.contas[n] = { v, em: Date.now() }; await ctGrava(env, c); await env.HR_KV.delete('ct:pede'); }
 async function ctPerguntar(env, extra) {
   const sd = await ctSaldo(env), c = sd.cfg, mp = sd.partes.find(p => p.nome === 'Mercado Pago'), so = c.soMP ? 'em *dinheiro*' : 'no *banco* e em *dinheiro*'; await env.HR_KV.put('ct:pede', String(Date.now()), { expirationTtl: 6 * 3600 });
-  await avisarDono(env, `${extra || ''}Quanto tem agora ${so}?${mp ? `\nNo Mercado Pago eu já vi ${ctR(mp.v)}, de ${dataBR(mp.data).slice(0, 5)}.` : ''}\n\nResponda assim: ${c.soMP ? '_200 em dinheiro_' : '_3500 no banco e 200 em dinheiro_'}${mp ? '' : ' (e o Mercado Pago, se usar)'}. Com isso eu confiro se os gastos batem.`);
+  await avisarDono(env, `${extra || ''}Quanto tem agora ${so}?${mp ? `\nNo Mercado Pago eu já vi ${ctR(mp.v)}${mp.hora ? ' agora' : ', de ' + dataBR(mp.data).slice(0, 5)}.` : ''}\n\nResponda assim: ${c.soMP ? '_200 em dinheiro_' : '_3500 no banco e 200 em dinheiro_'}${mp ? '' : ' (e o Mercado Pago, se usar)'}. Com isso eu confiro se os gastos batem.`);
 }
 async function ctPerguntaRotina(env) {
   const hoje = dataBahia(), min = agoraBahia().min, c = await ctCfg(env), dias = Array.isArray(c.dias) ? c.dias : [1, 3, 5]; if (min < 8 * 60 || min > 11 * 60 || !dias.includes(diaSemanaISO(hoje)) || await env.HR_KV.get('ct:pg:' + hoje) || !(await avisoLigado(env, 'saldo'))) return; await env.HR_KV.put('ct:pg:' + hoje, '1', { expirationTtl: 2 * 86400 });
@@ -30366,6 +30439,8 @@ const CT_CONTAS = [['Mercado Pago', /\b(mercado ?pago|mp)\b/], ['Dinheiro', /\b(
 async function ctComando(env, from, msg, bruto) {
   if (!ehDono(env, from)) return false; const t = msg.replace(/[?!.;:]+(?=\s|$)/g, ' ').replace(/^helena,? /, '').replace(/\s+/g, ' ').trim(); if (t.split(' ').length > 20) return false; let m;
   if (/^(?:o |meu )?contador$|^como (?:n[oa]s )?(?:estamos|esta (?:o|meu) (?:dinheiro|caixa)|ta (?:o|meu) (?:dinheiro|caixa)|estao as (?:financas|contas)|tao as (?:financas|contas))(?: hoje| de dinheiro)?$|^(?:meu )?dinheiro livre$|^quanto (?:eu )?(?:tenho|temos|tem|ta|esta) livre(?: hoje)?$|^quanto (?:eu )?posso gastar (?:na loja|na empresa|com a loja|com a empresa|pra loja|pela empresa)$/.test(t)) { const E = await ctEstado(env); await enviar(env, from, E.sd.tem ? ctPainel(E) : CT_PEDE); if (E.sd.tem) await env.HR_KV.put('ct:ult', '1', { expirationTtl: 3600 }); return true; }
+  if (/^(?:meus |ver (?:os )?)?acessos$|^(?:o que|a que) (?:voce|vc) (?:consegue ver|ve|tem acesso|enxerga)$/.test(t)) { await enviar(env, from, await acessosTexto(env)); return true; }
+  if ((m = /^(?:procur\w+|busc\w+|ach[ae]r?|ve|ver|olh\w+) (?:pra mim |para mim |ai )?(?:no|nos|em) (?:meu |meus )?(?:gmail|e-?mails?)(?: (?:o e-?mail )?(?:d[aeo]s? |sobre |se tem |a |o |as |os )?)(.+)$/.exec(t))) return gmailBuscar(env, from, m[1].replace(/^(?:nota|boleto|fatura|conta|comprovante) (?:fiscal )?(?:d[aeo]s? )/, ''));
   if (/^(?:me )?mostra(?:r)? a conta$|^(?:me )?explica a conta$|^conta do (?:contador|freio)$/.test(t) || (/^(?:por ?que(?: nao)?|como (?:voce )?(?:chegou|calculou)(?: nisso)?)$/.test(t) && await env.HR_KV.get('ct:ult'))) { const E = await ctEstado(env); await enviar(env, from, E.sd.tem ? ctConta(E) : CT_PEDE); return true; }
   if (/^(?:minha |a )?reserva(?: de seguranca)?(?: (?:e|de|para|pra))* (?:r\$ ?)?\d/.test(t)) { const v = extrairValor(bruto); if (!v || !(v.n >= 0)) return false; const c = await ctCfg(env); c.reserva = v.n; await ctGrava(env, c); await enviar(env, from, `Anotei: nunca deixo você descer de *${ctR(v.n)}*. Esse dinheiro não entra no livre.`); return true; }
   if (/^(?:me )?pergunt\w* (?:sempre )?(?:o |meu )?saldo\b/.test(t)) { const c = await ctCfg(env), D = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado']; let ds = /todo(?:s)? (?:os )?dias?|diariamente/.test(t) ? [1, 2, 3, 4, 5, 6] : D.map((n, i) => new RegExp('\\b' + n.slice(0, 3)).test(t.replace(/.*saldo/, '')) ? i : -1).filter(i => i >= 0); if (!ds.length) { await ctPerguntar(env); return true; } c.dias = ds; await ctGrava(env, c); await avisoMudar(env, 'saldo', true); await enviar(env, from, `Combinado: pergunto o saldo ${ds.length === 6 ? 'de segunda a sábado' : 'toda ' + ds.map(i => D[i].replace('terca', 'terça').replace('sabado', 'sábado')).join(', ')}, de manhã cedo.`); return true; }
@@ -30388,6 +30463,7 @@ async function ctRotina(env) { // uma mensagem por dia, só quando muda alguma c
   let u = null; try { u = JSON.parse((await env.HR_KV.get('ct:falta')) || 'null'); } catch (_) {}
   if (E.falta > 50) { if (!u || Date.now() - u.em > 3 * 86400000 - 3600000 || E.falta > u.v * 1.25) { L.push(`*Freio puxado.* Em ${ctD(E.dFalta)} faltam *${ctR(E.falta)}* para as contas.\nMaiores saídas até lá: ${ctMaiores(E, E.dFalta).slice(0, 3).map(([n, v]) => `${n} ${ctR(v)}`).join(', ')}.${E.cobrar.length ? `\nPara cobrir, cobre quem está atrasado: ${E.cobrar.slice(0, 3).map(x => `${x.n.replace(/ \(.*/, '')} ${ctR(x.v)}`).join(', ')}.` : '\nNão tem ninguém atrasado para cobrar: precisa de venda nova, entrada maior ou adiar alguma conta.'}\nAté resolver, nada de compra nova.`); await env.HR_KV.put('ct:falta', JSON.stringify({ v: E.falta, em: Date.now() }), { expirationTtl: 30 * 86400 }); } }
   else if (u) { L.push(`*Freio solto.* As contas até ${dataBR(E.fim).slice(0, 5)} já cabem${E.livre ? `, com ${ctR(E.livre)} livres` : ''}.`); await env.HR_KV.delete('ct:falta'); }
+  { const g = await gmailVer(env); if (g && Date.now() - g.em > 26 * 3600000 && !(await env.HR_KV.get('ct:gmav'))) { await env.HR_KV.put('ct:gmav', '1', { expirationTtl: 7 * 86400 }); L.push('O Gmail parou de me mandar os avisos. Escreva *atualizar gmail* para religar.'); } } // v656
   const mes = hoje.slice(0, 7); for (const x of ctEstudo(E)) { if (x.k === 'atr' || await env.HR_KV.get(`ct:e:${mes}:${x.k}`)) continue; await env.HR_KV.put(`ct:e:${mes}:${x.k}`, '1', { expirationTtl: 40 * 86400 }); L.push(x.t); }
   const q = await ctLista(env, 'ct:quero'), da = []; for (const x of q) if (!x.av && Date.now() - x.em > 86400000 && x.v <= E.livre * 0.8 && (!x.pessoal || await plEstado(env).then(p => !p || centavos(x.v) <= p.resta))) { da.push(x); x.av = 1; }
   if (da.length) { L.push(`Agora cabe o que você esperou para comprar: ${da.map(x => `*${x.item || 'compra'}* (${ctR(x.v)})`).join(', ')}. Ainda faz falta?`); await env.HR_KV.put('ct:quero', JSON.stringify(q), { expirationTtl: 120 * 86400 }); }
@@ -30397,6 +30473,8 @@ async function ctResumoIA(env) { const E = await ctEstado(env).catch(() => null)
 async function ctFerramenta(env, from, a) {
   const ac = String(a.acao || ''), v = Number(a.valor); if (ac === 'posso_gastar') { if (!(v > 0)) return { texto: 'Pergunte só o valor, em uma frase.' }; if (!(await ctPosso(env, from, v, String(a.item || '').slice(0, 60), !!a.pessoal))) await enviar(env, from, await plPosso(env, centavos(v))); return { texto: 'A resposta do freio já foi enviada ao Sr. Hangel. Responda apenas OK.' }; }
   if (ac === 'informar_saldo') { if (!(v >= 0)) return { texto: 'Pergunte só o valor do saldo.' }; const c = await ctCfg(env), n = (CT_CONTAS.find(x => x[1].test(normaliza(a.conta || 'banco'))) || ['Banco'])[0]; c.contas[n] = { v, em: Date.now() }; await ctGrava(env, c); await env.HR_KV.delete('ct:pede'); await ctDepoisDoSaldo(env, from); return { texto: 'Saldo anotado e conferido; a resposta já foi enviada ao Sr. Hangel. Responda apenas OK.' }; }
+  if (ac === 'acessos') { await enviar(env, from, await acessosTexto(env)); return { texto: 'Já enviei ao Sr. Hangel o que está ligado. Responda apenas OK.' }; }
+  if (ac === 'procurar_email') { await gmailBuscar(env, from, a.item); return { texto: 'A busca no e-mail já foi respondida ao Sr. Hangel. Responda apenas OK.' }; }
   if (ac === 'ver_gastos') { const h = dataBahia(), q = Math.max(1, Math.min(60, Math.round(+a.dias || 7))); await ctGastos(env, from, isoSomaDias(h, -q), `dos últimos ${q} dias`); return { texto: 'A lista de gastos já foi enviada ao Sr. Hangel. Responda apenas OK.' }; }
   const E = await ctEstado(env); if (!E.sd.tem) return { texto: CT_PEDE }; return { texto: (ac === 'conta' ? ctConta(E) : ctPainel(E)) + '\n[Use SÓ estes números. Responda ao que ele perguntou em poucas frases, com sinceridade; não suavize falta de dinheiro.]' };
 }

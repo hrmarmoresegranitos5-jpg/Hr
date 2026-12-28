@@ -32,7 +32,7 @@ await T.gpixRota(new Request('https://x/gpix',{method:'POST',body:JSON.stringify
 ok(sent.slice(n0).some(s=>/Chegou/.test(s.txt)),'aviso entrega');
 // 3) Cobrança
 n0=sent.length;
-await T.gpixRota(new Request('https://x/gpix',{method:'POST',body:JSON.stringify({chave:'K1',itens:[{id:'c1',ts,assunto:'Sua fatura chegou',de:'x@energia.test',txt:'Fatura',tipo:'conta'}]})}),env,new URL('https://x/gpix'));
+await T.gpixRota(new Request('https://x/gpix',{method:'POST',body:JSON.stringify({chave:'K1',itens:[{id:'c1',ts:Date.now(),assunto:'Sua fatura chegou',de:'x@energia.test',txt:'Fatura',tipo:'conta'}]})}),env,new URL('https://x/gpix'));
 novos=sent.slice(n0); console.log(JSON.stringify(novos).slice(0,400));
 ok(novos.some(s=>/Cobrança no e-mail/.test(s.txt)&&/312,45/.test(s.txt)),'pergunta boleto');
 await T.gmailBotao(env, dono, 'gcta|c1|s');
@@ -44,6 +44,6 @@ n0=sent.length;
 await T.gpixRota(new Request('https://x/gpix',{method:'POST',body:JSON.stringify({chave:'K1',itens:[{id:'c2',ts,assunto:'Sua fatura chegou',txt:'Fatura',tipo:'conta'}]})}),env,new URL('https://x/gpix'));
 ok(!sent.slice(n0).some(s=>/Cobrança/.test(s.txt)),'dedupe cobrança');
 // cfg
-const rc=await T.gpixRota(new Request('https://x/gpix/cfg?k=K1'),env,new URL('https://x/gpix/cfg?k=K1')); const jc=await rc.json(); ok(jc.q&&jc.q.length===3,'cfg');
+const rc=await T.gpixRota(new Request('https://x/gpix/cfg?k=K1'),env,new URL('https://x/gpix/cfg?k=K1')); const jc=await rc.json(); ok(jc.q&&jc.q.length===4,'cfg');
 clearInterval(keep);
 console.log('ERROS:',e); process.exit(e?1:0);
