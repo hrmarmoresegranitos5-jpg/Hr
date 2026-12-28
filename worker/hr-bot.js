@@ -1,3 +1,4 @@
+// v647: taxa do Pix e dos boletos também quando a Helena monta o plano; contrato mostra o total já com ela
 // v646: ASAAS COM PROVA — 'asaas conferir' testa no próprio Asaas quanto o Pix cobra depois do prazo, não diz OK sem a taxa informada e mostra cobrança criada direto no painel; tiradas as correções únicas da v566 (rodariam de novo)
 // v645: MULTA E JUROS — mudar a data de boleto atrasado não zera mais os encargos; avisa quem pagou atrasado sem eles e boleto que está sem a regra no Asaas; fim de semana e feriado iguais ao banco
 // v644: ASAAS CONFIÁVEL — vigia de 2 em 2 h (aviso de pagamento, pagamentos perdidos, carnês parados), carnê que parou no meio é aproveitado, dinheiro entra antes da baixa, estorno sai das Finanças, transferência Asaas→Mercado Pago não conta 2 vezes, 'asaas conferir'
@@ -11519,7 +11520,7 @@ async function contratoPdf(env, o) {
     { t: `Fornecimento${retirada ? '' : ' e instalação'} de ${[orc.projeto, orc.material].filter(Boolean).join(' em ') || 'peças em pedra natural'}, conforme as medidas, os acabamentos e as especificações do orçamento ${orc.orcNum || ''}, que faz parte deste contrato.`, g: 3 },
     ...pecas.map(p => ({ t: '• ' + p, i: 10, s: 9, g: 1 })), { t: '', g: 6 },
     { t: '2. VALOR E FORMA DE PAGAMENTO', s: 10, b: 1, c: G, g: 2 },
-    { t: `Valor total: R$ ${reais(orc.valor || 0)}. Forma: ${o.formaPag === 'boleto' ? (pl => `entrada de R$ ${reais(pl.entrada)} (50%) por Pix na assinatura e o restante, R$ ${reais(pl.resto)}, em ${pl.n} boleto${pl.n > 1 ? 's' : ''} mensa${pl.n > 1 ? 'is' : 'l'} de R$ ${reais(pl.parcela)}, o primeiro com vencimento 30 dias após a entrada, emitidos em nome do CONTRATANTE`)(bolPlanoOrc({ ...(o.orc || {}), valor: orc.valor || 0 })) : o.formaPag === 'prazo' ? 'parcelado no cartão de crédito, nas condições do orçamento' : 'à vista (Pix ou dinheiro), nas condições do orçamento'}. A produção começa após a confirmação do pagamento ou do sinal combinado.`, g: 8 },
+    { t: `Valor total: R$ ${reais(o.formaPag === 'boleto' ? bolPlanoOrc({ ...(o.orc || {}), valor: orc.valor || 0 }).total : orc.valor || 0)}. Forma: ${o.formaPag === 'boleto' ? (pl => `entrada de R$ ${reais(pl.entrada)}${Math.abs(pl.entrada - pl.total / 2) < 0.02 ? ' (50%)' : ''} por Pix na assinatura e o restante, R$ ${reais(pl.resto)}, em ${pl.n} boleto${pl.n > 1 ? 's' : ''} mensa${pl.n > 1 ? 'is' : 'l'} de R$ ${reais(pl.parcela)}, o primeiro com vencimento 30 dias após a entrada, emitidos em nome do CONTRATANTE`)(bolPlanoOrc({ ...(o.orc || {}), valor: orc.valor || 0 })) : o.formaPag === 'prazo' ? 'parcelado no cartão de crédito, nas condições do orçamento' : 'à vista (Pix ou dinheiro), nas condições do orçamento'}. A produção começa após a confirmação do pagamento ou do sinal combinado.`, g: 8 },
     { t: '3. ATRASO NO PAGAMENTO', s: 10, b: 1, c: G, g: 2 },
     { t: 'O valor não pago na data combinada será acrescido, a partir do dia seguinte ao vencimento, de: (a) multa de 2% (dois por cento) sobre o valor em atraso, limite previsto no art. 52, § 1º, do Código de Defesa do Consumidor; (b) juros de mora de 1% (um por cento) ao mês, calculados proporcionalmente aos dias de atraso (pro rata die), sem capitalização; e (c) correção monetária pelo IPCA, conforme o art. 389 do Código Civil.', g: 3 },
     { t: 'Exemplo: R$ 1.000,00 pagos com 15 dias de atraso = R$ 20,00 de multa + R$ 5,00 de juros + a correção do período.', s: 9, i: 10, c: [0.4, 0.4, 0.4], g: 3 },
@@ -11649,19 +11650,22 @@ async function asaasUma(env, path, opt = {}) {
   return j || {};
 }
 // quantos boletos, pelo valor que falta (50%): até 1.000 → 2 · até 2.500 → 3 · até 5.000 → 4 · acima → 5; mínimo de R$ 300 por boleto
+// v647: taxas embutidas no preço, a mesma conta do app: Pix da entrada (0,99%) + R$ 1,99 por boleto pago
+const BOL_TX_PIX = 0.0099, BOL_TX_BOLETO = 1.99, bolTaxa = (v, n) => Math.round((v / 2 * BOL_TX_PIX + n * BOL_TX_BOLETO) * 100) / 100;
 function bolPlano(total) {
-  const t = Math.round((+total || 0) * 100) / 100, entrada = Math.round(t * 50) / 100, resto = Math.round((t - entrada) * 100) / 100;
-  let n = resto <= 1000 ? 2 : resto <= 2500 ? 3 : resto <= 5000 ? 4 : 5;
-  while (n > 1 && resto / n < 300) n--;
+  const v = Math.round((+total || 0) * 100) / 100; if (!v) return { total: 0, entrada: 0, resto: 0, n: 1, parcela: 0 };
+  let n = v / 2 <= 1000 ? 2 : v / 2 <= 2500 ? 3 : v / 2 <= 5000 ? 4 : 5; while (n > 1 && v / 2 / n < 300) n--;
+  const t = Math.round((v + bolTaxa(v, n)) * 100) / 100, entrada = Math.round(t * 50) / 100, resto = Math.round((t - entrada) * 100) / 100;
   return { total: t, entrada, resto, n, parcela: Math.round(resto / n * 100) / 100 };
 }
 // v496: usa o que o senhor escolheu no app (50% + Boleto: base, entrada e nº de boletos); sem isso, a regra padrão
 function bolPlanoOrc(orc) {
   const b = orc && orc.bol;
   if (b && +b.tot > 0 && +b.n >= 1) { const t = Math.round(+b.tot * 100) / 100, entrada = Math.round((+b.ent > 0 && +b.ent < t ? +b.ent : t / 2) * 100) / 100, resto = Math.round((t - entrada) * 100) / 100, n = Math.max(1, Math.min(5, Math.round(+b.n))); return { total: t, entrada, resto, n, parcela: Math.round(resto / n * 100) / 100, doApp: 1 }; }
+  if (b && +b.n >= 1 && +b.tx > 0 && !b.vista && orc && +orc.valor > 0) return bolPlanoOrc({ ...orc, bol: { ...b, tot: +orc.valor + +b.tx } }); // v647: plano do app sem o total pronto
   return bolPlano(orc ? orc.valor : 0);
 }
-const bolPlanoTxt = p => `entrada de R$ ${reais(p.entrada)} no Pix e ${p.n} boleto${p.n > 1 ? 's' : ''} mensa${p.n > 1 ? 'is' : 'l'} de R$ ${reais(p.parcela)}`;
+const bolPlanoTxt = p => `entrada de R$ ${reais(p.entrada)} no Pix e ${p.n} boleto${p.n > 1 ? 's' : ''} mensa${p.n > 1 ? 'is' : 'l'} de R$ ${reais(p.parcela)} (total R$ ${reais(p.total)})`;
 const BOL = 'bol:r:', bolLer = async (env, ref) => { try { return JSON.parse((await env.HR_KV.get(BOL + ref)) || 'null'); } catch (_) { return null; } };
 const bolLink = (env, b) => 'https://' + (env.DOMINIO_SITE || DOMINIO_SITE) + '/b/' + b.tk;
 async function bolTk(env, b) { if (b.tk) return b.tk; b.tk = crypto.randomUUID().replace(/-/g, '').slice(0, 16); await env.HR_KV.put('bol:tk:' + b.tk, b.ref, { expirationTtl: 3 * 365 * 86400 }); await bolSalvar(env, b); return b.tk; }

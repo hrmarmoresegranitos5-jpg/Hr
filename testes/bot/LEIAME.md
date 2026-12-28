@@ -35,3 +35,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t50: Asaas com servidor de mentira: carnê que parou no meio, aviso perdido, fila parada, estorno, lembrete não entregue, transferência para o Mercado Pago. HRBOT=caminho roda em outra versão. v644.
 - t51: multa e juros: data mudada em boleto atrasado, boleto sem a regra, pagou atrasado sem encargos, fim de semana e feriado. v645.
 - t52: asaas conferir com prova real do Pix (quanto cobra depois do prazo), taxa não informada, cobrança criada no painel do Asaas. v646.
+- t53: taxas do Pix e dos boletos embutidas no 50% + boleto. v647.
