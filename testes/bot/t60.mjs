@@ -21,14 +21,17 @@ const c={console,setTimeout:()=>0,setInterval:()=>0,localStorage:{getItem:()=>nu
 c.window=c; c.td=()=>'2027-01-04'; c.addD=(i,n)=>new Date(Date.parse(i+'T12:00:00Z')+n*864e5).toISOString().slice(0,10); vm.createContext(c); vm.runInContext(src,c);
 
 // 1) mesma conta em 600 filas sorteadas
+vm.runInContext(fs.readFileSync(new URL('../../app-agenda-extra.js',import.meta.url),'utf8'),c); let dv=0, ev='', enc=0;
 let sm=7; const rnd=n=>{sm=(sm*1103515245+12345)%2147483648;return sm%n;}, H='2027-01-04', dd=n=>c.addD(H,n); c._jobForaFila=j=>!!j.rap; let dif=0, ex='';
 for(let k=0;k<600;k++){ const cfg={sabado:!rnd(3),instDias:rnd(3),facultativos:!rnd(2),extras:rnd(2)?[dd(8)]:[]}; c.localStorage.getItem=q=>q==='hr_fila_cfg'?JSON.stringify(cfg):null;
   const js=Array.from({length:1+rnd(9)},(_,i)=>{const s=rnd(40)-8,e=s+1+rnd(12),id=Date.parse(dd(-30+rnd(28))+'T12:00:00Z')+i,j={id,cli:'C'+i,start:dd(s),end:dd(e),instala:!!rnd(2),stage:['producao','producao','producao','pronto'][rnd(4)]}; if(rnd(5))j.qId='q'+i; if(!rnd(4)){j.matChega=dd(rnd(20));j.matOk=!rnd(3);} if(!rnd(5))j.clienteAte=dd(rnd(25)); if(!rnd(7))j.urgente=true; if(!rnd(8))j.fixo=true; if(!rnd(9))j.rap=true; if(!rnd(9))j.oficinaFim=dd(rnd(5)-3); return j;});
   const ret=()=>({cfg:{sab:cfg.sabado,inst:cfg.instDias,fac:cfg.facultativos,ext:cfg.extras},l:c.DB.j.map(j=>({i:String(j.id),c:j.cli,s:j.start,e:j.end,st:j.stage,...(j.qId?{q:j.qId}:{}),...(j.instala?{in:1,n:cfg.instDias}:{}),...(j.oficinaFim?{of:j.oficinaFim}:{}),...(j.matChega&&!j.matOk?{mc:j.matChega}:{}),...(j.clienteAte&&j.clienteAte>H?{ca:j.clienteAte}:{}),...(j.urgente?{u:1}:{}),...(j.fixo?{f:1}:{}),...(j.rap?{r:1}:{})}))});
   const A=o=>JSON.stringify(c.hrPlanoFila(o).map(m=>[String(m.job.id),m.para.s,m.para.e])), B=(C,o)=>JSON.stringify(T.crPlano(C,H,o).mud.map(m=>[m.j.i,m.s,m.e]));
   c.DB.j=js; const C=ret(); for(const o of [undefined,'fechamento']){ const x=A(o),y=B(C,o); if(x!==y){dif++; ex=ex||x+'\n'+y;} }
+  if(c.hrPrazoPossivel){ const n=1+rnd(20), x=c.hrPrazoPossivel(n), y=T.crVaga({...C,h:H},n); if(y.encaixe)enc++; if(x.ini!==y.ini||x.fim!==y.fim){dv++; ev=ev||JSON.stringify([x,y]);} }
   const alvo=rnd(js.length), dia=dd(rnd(40)); js[alvo].fixo=dia<js[alvo].end; const cedo=js[alvo].fixo; js[alvo].fixo=js[alvo].fixo; c.hrMudarDiaObra(js[alvo],dia); js[alvo].fixo=cedo; T.crMudaDia(C,C.l[alvo],dia,H); const x=A(),y=B(C); if(x!==y){dif++; ex=ex||'mudar dia '+x+'\n'+y;} }
 ok(!dif,'Helena e app dão a mesma fila (1.800 comparações)',dif+' '+ex);
+ok(c.hrPrazoPossivel&&!dv&&enc>20,'mesma vaga para serviço novo ('+enc+' encaixes)',dv+' '+ev);
 // 2) conversas (hoje = 28/12/2026)
 const n=d=>String(Date.parse('2026-12-'+d+'T15:00:00Z')), CR=()=>({v:1,cfg:{sab:false,inst:1,fac:true,ext:[]},sem:['Kaio Novo'],l:[
  {i:n('01'),q:'q1',c:'Ana Teste',d:'Cozinha',s:'2026-12-21',e:'2026-12-29',st:'producao',in:1,n:1,md:1},{i:n('03'),q:'q2',c:'Beto Exemplo',d:'Bancada',s:'2026-12-18',e:'2026-12-24',st:'pronto',in:1,n:1,md:1},
@@ -48,4 +51,16 @@ r=await dizD('muda a obra do Zeca para sexta'); ok(/Não achei obra em aberto/.t
 KV.set('ult:'+cli,String(agora)); KV.set('crono:p:zz',JSON.stringify({op:'dia',id:n('10'),de:'2027-01-14',dia:'2027-01-28',c:'Davi Amostra'})); r=await btD('crono|avisa|zz'); ok(/Avisei o cliente|Não consegui avisar|Não achei o WhatsApp/.test(r),'avisar o cliente: diz o que aconteceu',r);
 r=await T.crFerramenta(env,dono,{acao:'ver_obra',cliente:'davi'}); ok(/Davi Amostra \(Ilha\)/.test(r.texto),'IA consulta uma obra',JSON.stringify(r)); sent.length=0; r=await T.crFerramenta(env,dono,{acao:'mudar_dia',cliente:'Elisa',dia:'2027-02-10'}); ok(/simulação/.test(r.texto)&&/Posso mudar|Mudo mesmo/.test(D()),'IA pede mudança: só simula',JSON.stringify(r));
 zera(); snap(72); r=await dizD('cronograma'); ok(/mais de 2 dias/.test(r),'dados velhos: avisa',r); zera(); KV.set('cfg:snapshot','{"ts":1,"dados":{}}'); r=await dizD('cronograma'); ok(/Abra o app/.test(r),'sem dados: pede para abrir o app',r); snap(); r=await diz('cronograma'); ok(!/Beto/.test(r),'cliente não vê o cronograma',r);
+// 3) cliente pergunta o dia
+const TEL=(c,l)=>{const S=JSON.parse(KV.get('cfg:snapshot'));S.dados.clientes=[{nome:c,tel:cli.slice(2)}];if(l)l(S.dados.crono.l);KV.set('cfg:snapshot',JSON.stringify(S));}, prep=(c,l)=>{limpa();snap();TEL(c,l);};
+prep('Davi Amostra'); r=await diz('que dia vocês vêm instalar?'); ok(/previsto para quinta, 14\/01/.test(r)&&!D(),'fechou na loja: reconhece pelo telefone e dá a data',r+D());
+prep('Davi Amostra',l=>{l.find(j=>/Davi/.test(j.c)).mc='2027-01-18';}); r=await diz('minha bancada já está pronta?'); ok(/confirmar o dia certo/.test(r)&&!/\d\/\d/.test(r)&&/a fila aponta 2[0-9]\/01\/2027/.test(D())&&/Mudar e avisar/.test(D()),'data em risco: não promete e o dono decide',r+D());
+KV.set('ult:'+cli,String(agora)); let kp=chave(); r=await btD('crono|avisa|'+kp); ok(/precisou mudar de dia/.test(C())&&cmds().some(x=>x.parametros.op==='dia'&&!x.parametros.num),'um toque muda e avisa o cliente',r+C());
+prep('Beto Exemplo'); r=await diz('já ta pronto o meu serviço?'); ok(/Já está pronto/.test(r)&&/Falta combinar o dia/.test(D()),'pronto: avisa os dois',r+D()); r=await diz('quando vocês vem entregar?'); ok(r&&!D(),'não repete o aviso ao dono',r+D());
+limpa(); snap(); r=await diz('que dia vocês vêm instalar?'); ok(!/previsto para/.test(r)&&!/Davi|Beto|Ana/.test(r),'número desconhecido não recebe data de ninguém',r);
+for(const t of ['quando posso pagar a parcela?','quando vocês podem vir medir?','quanto demora pra fazer outra pia?']){ prep('Davi Amostra'); r=await diz(t); ok(!/previsto para/.test(r),'não confunde: '+t,r); }
+// 4) um cliente que adiou não trava os novos
+const lv=async f=>{zera();snap();if(f)TEL('X Y',f);return (await T.olDiasLivres(env,{link:{prazo:5}}))[0];}, lv0=await lv(), lv1=await lv(l=>{l.push({i:n('09'),q:'q8',c:'Zilda Teste',s:'2027-03-10',e:'2027-03-19',st:'producao',in:1,n:1,ca:'2027-03-10'});}); ok(lv1<=lv0&&lv1<'2027-02-15','proposta: adiado para março não empurra os dias livres',lv0+" "+lv1);
+// 5) véspera com a obra ainda na oficina
+{ zera(); snap(); const dBa=()=>new Date(agora-3*36e5).toISOString(); while(!(dBa().slice(11,13)>='15')||[5,6,0].includes(new Date(agora-3*36e5).getUTCDay())||/-(30|31|01)T/.test(dBa())) passa(30); const am=new Date(agora-3*36e5+864e5).toISOString().slice(0,10), S={dados:{agenda:[{cliente:'Ana Teste',servico:'Cozinha',entrega:am,etapa:'producao',instala:true}]}}; sent.length=0; await T.jornadaVespera(env,S); ok(/ainda na oficina[\s\S]*Ana Teste \(Cozinha\)[\s\S]*muda a obra de Ana Teste para/.test(D())&&!C(),'véspera sem estar pronta: avisa só o dono',D()+C()); sent.length=0; await T.jornadaVespera(env,S); ok(!D(),'uma vez por dia',D()); }
 console.log('ERROS:',e); clearInterval(keep); process.exit(e?1:0);

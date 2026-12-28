@@ -277,7 +277,7 @@
 
   // Calcula como a fila deveria ficar. Não altera nada.
   // ordem 'fechamento': entre os que podem começar no mesmo dia, vai primeiro quem fechou a venda antes (v9)
-  function chaveFila(j, ordem) { var n = Number(j.id); return ordem === 'fechamento' && j.qId && n > 1577836800000 ? new Date(n - 10800000).toISOString() : (ordem === 'fechamento' ? j.start + 'T' : j.start); }
+  function chaveFila(j, ordem) { if (j._novo) return '9999'; var n = Number(j.id); return ordem === 'fechamento' && j.qId && n > 1577836800000 ? new Date(n - 10800000).toISOString() : (ordem === 'fechamento' ? j.start + 'T' : j.start); }
   function foraFila(j) { try { return typeof _jobForaFila === 'function' && _jobForaFila(j); } catch (e) { return false; } }
   function planoFila(ordem) {
     var h = hoje(), cursor = h;

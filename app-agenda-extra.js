@@ -70,6 +70,14 @@
     var cur = A.planoFila._cursor || h;
     var ini = A.proxUtil(cur > h ? cur : h);
     var wd = Math.max(1, A.uteisEntre(ini, A.add(ini, Math.max(1, +dias || 7))));
+    // cabe antes do fim da fila sem atrasar ninguém? (ex.: um cliente adiou para o mês que vem e a oficina ficou livre até lá)
+    var real = DB.j;
+    try {
+      var fins = function () { var o = {}; A.jobsAtivos().forEach(function (j) { o[j.id] = j.end; }); A.planoFila().forEach(function (m) { o[m.job.id] = m.para.e; }); return o; };
+      var antes = fins(), s0 = A.somaUteis(h, 1), nv = { id: '__novo', cli: '', desc: '', start: s0, end: A.somaUteis(s0, wd), stage: 'producao', _novo: true };
+      DB.j = real.concat([nv]); var dep = fins();
+      if (dep.__novo && Object.keys(antes).every(function (k) { return !(dep[k] > antes[k]); })) { var fm = dep.__novo, pl = A.planoFila().filter(function (m) { return m.job.id === '__novo'; })[0], s1 = pl ? pl.para.s : s0; if (fm < A.somaUteis(ini, wd)) return { ini: s1, fim: fm, uteis: wd, instala: !!instala, encaixe: true }; }
+    } catch (e) { console.error('prazo possivel:', e); } finally { DB.j = real; }
     return { ini: ini, fim: A.somaUteis(ini, wd), uteis: wd, instala: !!instala };
   }
   window.hrPrazoPossivel = prazoPossivel;

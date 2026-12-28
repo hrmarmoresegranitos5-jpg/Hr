@@ -1,3 +1,4 @@
+// v653: PRAZO ÚNICO — dono, cliente e app usam a mesma vaga da fila (quem adiou não trava mais os outros); cliente que pergunta o dia recebe a data real, e data em risco vai para o dono decidir.
 // v652: HELENA CUIDA DO CRONOGRAMA — 'cronograma', 'muda a obra do fulano para sexta' (mostra quem é afetado antes), 'arrumar a fila', 'prazo para 10 dias', 'a pedra do fulano chegou'; o resumo das 7h usa a mesma conta.
 // v651: VÍDEO DO DIA DESLIGADO de fábrica (só monta quando o dono pede) e os antigos saem da fila; 'avisos automaticos' mostra e desliga cada aviso; 'para de mandar isso' funciona em qualquer jeito de falar.
 // v650: QUEM JÁ COMPROU — problema, cancelamento e endereço novo avisam o dono na hora (com foto); FILA DAS OBRAS: quem muda vai para o fim, quem quer adiantar espera vaga na ordem, 'ordem das obras' mostra quem está fora; 'oi' fala do pedido; IA sabe a situação real; com o dono na conversa a Helena não atropela
@@ -4759,6 +4760,7 @@ async function agendaParaCliente(env) {
     out.visitas.sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
     const ab = (Array.isArray(d.agenda) ? d.agenda : []).filter(ehAberto);
     if (ab.length) out.producao = { abertos: ab.length, ultimaEntrega: ab.map(a => a.entrega).filter(Boolean).sort().slice(-1)[0] || '' };
+    if (out.producao) { const C = await crLer(env).catch(() => null); if (C && !C.velho) out.producao.vaga = crVaga(C, 7).ini; } // v653
   } catch (e) { console.log('[BOT] agendaParaCliente:', e.message); }
   out.visitas = out.visitas.slice(0, 40);
   return out;
@@ -5969,7 +5971,7 @@ function promptCliente(env, c, regras) {
     (() => {
       const a = x.agendaCli; if (!a) return '';
       const vis = a.visitas.length ? a.visitas.map(v => `${dataBR(v.data)}${v.hora ? ' às ' + v.hora : ' (horário a combinar)'}`).join('; ') : 'nenhuma visita marcada';
-      const prod = a.producao ? ` AGENDA DE PRODUÇÃO: ${a.producao.abertos} serviço(s) em andamento${a.producao.ultimaEntrega ? ', com entregas programadas até ' + dataBR(a.producao.ultimaEntrega) : ''}. Use isso só como referência: NUNCA prometa data de entrega; diga que a data é definida pela equipe na agenda, depois que o pedido é fechado.` : '';
+      const prod = a.producao ? ` AGENDA DE PRODUÇÃO: ${a.producao.abertos} serviço(s) em andamento${a.producao.vaga ? ', próxima vaga na oficina por volta de ' + dataBR(a.producao.vaga) : a.producao.ultimaEntrega ? ', com entregas programadas até ' + dataBR(a.producao.ultimaEntrega) : ''}. Use isso só como referência: NUNCA prometa data de entrega; diga que a data é definida pela equipe na agenda, depois que o pedido é fechado.` : '';
       return `AGENDA DE VISITAS TÉCNICAS (horários JÁ OCUPADOS; o dono faz as visitas sozinho): ${vis}. Não ofereça nem aceite um dia e horário que coincida com um deles nem horário que já passou; sugira o dia mais próximo livre. Nunca cite nomes nem dados de outros clientes.${prod}`;
     })(),
     x.pedras && x.pedras.length ? `PEDRAS DO CATÁLOGO (as que a marmoraria trabalha, em m²): ${x.pedras.slice(0, 80).join(', ')}.` : '',
@@ -12887,7 +12889,7 @@ async function filaPedido(env, from, p, pn, bruto, quando) {
     if (!c.some(x => x.num === from)) { c.push({ num: from, nome: p.nome, fech: (eu && eu.fech) || '', em: Date.now() }); await env.HR_KV.put('fila:cedo', JSON.stringify(c.slice(-40)), { expirationTtl: 90 * 86400 }); }
     await dono(`*${p.nome} quer adiantar a obra*${eu ? `\n${eu.pos}º da fila${eu.fim ? ', prevista para ' + dataBR(eu.fim) : ''}` : ''}\nExpliquei que segue a ordem e anotei para o caso de abrir vaga.`);
     await enviar(env, from, `Eu entendo${v}. ${sit ? sit + ' ' : ''}As obras seguem a ordem de fechamento, para ninguém passar na frente de ninguém. Já anotei o seu pedido: se abrir uma vaga antes, a gente chama pela ordem da fila.`); return true; }
-  const res = await filaReservas(env), livres = f && !f.velho && eu && eu.fim ? (await olDiasLivres(env, { link: { prazo: 3 } }).catch(() => [])).filter(d => d > eu.fim && !res.some(x => x.dia === d && x.num !== from)).slice(0, 2) : [];
+  const res = await filaReservas(env), livres = f && !f.velho && eu && eu.fim ? (await olDiasLivres(env, { fimDeTodos: true, link: { prazo: 3 } }).catch(() => [])).filter(d => d > eu.fim && !res.some(x => x.dia === d && x.num !== from)).slice(0, 2) : [];
   if (!livres.length) { await dono(`*${p.nome} quer mudar o dia*\nNão ofereci data: ${!f || f.velho ? 'o cronograma do app está desatualizado (abra o app)' : eu ? 'não achei dia livre' : 'não achei a obra dele no cronograma'}.`); await enviar(env, from, `Entendi${v}. ${sit ? sit + ' ' : ''}Já avisei o Sr. Hangel. Como as obras seguem uma fila, ele vai ver o próximo dia livre e te responde por aqui.`); return true; }
   await env.HR_KV.put('fila:ped:' + from, JSON.stringify({ de: eu.fim, livres, nome: p.nome, qId: p.qId || '', pos: eu.pos, bruto: bruto.slice(0, 200), em: Date.now() }), { expirationTtl: 3 * 86400 });
   await enviarComBotoes(env, from, `Dá para mudar, sim${v}. ${sit} As obras seguem uma fila, e os dias antes já são de outros clientes. Se mudar, você vai para o próximo dia livre e o seu dia atual passa para outra pessoa.\n\nO que prefere?`, [{ id: 'filac|manter', titulo: 'Manter ' + dataBR(eu.fim || dataBahia()).slice(0, 5) }, ...livres.map(d => ({ id: 'filac|' + d, titulo: olDiaTxt(d).slice(0, 20) }))]);
@@ -12935,7 +12937,7 @@ function crFech(j) { const n = Number(j.i); return j.q && n > 1577836800000 ? ne
 function crComecou(j, h) { if (j.st !== 'producao') return true; if (!j.of && ((j.mc && j.mc > h) || (j.ca && j.ca > h))) return false; return j.s <= h; }
 function crFab(K, j) { if (j.of) return j.of; const f = j.in ? K.sub(j.e, j.n || 0) : j.e; return f < j.s ? j.s : f; }
 function crPlano(C, h, ordem) {
-  const K = crCal(C.cfg), ch = j => ordem === 'fechamento' ? (crFech(j) || j.s + 'T') : j.s, at = C.l.filter(j => j.s && j.e && !j.r), mud = []; let cur = h;
+  const K = crCal(C.cfg), ch = j => j.novo ? '9999' : ordem === 'fechamento' ? (crFech(j) || j.s + 'T') : j.s, at = C.l.filter(j => j.s && j.e && !j.r), mud = []; let cur = h;
   for (const j of at) if (crComecou(j, h) && !j.u) cur = crMax(cur, j.st !== 'producao' ? h : crMax(crFab(K, j), h));
   let pend = at.filter(j => !crComecou(j, h));
   while (pend.length) {
@@ -13007,7 +13009,29 @@ async function crArrumar(env, from, C) {
   const h = C.h, { mud } = crPlano(C, h, 'fechamento'); if (!mud.length) return 'A fila já está arrumada: nenhuma data precisa mudar.' + crVelho(C); const l = mud.slice(0, 20);
   await crPropor(env, from, { op: 'fila', itens: l.map(x => ({ i: x.j.i, ds: x.ds, de: x.de, s: x.s, e: x.e })) }, `*Fila pela ordem de fechamento*\n${l.slice(0, 12).map(x => `• *${x.j.c}*: entrega de ${dataBR(x.de).slice(0, 5)} para ${dataBR(x.e).slice(0, 5)}${(x.j.mc || '') > h ? ' (espera a pedra)' : ''}`).join('\n')}${l.length > 12 ? `\n… e mais ${l.length - 12}` : ''}\n\nQuem já começou ou está travado fica como está.${crVelho(C)}\n\nAplico?`, [['ok', 'Aplicar'], ['no', 'Não mexer']]); return '';
 }
-function crPrazo(C, dias) { const K = crCal(C.cfg), h = C.h, n = Math.max(1, Math.min(90, dias || 7)), ini = K.prox(crMax(crPlano(C, h).cur, h)), wd = Math.max(1, K.entre(ini, isoSomaDias(ini, n))); return `Fechando hoje, um serviço de ${n} dia${n > 1 ? 's' : ''} fica pronto *${crDia(K.soma(ini, wd))}*. A oficina fica livre ${ini <= h ? 'hoje' : crDia(ini)}.${crVelho(C)}`; }
+function crVaga(C, dias) { // primeira vaga para um serviço NOVO sem atrasar ninguém (igual a hrPrazoPossivel do app)
+  const K = crCal(C.cfg), h = C.h, n = Math.max(1, Math.min(90, dias || 7)), b = crPlano(C, h), ini = K.prox(crMax(b.cur, h)), wd = Math.max(1, K.entre(ini, isoSomaDias(ini, n))), fim = K.soma(ini, wd);
+  const s0 = K.soma(h, 1), nv = { i: '__novo', c: '', s: s0, e: K.soma(s0, wd), st: 'producao', novo: 1 }, D = { ...C, l: C.l.concat([nv]) }, d = crPlano(D, h), f = (P, L) => { const o = {}; for (const j of L) o[j.i] = j.e; for (const m of P.mud) o[m.j.i] = m.e; return o; }, a1 = f(b, C.l), a2 = f(d, D.l), m = d.mud.find(x => x.j === nv);
+  return Object.keys(a1).every(k => !(a2[k] > a1[k])) && a2.__novo < fim ? { ini: m ? m.s : s0, fim: a2.__novo, encaixe: true } : { ini, fim };
+}
+function crPrazo(C, dias) { const n = Math.max(1, Math.min(90, dias || 7)), v = crVaga(C, n); return `Fechando hoje, um serviço de ${n} dia${n > 1 ? 's' : ''} fica pronto *${crDia(v.fim)}*. ${v.encaixe ? `Começa ${crDia(v.ini)}, num espaço livre, sem atrasar ninguém` : `A oficina fica livre ${v.ini <= C.h ? 'hoje' : crDia(v.ini)}`}.${crVelho(C)}`; }
+// Cliente que já comprou pergunta o dia: data do cronograma; se a fila aponta outra, não promete e o dono decide com um toque
+const RE_CR_QDO = /\b(quando|que dia|qual (?:e )?(?:o |a )?(?:dia|data|previsao|prazo)|previsao|(?:ja )?(?:esta|ta|ficou|vai ficar) pront[oa]|falta muito|vai atrasar|atrasad[oa]|atraso|cade|como (?:esta|ta|anda)|vai demorar|demora muito)\b/, RE_CR_CTX = /\b(pront[oa]|instala\w*|entreg\w*|vem|vao|vir|pedras?|bancadas?|servico|obra|pedido|pia|cozinha|banheiro|soleiras?|peitori\w*|fica|chega|previsao|prazo|atras\w*)\b/;
+async function crDoCliente(env, from, p) {
+  const C = await crLer(env).catch(() => null); if (!C || C.velho) return null; const ab = C.l.filter(j => j.st !== 'instalado'); let l = [];
+  if (p) { const q = [p.qId, p.orcId, p.appId].filter(Boolean).map(String); l = ab.filter(j => j.q && q.includes(j.q)); if (!l.length) { const r = crAchar(C, p.nome); if (r.j && tokensPedra(r.j.c).length > 1 && tokensPedra(p.nome || '').length > 1) l = [r.j]; } }
+  if (!l.length && !p) for (const j of ab.slice(0, 60)) { const t = await telefoneDoClienteApp(env, j.c).catch(() => ''); if (t && ultimos8(t) === ultimos8(from)) l.push(j); } // fechou na loja: reconhece pelo telefone do cadastro, nunca só pelo nome
+  return l.length === 1 ? { C, j: l[0] } : null;
+}
+async function crClientePergunta(env, from, p, t, bruto) {
+  if (!RE_CR_QDO.test(t) || !RE_CR_CTX.test(t) || t.split(' ').length > 25 || /\b(visita|medir|medida|medicao|orcamento|boletos?|parcelas?|pix|pag\w+|outr[oa] (?:pedra|bancada|servico|pia)|mais um[a]?|se eu fechar|fechando)\b/.test(t)) return false;
+  const r = await crDoCliente(env, from, p); if (!r) return false; const { C, j } = r, pn = nomeDeTratamento((p && p.nome) || j.c), v = pn ? ', ' + pn : '', pv = crPrev(C, C.h)[j.i];
+  const dono = async (txt, prop) => { if (await env.HR_KV.get('crono:perg:' + from)) return; await env.HR_KV.put('crono:perg:' + from, '1', { expirationTtl: 12 * 3600 }); const x = `*${j.c}* perguntou do dia da obra:\n"${bruto.slice(0, 200)}"\n\n${txt}`; if (prop) await crPropor(env, numeroDono(env), { op: 'dia', id: j.i, de: j.e, dia: prop, c: j.c, num: from }, x, [['avisa', 'Mudar e avisar'], ['no', 'Deixar como está']]); else await pontoAvisarDono(env, x + `\n\nwa.me/${from}`); };
+  if (j.st === 'pronto' || j.st === 'entregue') { await dono(j.st === 'pronto' ? 'Está pronto. Falta combinar o dia com ele.' : 'Já foi entregue e falta instalar. Ele espera o dia da instalação.'); await enviar(env, from, j.st === 'pronto' ? `Já está pronto${v}! Avisei o Sr. Hangel, e ele combina com você o dia da ${j.in ? 'instalação' : 'entrega'}.` : `Avisei o Sr. Hangel que você perguntou${v}. Ele combina com você o dia da instalação.`); return true; }
+  if (j.e >= C.h && !(pv && pv.e > j.e)) { await enviar(env, from, `${pn ? pn + ', o' : 'O'} seu serviço está previsto para ${j.e === C.h ? 'hoje' : crDia(j.e)}. ${j.e === C.h ? 'A equipe confirma o horário com você.' : 'Na véspera a gente confirma o horário com você.'}`); return true; }
+  await dono(j.e < C.h ? `Estava para ${dataBR(j.e)} e está atrasada. Eu não prometi data.` : `Está marcada para ${dataBR(j.e)}, mas a fila aponta ${dataBR(pv.e)}. Eu não prometi data. Passo para *${crDia(pv.e)}* e aviso o cliente?`, j.e >= C.h ? pv.e : '');
+  await enviar(env, from, `Vou confirmar o dia certo com o Sr. Hangel${v}, para não te passar uma data errada. Te respondo por aqui.`); return true;
+}
 async function crExecutar(env, p, resumo) {
   const id = Date.now() * 10 + (_seqPedido++ % 10); await salvarCmd(env, { id, acao: 'cronograma', nome: 'Cronograma', parametros: p, resumo, status: 'aprovado', tsAprov: Date.now(), hora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }) });
   let ov = []; try { ov = JSON.parse((await env.HR_KV.get('crono:ov')) || '[]'); } catch (_) {} ov = ov.filter(o => Date.now() - o.em < 6 * 3600000); ov.push({ em: Date.now(), cmd: id, p }); await env.HR_KV.put('crono:ov', JSON.stringify(ov.slice(-30)), { expirationTtl: 6 * 3600 });
@@ -13021,8 +13045,8 @@ async function crMarcar(env, C, op, nome, dia) { // marcações simples: não me
 async function crBotao(env, from, id) {
   const [, ac, k] = id.split('|'); let p = null; try { p = JSON.parse((await env.HR_KV.get('crono:p:' + k)) || 'null'); } catch (_) {} if (!p) { await enviar(env, from, 'Esse pedido já foi resolvido ou expirou. Se ainda quiser, peça de novo.'); return true; } await env.HR_KV.delete('crono:p:' + k);
   if (ac === 'no') { await enviar(env, from, 'Certo, deixei como estava.'); return true; }
-  const x = await crExecutar(env, p, p.op === 'fila' ? `arrumar a fila (${p.itens.length} obra${p.itens.length > 1 ? 's' : ''})` : `${p.c}: entrega em ${dataBR(p.dia)}`); let t = p.op === 'fila' ? `Fila arrumada. ${x}` : `*${p.c}* ficou para ${crDia(p.dia)}. ${x}`;
-  if (ac === 'avisa' && p.op === 'dia') { const num = await numeroDoClientePorNome(env, p.c).catch(() => ''), pn = nomeDeTratamento(p.c), msg = `${pn ? pn + ', a' : 'A'} sua obra ${p.dia > p.de ? 'precisou mudar de dia e ficou' : 'foi adiantada'} para ${crDia(p.dia)}. Na véspera a gente confirma o horário com você.`;
+  const numP = p.num; delete p.num; const x = await crExecutar(env, p, p.op === 'fila' ? `arrumar a fila (${p.itens.length} obra${p.itens.length > 1 ? 's' : ''})` : `${p.c}: entrega em ${dataBR(p.dia)}`); let t = p.op === 'fila' ? `Fila arrumada. ${x}` : `*${p.c}* ficou para ${crDia(p.dia)}. ${x}`;
+  if (ac === 'avisa' && p.op === 'dia') { const num = numP || await numeroDoClientePorNome(env, p.c).catch(() => ''), pn = nomeDeTratamento(p.c), msg = `${pn ? pn + ', a' : 'A'} sua obra ${p.dia > p.de ? 'precisou mudar de dia e ficou' : 'foi adiantada'} para ${crDia(p.dia)}. Na véspera a gente confirma o horário com você.`;
     if (num && await janela24h(env, num)) { await enviar(env, num, msg); t += '\n\nAvisei o cliente.'; } else t += num ? `\n\nNão consegui avisar: já passou de 24 horas da última mensagem dele. Toque para mandar você mesmo:\nhttps://wa.me/${normalizarBR(num)}?text=${encodeURIComponent(msg)}` : '\n\nNão achei o WhatsApp dele para avisar.'; }
   await enviar(env, from, t); return true;
 }
@@ -13071,6 +13095,7 @@ async function pvdMsg(env, from, m, falado) {
     const ja = recente('prob'); await avisa(ja ? 'Mais sobre o problema' : 'Cliente com problema', 'prob');
     if (ja) { await enviar(env, from, `Entendi${v}. Já passei isso também para o Sr. Hangel.`); return true; }
     await enviar(env, from, `Sinto muito por isso${v}. Já avisei o Sr. Hangel agora mesmo. Pode me mandar uma foto de onde está o problema? Assim ele já vê antes de falar com você.`); return true; }
+  if (!(s && ['entregue', 'pix', 'marcado'].includes(s.k)) && await crClientePergunta(env, from, p, t, bruto).catch(e => { console.log('[CRONO] cliente:', e.message); return false; })) return true; // v653
   if (!p) return false;
   if (s.k !== 'entregue' && n <= 14 && /\b(cancela\w*|desisti|desisto|nao quero mais|quero meu dinheiro|devolver (o|meu) dinheiro|estorno)\b/.test(t) && !/\bvisita\b/.test(t)) { if (!recente('canc')) { await avisa('Cliente quer cancelar', 'canc'); await enviar(env, from, `Entendi${v}. Como o seu pedido ${s.c || s.t}, quem resolve isso é o Sr. Hangel. Já avisei ele, e ele fala com você. Se puder, me conta o motivo?`); return true; } await avisa('Cliente quer cancelar (mais)', 'canc'); await enviar(env, from, `Obrigada por me contar${v}. Já passei para o Sr. Hangel.`); return true; }
   if (recente('canc') && !perg && n >= 2 && !/^(ok|obrigad|certo|ta bom)/.test(t)) { await avisa('Motivo do cancelamento', 'cancok'); await enviar(env, from, `Obrigada por me contar${v}. Já passei para o Sr. Hangel.`); return true; }
@@ -30343,6 +30368,8 @@ async function jornadaVespera(env, snap) {
   await env.HR_KV.put('jor:vesp:' + hoje, '1', { expirationTtl: 3 * 86400 });
   const eF = await envComFolgas(env).catch(() => env); let amanha = isoSomaDias(hoje, 1); for (let k = 0; k < 4 && semExpediente(eF, {}, amanha); k++) amanha = isoSomaDias(amanha, 1);
   const ag = ((snap && snap.dados && snap.dados.agenda) || []).filter(a => a && a.cliente && !a.concluido && a.entrega === amanha && /pronto/.test(normaliza(a.etapa || '')));
+  const falta = ((snap && snap.dados && snap.dados.agenda) || []).filter(a => a && a.cliente && !a.concluido && a.entrega === amanha && /produ/.test(normaliza(a.etapa || ''))); // v653: não está pronta na véspera → o dono decide antes do cliente ficar esperando
+  if (falta.length) await avisarDono(env, `*Obra para ${olDiaTxt(amanha)} ainda na oficina*\n${falta.slice(0, 8).map(a => `• ${a.cliente}${a.servico ? ` (${String(a.servico).slice(0, 50)})` : ''}`).join('\n')}\n\nAinda não falei com ${falta.length === 1 ? 'o cliente' : 'os clientes'}. Se já ficou pronta, marque no app. Se não vai dar, me escreva, por exemplo: _muda a obra de ${String(falta[0].cliente).trim().split(/\s+/).slice(0, 2).join(' ')} para ${dataBR(crCal({}).soma(isoSomaDias(amanha, 1), 1)).slice(0, 5)}_`).catch(() => {});
   const fila = [], sem = [];
   for (const a of ag.slice(0, 8)) {
     const num = await telefoneDoClienteApp(env, a.cliente).catch(() => ''); if (!num) { sem.push(a.cliente); continue; }
@@ -45855,6 +45882,7 @@ async function olDiasLivres(env, r) {
   const hoje = dataBahia(), prazo = Math.max(3, Math.min(60, +(r.link && r.link.prazo) || 15));
   let ini = ag.map(a => a.entrega).filter(x => /^\d{4}-\d\d-\d\d$/.test(String(x || ''))).sort().slice(-1)[0] || hoje; if (ini < hoje) ini = hoje;
   ini = isoSomaDias(ini, prazo);
+  if (!r.fimDeTodos) { const C = await crLer(env).catch(() => null); if (C && !C.velho) { const v = crVaga(C, prazo); if (v.fim > hoje) ini = v.fim; } } // v653: a vaga de verdade; um cliente que adiou não empurra os novos
   const cap = Math.max(1, +(await env.HR_KV.get('cfg:inst:cap').catch(() => null)) || 2), cont = {};
   ag.forEach(a => { if (a.entrega) cont[a.entrega] = (cont[a.entrega] || 0) + 1; });
   const eF = await envComFolgas(env).catch(() => env), L = [];
