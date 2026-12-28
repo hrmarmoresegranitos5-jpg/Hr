@@ -2862,6 +2862,16 @@ function _snapConstruir(meses) {
     hoje: hojeISO,
     proLabore: proLabore,
     resumoFinanceiro: resumoFinanceiro,
+    custosFixos: (function () { // contas de todo mês (Config + Saúde financeira), sem repetir nome: a Helena reserva esse dinheiro antes de dizer "pode gastar"
+      try {
+        var vis = {}, l = [], sf = (CFG.saudeFinanceira && CFG.saudeFinanceira.custosRecorrentes) || {};
+        (CFG.fixos || []).concat(sf.fixosMensais || []).forEach(function (f) {
+          var n = String((f && f.n) || '').trim(), k = n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/)[0];
+          if (!k || !(f.v > 0) || vis[k] || /funcion|salari|folha|deprecia|estimad|pro.?labore/i.test(n)) return; vis[k] = 1; l.push({ nome: _snapTxt(n, 40), valor: _snapNum(f.v) });
+        });
+        return l.slice(0, 30);
+      } catch (e) { return undefined; }
+    })(),
     funcionarios: funcionariosSnap,
     // Só dia e hora das visitas técnicas ainda agendadas (sem nome nem endereço): o bot usa para oferecer horários livres
     visitasOcupadas: (function () {

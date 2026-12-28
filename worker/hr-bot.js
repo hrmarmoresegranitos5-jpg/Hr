@@ -1,3 +1,4 @@
+// v654: CONTADOR E FREIO — 'como estamos' mostra o dinheiro livre de verdade (saldo − boletos, equipe, contas do mês, imposto e dia a dia em 30 dias); 'posso comprar X por Y' responde sim ou não com motivo e data; avisa antes de faltar.
 // v653: PRAZO ÚNICO — dono, cliente e app usam a mesma vaga da fila (quem adiou não trava mais os outros); cliente que pergunta o dia recebe a data real, e data em risco vai para o dono decidir.
 // v652: HELENA CUIDA DO CRONOGRAMA — 'cronograma', 'muda a obra do fulano para sexta' (mostra quem é afetado antes), 'arrumar a fila', 'prazo para 10 dias', 'a pedra do fulano chegou'; o resumo das 7h usa a mesma conta.
 // v651: VÍDEO DO DIA DESLIGADO de fábrica (só monta quando o dono pede) e os antigos saem da fila; 'avisos automaticos' mostra e desliga cada aviso; 'para de mandar isso' funciona em qualquer jeito de falar.
@@ -2858,7 +2859,7 @@ async function plComando(env, from, msg, bruto) {
     const v = extrairValor(bruto); if (!v || !(v.n > 0)) return false; await enviar(env, from, await plDefinir(env, centavos(v.n))); return true; }
   if (/^quanto (eu )?(ainda )?(posso|da pra|da para) (ainda )?(tirar|gastar|retirar|pegar)( (hoje|agora|para mim|pra mim|esse periodo|do caixa|da empresa))*$/.test(t)) { const e = await plEstado(env); if (!e) return false; await enviar(env, from, plLinha(e)); return true; }
   if (/^(sera que )?(eu )?(posso|da pra|da para) (eu )?(gastar|tirar|retirar|pegar|comprar|usar)\b/.test(t) && !/\b(loja|empresa|oficina|marmoraria|chapas?|pedras?|discos?|diesel|gasolina|combustivel|insumos?|cola|obra|cliente|funcionari\w*|equipe)\b/.test(t)) {
-    const v = extrairValor(bruto); if (!v || !(v.n > 0)) return false; const x = await plPosso(env, centavos(v.n)); if (!x) return false; await enviar(env, from, x); return true; }
+    const v = extrairValor(bruto); if (!v || !(v.n > 0)) return false; if (await ctPosso(env, from, v.n, ctItem(bruto), !CT_LOJA.test(t))) return true; const x = await plPosso(env, centavos(v.n)); if (!x) return false; await enviar(env, from, x); return true; }
   // "foi pessoal", "esse de 45,90 foi pessoal", "o da netflix era meu"
   const mp = /^(?:(?:n(?:ao|a) )?(?:esse|essa|isso|aquele|aquela|este|o|a|ultimo|gasto|foi)\b.{0,50}?\s)?(?:foi|era|e|eh)?\s*(?:gasto )?(pessoal|de casa|(?:pra|para) (?:a )?(?:minha )?casa|(?:pra|para) mim|gasto meu)$/.exec(t);
   if (mp && t.split(' ').length >= 2) {
@@ -3348,6 +3349,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^(fch|fchf)\|/.test(id)) return fechBotao(env, from, id); // v134
   if (/^onb_(ini|no|q|fp|bl)\|/.test(id)) return onbBotaoDono(env, from, id); // v143 · v442
   if (/^seg_(off|meu|ok)\|/.test(id)) return segBotaoDono(env, from, id); // v540
+  if (id.startsWith('ctn|') && ehDono(env, from)) return ctBotao(env, from, id); // v654
   if (id.startsWith('crono|') && ehDono(env, from)) return crBotao(env, from, id); // v652
   if (id.startsWith('filad|') && ehDono(env, from)) return filaBotaoDono(env, from, id); // v650
   if (id.startsWith('bolenc|') && ehDono(env, from)) return bolEncargosBotao(env, from, id); // v645
@@ -8022,6 +8024,7 @@ async function montarResumoMatinal(env) {
     `PERGUNTAS DE CLIENTES SEM RESPOSTA: ${JSON.stringify(await lerPerguntasPendentes(env))}`,
     `DÚVIDAS QUE SE REPETEM (feitas por clientes diferentes nos últimos 30 dias; o bot não tem resposta guardada): ${JSON.stringify(duvidas)}`,
     `VENDAS (v100): ${JSON.stringify(await vendasMatinal(env).catch(() => ({})))}`,
+    `CONTADOR (já calculado, use estes números): ${await ctResumoIA(env)}`,
     `CRONOGRAMA DA OFICINA (já calculado pela fila; use estes dados no item 1 e não refaça a conta): ${await crLer(env).then(C => C ? crResumo(C).replace(/\*/g, '') : 'sem dados').catch(() => 'sem dados')}`,
     ``,
     `=== INSTRUÇÕES ===`,
@@ -8033,7 +8036,7 @@ async function montarResumoMatinal(env) {
     `2. VISITAS TÉCNICAS: dia e hora de cada visita (da agenda dos dados e da lista de visitas do WhatsApp); diga hoje, amanhã ou o dia da semana.`,
     `3. HISTÓRICO: o que andou nas últimas 24 a 48 horas (orçamentos novos, aprovados ou enviados, clientes novos, perguntas sem resposta). Se houver DÚVIDAS QUE SE REPETEM, cite no máximo duas, diga quantos clientes perguntaram e sugira ensinar o bot a responder.`,
     `4. RASCUNHOS: se houver rascunho (de orçamento ou outro) SEM NOME de cliente, diga quantos e avise que precisam ser completados.`,
-    `5. FINANÇAS: entradas, saídas e saldo do mês, boletos vencidos ou a vencer nos próximos dias e lançamentos pendentes. Valores em reais, sem centavos quando redondos.`,
+    `5. FINANÇAS: entradas, saídas e saldo do mês, boletos vencidos ou a vencer nos próximos dias e lançamentos pendentes. Valores em reais, sem centavos quando redondos. Se o CONTADOR disser quanto está livre ou que vai faltar, diga isso em uma frase firme.`,
     `6. VENDAS (uma ou duas frases, só se houver dado): se houver meta, quanto já vendeu, a porcentagem e quanto precisa por dia; clientes quentes de ontem que ainda não fecharam, o maior orçamento parado (nome e valor) e quantas retomadas responderam. Termine sugerindo UMA ação de venda para hoje.`,
     `REGRAS: use SOMENTE os dados acima; nunca invente nome, valor ou data. Se não houver dado de um assunto, diga em meia frase que não encontrou (ex.: "não encontrei rascunhos") em vez de inventar. Se o aplicativo não sincronizou há mais de um dia, diga isso no começo. Termine desejando um bom dia de trabalho.`,
     `Responda APENAS com o texto a ser falado.`,
@@ -13070,6 +13073,7 @@ async function crFerramenta(env, from, a) {
   else if (ac === 'ver_obra') { const r = crAchar(C, a.cliente); if (r.erro) t = r.erro; else { const j = r.j, p = crPrev(C, C.h)[j.i], f = crFrente(C, j, C.h); t = `${j.c} (${j.d}): etapa ${j.st}, começa ${dataBR(j.s)}, entrega ${dataBR(j.e)}${p && p.e !== j.e ? `, a fila aponta ${dataBR(p.e)}` : ''}${j.mc ? `, pedra chega ${dataBR(j.mc)}` : ''}${j.ca ? `, cliente libera ${dataBR(j.ca)}` : ''}${j.p ? `, prometido ${dataBR(j.p)}` : ''}${j.sal ? `, falta receber R$ ${reais(j.sal)}` : ''}${f.length ? `, está na frente de ${f.map(y => y.c).join(', ')} (fecharam antes)` : ''}.`; } } else return { erro: true, texto: 'Ação inexistente.' };
   return t ? { texto: t + '\n[Repasse isto ao Sr. Hangel do jeito que está, sem mudar nomes nem datas. Se for um pedido de mudança, nada foi executado além do que o texto diz.]' } : { texto: 'Já mandei ao Sr. Hangel a simulação com os botões para confirmar. Nada mudou ainda. Responda apenas OK.' };
 }
+const CT_TOOL = { name: 'contador', description: 'CONTADOR E FREIO DO SR. HANGEL. Use SEMPRE que ele falar em gastar, comprar, investir ou contratar algo que ainda não foi pago (posso_gastar: responde sim ou não com o motivo), perguntar como está o dinheiro, quanto está livre, se vai faltar, o que cortar (painel), de onde saiu a conta (conta), ou disser quanto tem no banco ou em dinheiro (informar_saldo). NUNCA diga que ele pode gastar sem usar esta ferramenta. Gasto que JÁ aconteceu é lancar_financeiro.', input_schema: { type: 'object', properties: { acao: { type: 'string', enum: ['painel', 'conta', 'posso_gastar', 'informar_saldo'] }, valor: { type: 'number' }, item: { type: 'string' }, pessoal: { type: 'boolean', description: 'true se é gasto dele ou da família, false se é da loja' }, conta: { type: 'string', description: 'banco, dinheiro ou mercado pago' } }, required: ['acao'] } };
 const CR_TOOL = { name: 'cronograma', description: 'CRONOGRAMA DAS OBRAS (fila da oficina, dias de entrega e instalação). Use SEMPRE para: o que tem para fazer na oficina, ordem das obras, situação de uma obra, prazo que dá para prometer, mudar o dia de uma obra (mostra quem é afetado e pede confirmação), arrumar a fila, pedra que chegou ou atrasou, cliente que ainda não liberou a obra, medidas conferidas, obra urgente. Nunca calcule prazo de obra sozinha. Para "ficou pronto" e "já entreguei" continue usando pedir_acao_app agenda_etapa. Visita técnica NÃO é aqui (use marcar_visita).',
   input_schema: { type: 'object', properties: { acao: { type: 'string', enum: ['resumo', 'ordem', 'ver_obra', 'prazo', 'mudar_dia', 'arrumar_fila', 'pedra_chegou', 'pedra_chega_em', 'cliente_libera_em', 'cliente_liberou', 'medidas_conferidas', 'urgente', 'tirar_urgencia'] }, cliente: { type: 'string', description: 'nome do cliente, como ele falou' }, dia: { type: 'string', description: 'AAAA-MM-DD' }, dias: { type: 'number', description: 'duração do serviço em dias, para acao prazo' } }, required: ['acao'] } };
 async function filaTexto(env) { // comando do dono: "ordem das obras"
@@ -13724,6 +13728,7 @@ async function diagnosticoFinanceiro(env) {
 }
 async function equipeExtrasComando(env, from, msg, bruto) {
   if (await plComando(env, from, msg, bruto).catch(e => { console.log('[PL]', e.message); return false; })) return true; // v643: limite do pró-labore
+  if (await ctComando(env, from, msg, bruto).catch(e => { console.log('[CT]', e.message); return false; })) return true; // v654
   if (await etpcProcurarComando(env, from, msg).catch(e => { console.log('[ETPC] procurar:', e.message); return false; })) return true; // v398b
   if (await prodFaltaAcabDono(env, from, msg).catch(e => { console.log('[PROD] falta acab:', e.message); return false; })) return true; // v481
   if (await etpajPerguntarAoFunc(env, from, msg).catch(e => { console.log('[ETPAJ] perguntar:', e.message); return false; })) return true; // v480: "pergunta a ele" quem ajudou
@@ -18864,6 +18869,7 @@ const FERRAMENTAS = [
     input_schema: { type: 'object', properties: { chave: { type: 'string' }, ativar: { type: 'boolean' } }, required: ['chave', 'ativar'] },
   },
   CR_TOOL,
+  CT_TOOL,
   {
     name: 'pedir_acao_app',
     description: 'Pede ao aplicativo que execute uma ação autorizada (listada em CAPACIDADES DO APLICATIVO). O Sr. Hangel recebe botões para confirmar antes; o aplicativo executa quando estiver aberto. Use só ações e parâmetros da lista.',
@@ -19647,6 +19653,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
       nota: `${liga ? 'ativou' : 'desligou'} a seção ${sec.chave}` };
   }
 
+  if (nome === 'contador') return await ctFerramenta(env, from, a); // v654
   if (nome === 'cronograma') return await crFerramenta(env, from, a); // v652
   if (nome === 'pedir_acao_app' && a.acao === 'agenda_data' && a.parametros && a.parametros.entrega) { const C = await crLer(env); if (C) return await crFerramenta(env, from, { acao: 'mudar_dia', cliente: a.parametros.cliente, dia: a.parametros.entrega }); } // v652: toda mudança de dia passa pela fila
   if (nome === 'pedir_acao_app') {
@@ -30194,13 +30201,129 @@ async function reconqRotina(env) {
   await reconqLista(env, numeroDono(env), false);
 }
 // ═════════════════════════════════════════════════════════════════════════════
+// v654: CONTADOR E FREIO — um número só: DINHEIRO LIVRE = saldo de hoje − tudo que já tem dono nos próximos 30 dias, dia a dia.
+//   Já tem dono: boletos, folha dos decêndios, contas de todo mês, imposto estimado e o gasto normal do dia a dia (média de 90 dias).
+//   Entrada só conta quando tem data combinada e não está atrasada. O freio diz não com o motivo e a data em que dá; quem decide é o dono, e ela anota quando ele passa por cima.
+// ═════════════════════════════════════════════════════════════════════════════
+const CT_DIAS = 30, ctR = v => 'R$ ' + reais(Math.round(v)), ctD = d => olDiaTxt(d);
+async function ctCfg(env) { try { const c = JSON.parse((await env.HR_KV.get('cfg:ct')) || '{}') || {}; c.contas = c.contas || {}; return c; } catch (_) { return { contas: {} }; } }
+async function ctGrava(env, c) { await env.HR_KV.put('cfg:ct', JSON.stringify(c)); }
+async function ctSaldo(env) { // Mercado Pago pelo extrato + o que ele disse que tem nas outras contas
+  const c = await ctCfg(env), hoje = dataBahia(), partes = []; let mp = null; try { mp = JSON.parse((await env.HR_KV.get('mpx:saldo')) || 'null'); } catch (_) {}
+  const dito = c.contas['Mercado Pago']; if (mp && Number.isFinite(+mp.valor) && mp.data >= isoSomaDias(hoje, -5) && !(dito && dito.em > (mp.em || 0))) partes.push({ nome: 'Mercado Pago', v: +mp.valor, data: mp.data });
+  for (const [nome, x] of Object.entries(c.contas)) { if (partes.some(p => p.nome === nome)) continue; const data = new Date(x.em - 3 * 3600000).toISOString().slice(0, 10); if (data >= isoSomaDias(hoje, -10)) partes.push({ nome, v: +x.v, data }); }
+  return { partes, total: partes.reduce((t, p) => t + p.v, 0), tem: partes.length > 0, velho: partes.filter(p => p.data < isoSomaDias(hoje, -4)), cfg: c };
+}
+async function ctEstado(env) {
+  const hoje = dataBahia(), fim = isoSomaDias(hoje, CT_DIAS), sd = await ctSaldo(env), snap = await lerSnapshotCompleto(env).catch(() => null), D = (snap && snap.dados) || {}, sai = [], ent = [], falta = [];
+  const u = await lancamentosUnificados(env, isoSomaDias(hoje, -90), hoje).catch(() => ({ itens: [] })), fora = u.itens.filter(x => x.type === 'out'), cat = x => normaliza(x.cat || CATS[x.catBot] || ''), mesIni = hoje.slice(0, 8) + '01';
+  const datas = u.itens.map(x => x.date).sort(), nDias = datas.length ? Math.max(30, Math.min(90, Math.round((Date.parse(hoje) - Date.parse(datas[0])) / 86400000) + 1)) : 0, soma = f => fora.filter(f).reduce((t, x) => t + x.value, 0);
+  // boletos e recebimentos com data (a mesma lista da previsão de caixa)
+  const p = await caixaPrevisao(env, CT_DIAS + 1).catch(() => ({ todos: [] })); let atrasado = 0;
+  for (const x of p.todos) { if (x.t === 's') sai.push({ d: x.d < hoje ? hoje : x.d, v: x.v, n: x.n, tipo: 'boleto', venc: x.d < hoje }); else if (x.late) atrasado += x.v; else ent.push({ d: isoSomaDias(x.d, 2), v: x.v, n: x.n }); }
+  const boletos = sai.reduce((t, x) => t + x.v, 0);
+  // folha dos decêndios
+  const media = nDias ? soma(x => /mao de obra/.test(cat(x))) / nDias * 10 : 0, prev = (await rhPrevias(env).catch(() => [])).filter(x => x.pv);
+  for (let d = hoje; d <= fim; d = isoSomaDias(d, 1)) { const pr = plPeriodo(d); if (pr.fim !== d) continue; const l = prev.filter(x => x.pv.df === d), pago = l.length > 0 && l.every(x => x.pv.status === 'pago'), v = pago ? 0 : Math.max(media, l.filter(x => x.pv.status !== 'pago').reduce((t, x) => t + (+x.pv.valor || 0), 0)); if (v > 0) sai.push({ d, v, n: 'Pagamento da equipe', tipo: 'folha' }); }
+  const atrF = prev.filter(x => x.pv.df < hoje && x.pv.df >= isoSomaDias(hoje, -10) && x.pv.status !== 'pago').reduce((t, x) => t + (+x.pv.valor || 0), 0); if (atrF > 0) sai.push({ d: hoje, v: atrF, n: 'Equipe, período que já fechou', tipo: 'folha' });
+  if (!media && !prev.length) falta.push('o pagamento da equipe');
+  // contas de todo mês: a que já saiu neste mês ou já está em boleto não conta de novo
+  const pal = n => normaliza(n).split(/[^a-z0-9]+/).filter(w => w.length > 2)[0] || '', tem = (l, w) => w && l.some(x => normaliza(x).split(/[^a-z0-9]+/).includes(w));
+  for (const f of (D.custosFixos || [])) { const w = pal(f.nome), bol = sai.filter(x => x.tipo === 'boleto').map(x => x.n); if (tem(bol, w)) continue; const pagoMes = tem(fora.filter(x => x.date >= mesIni).map(x => x.desc), w); for (const m of [mesIni, isoSomaDias(mesIni, 32).slice(0, 8) + '01']) { let d = m.slice(0, 8) + '10'; if (m === mesIni) { if (pagoMes) continue; if (d < hoje) d = isoSomaDias(hoje, 3); } if (d <= fim) sai.push({ d, v: +f.valor || 0, n: f.nome, tipo: 'fixo' }); } }
+  if (!D.custosFixos) falta.push('as contas de todo mês (abra o app para atualizar)');
+  // imposto estimado pelo app (o contador confirma o valor)
+  const rf = D.resumoFinanceiro || {}, ehImp = n => /\b(das|simples|imposto)\b/.test(normaliza(n)), d20 = hoje.slice(0, 8) + '20', prox20 = isoSomaDias(mesIni, 32).slice(0, 8) + '20';
+  if (!sai.some(x => x.tipo === 'boleto' && ehImp(x.n))) { if (hoje <= d20 && !fora.some(x => x.date >= mesIni && ehImp(x.desc)) && rf.mesAnterior && +rf.mesAnterior.impostos > 0) sai.push({ d: d20, v: +rf.mesAnterior.impostos, n: 'Imposto do mês (estimado)', tipo: 'imposto' }); if (prox20 <= fim && rf.mesAtual && +rf.mesAtual.impostos > 0) sai.push({ d: prox20, v: +rf.mesAtual.impostos, n: 'Imposto do mês (estimado)', tipo: 'imposto' }); }
+  // dia a dia: combustível, insumos, ferramentas, outros (compra grande e rara conta até R$ 500) e a pedra que não está em boleto
+  const dd = nDias ? fora.filter(x => /combust|insumo|ferrament|outros/.test(cat(x))).reduce((t, x) => t + Math.min(500, x.value), 0) / nDias : 0, ped = nDias ? Math.max(0, soma(x => /material/.test(cat(x))) / nDias - boletos / CT_DIAS) : 0, porDia = dd + ped;
+  if (!nDias) falta.push('o gasto do dia a dia');
+  // dia a dia do saldo
+  const reserva = sd.cfg.reserva != null ? +sd.cfg.reserva : Math.round(porDia * 7), bal = []; let b = sd.total;
+  for (let i = 0; i <= CT_DIAS; i++) { const d = isoSomaDias(hoje, i); b += ent.filter(x => x.d === d).reduce((t, x) => t + x.v, 0) - sai.filter(x => x.d === d).reduce((t, x) => t + x.v, 0) - (i ? porDia : 0); bal.push({ d, v: b }); }
+  const pior = bal.reduce((m, x) => x.v < m.v ? x : m, bal[0]), folga = pior.v - reserva;
+  // com vendas novas: só METADE da média de entradas de 90 dias, menos o que já está combinado (amarelo = depende disso)
+  const vendaDia = nDias ? Math.max(0, u.itens.filter(x => x.type === 'in').reduce((t, x) => t + x.value, 0) / nDias / 2 - ent.filter(x => x.d <= fim).reduce((t, x) => t + x.v, 0) / CT_DIAS) : 0, bal2 = bal.map((x, i) => ({ d: x.d, v: x.v + vendaDia * i })), pior2 = bal2.reduce((m, x) => x.v < m.v ? x : m, bal2[0]);
+  const curto = bal.slice(0, 11).reduce((m, x) => x.v < m.v ? x : m, bal[0]), vermelho = pior2.v < 0 ? pior2 : curto.v < 0 ? curto : null; // falta mesmo vendendo, ou falta nos próximos 10 dias
+  const obra = (D.agenda || []).filter(a => a && ehAberto(a)).reduce((t, a) => t + (+a.pago || 0), 0);
+  return { hoje, fim, sd, sai: sai.sort((a, b2) => a.d < b2.d ? -1 : a.d > b2.d ? 1 : b2.v - a.v), ent, atrasado, porDia, reserva, bal, pior, livre: Math.max(0, Math.floor(folga)), talvez: Math.max(0, Math.floor(pior2.v - reserva)), vendaDia, precisa: Math.max(0, Math.ceil(-folga)), vermelho, falta: vermelho ? Math.ceil(-vermelho.v) : 0, dFalta: vermelho ? vermelho.d : '', semDado: falta, obra, itens: u.itens, D, velhoApp: !snap || Date.now() - (+snap.ts || Date.parse(D.geradoEm || '') || 0) > 48 * 3600000, cobrar: p.todos.filter(x => x.t === 'e' && x.late).sort((a, b2) => b2.v - a.v) };
+}
+function ctQuando(E, v) { for (let i = 1; i < E.bal.length - 2; i++) if (Math.min(...E.bal.slice(i).map(x => x.v)) - E.reserva >= v) return E.bal[i].d; return ''; }
+const ctNotas = E => { const n = []; if (E.sd.velho.length) n.push(`saldo de ${E.sd.velho.map(p => p.nome).join(' e ')} é de ${dataBR(E.sd.velho[0].data).slice(0, 5)}`); if (E.semDado.length) n.push('ainda não sei ' + E.semDado.join(' nem ')); if (E.velhoApp) n.push('os dados do app têm mais de 2 dias'); return n.length ? `\n\n_Atenção: ${n.join('; ')}. A conta pode mudar._` : ''; };
+function ctMaiores(E, ate) { const g = {}; for (const x of E.sai) if (x.d <= ate) { const k = x.tipo === 'folha' ? 'Equipe' : x.tipo === 'fixo' ? 'Contas do mês' : x.n; g[k] = (g[k] || 0) + x.v; } return Object.entries(g).sort((a, b) => b[1] - a[1]); }
+function ctEstudo(E) { // o que os números mostram, só com conta (sem IA)
+  const L = [], mes = E.hoje.slice(0, 7), dia = +E.hoje.slice(8), ant = mesAnt(mes), corte = `${ant}-${String(dia).padStart(2, '0')}`, g = {}, a = {}; // compara com o mesmo pedaço do mês passado
+  for (const x of E.itens) { if (x.type !== 'out') continue; const c = x.cat || CATS[x.catBot] || 'Outros'; if (x.date.slice(0, 7) === mes) g[c] = (g[c] || 0) + x.value; else if (x.date.slice(0, 7) === ant && x.date <= corte) a[c] = (a[c] || 0) + x.value; }
+  if (dia >= 5) for (const [c, v] of Object.entries(g).sort((x, y) => (y[1] - (a[y[0]] || 0)) - (x[1] - (a[x[0]] || 0))).slice(0, 2)) { const b = a[c] || 0; if (b > 0 && v > b * 1.25 && v - b > 200) L.push({ k: 'cat:' + c, t: `*${c}* subiu: ${ctR(v)} neste mês, contra ${ctR(b)} até este dia no mês passado.` }); }
+  const m = (E.D.resumoFinanceiro || {}).mesAtual; if (m && +m.retirado > 0 && +m.retirado > Math.max(0, +m.lucroLiquido || 0)) L.push({ k: 'ret', t: `Você já tirou ${ctR(+m.retirado)} neste mês, e o lucro até agora é ${+m.lucroLiquido > 0 ? ctR(+m.lucroLiquido) : 'zero ou negativo'}.` });
+  if (E.atrasado > 0) L.push({ k: 'atr', t: `Tem ${ctR(E.atrasado)} atrasado para receber. Maiores: ${E.cobrar.slice(0, 3).map(x => `${x.n.replace(/ \(.*/, '')} ${ctR(x.v)}`).join(', ')}.` });
+  return L;
+}
+function ctPainel(E) {
+  const mg = ctMaiores(E, E.fim).slice(0, 5), tot = E.sai.reduce((t, x) => t + x.v, 0), est = ctEstudo(E);
+  return `*Seu dinheiro hoje*\n\nSaldo: *${ctR(E.sd.total)}*${E.sd.partes.length > 1 ? ` (${E.sd.partes.map(p => `${p.nome} ${ctR(p.v)}`).join(', ')})` : ''}\nJá tem dono até ${dataBR(E.fim).slice(0, 5)}: *${ctR(tot + E.porDia * CT_DIAS)}*\n${mg.map(([n, v]) => `• ${n}: ${ctR(v)}`).join('\n')}${E.porDia ? `\n• Gasto do dia a dia: ${ctR(E.porDia * CT_DIAS)}` : ''}\nPara entrar com data certa: ${ctR(E.ent.filter(x => x.d <= E.fim).reduce((t, x) => t + x.v, 0))}\n\n${E.falta ? `*Vermelho: freio puxado.* Em ${ctD(E.dFalta)} faltam *${ctR(E.falta)}*${E.vendaDia ? ', mesmo contando metade das suas vendas normais' : ''}. Não faça compra nova até resolver isso.` : E.precisa ? `*Amarelo: segura.* Para fechar as contas até ${dataBR(E.fim).slice(0, 5)} com a reserva, ainda precisa entrar *${ctR(E.precisa)}* em venda ou cobrança. Só compre o que a obra exigir.` : E.livre > 0 ? `*Verde. Livre de verdade: ${ctR(E.livre)}*\nO dia mais apertado é ${ctD(E.pior.d)}.` : `*Livre de verdade: nada.* As contas cabem, mas sem folga. O dia mais apertado é ${ctD(E.pior.d)}, com ${ctR(E.pior.v)}.`}${E.obra > 0 ? `\n\nLembre: ${ctR(E.obra)} que já entraram são de obra que ainda não foi entregue.` : ''}${est.length ? `\n\n*O que os números mostram*\n${est.slice(0, 3).map(x => '• ' + x.t).join('\n')}` : ''}${ctNotas(E)}`;
+}
+function ctConta(E) { const L = E.sai.slice(0, 22).map(x => `${dataBR(x.d).slice(0, 5)} · ${x.n}${x.venc ? ' (vencido)' : ''}: ${ctR(x.v)}`), en = E.ent.filter(x => x.d <= E.fim).sort((a, b) => a.d < b.d ? -1 : 1).slice(0, 12).map(x => `${dataBR(x.d).slice(0, 5)} · ${x.n}: ${ctR(x.v)}`); return `*A conta até ${dataBR(E.fim).slice(0, 5)}*\n\nSaldo: ${ctR(E.sd.total)}\n\n*Sai*\n${L.join('\n') || 'nada lançado'}${E.sai.length > 22 ? `\n… e mais ${E.sai.length - 22}` : ''}\nDia a dia: ${ctR(E.porDia)} por dia\n\n*Entra* (conto 2 dias depois da data)\n${en.join('\n') || 'nada com data certa'}${E.atrasado ? `\nAtrasado, não conto até cair: ${ctR(E.atrasado)}` : ''}\n\nReserva de segurança: ${ctR(E.reserva)}. Para mudar: _minha reserva 1000_${ctNotas(E)}`; }
+const CT_PEDE = 'Para eu ser seu freio de verdade, preciso saber quanto tem agora. Me diga assim: _tenho 3500 no banco_ (pode mandar também _tenho 200 em dinheiro_).';
+const ctItem = b => String(b || '').replace(/[?!.]+$/, '').replace(/^(?:helena,? )?(?:ser[aá] que )?(?:eu )?(?:posso|d[aá] (?:pra|para)|quero|queria|vou|t[oô] pensando em|estou pensando em|pensei em)\s+(?:eu )?(?:gastar|tirar|retirar|pegar|comprar|usar|pagar|investir|trocar|contratar)?\s*/i, '').replace(/\b(?:por|de|com|custa|a)?\s*(?:uns |umas )?(?:r\$ ?)?\d[\d.,]*\s*(?:mil|reais|conto|pila)?\b/gi, ' ').replace(/^\s*(?:com|em|num|numa|na|no|pra|para)\s+/i, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+async function ctPosso(env, from, v, item, pessoal) { // v em reais. true = respondeu
+  const E = await ctEstado(env), pl = pessoal ? await plEstado(env) : null, noLim = !pl || centavos(v) <= pl.resta;
+  if (!E.sd.tem) { if (pl) return false; await env.HR_KV.put('ct:perg', JSON.stringify({ v, item, pessoal }), { expirationTtl: 1800 }); await enviar(env, from, CT_PEDE); return true; }
+  const bom = v <= E.livre, it = item ? ` (${item})` : '';
+  if (bom && noLim) { const r = E.livre - v; await enviar(env, from, `*Pode${v > E.livre * 0.6 ? ', mas aperta' : ''}.* ${ctR(v)}${it} cabe: hoje tem ${ctR(E.livre)} livres, já separando as contas até ${dataBR(E.fim).slice(0, 5)}. Sobram ${ctR(r)}.${pl ? ` Do seu limite pessoal ficam ${plR(pl.resta - centavos(v))} até ${dataBR(pl.fim).slice(0, 5)}.` : pessoal ? ' Você ainda não tem limite para gasto pessoal: diga _meu limite 900_.' : ''}${ctNotas(E)}`); return true; }
+  const qd = bom ? '' : ctQuando(E, v), k = estId(8), mt = [], amar = noLim && !bom && !E.falta && v <= E.talvez; // amarelo: só com venda nova
+  if (!noLim) mt.push(pl.resta > 0 ? `Do seu limite pessoal só restam ${plR(pl.resta)} até ${dataBR(pl.fim).slice(0, 5)}.` : `Seu limite pessoal já acabou. O próximo período começa em ${dataBR(pl.prox).slice(0, 5)}.`);
+  if (amar) mt.push(`Com o que está certo hoje, ${E.livre > 0 ? `só ${ctR(E.livre)} estão livres` : 'não tem nada livre'}. Para caber sem aperto, precisa entrar mais *${ctR(v + E.precisa - E.livre)}* até ${dataBR(E.fim).slice(0, 5)}, em venda ou cobrança.`, 'Se não é para uma obra já vendida, espere esse dinheiro cair.');
+  else if (!bom) { const dp = (E.falta ? E.vermelho.v : E.pior.v) - v, dA = E.falta ? E.dFalta : E.pior.d, mg = ctMaiores(E, dA).slice(0, 2).map(([n, x]) => `${n} (${ctR(x)})`); mt.push(`${E.livre > 0 ? `Só ${ctR(E.livre)} estão livres` : `Não tem nada livre, mesmo com ${ctR(E.sd.total)} na conta`}. ${dp < 0 ? `Se gastar, em ${ctD(dA)} faltam ${ctR(-dp)}` : `Se gastar, você chega em ${ctD(dA)} só com ${ctR(dp)}, sem a reserva`}.${mg.length ? ` Até lá saem ${mg.join(' e ')}.` : ''}`); mt.push(qd ? `Pela conta de hoje, dá a partir de *${ctD(qd)}*.` : `Nos próximos ${CT_DIAS} dias não cabe sem entrar dinheiro novo.`); }
+  await env.HR_KV.put('ct:nao:' + k, JSON.stringify({ v, item, pessoal, qd, em: Date.now() }), { expirationTtl: 86400 });
+  await enviarComBotoes(env, from, `${amar ? '*Melhor esperar.*' : '*Não pode agora.*'} ${ctR(v)}${it}.\n\n${mt.join('\n\n')}${ctNotas(E)}`, [{ id: 'ctn|espera|' + k, titulo: 'Vou esperar' }, { id: 'ctn|fura|' + k, titulo: 'Preciso mesmo' }]); return true;
+}
+async function ctLista(env, k) { try { return JSON.parse((await env.HR_KV.get(k)) || '[]') || []; } catch (_) { return []; } }
+async function ctBotao(env, from, id) {
+  const [, ac, k] = id.split('|'); let n = null; try { n = JSON.parse((await env.HR_KV.get('ct:nao:' + k)) || 'null'); } catch (_) {} if (!n) { await enviar(env, from, 'Essa já foi resolvida.'); return true; } await env.HR_KV.delete('ct:nao:' + k); const nm = n.item || 'essa compra';
+  if (ac === 'espera') { const l = (await ctLista(env, 'ct:quero')).filter(x => x.item !== n.item || x.v !== n.v); l.push({ v: n.v, item: n.item, pessoal: !!n.pessoal, em: Date.now() }); await env.HR_KV.put('ct:quero', JSON.stringify(l.slice(-15)), { expirationTtl: 120 * 86400 }); await enviar(env, from, `Boa decisão. Guardei *${nm}* (${ctR(n.v)}) na sua lista e te aviso quando couber.`); return true; }
+  const f = await ctLista(env, 'ct:furos'); f.push({ v: n.v, item: n.item, em: Date.now() }); await env.HR_KV.put('ct:furos', JSON.stringify(f.slice(-40)), { expirationTtl: 200 * 86400 }); const mes = dataBahia().slice(0, 7), dm = f.filter(x => new Date(x.em - 3 * 3600000).toISOString().slice(0, 7) === mes), E = await ctEstado(env), cb = E.cobrar.slice(0, 2);
+  await enviar(env, from, `Certo, a decisão é sua. Anotei que passou por cima do freio${dm.length > 1 ? `: já são ${dm.length} vezes neste mês, somando ${ctR(dm.reduce((t, x) => t + x.v, 0))}` : ''}.${cb.length ? `\n\nPara não faltar, cobre hoje: ${cb.map(x => `${x.n.replace(/ \(.*/, '')} (${ctR(x.v)})`).join(' e ')}.` : ''}`); return true;
+}
+const CT_CONTAS = [['Mercado Pago', /\b(mercado ?pago|mp)\b/], ['Dinheiro', /\b(dinheiro|gaveta|cofre|na mao|em maos|especie|carteira|no caixa|caixa da loja)\b/], ['Banco', /\b(banco|conta|nubank|sicoob|bradesco|itau|santander|inter|picpay|caixa economica|banco do brasil)\b/]];
+async function ctComando(env, from, msg, bruto) {
+  if (!ehDono(env, from)) return false; const t = msg.replace(/[?!.;:]+(?=\s|$)/g, ' ').replace(/^helena,? /, '').replace(/\s+/g, ' ').trim(); if (t.split(' ').length > 20) return false; let m;
+  if (/^(?:o |meu )?contador$|^como (?:n[oa]s )?(?:estamos|esta (?:o|meu) (?:dinheiro|caixa)|ta (?:o|meu) (?:dinheiro|caixa)|estao as (?:financas|contas)|tao as (?:financas|contas))(?: hoje| de dinheiro)?$|^(?:meu )?dinheiro livre$|^quanto (?:eu )?(?:tenho|temos|tem|ta|esta) livre(?: hoje)?$|^quanto (?:eu )?posso gastar (?:na loja|na empresa|com a loja|com a empresa|pra loja|pela empresa)$/.test(t)) { const E = await ctEstado(env); await enviar(env, from, E.sd.tem ? ctPainel(E) : CT_PEDE); if (E.sd.tem) await env.HR_KV.put('ct:ult', '1', { expirationTtl: 3600 }); return true; }
+  if (/^(?:me )?mostra(?:r)? a conta$|^(?:me )?explica a conta$|^conta do (?:contador|freio)$/.test(t) || (/^(?:por ?que(?: nao)?|como (?:voce )?(?:chegou|calculou)(?: nisso)?)$/.test(t) && await env.HR_KV.get('ct:ult'))) { const E = await ctEstado(env); await enviar(env, from, E.sd.tem ? ctConta(E) : CT_PEDE); return true; }
+  if (/^(?:minha |a )?reserva(?: de seguranca)?(?: (?:e|de|para|pra))* (?:r\$ ?)?\d/.test(t)) { const v = extrairValor(bruto); if (!v || !(v.n >= 0)) return false; const c = await ctCfg(env); c.reserva = v.n; await ctGrava(env, c); await enviar(env, from, `Anotei: nunca deixo você descer de *${ctR(v.n)}*. Esse dinheiro não entra no livre.`); return true; }
+  const cta = CT_CONTAS.find(x => x[1].test(t));
+  if (cta && !/\b(recebi|entrou|paguei|gastei|cliente|deve|devendo|falta|orcamento|depositou|posso|quero)\b/.test(t) && (/^(?:eu |agora |hoje )?(?:so )?(?:tenho|temos|tem|sobrou|sobraram) (?:so )?(?:r\$ ?)?\d/.test(t) || /^(?:meu |o )?saldo (?:d[oae]|no|na|em) .*\d/.test(t) || /^(?:no|na|em) .{2,20} (?:tem|tenho|esta com|ta com) (?:so )?(?:r\$ ?)?\d/.test(t))) {
+    const v = extrairValor(bruto); if (!v || !(v.n >= 0)) return false; const c = await ctCfg(env); c.contas[cta[0]] = { v: v.n, em: Date.now() }; await ctGrava(env, c); let pg = null; try { pg = JSON.parse((await env.HR_KV.get('ct:perg')) || 'null'); } catch (_) {}
+    if (pg) { await env.HR_KV.delete('ct:perg'); return ctPosso(env, from, pg.v, pg.item, pg.pessoal); } const E = await ctEstado(env); await enviar(env, from, `Anotei: ${cta[0]} com ${ctR(v.n)}.\n\n${ctPainel(E)}`); return true; }
+  if ((m = /^(?:sera que )?(?:eu )?(?:posso|da pra|da para|quero|queria|vou|to pensando em|estou pensando em|pensei em) (?:eu )?(gastar|comprar|investir|trocar|contratar|pagar)\b/.exec(t)) && !/\b(boleto|parcela|folha|salario|funcionari\w*|decendio|fornecedor|imposto|das|vale|orcamento|cliente)\b/.test(t)) {
+    const v = extrairValor(bruto), item = ctItem(bruto), loja = CT_LOJA.test(t); if (!v || !(v.n > 0)) { if (!/^(comprar|trocar|investir|contratar)$/.test(m[1]) || item.length < 3 || /^(vou|quero|queria)/.test(t)) return false; const E = await ctEstado(env); if (!E.sd.tem) return false; await enviar(env, from, `Quanto custa? Hoje tem ${E.livre > 0 ? '*' + ctR(E.livre) + '* livres' : '*nada* livre'} até ${dataBR(E.fim).slice(0, 5)}. Me mande assim: _posso comprar ${item} por 500_`); return true; }
+    return ctPosso(env, from, v.n, item, !loja); }
+  return false;
+}
+const CT_LOJA = /\b(loja|empresa|oficina|marmoraria|hr|chapas?|pedras?|granito|marmore|discos?|diesel|gasolina|combustivel|insumos?|cola|obra|equipe|maquinas?|serra\w*|makita|lixadeira|politriz|esmerilhadeira|compressor|furadeira|ferramentas?|caminha\w*|cnc|impressora|cubas?|torneiras?|estoque|anuncio|trafego|placa|fachada)\b/;
+async function ctRotina(env) { // uma mensagem por dia, só quando muda alguma coisa importante
+  const hoje = dataBahia(), min = agoraBahia().min; if (min < 8 * 60 + 30 || min > 20 * 60 || await env.HR_KV.get('ct:av:' + hoje) || !(await avisoLigado(env, 'freio'))) return; const E = await ctEstado(env); if (!E.sd.tem) return; await env.HR_KV.put('ct:av:' + hoje, '1', { expirationTtl: 2 * 86400 }); const L = [];
+  let u = null; try { u = JSON.parse((await env.HR_KV.get('ct:falta')) || 'null'); } catch (_) {}
+  if (E.falta > 50) { if (!u || Date.now() - u.em > 3 * 86400000 - 3600000 || E.falta > u.v * 1.25) { L.push(`*Freio puxado.* Em ${ctD(E.dFalta)} faltam *${ctR(E.falta)}* para as contas.\nMaiores saídas até lá: ${ctMaiores(E, E.dFalta).slice(0, 3).map(([n, v]) => `${n} ${ctR(v)}`).join(', ')}.${E.cobrar.length ? `\nPara cobrir, cobre quem está atrasado: ${E.cobrar.slice(0, 3).map(x => `${x.n.replace(/ \(.*/, '')} ${ctR(x.v)}`).join(', ')}.` : '\nNão tem ninguém atrasado para cobrar: precisa de venda nova, entrada maior ou adiar alguma conta.'}\nAté resolver, nada de compra nova.`); await env.HR_KV.put('ct:falta', JSON.stringify({ v: E.falta, em: Date.now() }), { expirationTtl: 30 * 86400 }); } }
+  else if (u) { L.push(`*Freio solto.* As contas até ${dataBR(E.fim).slice(0, 5)} já cabem${E.livre ? `, com ${ctR(E.livre)} livres` : ''}.`); await env.HR_KV.delete('ct:falta'); }
+  const mes = hoje.slice(0, 7); for (const x of ctEstudo(E)) { if (x.k === 'atr' || await env.HR_KV.get(`ct:e:${mes}:${x.k}`)) continue; await env.HR_KV.put(`ct:e:${mes}:${x.k}`, '1', { expirationTtl: 40 * 86400 }); L.push(x.t); }
+  const q = await ctLista(env, 'ct:quero'), da = []; for (const x of q) if (!x.av && Date.now() - x.em > 86400000 && x.v <= E.livre * 0.8 && (!x.pessoal || await plEstado(env).then(p => !p || centavos(x.v) <= p.resta))) { da.push(x); x.av = 1; }
+  if (da.length) { L.push(`Agora cabe o que você esperou para comprar: ${da.map(x => `*${x.item || 'compra'}* (${ctR(x.v)})`).join(', ')}. Ainda faz falta?`); await env.HR_KV.put('ct:quero', JSON.stringify(q), { expirationTtl: 120 * 86400 }); }
+  if (L.length) await avisarDono(env, L.join('\n\n') + ctNotas(E));
+}
+async function ctResumoIA(env) { const E = await ctEstado(env).catch(() => null); if (!E || !E.sd.tem) return 'sem saldo informado: não diga quanto há livre'; return `saldo ${ctR(E.sd.total)}; livre de verdade ${ctR(E.livre)}; ${E.falta ? `VERMELHO: faltam ${ctR(E.falta)} em ${ctD(E.dFalta)}` : E.precisa ? `AMARELO: precisa entrar ${ctR(E.precisa)} até ${dataBR(E.fim).slice(0, 5)}` : `VERDE: dia mais apertado ${ctD(E.pior.d)}`}; atrasado a receber ${ctR(E.atrasado)}`; }
+async function ctFerramenta(env, from, a) {
+  const ac = String(a.acao || ''), v = Number(a.valor); if (ac === 'posso_gastar') { if (!(v > 0)) return { texto: 'Pergunte só o valor, em uma frase.' }; if (!(await ctPosso(env, from, v, String(a.item || '').slice(0, 60), !!a.pessoal))) await enviar(env, from, await plPosso(env, centavos(v))); return { texto: 'A resposta do freio já foi enviada ao Sr. Hangel. Responda apenas OK.' }; }
+  if (ac === 'informar_saldo') { if (!(v >= 0)) return { texto: 'Pergunte só o valor do saldo.' }; const c = await ctCfg(env), n = (CT_CONTAS.find(x => x[1].test(normaliza(a.conta || 'banco'))) || ['Banco'])[0]; c.contas[n] = { v, em: Date.now() }; await ctGrava(env, c); }
+  const E = await ctEstado(env); if (!E.sd.tem) return { texto: CT_PEDE }; return { texto: (ac === 'conta' ? ctConta(E) : ctPainel(E)) + '\n[Use SÓ estes números. Responda ao que ele perguntou em poucas frases, com sinceridade; não suavize falta de dinheiro.]' };
+}
+// ═════════════════════════════════════════════════════════════════════════════
 // v102: PREVISÃO DE CAIXA (próximas 4 semanas) — o que deve entrar (A Receber, boletos de clientes, saldos de
 //   entregas, parcelas da Compra Programada) e o que deve sair (boletos a pagar), semana a semana, com alerta e
 //   sugestão de quem cobrar quando uma semana fica no vermelho. "previsao de caixa"; também no radar de segunda.
 // ═════════════════════════════════════════════════════════════════════════════
-async function caixaPrevisao(env) {
-  const hoje = dataBahia(), fim = isoSomaDias(hoje, 27), sem = [0, 1, 2, 3].map(i => ({ ini: isoSomaDias(hoje, i * 7), fim: isoSomaDias(hoje, i * 7 + 6), ent: 0, sai: 0, ei: [], si: [] }));
-  const ponha = (data, v, tipo, rot) => { if (!(v > 0)) return; let d = data && data >= hoje ? data : hoje; if (d > fim) return; const w = sem.find(x => d >= x.ini && d <= x.fim); if (!w) return; if (tipo === 'e') { w.ent += v; w.ei.push([rot, v]); } else { w.sai += v; w.si.push([rot, v]); } };
+async function caixaPrevisao(env, dias = 28) {
+  const todos = [], hoje = dataBahia(), fim = isoSomaDias(hoje, dias - 1), sem = [0, 1, 2, 3].map(i => ({ ini: isoSomaDias(hoje, i * 7), fim: isoSomaDias(hoje, i * 7 + 6), ent: 0, sai: 0, ei: [], si: [] }));
+  const ponha = (data, v, tipo, rot) => { if (!(v > 0)) return; let d = data && data >= hoje ? data : hoje; if (d > fim) return; todos.push({ d: data || hoje, t: tipo, v, n: rot, late: tipo === 'e' && (!data || data < hoje || / \(já entregue\)$/.test(rot)) }); const w = sem.find(x => d >= x.ini && d <= x.fim); if (!w) return; if (tipo === 'e') { w.ent += v; w.ei.push([rot, v]); } else { w.sai += v; w.si.push([rot, v]); } };
   const snap = await lerSnapshotCompleto(env).catch(() => null), d = (snap && snap.dados) || {}, atras = { ent: 0, sai: 0 };
   for (const b of (d.boletos || [])) { if (!b || ['pago', 'cancelado'].includes(b.status)) continue; const v = +b.valor || 0, venc = String(b.vencimento || '').slice(0, 10), rot = (b.fornecedor || b.descricao || 'boleto').slice(0, 30);
     if (venc && venc < hoje) { if (b.tipo === 'receber') atras.ent += v; else atras.sai += v; }
@@ -30212,7 +30335,7 @@ async function caixaPrevisao(env) {
   for (const c of (d.compraProgramada || [])) if (c.proxima && c.proxima.valor) ponha(c.proxima.data, +c.proxima.valor, 'e', c.cliente + ' (Compra Programada)');
   const tm = (d.financas && d.financas.totaisPorMes) || {}, meses = Object.keys(tm).sort().filter(m => m < hoje.slice(0, 7)).slice(-3);
   const mediaSai = meses.length ? meses.reduce((t, m) => t + (+tm[m].saidas || 0), 0) / meses.length : 0;
-  return { sem, atras, mediaSai, snapEm: snap && snap.ts };
+  return { sem, atras, mediaSai, todos, snapEm: snap && snap.ts };
 }
 async function caixaTexto(env) {
   const p = await caixaPrevisao(env), R = v => 'R$ ' + reais(Math.round(v));
@@ -30227,11 +30350,12 @@ async function caixaTexto(env) {
 }
 async function caixaComando(env, from, msg) {
   if (!/^(previsao( de caixa)?|fluxo de caixa|caixa (do mes|das proximas semanas|futuro)|vai faltar dinheiro\??|como vai ficar o caixa\??|previsao financeira)$/.test(msg)) return false;
-  await enviar(env, from, await caixaTexto(env)); return true;
+  await enviar(env, from, await caixaTexto(env)); { const E = await ctEstado(env).catch(() => null); if (E && E.sd.tem) await enviar(env, from, `Contando o saldo, a equipe, as contas do mês e o dia a dia: ${E.falta ? `*faltam ${ctR(E.falta)}* em ${ctD(E.dFalta)}` : E.precisa ? `ainda precisa entrar *${ctR(E.precisa)}*` : `*${ctR(E.livre)} livres*`}. Escreva _como estamos_ para ver.`); } return true;
 }
 async function caixaAlertaRotina(env) { // segunda e quinta: se alguma semana ficar no vermelho, avisa
   const hoje = dataBahia(), dw = diaSemanaISO(hoje); if (![1, 4].includes(dw) || agoraBahia().min < 8 * 60 || await env.HR_KV.get('cx:av:' + hoje)) return;
   await env.HR_KV.put('cx:av:' + hoje, '1', { expirationTtl: 8 * 86400 });
+  if ((await ctSaldo(env)).tem) return; // v654: com o saldo conhecido, quem avisa é o freio
   const p = await caixaPrevisao(env); if (!p.sem.slice(0, 2).some(w => w.sai - w.ent > 300)) return;
   await avisarDono(env, await caixaTexto(env));
 }
@@ -31131,7 +31255,7 @@ async function vdLimparFila(env) { // v651: desligado → os vídeos que ela mon
   if (fica.length !== fila.length) await env.HR_KV.put('ed:fila', JSON.stringify(fica));
 }
 // ── AVISOS AUTOMÁTICOS (v651): os opcionais, que o dono liga e desliga. Dinheiro, cliente esperando, ponto e fechamento não entram aqui. ──
-const AVISOS_AUTO = [['video', 'Vídeo do dia', /\bvideos?\b|\beditor\b|\bedicao\b/], ['dica', 'Dica do dia', /\bdicas?\b/], ['insta', 'Lembrete de postar no Instagram', /\binsta(gram)?\b|\bpost(s|ar|agem|agens)?\b/], ['parados', 'Orçamentos parados para retomar', /\borcamentos? parados?\b|\bretoma\w*/], ['ia', 'Gastos da IA (segunda-feira)', /\bgastos? (da|de|com) (ia|inteligencia)\b/]];
+const AVISOS_AUTO = [['video', 'Vídeo do dia', /\bvideos?\b|\beditor\b|\bedicao\b/], ['dica', 'Dica do dia', /\bdicas?\b/], ['insta', 'Lembrete de postar no Instagram', /\binsta(gram)?\b|\bpost(s|ar|agem|agens)?\b/], ['parados', 'Orçamentos parados para retomar', /\borcamentos? parados?\b|\bretoma\w*/], ['ia', 'Gastos da IA (segunda-feira)', /\bgastos? (da|de|com) (ia|inteligencia)\b/], ['freio', 'Freio do contador', /\bfreio\b|\bcontador\b/]];
 async function avisosOff(env) { try { return JSON.parse((await env.HR_KV.get('avisos:off')) || '{}'); } catch (_) { return {}; } }
 async function avisoLigado(env, k) { if (k === 'video') return (await vdCfg(env)).ligado; if (k === 'dica') return (await env.HR_KV.get('cfg:dicas')) !== '0'; return !(await avisosOff(env))[k]; }
 async function avisoMudar(env, k, on) {
@@ -34403,6 +34527,7 @@ async function rotinaDiaria(env, opts = {}) {
   await passo('avaliação no Google', () => gavPosEntregaRotina(e2)); // v382
   await passo('reconquista', () => reconqRotina(e2));
   await passo('previsão de caixa', () => caixaAlertaRotina(e2));
+  await passo('contador e freio', () => ctRotina(e2)); // v654
   await passo('meta do mês', () => metaRotina(e2));
   await passo('véspera da entrega', () => jornadaVespera(e2, snap));
   return { ok: true, feitos };
