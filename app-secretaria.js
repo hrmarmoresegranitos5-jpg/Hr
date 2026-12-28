@@ -2885,6 +2885,7 @@ function _snapConstruir(meses) {
       janelaMeses: meses
     },
     agenda: agenda,
+    crono: (function () { try { return window.hrAgPro ? hrAgPro.retrato() : undefined; } catch (e) { return undefined; } })(), // cronograma para a Helena calcular a fila (não vai para a IA)
     financas: { lancamentos: lanc, totaisPorMes: totMes },
     boletos: boletos,
     orcamentos: orc,

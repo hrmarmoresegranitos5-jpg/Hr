@@ -231,6 +231,23 @@
   }
   function lista(tit, l) { var p = previsao(); folha('<h2>' + tit + '</h2>' + (l.length ? '<div class="agp-lt">' + l.map(function (j) { return linhaObra(j, p); }).join('') + '</div>' : '<p>Nenhuma obra aqui.</p>')); }
 
+  // ── "Editar" antigo: salva igual, mas avisa quando a mudança de data prejudica outra obra ──
+  function finais() { var m = previsao(), o = {}; A.jobsAtivos().forEach(function (j) { o[ids(j)] = { s: j.start, e: j.end, p: (m[ids(j)] || { e: j.end }).e }; }); return o; }
+  function vigiaEditar() {
+    if (typeof window.saveJob !== 'function' || window.saveJob.__agp) return; var orig = window.saveJob;
+    window.saveJob = function () {
+      var antes = null; try { antes = finais(); } catch (x) {} var r = orig.apply(this, arguments);
+      try { if (antes) setTimeout(function () { conferirEdicao(antes); }, 60); } catch (x) {} return r;
+    }; window.saveJob.__agp = true;
+  }
+  function conferirEdicao(antes) {
+    var dep = finais(), mud = Object.keys(dep).filter(function (k) { return antes[k] && antes[k].e !== dep[k].e; }); if (mud.length !== 1) return; var id = mud[0], j = A.achaJobPorId(id), a = antes[id];
+    var pio = Object.keys(dep).filter(function (k) { return k !== id && antes[k] && dep[k].p > antes[k].p; }), l = filaOrd(), pas = rapida(j) || j.end >= a.e ? [] : naFrente(j, l).filter(function (y) { return !(y.end > a.e); }); if (!pio.length && !pas.length) return;
+    try { localStorage.setItem('hr_plano_undo', JSON.stringify({ em: A.hoje(), itens: [{ id: j.id, s: a.s, e: a.e }] })); } catch (x) {}
+    folha('<h2>Essa mudança afeta outras obras</h2><p>' + e(j.cli) + ': de ' + dt(a.e) + ' para <b>' + dt(j.end) + '</b>. Já está salva.</p><ul class="agp-im">' + pas.map(function (y) { return '<li class="vm">Passa na frente de <b>' + e(y.cli) + '</b>, que fechou antes.</li>'; }).join('') + pio.map(function (k) { return '<li class="vm"><b>' + e(A.achaJobPorId(k).cli) + '</b> atrasa: de ' + A.fdb(antes[k].p) + ' para ' + A.fdb(dep[k].p) + '.</li>'; }).join('') + '</ul>' +
+      (j.end > a.e && a.s === j.start ? '<button type="button" class="agp-b p g" data-agp="semempurrar:' + e(id) + ':' + a.s + ':' + a.e + '">Mudar sem empurrar ninguém</button>' : '') + bt('Voltar para ' + dt(a.e), 'desfaz', 'g') + bt('Deixar assim', 'fecha', 'g'));
+  }
+
   // ── ações ──
   var F = {
     aba: function (a) { aba = a; tudo = false; try { localStorage.setItem('hr_ag_aba', a); } catch (x) {} desenha(true); }, zoom: function (z) { longe = z === '1'; desenha(true); }, tudo: function () { tudo = true; desenha(); }, fecha: fecha, obra: abreObra, dia: function (id, d) { abreDia(id, d); },
@@ -240,6 +257,7 @@
       var j = A.achaJobPorId(id); if (!j) return; var de = j.end; try { localStorage.setItem('hr_plano_undo', JSON.stringify({ em: A.hoje(), itens: [{ id: j.id, s: j.start, e: j.end }] })); } catch (x) {}
       aplicarDia(j, d); A.salvar(); folha('<h2>Dia mudado</h2><p>' + e(j.cli) + ': de ' + dt(de) + ' para <b>' + dt(d) + '</b>.</p><button type="button" class="agp-b p g" data-agp="avi:' + e(id) + ':' + (d > de ? 'atraso' : 'adiantar') + ':' + j.start + ':' + d + '">Avisar o cliente no WhatsApp</button>' + (A.planoFila().length ? bt('Ajustar as outras obras', 'plano', 'g') : ''));
     },
+    semempurrar: function (id, s, f) { var j = A.achaJobPorId(id); if (!j) return; var d = j.end; j.start = s; j.end = f; aplicarDia(j, d); A.salvar(); folha('<h2>Pronto</h2><p>' + e(j.cli) + ' ficou para <b>' + dt(d) + '</b> e as outras obras voltaram para o lugar.</p>'); }, desfaz: function () { hrDesfazerPlano(); fecha(); },
     med: function (id) { hrMedicaoFeita(id); }, et: function (x, id) { fecha(); hrBotao(id, x); desenha(); }, ped: function (id) { fecha(); hrPerguntaMaterial(id); }, cliq: function (id) { fecha(); hrPerguntaCliente(id); },
     avi: function (id, t, s, f) { hrAvisarCliente(id, t, s, f); }, comb: function (id) { hrRenegociou(id); }, agq: function (id) { hrAgendarQ(id); desenha(); }, agn: function (id) { hrDispensarAgenda(id); desenha(); }, agt: function () { hrAgendarTodos(); desenha(); },
     sem: function () { folha('<h2>Fora do cronograma</h2>' + hrAceitosSemAgenda().map(function (q) { return '<div class="agp-t"><div class="agp-tx"><b>' + e(q.cli) + '</b><span>' + e(q.tipo || '') + '</span></div><div class="agp-bs">' + bt('Pôr na fila', 'agq:' + q.id, 'p') + bt('Ignorar', 'agn:' + q.id) + '</div></div>'; }).join('')); },
@@ -288,11 +306,42 @@
     sc = box.querySelector('.agp-sc'); if (sc) sc.scrollLeft = !topo && sx >= 0 ? sx : Math.max(0, +sc.getAttribute('data-hj') - (longe ? 34 : 60));
     if (topo) pg.scrollTop = 0;
   }
-  window.hrAgPro = { desenha: desenha, simular: simular, filaOrd: filaOrd, naFrente: naFrente, encaixe: encaixe, tarefas: tarefas, fech: fech };
+  // ── Helena: cópia enxuta do cronograma (ela calcula com a mesma fila) e execução do que o dono confirmou no WhatsApp ──
+  function retrato() {
+    if (!A) return undefined; var c = A.cfgFila(), h = A.hoje();
+    return { v: 1, cfg: { sab: c.sabado, inst: c.instDias, fac: c.facultativos, ext: c.extras }, l: A.jobsAtivos().map(function (j) {
+      var o = { i: ids(j), c: String(j.cli || '').slice(0, 60), d: String(j.desc || '').slice(0, 60), s: j.start, e: j.end, st: A.etapaDe(j) }, sal = window.hrSaldoJob ? hrSaldoJob(j) : 0;
+      if (j.qId) o.q = String(j.qId); if (j.instala) { o.in = 1; o.n = A.instDias(j); } if (j.oficinaFim) o.of = j.oficinaFim; if (j.matChega && !j.matOk) o.mc = j.matChega; if (j.clienteAte && j.clienteAte > h) o.ca = j.clienteAte;
+      if (j.urgente) o.u = 1; if (j.fixo) o.f = 1; if (j.promessa) o.p = j.promessa; if (j.medido) o.md = 1; if (rapida(j)) o.r = 1; if (sal > 0) o.sal = sal; return o;
+    }), sem: (window.hrAceitosSemAgenda ? hrAceitosSemAgenda() : []).slice(0, 10).map(function (q) { return String(q.cli || '').slice(0, 60); }) };
+  }
+  function pedido(p) { // { op, id, dia, de, itens }: confere se a obra ainda está como a Helena viu antes de mexer
+    if (!A) return { ok: false, mensagem: 'o cronograma ainda está abrindo.' };
+    var D = /^\d{4}-\d\d-\d\d$/, undo = [];
+    function guarda(j) { undo.push({ id: j.id, s: j.start, e: j.end }); }
+    function grava() { try { localStorage.setItem('hr_plano_undo', JSON.stringify({ em: A.hoje(), itens: undo })); } catch (x) {} }
+    if (p.op === 'fila') {
+      var its = (p.itens || []).map(function (x) { return { x: x, j: A.achaJobPorId(x.i) }; });
+      if (!its.length || its.some(function (y) { return !y.j || y.j.start !== y.x.ds || y.j.end !== y.x.de || !D.test(y.x.s) || !D.test(y.x.e); })) return { ok: false, mensagem: 'o cronograma mudou depois do seu pedido. Peça de novo para eu refazer a conta.' };
+      its.forEach(function (y) { guarda(y.j); A.logJob(y.j, 'prazo', y.x.de, y.x.e); y.j.start = y.x.s; y.j.end = y.x.e; y.j._reagendado = A.hoje(); }); grava(); A.salvar();
+      return { ok: true, mensagem: pl(its.length, 'obra ajustada', 'obras ajustadas') + '.' };
+    }
+    var j = A.achaJobPorId(p.id); if (!j || j.done) return { ok: false, mensagem: 'não achei essa obra em aberto no cronograma.' };
+    if (p.op === 'dia') {
+      if (!D.test(p.dia || '')) return { ok: false, mensagem: 'data inválida.' }; if (p.de && j.end !== p.de) return { ok: false, mensagem: 'a data dessa obra mudou depois do seu pedido (agora é ' + A.fdb(j.end) + '). Peça de novo.' };
+      guarda(j); grava(); aplicarDia(j, p.dia); A.salvar(); return { ok: true, mensagem: j.cli + ': entrega em ' + dt(p.dia) + '.' };
+    }
+    if (p.op === 'pedra') { if (D.test(p.dia || '') && p.dia > A.hoje()) { A.logJob(j, 'material', j.matChega || '', p.dia); j.matOk = false; j.matChega = p.dia; } else { A.logJob(j, 'material', j.matChega || '', 'chegou'); j.matOk = true; if (!j.matChega || j.matChega > A.hoje()) j.matChega = A.hoje(); } A.salvar(); return { ok: true, mensagem: j.cli + (j.matOk ? ': pedra chegou.' : ': pedra chega em ' + A.fdb(p.dia) + '.') }; }
+    if (p.op === 'cliente') { j.clienteAte = D.test(p.dia || '') && p.dia > A.hoje() ? p.dia : ''; A.logJob(j, 'cliente', '', j.clienteAte || 'liberou a obra'); A.salvar(); return { ok: true, mensagem: j.cli + (j.clienteAte ? ': o cliente libera em ' + A.fdb(j.clienteAte) + '.' : ': obra liberada pelo cliente.') }; }
+    if (p.op === 'medidas') { hrMedicaoFeita(ids(j)); return { ok: true, mensagem: j.cli + ': medidas conferidas.' }; }
+    if (p.op === 'urgente') { j.urgente = p.dia !== 'nao'; A.logJob(j, 'urgente', !j.urgente, j.urgente); A.salvar(); return { ok: true, mensagem: j.cli + (j.urgente ? ': marcada como urgente.' : ': urgência retirada.') }; }
+    return { ok: false, mensagem: 'pedido desconhecido.' };
+  }
+  window.hrAgPro = { retrato: retrato, pedido: pedido, aplicarDia: function (j, d) { aplicarDia(j, d); }, desenha: desenha, simular: simular, filaOrd: filaOrd, naFrente: naFrente, encaixe: encaixe, tarefas: tarefas, fech: fech };
 
   function iniciar(n) {
     if (!window.__hrAg || typeof window.renderAg !== 'function' || !window.renderAg.__hrAuto) { if (n < 40) setTimeout(function () { iniciar(n + 1); }, 150); return; }
-    A = window.__hrAg; var orig = window.renderAg;
+    A = window.__hrAg; vigiaEditar(); setTimeout(vigiaEditar, 2500); var orig = window.renderAg;
     window.renderAg = function () { var r = orig.apply(this, arguments); desenha(); return r; }; window.renderAg.__hrAuto = true;
     desenha();
   }

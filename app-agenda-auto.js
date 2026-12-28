@@ -277,7 +277,7 @@
 
   // Calcula como a fila deveria ficar. Não altera nada.
   // ordem 'fechamento': entre os que podem começar no mesmo dia, vai primeiro quem fechou a venda antes (v9)
-  function chaveFila(j, ordem) { var n = Number(j.id); return ordem === 'fechamento' && j.qId && n > 1577836800000 ? new Date(n).toISOString() : (ordem === 'fechamento' ? j.start + 'T' : j.start); }
+  function chaveFila(j, ordem) { var n = Number(j.id); return ordem === 'fechamento' && j.qId && n > 1577836800000 ? new Date(n - 10800000).toISOString() : (ordem === 'fechamento' ? j.start + 'T' : j.start); }
   function foraFila(j) { try { return typeof _jobForaFila === 'function' && _jobForaFila(j); } catch (e) { return false; } }
   function planoFila(ordem) {
     var h = hoje(), cursor = h;
@@ -1059,7 +1059,7 @@
   window.__hrAg = {
     hoje: hoje, add: add, diff: diff, esc: esc, norm: norm, fdb: fdb, primeiroNome: primeiroNome, pd: pd, dow: dow,
     jobsAtivos: jobsAtivos, achaJobPorId: achaJobPorId, achaQ: achaQ, achaJobPorTexto: achaJobPorTexto, etapaDe: etapaDe,
-    jaComecou: jaComecou, instDias: instDias, salvar: salvar, logJob: logJob, responderChat: responderChat, planoFila: planoFila, aplicarPlano: aplicarPlano,
+    jaComecou: jaComecou, instDias: instDias, cfgFila: cfgFila, salvar: salvar, logJob: logJob, responderChat: responderChat, planoFila: planoFila, aplicarPlano: aplicarPlano,
     proxUtil: proxUtil, somaUteis: somaUteis, uteisEntre: uteisEntre, util: util, parseData: parseData, garantirHistorico: garantirHistorico
   };
 

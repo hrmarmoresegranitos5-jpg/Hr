@@ -1,3 +1,4 @@
+// v652: HELENA CUIDA DO CRONOGRAMA — 'cronograma', 'muda a obra do fulano para sexta' (mostra quem é afetado antes), 'arrumar a fila', 'prazo para 10 dias', 'a pedra do fulano chegou'; o resumo das 7h usa a mesma conta.
 // v651: VÍDEO DO DIA DESLIGADO de fábrica (só monta quando o dono pede) e os antigos saem da fila; 'avisos automaticos' mostra e desliga cada aviso; 'para de mandar isso' funciona em qualquer jeito de falar.
 // v650: QUEM JÁ COMPROU — problema, cancelamento e endereço novo avisam o dono na hora (com foto); FILA DAS OBRAS: quem muda vai para o fim, quem quer adiantar espera vaga na ordem, 'ordem das obras' mostra quem está fora; 'oi' fala do pedido; IA sabe a situação real; com o dono na conversa a Helena não atropela
 // v649: MEIO DO FECHAMENTO — 'oi' volta ao passo certo (não abre menu), 'não quero mais' avisa o dono e para os lembretes, correção de cadastro em qualquer etapa, 'concordo' escrito vale, boletos recusados não são oferecidos de novo; a IA sabe o que falta
@@ -3346,6 +3347,7 @@ async function tratarBotao(env, from, id, F) {
   if (/^(fch|fchf)\|/.test(id)) return fechBotao(env, from, id); // v134
   if (/^onb_(ini|no|q|fp|bl)\|/.test(id)) return onbBotaoDono(env, from, id); // v143 · v442
   if (/^seg_(off|meu|ok)\|/.test(id)) return segBotaoDono(env, from, id); // v540
+  if (id.startsWith('crono|') && ehDono(env, from)) return crBotao(env, from, id); // v652
   if (id.startsWith('filad|') && ehDono(env, from)) return filaBotaoDono(env, from, id); // v650
   if (id.startsWith('bolenc|') && ehDono(env, from)) return bolEncargosBotao(env, from, id); // v645
   if (id.startsWith('bolneg|')) { const [, ref, pid] = id.split('|'); return bolNegativar(env, from, ref, pid); } // v442
@@ -4489,7 +4491,7 @@ async function contextoIA(env) {
     if (l && !(l.numero && ultimos8(l.numero) === ultimos8(numeroDono(env)))) leads.push(l); // ignora testes feitos pelo próprio dono
   }
 
-  let dadosTxt = snap ? JSON.stringify(await filtrarSecoes(env, snap.dados)) : '';
+  let dadosTxt = snap ? JSON.stringify(await filtrarSecoes(env, snap.dados && snap.dados.crono ? { ...snap.dados, crono: undefined } : snap.dados)) : ''; // v652: o retrato da fila é para a conta, não para a IA
   let cortado = false;
   if (dadosTxt.length > IA_SNAP_MAX) { dadosTxt = dadosTxt.slice(0, IA_SNAP_MAX); cortado = true; }
   const quando = snap ? new Date(snap.ts).toLocaleString('pt-BR', { timeZone: 'America/Bahia' }) : null;
@@ -8018,13 +8020,14 @@ async function montarResumoMatinal(env) {
     `PERGUNTAS DE CLIENTES SEM RESPOSTA: ${JSON.stringify(await lerPerguntasPendentes(env))}`,
     `DÚVIDAS QUE SE REPETEM (feitas por clientes diferentes nos últimos 30 dias; o bot não tem resposta guardada): ${JSON.stringify(duvidas)}`,
     `VENDAS (v100): ${JSON.stringify(await vendasMatinal(env).catch(() => ({})))}`,
+    `CRONOGRAMA DA OFICINA (já calculado pela fila; use estes dados no item 1 e não refaça a conta): ${await crLer(env).then(C => C ? crResumo(C).replace(/\*/g, '') : 'sem dados').catch(() => 'sem dados')}`,
     ``,
     `=== INSTRUÇÕES ===`,
     `Você é a Helena, assistente do Sr. Hangel, dono da ${env.EMPRESA || 'HR Mármores e Granitos'}. Hoje é ${dia}, ${dataBR(hoje)} (${hoje}). Escreva o RESUMO MATINAL que será falado em áudio às 7h.`,
     `TOM: formal, caloroso e objetivo, como um secretário executivo. Comece com "Bom dia, Sr. Hangel." NUNCA use emojis, gírias nem exclamações.`,
     `FORMATO: texto corrido para ser FALADO, sem listas, sem negrito, sem asteriscos, sem tabelas, sem a palavra "R$" (diga "reais"). Datas por extenso curto (ex.: "quinta-feira, dia 5"). Máximo de 1100 caracteres. Frases curtas.`,
     `CONTEÚDO, nesta ordem, em poucas frases cada:`,
-    `1. ENTREGAS: o que há para entregar HOJE e nos próximos dias (use a agenda dos dados). Cite cliente e dia. Se houver serviço atrasado, avise.`,
+    `1. ENTREGAS: o que há para entregar HOJE e nos próximos dias (use a agenda dos dados). Cite cliente e dia. Se houver serviço atrasado, avise. Diga também o que o CRONOGRAMA DA OFICINA pede para hoje (o que começa, medidas a conferir, pedra que chega, promessa em risco).`,
     `2. VISITAS TÉCNICAS: dia e hora de cada visita (da agenda dos dados e da lista de visitas do WhatsApp); diga hoje, amanhã ou o dia da semana.`,
     `3. HISTÓRICO: o que andou nas últimas 24 a 48 horas (orçamentos novos, aprovados ou enviados, clientes novos, perguntas sem resposta). Se houver DÚVIDAS QUE SE REPETEM, cite no máximo duas, diga quantos clientes perguntaram e sugira ensinar o bot a responder.`,
     `4. RASCUNHOS: se houver rascunho (de orçamento ou outro) SEM NOME de cliente, diga quantos e avise que precisam ser completados.`,
@@ -12524,9 +12527,14 @@ async function bolTesteEntradaPaga(env, pid) { // passo 2: entrada paga → carn
   await enviar(env, t.from, 'Pronto. Abra o PDF e a página do link para ver o QR Code e o código de barras. Os boletos aparecem em Dinheiro → Boletos de clientes, marcados como TESTE.\nPara desfazer: apagar teste boleto');
   return true;
 }
+function bolMesmoDia(b) { // v652: parcela atrasada que caiu no mesmo dia da seguinte → avisa, em vez de deixar passar
+  const g = {}; for (const x of b.parcelas) if (!['paga', 'cancelada', 'estornada'].includes(x.st)) (g[x.venc] = g[x.venc] || []).push(x);
+  const l = Object.entries(g).filter(([, v]) => v.length > 1); return l.length ? `*Atenção:* ${l.map(([d, v]) => `o ${v.map(x => x.n + 'º').join(' e o ')} boleto ficaram no mesmo dia (${dataBR(d)}), somando R$ ${reais(v.reduce((t, x) => t + x.valor, 0))}`).join('; ')}. É a parcela atrasada que caiu junto com a seguinte. Combine com o cliente antes.\n\n` : '';
+}
 async function bolComandoDono(env, from, bruto, msg) {
   if (await avisosComando(env, from, msg)) return true; // v651
-  if (/^(?:me (?:mostra|manda|diz) )?(?:a |o )?(?:ordem|fila|cronograma) d(?:as|e) (?:obras?|instalac\w+|servicos?|producao|clientes?)$|^(?:quem (?:esta|ta) (?:passando )?na frente|quem furou a fila|cronograma)$/.test(msg)) { await enviar(env, from, await filaTexto(env)); return true; } // v650
+  if (await crComando(env, from, bruto, msg)) return true; // v652
+  if (/^(?:me (?:mostra|manda|diz) )?(?:a |o )?(?:ordem|fila|cronograma) d(?:as|e) (?:obras?|instalac\w+|servicos?|producao|clientes?)$|^(?:quem (?:esta|ta) (?:passando )?na frente|quem furou a fila)$/.test(msg)) { await enviar(env, from, await filaTexto(env)); return true; } // v650
   if (/^(?:ativar|ativa|liberar|libera|ligar|liga) (?:o )?tablet(?: d[oa] (?:ponto|oficina))?$|^tablet (?:do |de )?ponto$|^ponto no tablet$/.test(msg)) { // v507
     const r = await pontoKioskCodigo(env);
     await enviarTextoPuro(env, from, `Tablet da oficina para o ponto:\n1) No tablet, abra: ${r.link}\n2) Digite o código: *${r.codigo}* (vale 24 h)\n\nDepois disso, qualquer funcionário toca no próprio nome e bate o ponto com o rosto, como no celular. As batidas ficam marcadas como "pelo tablet". Para desligar: desativar tablet`); return true; }
@@ -12569,7 +12577,7 @@ async function bolComandoDono(env, from, bruto, msg) {
         try { await asaasApi(env, '/payments/' + x.id, { method: 'PUT', body: { billingType: 'BOLETO', value: vn, dueDate: nv, ...BOL_FINE } }); if (leva) { x.encSomado = Math.round((an.total - an.valor) * 100) / 100; x.valor = vn; } x.venc = nv; delete x.perdeu; if (x.st === 'atrasada') x.st = 'aberta'; await env.HR_KV.delete('bol:pix:' + x.id + ':' + hoje).catch(() => {}); feitos.push(x); }
         catch (e) { erros.push(`${x.n}º: ${String(e.message).slice(0, 80)}`); } }
       await bolSalvar(env, b);
-      await enviar(env, from, `Boletos de *${b.nome}* agora vencem todo dia ${dia}:\n${feitos.map(x => `• ${x.n}º boleto: R$ ${reais(x.valor)}, vence ${dataBR(x.venc)}${x.encSomado ? ` (já com R$ ${reais(x.encSomado)} de multa e juros do atraso)` : ''}`).join('\n')}${erros.length ? `\n\n⚠️ O Asaas não deixou mudar: ${erros.join('; ')}` : ''}\n\nOs lembretes e a página do boleto já seguem a data nova. O cliente não foi avisado. O PDF antigo pode estar com a data ou o valor velho: mande este link a ele: ${bolLink(env, b)}${feitos.some(x => x.encSomado) ? `\n\nPara perdoar, escreva da próxima vez: _mude a data dos boletos de ${String(b.nome).split(' ')[0]} pro dia ${dia} sem juros_` : ''}`); for (const x of b.parcelas) delete x.encSomado; await bolSalvar(env, b);
+      await enviar(env, from, `Boletos de *${b.nome}* agora vencem todo dia ${dia}:\n${feitos.map(x => `• ${x.n}º boleto: R$ ${reais(x.valor)}, vence ${dataBR(x.venc)}${x.encSomado ? ` (já com R$ ${reais(x.encSomado)} de multa e juros do atraso)` : ''}`).join('\n')}${erros.length ? `\n\n⚠️ O Asaas não deixou mudar: ${erros.join('; ')}` : ''}\n\nOs lembretes e a página do boleto já seguem a data nova. O cliente não foi avisado. ${bolMesmoDia(b)}O PDF antigo pode estar com a data ou o valor velho: mande este link a ele: ${bolLink(env, b)}${feitos.some(x => x.encSomado) ? `\n\nPara perdoar, escreva da próxima vez: _mude a data dos boletos de ${String(b.nome).split(' ')[0]} pro dia ${dia} sem juros_` : ''}`); for (const x of b.parcelas) delete x.encSomado; await bolSalvar(env, b);
       return true;
     } }
   if (/^(apagar|cancelar|excluir) (o )?(teste (d[eo]s? )?boletos?|boletos? (de )?teste)$/.test(msg)) {
@@ -12909,6 +12917,137 @@ async function filaBotaoDono(env, from, id) {
   await enviar(env, from, `Confirmado: *${r.nome}* em ${dataBR(r.dia)}. ${r.qId ? 'Mudo no cronograma quando o app abrir, sem empurrar ninguém.' : '*Mude no app*: esse pedido não tem o orçamento ligado, então não consigo mudar sozinha.'}${x}\n\n*Abriu vaga em ${dataBR(r.de)}.* ${c.length ? `Quem pediu para adiantar, na ordem da fila:\n${c.slice(0, 5).map((y, i) => `${i + 1}. ${y.nome}${y.fech ? ' (fechou em ' + dataBR(y.fech) + ')' : ''} · wa.me/${y.num}`).join('\n')}` : 'Ninguém pediu para adiantar.'}`);
   return true;
 }
+// ═════════════════════════════════════════════════════════════════════════════
+// v652: HELENA CUIDA DO CRONOGRAMA — mesma fila do app (app-agenda-auto.js), calculada aqui com o retrato que ele manda (snapshot.crono).
+//   Toda mudança de dia mostra quem é afetado e só vale depois do toque do dono. testes/bot/t60 compara as duas contas em centenas de filas sorteadas.
+// ═════════════════════════════════════════════════════════════════════════════
+const _crFer = {};
+function crCal(cfg) {
+  const add = isoSomaDias, dow = diaSemanaISO;
+  const fer = y => { const k = y + (cfg.fac ? 'f' : 'n'); if (_crFer[k]) return _crFer[k]; const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), q = c % 4, l = (32 + 2 * e + 2 * i - h - q) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114, p = `${y}-${String(Math.floor(n / 31)).padStart(2, '0')}-${String(n % 31 + 1).padStart(2, '0')}`;
+    const o = new Set(['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'].map(x => y + '-' + x)); o.add(add(p, -2)); if (cfg.fac) [-48, -47, 60].forEach(x => o.add(add(p, x))); return (_crFer[k] = o); };
+  const util = i => { const w = dow(i); return !(w === 0 || (w === 6 && !cfg.sab) || fer(+i.slice(0, 4)).has(i) || (cfg.ext || []).includes(i)); };
+  const prox = i => { let n = 0; while (!util(i) && n < 10) { i = add(i, 1); n++; } return i; }, soma = (i, n) => { i = prox(i); while (n > 0) { i = prox(add(i, 1)); n--; } return i; }, sub = (i, n) => { let g = 0; while (n > 0 && g < 60) { i = add(i, -1); g++; if (util(i)) n--; } return i; }, entre = (a, b) => { let n = 0, g = 0; while (a < b && g < 400) { a = add(a, 1); g++; if (util(a)) n++; } return n; };
+  return { add, util, prox, soma, sub, entre };
+}
+const crMax = (a, b) => a > b ? a : b;
+function crFech(j) { const n = Number(j.i); return j.q && n > 1577836800000 ? new Date(n - 10800000).toISOString() : ''; }
+function crComecou(j, h) { if (j.st !== 'producao') return true; if (!j.of && ((j.mc && j.mc > h) || (j.ca && j.ca > h))) return false; return j.s <= h; }
+function crFab(K, j) { if (j.of) return j.of; const f = j.in ? K.sub(j.e, j.n || 0) : j.e; return f < j.s ? j.s : f; }
+function crPlano(C, h, ordem) {
+  const K = crCal(C.cfg), ch = j => ordem === 'fechamento' ? (crFech(j) || j.s + 'T') : j.s, at = C.l.filter(j => j.s && j.e && !j.r), mud = []; let cur = h;
+  for (const j of at) if (crComecou(j, h) && !j.u) cur = crMax(cur, j.st !== 'producao' ? h : crMax(crFab(K, j), h));
+  let pend = at.filter(j => !crComecou(j, h));
+  while (pend.length) {
+    const cand = pend.map(j => { const poss = j.f ? j.s : K.prox(crMax(crMax(h, cur), crMax(j.mc || '', j.ca && j.ca > h ? j.ca : '') || h)), wd = Math.max(1, K.entre(j.s, j.e)); return { j, poss, u: j.u ? 0 : 1, k: ch(j), fim: j.f ? '' : poss === j.s ? crFab(K, j) : K.soma(poss, j.in ? Math.max(1, wd - (j.n || 0)) : wd) }; })
+      .sort((a, b) => a.poss !== b.poss ? (a.poss < b.poss ? -1 : 1) : a.u - b.u || (a.k !== b.k ? (a.k < b.k ? -1 : 1) : String(a.j.i) < String(b.j.i) ? -1 : 1));
+    const { j, poss } = cand.find(c => c.j.f || !c.u || !cand.some(o => o !== c && o.k < c.k && !o.j.f && (o.j.mc || '') > h && o.poss > c.poss && c.fim > o.poss)) || cand[0];
+    pend = pend.filter(x => x !== j); if (j.f) { cur = crMax(cur, crFab(K, j)); continue; }
+    const wd = Math.max(1, K.entre(j.s, j.e)), fab = j.in ? Math.max(1, wd - (j.n || 0)) : wd; let e, fo; if (poss === j.s) { e = j.e; fo = crFab(K, j); } else { fo = K.soma(poss, fab); e = j.in ? K.soma(fo, j.n || 0) : fo; }
+    cur = crMax(cur, fo); if (poss !== j.s) mud.push({ j, ds: j.s, de: j.e, s: poss, e, t: poss < j.s ? 'adiantar' : 'atrasar' });
+  }
+  return { mud, cur };
+}
+function crMudaDia(C, j, dia, h) { // igual a hrMudarDiaObra + trava (mais cedo = decisão do dono)
+  const K = crCal(C.cfg), cedo = dia < j.e;
+  if (dia > j.e) { if (crComecou(j, h)) { if (!j.of) j.of = crFab(K, j); } else { const ini = K.sub(dia, Math.max(1, K.entre(j.s, j.e))); if (ini > j.s) j.s = ini; if (j.s > h) j.ca = j.s; } }
+  else if (cedo && !crComecou(j, h)) { let i = K.sub(dia, Math.max(1, K.entre(j.s, j.e))); if (i < h) i = h; if (i < j.s) j.s = i; if (j.ca && j.ca > j.s) j.ca = ''; }
+  if (j.s > dia) j.s = dia; j.e = dia; j.p = dia; j.f = cedo ? 1 : 0;
+}
+async function crLer(env) {
+  const snap = await lerSnapshotCompleto(env).catch(() => null), C0 = snap && snap.dados && snap.dados.crono; if (!C0 || !Array.isArray(C0.l)) return null;
+  const C = JSON.parse(JSON.stringify(C0)), h = dataBahia(); C.h = h; C.ts = +snap.ts || Date.parse(snap.dados.geradoEm || '') || 0; C.velho = Date.now() - C.ts > 48 * 3600000; C.sem = C.sem || [];
+  let ov = []; try { ov = JSON.parse((await env.HR_KV.get('crono:ov')) || '[]'); } catch (_) {} // o que já foi confirmado e o app ainda não mostrou
+  for (const o of ov) if (o.em > C.ts) crAplicar(C, o.p, h);
+  return C;
+}
+function crAplicar(C, p, h) {
+  if (p.op === 'fila') { for (const x of p.itens || []) { const j = C.l.find(y => y.i === x.i); if (j) { j.s = x.s; j.e = x.e; } } return; }
+  const j = C.l.find(y => y.i === p.id); if (!j) return;
+  if (p.op === 'dia') crMudaDia(C, j, p.dia, h); else if (p.op === 'pedra') { if (p.dia && p.dia > h) j.mc = p.dia; else delete j.mc; } else if (p.op === 'cliente') { if (p.dia && p.dia > h) j.ca = p.dia; else delete j.ca; } else if (p.op === 'medidas') j.md = 1; else if (p.op === 'urgente') j.u = p.dia !== 'nao' ? 1 : 0;
+}
+const crSaiu = j => j.st === 'entregue' || j.st === 'instalado', crDia = d => olDiaTxt(d), crNm = j => j.c.trim().split(/\s+/)[0];
+function crPrev(C, h) { const m = {}; for (const x of crPlano(C, h).mud) m[x.j.i] = x; return m; }
+function crFrente(C, j, h, fim) { const f = crFech(j).slice(0, 10), ate = fim || j.e; if (!f || j.r) return []; return C.l.filter(y => { const g = crFech(y).slice(0, 10); return y !== j && !y.r && y.st === 'producao' && g && g < f && y.e > ate && !((y.mc || '') > h) && !((y.ca || '') > h); }); }
+function crSimular(C, id, dia) {
+  const h = C.h, fins = X => { const p = crPrev(X, h), o = {}; for (const j of X.l) o[j.i] = (p[j.i] || j).e; return o; }, D = JSON.parse(JSON.stringify(C)), a = fins(C), J = C.l.find(x => x.i === id), j = D.l.find(x => x.i === id); crMudaDia(D, j, dia, h); const b = fins(D), ou = C.l.filter(x => x.i !== id);
+  return { J, piora: ou.filter(x => b[x.i] > a[x.i]).map(x => ({ c: x.c, de: a[x.i], para: b[x.i] })), melhora: ou.filter(x => b[x.i] < a[x.i]).map(x => ({ c: x.c, de: a[x.i], para: b[x.i] })), passa: crFrente(C, J, h, dia).filter(y => dia < J.e || y.e <= J.e), folga: !crCal(C.cfg).util(dia) };
+}
+function crAchar(C, nome) {
+  const b = normaliza(nome || '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 1 && !['da', 'de', 'do', 'dos', 'das', 'dona', 'seu', 'sr', 'sra', 'dr', 'dra'].includes(w)); if (!b.length) return { erro: 'De qual cliente?' };
+  let l = C.l.filter(j => { const t = normaliza(j.c).split(/\s+/); return b.every(w => t.some(x => x.startsWith(w) || (w.length > 3 && Math.abs(x.length - w.length) <= 1 && x.slice(0, 3) === w.slice(0, 3) && [...w].filter((c, i) => x[i] !== c).length <= 1))); });
+  if (!l.length) return { erro: `Não achei obra em aberto de "${String(nome).slice(0, 40)}" no cronograma.` }; if (l.length > 1) { const v = l.filter(j => !crSaiu(j)); if (v.length === 1) l = v; }
+  return l.length > 1 ? { erro: `Tem ${l.length} obras com esse nome: ${l.slice(0, 4).map(j => `${j.c} (${j.d || 'sem descrição'}, entrega ${dataBR(j.e).slice(0, 5)})`).join('; ')}. Me diga o nome completo ou o serviço.`, varias: l } : { j: l[0] };
+}
+function crTarefas(C) {
+  const h = C.h, L = [], v = new Set(), p = crPlano(C, h), pv = {}; for (const x of p.mud) pv[x.j.i] = x; const ad = (j, t) => { if (!v.has(j.i)) { v.add(j.i); L.push(`*${j.c}*: ${t}`); } }, ab = C.l.filter(j => !crSaiu(j)), dd = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+  ab.filter(j => j.e < h).sort((a, b) => a.e < b.e ? -1 : 1).forEach(j => ad(j, `atrasou ${dd(j.e, h)} dia${dd(j.e, h) > 1 ? 's' : ''}, ${j.st === 'pronto' ? 'está pronto e falta entregar' : 'ainda na oficina'}`));
+  ab.filter(j => j.e === h).forEach(j => ad(j, `entrega hoje${j.st === 'pronto' ? '' : ', ainda na oficina'}${j.sal ? `, receber R$ ${reais(j.sal)}` : ''}`));
+  ab.filter(j => j.st === 'producao' && j.mc && j.mc <= h && !j.of).forEach(j => ad(j, j.mc === h ? 'a pedra chega hoje' : `a pedra devia ter chegado em ${dataBR(j.mc).slice(0, 5)}`));
+  ab.filter(j => j.st === 'producao' && !j.md && j.s <= h && dd(j.s, h) <= 3).forEach(j => ad(j, `${j.s === h ? 'começa hoje' : 'devia ter começado em ' + dataBR(j.s).slice(0, 5)}, conferir as medidas`));
+  ab.filter(j => j.p && pv[j.i] && pv[j.i].e > j.p).forEach(j => ad(j, `prometido para ${dataBR(j.p).slice(0, 5)}, mas a fila aponta ${dataBR(pv[j.i].e).slice(0, 5)}`));
+  if (C.sem.length) L.push(`Venda aceita fora do cronograma: ${C.sem.slice(0, 4).join(', ')}`);
+  return { L, p, ab };
+}
+function crResumo(C) {
+  const { L, p, ab } = crTarefas(C), h = C.h, K = crCal(C.cfg), f7 = isoSomaDias(h, 7), pr = ab.filter(j => j.e > h && j.e <= f7).sort((a, b) => a.e < b.e ? -1 : 1), fu = ab.filter(j => j.st === 'producao' && crFrente(C, j, h).length), livre = K.prox(p.cur);
+  return `*Cronograma de hoje*\n${L.length ? '\n' + L.slice(0, 7).map((x, i) => `${i + 1}. ${x}`).join('\n') + (L.length > 7 ? `\n… e mais ${L.length - 7}` : '') : '\nNada pendente hoje. Tudo em dia.'}${pr.length ? `\n\n*Próximos 7 dias*\n${pr.slice(0, 8).map(j => `${crDia(j.e)}: ${j.c}${j.st === 'pronto' ? ' (pronto)' : ''}`).join('\n')}` : ''}\n\nOficina livre ${livre <= h ? 'hoje' : 'a partir de ' + crDia(livre)}. São ${ab.length} obra${ab.length === 1 ? '' : 's'} em aberto.${fu.length ? `\n${fu.length === 1 ? 'Uma obra está' : fu.length + ' obras estão'} na frente de quem fechou antes: mande *arrumar a fila*.` : ''}${crVelho(C)}`;
+}
+const crVelho = C => C.velho ? '\n\n*Atenção:* estes dados têm mais de 2 dias. Abra o app para atualizar.' : '';
+async function crPropor(env, from, p, texto, botoes) { const k = estId(8); await env.HR_KV.put('crono:p:' + k, JSON.stringify(p), { expirationTtl: 12 * 3600 }); await enviarComBotoes(env, from, texto, botoes.map(([a, t]) => ({ id: `crono|${a}|${k}`, titulo: t }))); }
+async function crPedirDia(env, from, C, nome, dia) {
+  const r = crAchar(C, nome); if (r.erro) return r.erro; const j = r.j, h = C.h; if (crSaiu(j)) return `A obra de ${j.c} já foi entregue.`;
+  if (!/^\d{4}-\d\d-\d\d$/.test(dia || '')) return `Para qual dia passo a obra de ${j.c}? Hoje está para ${crDia(j.e)}.`; if (dia < h) return `${crDia(dia)} já passou. Qual é o dia certo?`; if (dia === j.e) return `A obra de ${j.c} já está para ${crDia(dia)}.`;
+  const s = crSimular(C, j.i, dia), L = []; if (s.folga) L.push(`${crDia(dia)} é folga`); if (s.passa.length) L.push(`passa na frente de *${s.passa.slice(0, 4).map(y => y.c).join(', ')}*, que fech${s.passa.length === 1 ? 'ou' : 'aram'} antes`);
+  s.piora.slice(0, 5).forEach(x => L.push(`*${x.c}* atrasa: de ${dataBR(x.de).slice(0, 5)} para ${dataBR(x.para).slice(0, 5)}`)); s.melhora.slice(0, 4).forEach(x => L.push(`${x.c} pode adiantar: de ${dataBR(x.de).slice(0, 5)} para ${dataBR(x.para).slice(0, 5)}`));
+  const ruim = s.folga || s.passa.length || s.piora.length;
+  await crPropor(env, from, { op: 'dia', id: j.i, de: j.e, dia, c: j.c }, `*${j.c}*: de ${crDia(j.e)} para *${crDia(dia)}*.\n\n${ruim ? 'O que acontece:' : 'Ninguém é prejudicado.' + (L.length ? '' : '')}${L.length ? '\n' + L.map(x => '• ' + x).join('\n') : ''}${crVelho(C)}\n\n${ruim ? 'Mudo mesmo assim?' : 'Posso mudar?'}`, [['ok', 'Mudar'], ['avisa', 'Mudar e avisar'], ['no', 'Deixar como está']]); return '';
+}
+async function crArrumar(env, from, C) {
+  const h = C.h, { mud } = crPlano(C, h, 'fechamento'); if (!mud.length) return 'A fila já está arrumada: nenhuma data precisa mudar.' + crVelho(C); const l = mud.slice(0, 20);
+  await crPropor(env, from, { op: 'fila', itens: l.map(x => ({ i: x.j.i, ds: x.ds, de: x.de, s: x.s, e: x.e })) }, `*Fila pela ordem de fechamento*\n${l.slice(0, 12).map(x => `• *${x.j.c}*: entrega de ${dataBR(x.de).slice(0, 5)} para ${dataBR(x.e).slice(0, 5)}${(x.j.mc || '') > h ? ' (espera a pedra)' : ''}`).join('\n')}${l.length > 12 ? `\n… e mais ${l.length - 12}` : ''}\n\nQuem já começou ou está travado fica como está.${crVelho(C)}\n\nAplico?`, [['ok', 'Aplicar'], ['no', 'Não mexer']]); return '';
+}
+function crPrazo(C, dias) { const K = crCal(C.cfg), h = C.h, n = Math.max(1, Math.min(90, dias || 7)), ini = K.prox(crMax(crPlano(C, h).cur, h)), wd = Math.max(1, K.entre(ini, isoSomaDias(ini, n))); return `Fechando hoje, um serviço de ${n} dia${n > 1 ? 's' : ''} fica pronto *${crDia(K.soma(ini, wd))}*. A oficina fica livre ${ini <= h ? 'hoje' : crDia(ini)}.${crVelho(C)}`; }
+async function crExecutar(env, p, resumo) {
+  const id = Date.now() * 10 + (_seqPedido++ % 10); await salvarCmd(env, { id, acao: 'cronograma', nome: 'Cronograma', parametros: p, resumo, status: 'aprovado', tsAprov: Date.now(), hora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }) });
+  let ov = []; try { ov = JSON.parse((await env.HR_KV.get('crono:ov')) || '[]'); } catch (_) {} ov = ov.filter(o => Date.now() - o.em < 6 * 3600000); ov.push({ em: Date.now(), cmd: id, p }); await env.HR_KV.put('crono:ov', JSON.stringify(ov.slice(-30)), { expirationTtl: 6 * 3600 });
+  return (await confAppAberto(env)) ? 'Já estou mudando no app.' : 'Mudo no app assim que ele abrir (vale por 6 horas).';
+}
+async function crMarcar(env, C, op, nome, dia) { // marcações simples: não mexem na data de ninguém, então vão direto
+  const r = crAchar(C, nome); if (r.erro) return r.erro; const j = r.j, d = dia && dia > C.h ? dia : '', t = { pedra: d ? `a pedra de ${j.c} chega ${crDia(d)}` : `a pedra de ${j.c} chegou`, cliente: d ? `${j.c} só libera a obra ${crDia(d)}` : `${j.c} liberou a obra`, medidas: `medidas de ${j.c} conferidas`, urgente: dia === 'nao' ? `${j.c} não é mais urgente` : `${j.c} é urgente` }[op], p = { op, id: j.i, dia: op === 'urgente' ? dia : d, c: j.c };
+  const x = await crExecutar(env, p, t); const antes = crPrev(C, C.h); crAplicar(C, p, C.h); const dep = crPlano(C, C.h).mud.filter(m => (antes[m.j.i] || m.j).e !== m.e).slice(0, 4);
+  return `Anotado: ${t}. ${x}${dep.length ? `\n\nCom isso a fila aponta: ${dep.map(m => `${m.j.c} para ${dataBR(m.e).slice(0, 5)}`).join('; ')}. Para acertar as datas: *arrumar a fila*.` : ''}`;
+}
+async function crBotao(env, from, id) {
+  const [, ac, k] = id.split('|'); let p = null; try { p = JSON.parse((await env.HR_KV.get('crono:p:' + k)) || 'null'); } catch (_) {} if (!p) { await enviar(env, from, 'Esse pedido já foi resolvido ou expirou. Se ainda quiser, peça de novo.'); return true; } await env.HR_KV.delete('crono:p:' + k);
+  if (ac === 'no') { await enviar(env, from, 'Certo, deixei como estava.'); return true; }
+  const x = await crExecutar(env, p, p.op === 'fila' ? `arrumar a fila (${p.itens.length} obra${p.itens.length > 1 ? 's' : ''})` : `${p.c}: entrega em ${dataBR(p.dia)}`); let t = p.op === 'fila' ? `Fila arrumada. ${x}` : `*${p.c}* ficou para ${crDia(p.dia)}. ${x}`;
+  if (ac === 'avisa' && p.op === 'dia') { const num = await numeroDoClientePorNome(env, p.c).catch(() => ''), pn = nomeDeTratamento(p.c), msg = `${pn ? pn + ', a' : 'A'} sua obra ${p.dia > p.de ? 'precisou mudar de dia e ficou' : 'foi adiantada'} para ${crDia(p.dia)}. Na véspera a gente confirma o horário com você.`;
+    if (num && await janela24h(env, num)) { await enviar(env, num, msg); t += '\n\nAvisei o cliente.'; } else t += num ? `\n\nNão consegui avisar: já passou de 24 horas da última mensagem dele. Toque para mandar você mesmo:\nhttps://wa.me/${normalizarBR(num)}?text=${encodeURIComponent(msg)}` : '\n\nNão achei o WhatsApp dele para avisar.'; }
+  await enviar(env, from, t); return true;
+}
+const CR_SEM = 'O cronograma ainda não chegou aqui. Abra o app uma vez para atualizar e me peça de novo.';
+async function crComando(env, from, bruto, msg) { // jeitos diretos de pedir (o resto a IA entende e usa a ferramenta)
+  const t = msg.replace(/[.!?]+$/, '').trim(); if (t.length > 140) return false; let m, r = null; const NOME = "(?:d[aoe] |o |a |d[oa] cliente )?(?:sr\\.? |sra\\.? |dona |seu )?([a-z][a-z ']{1,40}?)", D = x => cbLerData(x, dataBahia());
+  if (/^(?:helena,? )?(?:(?:me )?(?:mostra|manda|ve|ver) )?(?:o |meu )?cronograma(?: de hoje| da oficina)?$|^como (?:esta|ta|anda) (?:o cronograma|a oficina|a producao da semana)$|^o que (?:eu )?(?:tenho|preciso|tem) (?:que |pra |para )?(?:fazer )?(?:hoje |agora )?(?:na oficina|no cronograma)(?: hoje)?$/.test(t)) r = C => crResumo(C);
+  else if (/^(?:arruma\w*|organiza\w*|ajeita\w*|conserta\w*) (?:a |o )?(?:fila|cronograma)(?: das? obras?)?$/.test(t)) r = C => crArrumar(env, from, C);
+  else if ((m = t.match(new RegExp(`^(?:muda|mude|mudar|passa|passe|passar|joga|coloca|coloque|remarca|remarcar|adia|adiar|adianta|adiantar|bota) (?:a |o )?(?:obra|entrega|instalacao|servico|dia|data|dia da obra|data da obra|data da entrega)? ?${NOME} (?:para|pra|pro)(?: o| a)? (?:dia )?(.+)$`))) && D(/^\d{1,2}$/.test(m[2].trim()) ? 'dia ' + m[2] : m[2])) { const d = D(/^\d{1,2}$/.test(m[2].trim()) ? 'dia ' + m[2] : m[2]); if (!/\b(visita|reuniao|consulta|boleto|parcela|vencimento|cobranca|lembrete|pagamento)\b/.test(t)) r = C => crAchar(C, m[1]).j || /\b(obra|entrega|instalacao|cronograma)\b/.test(t) ? crPedirDia(env, from, C, m[1], d) : null; }
+  else if ((m = t.match(new RegExp(`^(?:a )?pedra ${NOME} (?:ja )?chegou$`)))) r = C => crMarcar(env, C, 'pedra', m[1]);
+  else if ((m = t.match(new RegExp(`^(?:a )?pedra ${NOME} (?:so )?(?:vai chegar|chega|atrasou para|atrasou pra) (.+)$`))) && D(m[2])) r = C => crMarcar(env, C, 'pedra', m[1], D(m[2]));
+  else if ((m = t.match(new RegExp(`^(?:ja )?(?:conferi|tirei) as medidas ${NOME}$`))) || (m = t.match(new RegExp(`^(?:as )?medidas ${NOME} (?:conferidas|ok|certas)$`)))) r = C => crMarcar(env, C, 'medidas', m[1]);
+  else if ((m = t.match(/^(?:(?:qual (?:o )?)?prazo (?:que (?:da|posso) )?(?:para |pra )?(?:prometer )?(?:para |pra )?(?:um servico de |uma obra de )?|se fechar hoje,? (?:um servico de |uma obra de )?)(\d{1,2}) dias?(?: fica pronto quando)?$/))) r = C => crPrazo(C, +m[1]);
+  if (!r) return false; const C = await crLer(env); if (!C) { if (/cronograma|fila|prazo/.test(t)) { await enviar(env, from, CR_SEM); return true; } return false; }
+  const x = await r(C); if (x === null) return false; if (x) await enviar(env, from, x); return true;
+}
+async function crFerramenta(env, from, a) {
+  const C = await crLer(env); if (!C) return { erro: true, texto: CR_SEM }; const ac = String(a.acao || ''), dia = String(a.dia || '').trim(); let t = '';
+  if (ac === 'resumo') t = crResumo(C); else if (ac === 'ordem') t = await filaTexto(env); else if (ac === 'prazo') t = crPrazo(C, Math.round(+a.dias || 7)); else if (ac === 'mudar_dia') t = await crPedirDia(env, from, C, a.cliente, dia); else if (ac === 'arrumar_fila') t = await crArrumar(env, from, C);
+  else if (ac === 'pedra_chegou') t = await crMarcar(env, C, 'pedra', a.cliente); else if (ac === 'pedra_chega_em' || ac === 'cliente_libera_em') t = !(dia > C.h) ? 'Para qual dia?' : await crMarcar(env, C, ac === 'pedra_chega_em' ? 'pedra' : 'cliente', a.cliente, dia); else if (ac === 'cliente_liberou') t = await crMarcar(env, C, 'cliente', a.cliente); else if (ac === 'medidas_conferidas') t = await crMarcar(env, C, 'medidas', a.cliente); else if (ac === 'urgente' || ac === 'tirar_urgencia') t = await crMarcar(env, C, 'urgente', a.cliente, ac === 'urgente' ? '' : 'nao');
+  else if (ac === 'ver_obra') { const r = crAchar(C, a.cliente); if (r.erro) t = r.erro; else { const j = r.j, p = crPrev(C, C.h)[j.i], f = crFrente(C, j, C.h); t = `${j.c} (${j.d}): etapa ${j.st}, começa ${dataBR(j.s)}, entrega ${dataBR(j.e)}${p && p.e !== j.e ? `, a fila aponta ${dataBR(p.e)}` : ''}${j.mc ? `, pedra chega ${dataBR(j.mc)}` : ''}${j.ca ? `, cliente libera ${dataBR(j.ca)}` : ''}${j.p ? `, prometido ${dataBR(j.p)}` : ''}${j.sal ? `, falta receber R$ ${reais(j.sal)}` : ''}${f.length ? `, está na frente de ${f.map(y => y.c).join(', ')} (fecharam antes)` : ''}.`; } } else return { erro: true, texto: 'Ação inexistente.' };
+  return t ? { texto: t + '\n[Repasse isto ao Sr. Hangel do jeito que está, sem mudar nomes nem datas. Se for um pedido de mudança, nada foi executado além do que o texto diz.]' } : { texto: 'Já mandei ao Sr. Hangel a simulação com os botões para confirmar. Nada mudou ainda. Responda apenas OK.' };
+}
+const CR_TOOL = { name: 'cronograma', description: 'CRONOGRAMA DAS OBRAS (fila da oficina, dias de entrega e instalação). Use SEMPRE para: o que tem para fazer na oficina, ordem das obras, situação de uma obra, prazo que dá para prometer, mudar o dia de uma obra (mostra quem é afetado e pede confirmação), arrumar a fila, pedra que chegou ou atrasou, cliente que ainda não liberou a obra, medidas conferidas, obra urgente. Nunca calcule prazo de obra sozinha. Para "ficou pronto" e "já entreguei" continue usando pedir_acao_app agenda_etapa. Visita técnica NÃO é aqui (use marcar_visita).',
+  input_schema: { type: 'object', properties: { acao: { type: 'string', enum: ['resumo', 'ordem', 'ver_obra', 'prazo', 'mudar_dia', 'arrumar_fila', 'pedra_chegou', 'pedra_chega_em', 'cliente_libera_em', 'cliente_liberou', 'medidas_conferidas', 'urgente', 'tirar_urgencia'] }, cliente: { type: 'string', description: 'nome do cliente, como ele falou' }, dia: { type: 'string', description: 'AAAA-MM-DD' }, dias: { type: 'number', description: 'duração do serviço em dias, para acao prazo' } }, required: ['acao'] } };
 async function filaTexto(env) { // comando do dono: "ordem das obras"
   const f = await filaObras(env); if (!f) return 'O cronograma do app ainda não chegou aqui. Abra o app uma vez e me peça de novo.'; if (!f.l.length) return 'Nenhuma obra em aberto no cronograma.';
   const d = x => x ? dataBR(x).slice(0, 5) : 's/ data', lin = f.l.slice(0, 25).map(x => `${x.pos}. *${x.cli}*${x.fech ? ` · fechou ${d(x.fech)}` : ''} · entrega ${d(x.fim)}${x.pronto ? ' · pronto' : x.enc ? ' · encaixe' : x.rap ? ' · peça rápida' : x.esp ? ` · esperando ${x.esp === 'pedra' ? 'a pedra' : 'o cliente'}` : ''}${x.urg ? ' · urgente' : ''}`);
@@ -18699,6 +18838,7 @@ const FERRAMENTAS = [
     description: 'Liga ou desliga uma seção de dados do aplicativo para a sua leitura (ex.: Notas, Agenda), a pedido do Sr. Hangel. Só existem as seções listadas em CAPACIDADES DO APLICATIVO.',
     input_schema: { type: 'object', properties: { chave: { type: 'string' }, ativar: { type: 'boolean' } }, required: ['chave', 'ativar'] },
   },
+  CR_TOOL,
   {
     name: 'pedir_acao_app',
     description: 'Pede ao aplicativo que execute uma ação autorizada (listada em CAPACIDADES DO APLICATIVO). O Sr. Hangel recebe botões para confirmar antes; o aplicativo executa quando estiver aberto. Use só ações e parâmetros da lista.',
@@ -19482,6 +19622,8 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
       nota: `${liga ? 'ativou' : 'desligou'} a seção ${sec.chave}` };
   }
 
+  if (nome === 'cronograma') return await crFerramenta(env, from, a); // v652
+  if (nome === 'pedir_acao_app' && a.acao === 'agenda_data' && a.parametros && a.parametros.entrega) { const C = await crLer(env); if (C) return await crFerramenta(env, from, { acao: 'mudar_dia', cliente: a.parametros.cliente, dia: a.parametros.entrega }); } // v652: toda mudança de dia passa pela fila
   if (nome === 'pedir_acao_app') {
     const cap = await lerCapac(env);
     const ac = cap.acoes.find(x => x.acao === String(a.acao || '').trim());
@@ -19746,7 +19888,7 @@ async function responderAgente(env, from, bruto, F, voz) {
       `- Entenda a INTENÇÃO do Sr. Hangel, não só as palavras. Use o histórico da conversa: "mais uma soleira", "mesmo cliente", "mesmo material", "pode colocar junto" significam repetir cliente, pedra, prazo e pagamento do pedido anterior (veja as notas "[registrado: ...]" no histórico) e mudar só o que ele disser.`,
       `- Se faltar uma informação indispensável, faça UMA pergunta objetiva e curta. Se ele disser que você agiu errado ou der uma instrução sobre o seu comportamento, reconheça com clareza, explique o que vai fazer diferente e, se já puder, faça.`,
       `- Responda SOMENTE com base nos dados acima e no histórico. Nunca invente valores, clientes, datas ou serviços. Se a informação não estiver nos dados, diga isso. Confira contas e somas com cuidado.`,
-      `- APP: "anota ..."/"anota as medidas do fulano" → pedir_acao_app com acao criar_nota (vai para Notas do app; memorizar é só para preferências suas). "o serviço do fulano ficou pronto"/"já entreguei o do fulano" → pedir_acao_app agenda_etapa (pronto/entregue). "muda a entrega do fulano para sexta" → pedir_acao_app agenda_data (AAAA-MM-DD). "o fulano desistiu" → marcar_perdido. As Notas do app estão nos dados (notas) para você consultar.`,
+      `- APP: "anota ..."/"anota as medidas do fulano" → pedir_acao_app com acao criar_nota (vai para Notas do app; memorizar é só para preferências suas). "o serviço do fulano ficou pronto"/"já entreguei o do fulano" → pedir_acao_app agenda_etapa (pronto/entregue). "muda a entrega do fulano para sexta" → ferramenta cronograma, acao mudar_dia (AAAA-MM-DD). "o fulano desistiu" → marcar_perdido. As Notas do app estão nos dados (notas) para você consultar.`,
       `- ESTOQUE E BOLETOS: o estoque de chapas e os boletos estão nos dados (estoque, boletos). "chegaram 6 m² de São Gabriel" → pedir_acao_app estoque_entrada; "usei/quebrou 2 m² de Itaúnas" → estoque_baixa; "paguei o boleto da Ceará" → marcar_boleto_pago (use o id do boleto dos dados; se houver dúvida entre dois, pergunte). Para "o que tenho que pagar esta semana?" use os boletos dos dados.`,
       `- RH: "paguei a folha"/"pagar todo mundo" → pagar_folha (valores do app, o Sr. Hangel confirma). "quem está trabalhando?", "quem não chegou?" → ponto_funcionario com funcionarios=["todos"]. Um pagamento de valor específico a uma pessoa → pagar_funcionario.`,
       `- PONTO: para lançar ou ver horários de funcionários ("fulano entrou 7h", "vão fazer extra hoje, saem 16h", "que horas o Lucas chegou?"), chame ponto_funcionario. O app TEM registro de ponto (HR Ponto): nunca diga que não tem.`,
@@ -33923,6 +34065,7 @@ async function rotaBotInterna(req, env, url) {
       return jsonR({ ok: true, reagendado: true });
     }
     if (cmd.status === 'concluido' || cmd.status === 'falhou') return jsonR({ ok: true, repetido: true }); // v509: dois aparelhos com o app aberto executavam o mesmo comando e o dono recebia "ação concluída" duas vezes
+    if (cmd.acao === 'cronograma' && !body.ok) try { const ov = JSON.parse((await env.HR_KV.get('crono:ov')) || '[]').filter(o => o.cmd !== cmd.id); await env.HR_KV.put('crono:ov', JSON.stringify(ov), { expirationTtl: 6 * 3600 }); } catch (_) {} // v652: não valeu no app
     cmd.status = body.ok ? 'concluido' : 'falhou'; cmd.resultado = String(body.mensagem || '').slice(0, 300);
     await salvarCmd(env, cmd);
     await notificarDono(env, Date.now(), body.ok

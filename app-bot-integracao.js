@@ -93,6 +93,7 @@
     { acao: 'estoque_baixa', nome: 'Baixa no estoque', descricao: 'Tira m² de uma chapa do estoque (uso, quebra, venda avulsa).', parametros: { material: 'nome da pedra', m2: 'metros quadrados' }, confirmar: true },
     { acao: 'cp_pagamento', nome: 'Pagamento da Compra Programada', descricao: 'Registra um pagamento de parcela na Compra Programada HR de um cliente (como o botão do app; lança em Finanças).', parametros: { cliente: 'nome do cliente ou número do contrato (CP-...)', valor: 'valor pago em reais', forma: 'pix, dinheiro, cartão... (opcional)', data: 'AAAA-MM-DD (opcional)' }, confirmar: true },
     { acao: 'cadastrar_cuba', nome: 'Cadastrar cuba/produto no catálogo', descricao: 'Cadastra uma cuba de cozinha, lavatório ou acessório no catálogo (fotos, preço de custo, margem e preço de venda), lido de prints mandados no WhatsApp.', parametros: { nm: 'nome', cat: 'coz|lav|ac', custo: 'preço de custo', margem: '%', pr: 'preço de venda', fotos: 'links das fotos' }, confirmar: true },
+    { acao: 'cronograma', nome: 'Cronograma', descricao: 'Uso interno da Helena: use a ferramenta cronograma, nunca esta ação.', parametros: { op: '', id: '', dia: '', de: '', itens: '' }, confirmar: true },
     { acao: 'atualizar_bot', nome: 'Atualizar dados do bot', descricao: 'Reenvia agora ao Worker a lista de orçamentos em aberto e o A Receber.', confirmar: false }
   ];
 
@@ -172,7 +173,7 @@
   function exData(p) {
     var r = acharJob(p.cliente); if (!r.j) return { ok: false, mensagem: r.erro };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.entrega || ''))) return { ok: false, mensagem: 'data inválida (use AAAA-MM-DD).' };
-    var j = r.j, antes = j.end; j.end = p.entrega; if (j.start && j.start > j.end) j.start = j.end; DB.sv();
+    var j = r.j, antes = j.end; if (window.hrAgPro && antes) hrAgPro.aplicarDia(j, p.entrega); else { j.end = p.entrega; if (j.start && j.start > j.end) j.start = j.end; } DB.sv();
     try { renderAg(); updUrgDot(); } catch (e) {}
     return { ok: true, mensagem: (j.cli || 'Serviço') + ': entrega mudou de ' + (antes || '—') + ' para ' + p.entrega + '.' };
   }
@@ -292,6 +293,7 @@
       if (c.acao === 'marcar_perdido') return Promise.resolve(exPerdido(p));
       if (c.acao === 'criar_nota') return Promise.resolve(exNota(p));
       if (c.acao === 'agenda_etapa') return Promise.resolve(exEtapa(p));
+      if (c.acao === 'cronograma') return Promise.resolve(window.hrAgPro ? hrAgPro.pedido(p) : { ok: false, mensagem: 'ação desconhecida neste aplicativo: cronograma' });
       if (c.acao === 'agenda_data') return Promise.resolve(exData(p));
       if (c.acao === 'boletos_revisao') return Promise.resolve(exBoletosRevisao(p));
       if (c.acao === 'cp_pagamento') return Promise.resolve(exCompraProg(p));
