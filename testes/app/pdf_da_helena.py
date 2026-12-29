@@ -21,7 +21,7 @@ with sync_playwright() as p:
             return r.fulfill(json={'ok':True},headers=H)
         return r.fallback()
     g.context.route('**/*',rota)
-    E(SEED); E("()=>{botPedidosParar(); window._getBotCfg=()=>({url:'https://helena.test',key:'k'}); window._botHeaders=()=>({'Content-Type':'application/json'}); window.__viu=0; new MutationObserver(()=>{}).observe(document.body,{childList:true}); (function q(){ if(document.getElementById('pdfOv')) window.__viu++; requestAnimationFrame(q); })(); }")
+    E(SEED); E("()=>{botPedidosParar(); window._getBotCfg=()=>({url:'https://helena.test',key:'k'}); window._botHeaders=()=>({'Content-Type':'application/json'}); window.__viu=0; window.__fx=0; window.__noMeio=null; new MutationObserver(l=>l.forEach(m=>m.addedNodes.forEach(n=>{ if(n.id==='botPdfFaixa'){ window.__fx++; const f=window.__noMeio; window.__noMeio=null; if(f) f(); } }))).observe(document.body,{childList:true}); (function q(){ if(document.getElementById('pdfOv')) window.__viu++; requestAnimationFrame(q); })(); }")
     pedra=E("CFG.stones[0].nm"); d=E("addD(td(),2)")
     ped=lambda i,n:{'id':i,'origem':'dono','nome':n,'numero':'','ambiente':'Peitoril','pedra':pedra,'acabamento':'2_lados','pecas':[{'desc':'Peitoril','comp_cm':178,'larg_cm':14.5,'qtd':1}],'pagamento':'vista','prazo_dias':2,'entrega_prevista':d,'fase':'gerar'}
     # o dono está no meio de um orçamento
@@ -29,8 +29,8 @@ with sync_playwright() as p:
     est="()=>({cli:oCliente.value,obs:oObs.value,amb:JSON.stringify(ambientes),pend:pendQ&&pendQ.id,res:(r=>r.style.display+'|'+r.innerText+'|'+[...r.querySelectorAll('input,select')].map(i=>i.id+'='+i.value).join())(document.getElementById('resArea')),y:Math.round(pageYOffset),pg:[...document.querySelectorAll('.pg,.page')].filter(e=>e.offsetParent).map(e=>e.id).join()})"
     antes=E(est); fila.append(ped(101,'Rita Teste')); E("botPedidosAgora()"); g.wait_for_timeout(1200)
     # continua digitando DURANTE a geração
-    g.wait_for_function("()=>document.getElementById('botPdfFaixa')",timeout=40000); E("()=>{const t=document.getElementById('toast');if(t)t.style.display='none'}"); g.screenshot(path='/tmp/faixa.png'); E("()=>{const t=document.getElementById('toast');if(t)t.style.display=''}")
-    ok(E("oCliente.value")=='Cliente do Dono','formulário já é do dono enquanto o PDF é feito',E(est)['cli']); E("()=>{document.getElementById('oObs').value='digitei durante'}")
+    g.wait_for_function('()=>window.__fx>=1',timeout=40000); E("()=>{const t=document.getElementById('toast');if(t)t.style.display='none'}"); g.screenshot(path='/tmp/faixa.png'); E("()=>{const t=document.getElementById('toast');if(t)t.style.display=''}")
+    ok(E("oCliente.value")=='Cliente do Dono','formulário já é do dono',E(est)['cli']); E("()=>{document.getElementById('oObs').value='digitei durante'}")
     for _ in range(80):
         if env: break
         g.wait_for_timeout(500)
@@ -42,17 +42,25 @@ with sync_playwright() as p:
     # dono com PDF dele: a Helena espera, e um não vira o outro
     E("n=>{const q=JSON.parse(JSON.stringify(DB.q.find(x=>x.cli==='Rita Teste')));q.id=Date.now();q.orcNum='';q.cli='Dono Cliente';DB.q.push(q);pendQ=q;window._pdfPrazoData={dias:2,base:td(),dataEst:addD(td(),2),lastEnd:null,emProd:0,hoje:td()};gerarPDF();}",0)
     fila.append(ped(102,'Sara Teste')); E("botPedidosAgora()"); g.wait_for_timeout(9000); ok(len(env)==1,'com o PDF do dono aberto, a Helena espera',len(env)); ok(E("_ultimoPdf.q.cli")=='Dono Cliente' and E("!pdfBtnDown.disabled"),'PDF do dono normal')
-    E("pdfBtnClose.click()")
-    g.wait_for_function("()=>document.getElementById('botPdfFaixa')",timeout=40000)
-    E("()=>{const q=DB.q.find(x=>x.cli==='Dono Cliente');pendQ=q;window._pdfPrazoData={dias:2,base:td(),dataEst:addD(td(),2),lastEnd:null,emProd:0,hoje:td()};gerarPDF();}") # abre o dele bem no meio
+    E("()=>{window.__noMeio=()=>{const q=DB.q.find(x=>x.cli==='Dono Cliente');pendQ=q;window._pdfPrazoData={dias:2,base:td(),dataEst:addD(td(),2),lastEnd:null,emProd:0,hoje:td()};gerarPDF();}; pdfBtnClose.click();}"); g.wait_for_function("()=>window.__fx>=2",timeout=60000) # abre o dele bem no meio
     for _ in range(80):
         if len(env)>1: break
         g.wait_for_timeout(500)
-    g.wait_for_timeout(5000); ok(len(env)==2 and 'Sara' in env[1]['arquivo'],'no meio: Helena recebe o PDF certo',[e['arquivo'] for e in env]); ok(E("_ultimoPdf.q.cli")=='Dono Cliente' and E("!!document.getElementById('pdfOv')") and E("!pdfBtnDown.disabled"),'no meio: o do dono continua o dele',E("_ultimoPdf.q.cli"))
+    try: g.wait_for_function("()=>document.getElementById('pdfBtnDown')&&!pdfBtnDown.disabled",timeout=40000)
+    except Exception: print('  botão:',E("(b=>b?[b.disabled,b.innerText]:document.querySelectorAll('#pdfOv').length)(document.getElementById('pdfBtnDown'))"))
+    g.wait_for_timeout(500); ok(len(env)==2 and 'Sara' in env[1]['arquivo'],'no meio: Helena recebe o PDF certo',[e['arquivo'] for e in env]); ok(E("_ultimoPdf.q.cli")=='Dono Cliente' and E("!!document.getElementById('pdfOv')") and E("!pdfBtnDown.disabled"),'no meio: o do dono continua o dele',E("_ultimoPdf.q.cli"))
     E("document.getElementById('pdfOv').remove()"); n0=E('DB.q.length'); outro[0]=True; fila.append(ped(103,'Tina Teste')); E('botPedidosAgora()'); g.wait_for_timeout(9000); ok(len(env)==2 and E('DB.q.length')==n0 and sts[-1].get('aparelho'),'outro aparelho pegou: este não cria orçamento repetido',[len(env),n0,E('DB.q.length'),sts[-1]])
     outro[0]=False; E('botPedidosAgora()')
     for _ in range(60):
         if len(env)>2: break
         g.wait_for_timeout(500)
     ok(len(env)==3,'o outro soltou: este assume',len(env))
+    # valor do PDF: dono sem falar, dono falou "à vista", cliente que confirmou o à vista
+    for i,(n,x,quer) in enumerate([('Uma Teste',{},False),('Vera Teste',{'mostrar_vista':True},True),('Zoe Teste',{'origem':'cliente'},True),('Yara Teste',{'origem':'cliente','pagamento':'parcelado'},False)]):
+        k=len(env); fila.append({**ped(200+i,n),**x}); E('botPedidosAgora()')
+        for _ in range(80):
+            if len(env)>k: break
+            g.wait_for_timeout(500)
+        g.wait_for_timeout(300); mv=E("n=>DB.q.find(q=>q.cli===n).mostrarVista===true",n); ok(len(env)>k and mv==quer,'à vista no PDF: '+n+' → '+str(quer),mv)
+        if len(env)>k: open('/tmp/pdf_'+n.split()[0]+'.pdf','wb').write(base64.b64decode(env[-1]['pdf']))
     ok(not g.erros,'sem erro no app',g.erros); print('ERROS:',er); b.close(); sys.exit(1 if er else 0)

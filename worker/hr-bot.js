@@ -1,3 +1,4 @@
+// v659: VALOR DO PDF = VALOR COMBINADO — quando o dono fala 'à vista', o PDF mostra o à vista e o parcelado; se ele não fala, a confirmação não diz mais 'À vista'. Cliente que confirmou o valor à vista recebe o PDF com esse valor (antes vinha só o parcelado, 15% maior).
 // v658: UM APARELHO POR PEDIDO — com o app aberto no celular e no computador, os dois montavam o mesmo orçamento (dois números) e o mais lento ainda avisava 'não consegui' depois do PDF entregue. Agora o primeiro reserva o pedido.
 // v657: PREÇO NA HORA — '178x14,5 peitoril preto são gabriel' responde em segundos com a conta do app, sem IA; e o aviso 'Essa está dando mais trabalho' não conta mais como resposta: se o tempo acabar, ela tenta de novo sozinha.
 // v656: ACESSO A TUDO — saldo do Mercado Pago na hora (relatório + Pix que entraram e saíram depois), cartão a liberar entra na conta com data, avisos dos outros bancos pelo Gmail, 'procura no email ...', 'acessos' mostra o que está ligado.
@@ -5064,6 +5065,16 @@ async function tratarOrcamento(env, from, bruto, msg) {
 }
 
 // Registra o pedido na fila (chamada direta ou depois da confirmação)
+// v659: o dono falou "à vista" neste pedido? Olha o que ELE escreveu (nesta mensagem e nas últimas, até o orçamento anterior), não o que a IA supôs.
+async function donoFalouVista(env) {
+  const falas = [String((env._ctx && env._ctx.bruto) || '')];
+  try { const h = JSON.parse((await env.HR_KV.get('ag:hist')) || '[]') || [];
+    for (let i = h.length - 1, n = 0; i >= 0 && n < 4; i--) { const x = h[i] || {}; if (x.role === 'assistant' && /registrado: or[cç]amento|Pedido de or[cç]amento registrado/i.test(String(x.content))) break; if (x.role === 'user') { falas.push(String(x.content || '').replace(/^\[[\s\S]*?\]\n/, '')); n++; } } } catch (_) {}
+  for (const f of falas) { const t = normaliza(f); // a fala mais recente manda
+    if (/\b(sem|nao)\b[a-z ]{0,25}\ba ?vista\b/.test(t)) return false;
+    if (/\ba ?vista\b/.test(t)) return true; }
+  return false;
+}
 async function registrarPedidoOrc(env, from, d) {
   const cfgOrc = await lerCfgOrc(env);
   const seguirRegra = !d.prazo_dias && cfgOrc.prazo_modo === 'regra'; // o app define o prazo pela quantidade de peças
@@ -5073,6 +5084,7 @@ async function registrarPedidoOrc(env, from, d) {
     prazo_uteis: d.prazo_uteis, entrega_prevista: d.entrega_prevista, hora_entrega: d.hora_entrega,
   });
   if (ped && Array.isArray(d.itens) && d.itens.length > 1) ped.itens = d.itens; // v446
+  if (ped && d.pagamento !== 'parcelado' && await donoFalouVista(env)) ped.mostrar_vista = true; // v659
   if (!ped) {
     await enviar(env, from, 'Sr. Hangel, não foi possível registrar o pedido com os dados informados. Por gentileza, confira as medidas e tente novamente.');
     return true;
@@ -5108,7 +5120,7 @@ async function registrarPedidoOrc(env, from, d) {
       ? `*Prazo:* ${d.prazo_uteis} ${d.prazo_uteis === 1 ? 'dia útil' : 'dias úteis'} (entrega prevista: ${dataBR(d.entrega_prevista)}${d.hora_entrega ? ' às ' + d.hora_entrega : ''})`
       : `*Prazo:* ${dias} ${dias === 1 ? 'dia' : 'dias'}${d.prazo_dias ? '' : ' (padrão para soleira e peitoril)'}`,
     ...(ferNoPrazo.length ? [`_O prazo já desconta: ${ferNoPrazo.map(f => `${f.nome} (${dataBR(f.iso)})`).join(', ')}._`] : []),
-    `*Pagamento:* ${ped.pagamento === 'parcelado' ? 'Parcelado' : 'À vista'}`,
+    `*Pagamento:* ${ped.pagamento === 'parcelado' ? 'Parcelado' : ped.mostrar_vista ? 'À vista (o PDF mostra o à vista e o parcelado)' : 'o PDF mostra só o parcelado. Para mostrar o à vista, cancele e peça de novo com _à vista_'}`,
     '',
     (Date.now() - (Number(await env.HR_KV.get(APP_VISTO)) || 0) < 3 * 60000) ? '📲 O app HR está aberto: o PDF chega aqui em instantes.' : '📲 *Abra o app HR no celular* (só abrir, com a tela ligada) e o PDF chega aqui em segundos. Sem o app aberto ele fica na fila.',
     ...(juntarSegundos(env) ? ['', `Se houver outro item deste cliente com a mesma pedra, envie em até ${juntarSegundos(env)} segundos: os itens saem juntos no mesmo PDF.`] : []),
@@ -34525,6 +34537,7 @@ async function juntarPedidos(env, lista) {
     const [pai, ...resto] = g;
     if (resto.length) {
       pai.itens = g.flatMap(x => x.itens && x.itens.length ? x.itens : [{ ambiente: x.ambiente, pecas: x.pecas, acabamento: x.acabamento, ...(x.detalhe ? { detalhe: x.detalhe } : {}) }]);
+      if (g.some(x => x.mostrar_vista)) pai.mostrar_vista = true; // v659
       await salvarPedido(env, pai);
       for (const f of resto) { f.status = 'agrupado'; f.paiId = pai.id; await salvarPedido(env, f); }
     }

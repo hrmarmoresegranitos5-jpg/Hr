@@ -1,4 +1,5 @@
 // app-botpedidos.js — Etapa 1: pedido do WhatsApp → orçamento no app → PDF → volta pro WhatsApp
+// v12: o PDF mostra o valor à vista quando o dono pediu "à vista" e em todo pedido de cliente (é o valor que ele confirmou no WhatsApp).
 // v11: com o app aberto em dois aparelhos, só um monta o pedido (o primeiro que está livre reserva).
 // v10: o PDF da Helena é montado escondido: não abre a tela de PDF, devolve a tela do dono na hora, espera ele parar de mexer e nunca se mistura com um PDF que ele esteja fazendo.
 // v7: peitoril pelo tipo anotado no atendimento (reto / pingadeira / pedra colada / portal) e desconto combinado no WhatsApp aplicado no PDF.
@@ -176,6 +177,7 @@
     if (!q) throw new Error('O app não conseguiu calcular (confira as medidas e a pedra).');
     q.formaPag = ped.pagamento === 'parcelado' ? 'parcelado' : 'vista';
     window._formaPagEscolhida = q.formaPag;
+    if (ped.pagamento !== 'parcelado' && (ped.mostrar_vista || ped.origem !== 'dono')) q.mostrarVista = true;
     if (ped.prazo_modo === 'manual') { q.prazoModo = 'manual'; q.prazoDias = ped.prazo_dias; }
     q.origemBot = ped.id; doBot = { q: q, em: Date.now() };
     try { DB.sv(); } catch (e) {}
@@ -241,10 +243,10 @@
         // se o dono abriu um PDF dele nesse meio tempo, os botões da tela dele não podem passar para este arquivo
         var bts = [].slice.call(document.querySelectorAll('#pdfBtnDown,#pdfBtnShare')), ids = bts.map(function (b) { return b.id; }), antes = window._ultimoPdf;
         bts.forEach(function (b) { b.removeAttribute('id'); });
-        setTimeout(function () {
+        Promise.resolve().then(function () { // logo que o gerador termina, antes de qualquer outra coisa rodar
           bts.forEach(function (b, i) { b.id = ids[i]; });
           if (window._ultimoPdf && window._ultimoPdf.q === alvo) { window._ultimoPdfBot = window._ultimoPdf; window._ultimoPdf = antes; }
-        }, 0);
+        });
         ok({ blob: blob, nome: nome, q: q });
       }
       window._botPdfHook = gancho;
