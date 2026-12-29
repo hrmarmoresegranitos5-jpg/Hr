@@ -1,0 +1,13 @@
+// v664: orçamento mandado pelo app: a atendente sabe os dois preços e não soma desconto (nomes e números inventados)
+import {KV,env,sent,W,msg} from './sim.mjs'; import {d1} from './d1sqlite.mjs'; let e=0; const ok=(c,m,x='')=>{ if(!c)e++; console.log(c?'ok  ':'ERRO',m,c?'':'\n   '+String(x).slice(0,900)); }, keep=setInterval(()=>{},1e3);
+env.HR_DB=d1(); env.BOT_KEY='k'; const tel='74988887777', fim=()=>new Promise(r=>setTimeout(r,60));
+const manda=async(link,id,valor=100)=>{ sent.length=0; const r=await (await W.fetch(new Request('https://x.test/bot/orcamento/enviar',{method:'POST',headers:{'x-bot-key':'k','Content-Type':'application/json'},body:JSON.stringify({tel,nome:'Bia Teste',pdf:btoa('%PDF-1.4 teste'),arquivo:'ORC-0900.pdf',valor,pedido:'Peitoril',qId:id,orcNum:'ORC-0900',link})}),env,{waitUntil:p=>p&&p.catch&&p.catch(()=>{})})).json(); await fim(); return r; };
+const hist=()=>[...KV].filter(([k])=>/^ca:/.test(k)).map(([,v])=>JSON.parse(v).hist.slice(-1)[0].content).join('\n'), reg=()=>JSON.parse([...KV].find(([k])=>/^orcenv:/.test(k))[1]);
+let r=await manda({vista:100,parc:115,parcN:8,mostrarVista:true},'q1'); ok(r.ok,'envia',JSON.stringify(r));
+ok(/100,00 à vista ou R\$ 115,00 em até 8x/.test(hist())&&/JÁ É o preço com desconto/.test(hist())&&!/13%/.test(hist()),'histórico: dois preços, sem "até 13%"',hist());
+ok(reg().valor===100&&/115,00/.test(reg().preco||''),'registro guarda os preços',JSON.stringify(reg()));
+r=await manda({vista:100,parc:115,parcN:8,mostrarVista:false},'q2'); ok(r.ok&&!/R\$ 100,00/.test(hist())&&/115,00/.test(hist())&&/não mostrou preço à vista/.test(hist()),'à vista escondido: ela não sabe dizer 100',hist()); ok(!/à vista com desconto/.test(sent.filter(s=>/88887777/.test(s.to)).map(s=>s.txt).join('\n')),'e a mensagem ao cliente não oferece à vista',JSON.stringify(sent));
+r=await manda({},'q3'); ok(r.ok&&/no valor de R\$ 100,00/.test(hist())&&!/13%/.test(hist()),'app antigo, sem os preços: continua funcionando',hist());
+// o que a IA recebe quando o cliente responde
+await manda({vista:100,parc:115,parcN:8,mostrarVista:true},'q4'); let visto=''; globalThis.__fetchFn=async(u,o)=>{ if(/anthropic/.test(u)) visto+=String(o&&o.body||''); return null; }; await msg('55'+tel,'pode sim'); await fim(); visto=''; await msg('55'+tel,'gostei, mas faz um desconto pra mim?'); await fim(); await new Promise(r=>setTimeout(r,400)); ok(!!visto&&(/PREÇO DESTE ORÇAMENTO: R\$ 100,00 à vista/.test(visto)||/JÁ É o preço com desconto/.test(visto)),'o preço certo chega na IA',visto.slice(0,600)); console.log('IA consultada:',!!visto,'| respostas:',sent.map(s=>String(s.to).slice(-4)+': '+s.txt).join(' || ').slice(0,500));
+console.log('ERROS:',e); clearInterval(keep); process.exit(e?1:0);
