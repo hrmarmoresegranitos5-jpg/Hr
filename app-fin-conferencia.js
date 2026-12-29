@@ -230,7 +230,7 @@
     }).then(function (r) {
       if (!r || !r.blob) return { ok: false, erro: 'o PDF não ficou pronto' };
       var bs = base(); return b64De(r.blob).then(function (pdf) {
-        return fetch(bs + '/bot/orcpdf/guardar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ qId: q.id || '', orcNum: (String(r.nome || '').match(/ORC[-_]\d+/i) || [''])[0].replace('_', '-') || q.orcNum || '', cliente: q.cli || '', tel: String(q.tel || '').replace(/\D/g, ''), valor: q._vistaCalc != null ? q._vistaCalc : (q.vista || q.parc || 0), pedido: [String(q.tipo || '').replace(/\+/g, ' + '), q.mat].filter(Boolean).join(' em ').slice(0, 80), arquivo: r.nome, resumo: resumoDe(q), pdf: pdf }) });
+        return fetch(bs + '/bot/orcpdf/guardar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ qId: q.id || '', orcNum: (String(r.nome || '').match(/ORC[-_]\d+/i) || [''])[0].replace('_', '-') || q.orcNum || '', cliente: q.cli || '', tel: String(q.tel || '').replace(/\D/g, ''), valor: (q.vista || q.parc || 0), pedido: [String(q.tipo || '').replace(/\+/g, ' + '), q.mat].filter(Boolean).join(' em ').slice(0, 80), arquivo: r.nome, resumo: resumoDe(q), pdf: pdf }) });
       }).then(function () { if (typeof toast === 'function') toast('📄 PDF de ' + (q.cli || 'cliente') + ' refeito com os dados completos'); return { ok: true }; });
     }).catch(function (e) { return { ok: false, erro: String(e && e.message || e) }; });
   }

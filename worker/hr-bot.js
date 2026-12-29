@@ -1,3 +1,5 @@
+// v663: NÃO FICA MUDA E NÃO REGISTRA EM DOBRO — o que o servidor corta aos 30 s o app aberto manda terminar sem esse limite; o aviso de demora sai sempre antes do corte; pedido igual (reprocessado ou repetido) não vira outro orçamento; 'à vista' vale por 6 horas depois do pedido.
+// v662: PDF SEM ESPERAR 90 s nos pedidos do dono (a peça a mais entra pelo botão), medida falada por extenso no áudio ('um metro e setenta e oito por quatorze e meio') e o telefone do dono sai do cadastro dos clientes.
 // v661: BOTÕES NO VALOR — Gerar PDF, Ficha técnica e Mais uma pedra (outra peça, com a mesma pedra ou outra, no mesmo orçamento); a ficha sai na hora e 'manda pra Fabrício' logo depois manda essa ficha.
 // v660: ORÇAMENTO COMPLETO SEM IA — '178x14,5 peitoril preto são gabriel para Léia Batista, entrega hoje às 17h, à vista' registra na hora; falta algo, pergunta só o que falta; 'à vista' ou 'gera o pdf' refaz o MESMO orçamento (mesmo número). Dois clientes com a mesma pedra em seguida não caem mais no mesmo PDF.
 // v659: VALOR DO PDF = VALOR COMBINADO — quando o dono fala 'à vista', o PDF mostra o à vista e o parcelado; se ele não fala, a confirmação não diz mais 'À vista'. Cliente que confirmou o valor à vista recebe o PDF com esse valor (antes vinha só o parcelado, 15% maior).
@@ -603,12 +605,13 @@ function partirMensagem(t) {
 // Antes a fila só dava baixa por id; se a resposta saía por outro caminho (fechamento, botões), a mensagem era reprocessada
 // e, sem nada novo a dizer, virava o alarme falso "ficou sem resposta" (Edna "PIX", "Sim" do dono — 09/12).
 function filaRespondeu(env, para) {
-  try { if (!env || !env.HR_DB) return; const u8 = ultimos8(para); env._filaMarc = env._filaMarc || {}; if (env._filaMarc[u8]) return; env._filaMarc[u8] = 1;
-    const p = env.HR_DB.prepare('UPDATE msg_fila SET ok = 1 WHERE ok = 0 AND de LIKE ? AND em <= ?').bind('%' + u8, Date.now()).run().catch(() => {});
+  // v663: para o DONO só conta a resposta dada dentro da mensagem dele. Antes, qualquer aviso (ponto do Fabrício, pedido de cliente...) dava baixa na pergunta pendente e ela ficava muda.
+  try { if (!env || !env.HR_DB) return; const u8 = ultimos8(para); if (ehDono(env, para) && !(env._filaId && env._ctx && ultimos8(env._ctx.de) === u8)) return; env._filaMarc = env._filaMarc || {}; if (env._filaMarc[u8]) return; env._filaMarc[u8] = 1;
+    const p = env.HR_DB.prepare('UPDATE msg_fila SET ok = 1 WHERE ok = 0 AND de LIKE ? AND em <= ?').bind('%' + u8, Date.now() + (env._longo ? 95000 : 0)).run().catch(() => {});
     if (env._ctx && env._ctx.waitUntil) env._ctx.waitUntil(p); } catch (_) {}
 }
 async function enviarTextoPuro(env, para, texto, jaVariado) {
-  try { if (env && env._resp) env._resp[ultimos8(para)] = 1; } catch (_) {} // v424
+  try { if (env && env._resp && !/^(Só um instante|Essa está dando mais trabalho)/.test(String(texto || ''))) env._resp[ultimos8(para)] = 1; } catch (_) {} // v424 · v663: o aviso de demora não é resposta
   if (!/^(Só um instante|Essa está dando mais trabalho)/.test(String(texto || ''))) filaRespondeu(env, para); // v657: o aviso ao dono também não conta // o "Só um instante…" não conta como resposta
   if (env && env._painelCap && ehDono(env, para)) { env._painelCap.push(String(texto || '')); return 'painel'; } // v286: comando digitado no Painel do computador
   if (!jaVariado && env && !ehDono(env, para) && String(env.PARTIR_MSG ?? '1') !== '0') { // v272: explicação grande vai em 2 ou 3 mensagens, como gente escreve
@@ -2288,6 +2291,7 @@ async function econComandoDono(env, from, msg) {
   return true;
 }
 async function postarMsg(env, para, extra) {
+  try { if (env && env._resp) env._resp[ultimos8(para)] = 1; } catch (_) {} // v663: botão e arquivo também são resposta (o aviso de demora saía depois do pedido registrado)
   filaRespondeu(env, para); // v558
   if (extra && extra.type === 'template' && extra.template && tplEconBloqueia(env, extra.template.name) && await econ(env)) { console.log('[ECON] modelo não enviado (economia):', extra.template.name); await custoAnotar(env, 'WhatsApp · economizado (' + extra.template.name + ')', 1, 0, 0); return { messages: [{ id: 'economia' }] }; }
   if (env && env._painelCap && ehDono(env, para)) { const x = extra || {}; env._painelCap.push(String((x.text && x.text.body) || (x.interactive && x.interactive.body && x.interactive.body.text) || (x.image && x.image.caption) || (x.document && x.document.caption) || (x.audio ? '[áudio]' : '') || '').trim()); if (x.interactive && x.interactive.action && Array.isArray(x.interactive.action.buttons)) env._painelCap.push('[botões] ' + x.interactive.action.buttons.map(b => b.reply && b.reply.title).filter(Boolean).join(' · ')); return 'painel'; } // v286
@@ -3325,7 +3329,7 @@ async function tratarBotao(env, from, id, F) {
     if (!ped) await enviar(env, from, 'Sr. Hangel, o pedido não foi localizado. Ele pode já ter sido processado ou ter expirado.');
     else if (ped.status !== 'pendente') await enviar(env, from, `Sr. Hangel, o pedido de ${ped.nome || 'cliente'} já foi processado e não pode ser cancelado por aqui.`);
     else {
-      await env.HR_KV.delete(chavePed(ped.id));
+      await env.HR_KV.delete(chavePed(ped.id)); await pedLiberarDup(env, ped.id);
       await enviar(env, from, `Pedido de orçamento de ${ped.nome || 'cliente'} cancelado, Sr. Hangel.`);
     }
     return true;
@@ -5088,12 +5092,26 @@ async function registrarPedidoOrc(env, from, d) {
   });
   if (ped && Array.isArray(d.itens) && d.itens.length > 1) ped.itens = d.itens; // v446
   if (ped && d.pagamento !== 'parcelado' && (env._jatoVista !== undefined ? env._jatoVista : await donoFalouVista(env))) ped.mostrar_vista = true; // v659
-  if (ped && env._jatoVista !== undefined) { env._jatoPed = ped.id; const sb = env._jatoSubst || {};
-    if (sb.ped) { const a = await lerPedido(env, sb.ped); if (a && a.status === 'pendente' && !(await pedDeOutro(env, a.id + ':gerar', '-'))) { await env.HR_KV.delete(chavePed(a.id)); } else ped.substitui = { ped: String(sb.ped) }; } // o anterior ainda não foi montado: sai da fila; já montado: o app troca no mesmo número
+  if (ped && env._jatoVista !== undefined) { env._jatoPed = ped.id; ped.semEspera = true; const sb = env._jatoSubst || {};
+    if (sb.ped) { const a = await lerPedido(env, sb.ped); if (a && a.status === 'pendente' && !(await pedDeOutro(env, a.id + ':gerar', '-'))) { await env.HR_KV.delete(chavePed(a.id)); await pedLiberarDup(env, a.id); } else ped.substitui = { ped: String(sb.ped) }; } // o anterior ainda não foi montado: sai da fila; já montado: o app troca no mesmo número
     else if (sb.q) ped.substitui = { id: String(sb.q) }; }
   if (!ped) {
     await enviar(env, from, 'Sr. Hangel, não foi possível registrar o pedido com os dados informados. Por gentileza, confira as medidas e tente novamente.');
     return true;
+  }
+  if (!d.so_valor) { // v663: o mesmo pedido (mensagem reprocessada, ou mandada de novo em 10 min) não vira outro orçamento
+    ped.msgId = env._filaId || '';
+    const it = (ped.itens && ped.itens.length ? ped.itens : [ped]).map(x => [x.ambiente, normaliza(x.pedra || ped.pedra), x.acabamento, agruparPecas(x.pecas).map(q => [q.comp_cm, q.larg_cm, q.qtd].join('x')).sort().join('+')].join('/')).sort().join('|');
+    const chD = 'orcdup:' + ultimos8(from) + ':' + normaliza(ped.nome) + ':' + it + ':' + (ped.entrega_prevista || ped.prazo_dias) + ':' + (ped.hora_entrega || '') + ':' + ped.pagamento;
+    if (!(await pedReservar(env, chD, String(ped.id), 600000))) {
+      const row = await env.HR_DB.prepare('SELECT ap FROM ped_reserva WHERE id = ?').bind(chD).first().catch(() => null), antes = row && row.ap, a = antes ? await lerPedido(env, antes) : null;
+      if (env._jatoVista !== undefined) env._jatoPed = antes;
+      await env.HR_KV.delete(ORC_RASC);
+      if (a && ped.msgId && a.msgId === ped.msgId) { if (env._resp) env._resp[ultimos8(from)] = 1; return true; } // a mesma mensagem de novo: já respondida
+      if (ped.mostrar_vista && a && !a.mostrar_vista) return jatoRefazer(env, from, { ped: antes, nome: ped.nome }, true);
+      await enviarComBotoes(env, from, `Esse pedido de *${ped.nome}* já está registrado, igualzinho. Não criei outro.${a && a.status === 'enviado' ? ' O PDF já saiu.' : ''}`, [{ id: 'jt|pdf', titulo: 'Gerar PDF' }, { id: 'jt|fic', titulo: 'Ficha técnica' }, { id: 'jt|mais', titulo: 'Mais uma pedra' }].slice(env._jatoVista !== undefined ? 0 : 3));
+      return true;
+    }
   }
   if (d.cliente && !d.so_valor) cadastrarClienteApp(env, d.cliente, d.numero || d.telefone || '', { obs: 'Pedido de orçamento pelo WhatsApp' }).catch(() => {}); // v74
   if (d.so_valor) { ped.fase = 'cotar'; ped.soValor = true; } // o app só calcula o valor; o bot devolve a você na hora (sem prazo e sem PDF)
@@ -5129,9 +5147,9 @@ async function registrarPedidoOrc(env, from, d) {
     `*Pagamento:* ${ped.pagamento === 'parcelado' ? 'Parcelado' : ped.mostrar_vista ? 'À vista (o PDF mostra o à vista e o parcelado)' : 'o PDF mostra só o parcelado. Quer mostrar o à vista também? Escreva _à vista_'}`,
     '',
     (Date.now() - (Number(await env.HR_KV.get(APP_VISTO)) || 0) < 3 * 60000) ? '📲 O app HR está aberto: o PDF chega aqui em instantes.' : '📲 *Abra o app HR no celular* (só abrir, com a tela ligada) e o PDF chega aqui em segundos. Sem o app aberto ele fica na fila.',
-    ...(juntarSegundos(env) ? ['', `Se houver outro item deste cliente com a mesma pedra, envie em até ${juntarSegundos(env)} segundos: os itens saem juntos no mesmo PDF.`] : []),
+    ...(ped.semEspera ? [] : juntarSegundos(env) ? ['', `Se houver outro item deste cliente com a mesma pedra, envie em até ${juntarSegundos(env)} segundos: os itens saem juntos no mesmo PDF.`] : []),
     ...(avisoCat ? ['', avisoCat] : []),
-  ].join('\n'), [{ id: 'orc_cancelar|' + ped.id, titulo: 'Cancelar pedido' }]);
+  ].join('\n'), [{ id: 'orc_cancelar|' + ped.id, titulo: 'Cancelar pedido' }, ...(ped.semEspera ? JATO_BT.slice(1) : [])]);
   return true;
 }
 
@@ -8378,6 +8396,7 @@ async function pedDeOutro(env, id, ap) { // reservado por outro aparelho, ou já
 }
 async function pedSoltar(env, id, ap) { try { const db = await pedResTab(env); if (db) await db.prepare('DELETE FROM ped_reserva WHERE id = ? AND ap = ?').bind(String(id), ap).run(); } catch (_) {} }
 // 90 s: cobre o atraso de leitura do KV; depois disso quem manda é a situação do pedido (que pode voltar à fila para corrigir o nome, por exemplo)
+async function pedLiberarDup(env, id) { try { const db = await pedResTab(env); if (db) await db.prepare('DELETE FROM ped_reserva WHERE ap = ?').bind(String(id)).run(); } catch (_) {} } // cancelado: pode pedir igual de novo
 async function pedEntregue(env, id) { try { const db = await pedResTab(env); if (db) await db.prepare("INSERT OR REPLACE INTO ped_reserva (id, ap, ate) VALUES (?, '#ok', ?)").bind(id + ':gerar', Date.now() + 90000).run(); } catch (_) {} }
 async function travaEnvio(env, chave) {
   const k = 'trava:' + chave;
@@ -20032,10 +20051,10 @@ async function responderAgente(env, from, bruto, F, voz) {
     const nMsgs0 = msgs.length; let mexeu = 0;
     const passou = () => Date.now() - (env._t0msg || Date.now()); let semTempo = false; // v619: o Cloudflare corta o atendimento em ~30 s; antes ela dizia "já te respondo" e sumia
     for (let tent = 0; tent < 2; tent++) { // v492: se o modelo leve não resolver, refaz no principal
-    if (tent && passou() > 12000) break; // v619: sem tempo para refazer: fica com a resposta do modelo leve
+    if (tent && passou() > (env._longo ? 45000 : 12000)) break; // v619: sem tempo para refazer: fica com a resposta do modelo leve
     if (tent) { msgs.length = nMsgs0; resposta = ''; terminou = false; usouFerr = 0; cobrouFerr = 0; env._modeloAgente = ''; console.log('[AGENTE] modelo leve não resolveu: refazendo no principal'); }
     for (let volta = 0; volta < AGENTE_MAX_VOLTAS && !terminou; volta++) {
-      if (volta && passou() > 17000) { // v619: perto do limite: responde agora com o que já achou, sem mais ferramentas
+      if (volta && passou() > (env._longo ? 75000 : 17000)) { // v619: perto do limite: responde agora com o que já achou, sem mais ferramentas
         semTempo = true; msgs.push({ role: 'user', content: '[SISTEMA] Acabou o tempo. Responda AGORA ao Sr. Hangel só com o que as ferramentas já trouxeram, sem chamar nenhuma ferramenta. Se não deu para terminar, diga exatamente o que faltou e como ele pode pedir de um jeito mais direto.' });
         const rf = await chamarModeloAgente(env, [blocoRegras, blocoDados, blocoVivo], msgs).catch(() => null);
         resposta = rf && Array.isArray(rf.content) ? rf.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim() : '';
@@ -20110,7 +20129,7 @@ async function chamarOpenAIFerramentas(env, sistemaBlocos, msgs) {
     }
   }
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), env._t0msg ? Math.max(8000, 27500 - (Date.now() - env._t0msg)) : 45000); // v620: nunca passa do corte de 30 s
+  const timer = setTimeout(() => ctl.abort(), env._longo ? 60000 : env._t0msg ? Math.max(8000, 27500 - (Date.now() - env._t0msg)) : 45000); // v620: nunca passa do corte de 30 s
   try {
     const r = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST', signal: ctl.signal,
@@ -26718,9 +26737,10 @@ async function tratarMensagemBase(env, m, ctx) {
 
   if (dono) {
     if (/\b(versoes|versao|vozes|testar|teste|ouvir|manda|mande|envia|envie)\b.*\b(helena|voz|vozes|versoes)\b/.test(msg) && /\b(versoes|natural|premium|regional|v3|4|quatro|tres)\b/.test(msg)) { await enviar(env, from, 'Gerando as versões da Helena, já mando.'); const r = await vozVersoesWhatsApp(env, VOZ_MSG_TESTE).catch(e => ({ ok: false, versoes: [{ erro: e.message }] })); if (!r.ok) await enviar(env, from, 'Não consegui gerar: ' + ((r.versoes || [])[0] || {}).erro); return; } // v296: "manda as versões da Helena"
+    const brJ = falaMedidas(bruto); // v662
     if (m.type === 'interactive') { const bj = String(m.interactive?.button_reply?.id || ''); if (/^j[to]\|/.test(bj)) { await jatoBotao(env, from, bj, F, voz).catch(async e => { console.log('[JATO] botão:', e.message); await enviar(env, from, 'Não consegui agora: ' + String(e.message).slice(0, 120) + '. Toque de novo.'); }); return; } } // v661
-    if (['text', 'audio'].includes(m.type) && !(m.context && m.context.id) && (await jatoPdf(env, from, bruto).catch(e => { console.log('[JATO] pdf:', e.message); return false; }) || await jatoDono(env, from, bruto, F, voz).catch(e => { console.log('[JATO]', e.message); return false; }))) return; // v660
-    if (['text', 'audio'].includes(m.type) && !(m.context && m.context.id) && await precoNaHoraDono(env, from, bruto).catch(e => { console.log('[PRECO]', e.message); return false; })) return; // v657
+    if (['text', 'audio'].includes(m.type) && !(m.context && m.context.id) && (await jatoPdf(env, from, brJ).catch(e => { console.log('[JATO] pdf:', e.message); return false; }) || await jatoDono(env, from, brJ, F, voz).catch(e => { console.log('[JATO]', e.message); return false; }))) return; // v660
+    if (['text', 'audio'].includes(m.type) && !(m.context && m.context.id) && await precoNaHoraDono(env, from, brJ).catch(e => { console.log('[PRECO]', e.message); return false; })) return; // v657
     if (await chmPlacar(env, from, normaliza(bruto).replace(/[.!]+$/, '').trim()).catch(e => { console.log('[CHM] placar', e.message); return false; })) return; // v642
     if (await chmComando(env, from, bruto, msg).catch(async e => { console.log('[CHM]', e.message); await falhou(env, 'chamar clientes', e).catch(() => {}); return false; })) return; // v636
     if (await qrMandarPraEle(env, from, bruto, msg).catch(e => { console.log('[QR] mandar pra ele:', e.message); return false; })) return; // v115
@@ -27057,14 +27077,16 @@ async function donoTravadoRotina(env) {
   }
   if (L.length) await enviarTextoPuro(env, para, `Estas mensagens suas ficaram sem resposta (o processamento foi interrompido antes de terminar):\n\n${L.join('\n')}\n\nMande de novo o que ainda precisar, por favor.`).catch(e => console.log('[FILA] aviso:', e.message));
 }
-async function filaReprocessar(env, maxTent = 1) {
+async function filaPendente(env, ms) { try { const db = await filaDb(env); if (!db) return 0; const a = Date.now(), x = await db.prepare('SELECT COUNT(*) AS n FROM msg_fila WHERE ok = 0 AND tent < 2 AND em < ? AND em > ?').bind(a - ms, a - 45 * 60000).first(); return +(x && x.n) || 0; } catch (_) { return 0; } }
+async function filaReprocessar(env, maxTent = 1, longo = false) { // longo = pedido pelo app aberto: a conexão fica viva e o servidor não corta aos 30 s
+  env._longo = longo;
   const db = await filaDb(env); if (!db) return 0; const agora = Date.now();
   if (Math.random() < 0.05) await db.prepare('DELETE FROM msg_fila WHERE em < ?').bind(agora - 3 * 86400000).run().catch(() => {});
-  const rs = await db.prepare('SELECT id, m, tent, passo FROM msg_fila WHERE ok = 0 AND tent < ? AND em < ? AND em > ? ORDER BY em LIMIT 3').bind(maxTent, agora - 40000, agora - 45 * 60000).all(); // v589: 40 s (o aviso da Meta morre aos 30 s)
+  const rs = await db.prepare('SELECT id, m, tent, passo FROM msg_fila WHERE ok = 0 AND tent < ? AND em < ? AND em > ? ORDER BY em LIMIT 3').bind(maxTent, agora - (longo ? 34000 : 40000), agora - 45 * 60000).all(); // v589: 40 s (o aviso da Meta morre aos 30 s)
   let n = 0;
   for (const x of rs.results || []) {
-    if (Date.now() - agora > 5000) break; // v657: uma mensagem demorada por vez (o segundo plano só tem 30 s)
-    const r = await db.prepare('UPDATE msg_fila SET tent = tent + 1, em = ? WHERE id = ? AND ok = 0 AND tent = ?').bind(Date.now(), x.id, +x.tent || 0).run(); if (!(r.meta && r.meta.changes)) continue; // outro processo já pegou (v657: e ninguém mais pega nos próximos 40 s)
+    if (Date.now() - agora > (longo ? 60000 : 5000)) break; // v657: uma mensagem demorada por vez (o segundo plano só tem 30 s)
+    const r = await db.prepare('UPDATE msg_fila SET tent = tent + 1, em = ? WHERE id = ? AND ok = 0 AND tent = ?').bind(Date.now() + (longo ? 90000 : 0), x.id, +x.tent || 0).run(); if (!(r.meta && r.meta.changes)) continue; // outro processo já pegou (v657: e ninguém mais pega nos próximos 40 s)
     let m = null; try { m = JSON.parse(x.m); } catch (_) {} if (!m) continue;
     if (/^MEXEU/.test(x.passo || '')) { // v657: já tinha mudado alguma coisa quando o tempo acabou: repetir lançaria em dobro
       await enviarTextoPuro(env, m.from, `Sr. Hangel, o tempo acabou no meio do pedido "${String(m.text?.body || 'seu áudio').replace(/\s+/g, ' ').slice(0, 120)}". Uma parte pode já ter sido feita, então não repeti para não lançar em dobro. Confira antes de pedir de novo.`).catch(() => {});
@@ -27197,7 +27219,7 @@ function silencioMarcarFetch(env) {
   if (globalThis.__fetchWrap) return; globalThis.__fetchWrap = true;
   const _f = globalThis.fetch;
   globalThis.fetch = function (u, o) {
-    try { if (/graph\.facebook\.com\/[^/]+\/[^/]+\/messages/.test(String(u)) && o && typeof o.body === 'string' && /"to"\s*:/.test(o.body)) { const mm = o.body.match(/"to"\s*:\s*"(\d+)"/); if (mm) globalThis.__ultEnvio = { para: mm[1], em: Date.now() }; } } catch (_) {}
+    try { if (/graph\.facebook\.com\/[^/]+\/[^/]+\/messages/.test(String(u)) && o && typeof o.body === 'string' && /"to"\s*:/.test(o.body)) { const mm = o.body.match(/"to"\s*:\s*"(\d+)"/); if (mm && !/dando mais trabalho, chefe|Só um instante, já te/.test(o.body)) globalThis.__ultEnvio = { para: mm[1], em: Date.now() }; } } catch (_) {}
     const pr = _f.apply(this, arguments);
     try { if (/api\.(openai|anthropic)\.com|graph\.facebook\.com\/[^/]+\/[^/]+\/messages/.test(String(u))) pr.then(resp => { const w = custoObservar(globalThis.__custoEnv || env, u, o || {}, resp); if (w && globalThis.__custoEnv && globalThis.__custoEnv._ctxW) globalThis.__custoEnv._ctxW(w); }).catch(() => {}); } catch (_) {}
     return pr;
@@ -27235,7 +27257,7 @@ async function tratarPayload(env, payload) {
         const t0m = Date.now(); env._t0msg = typeof t0p === 'number' ? t0p : t0m; // v619: o limite conta do início do atendimento (inclui a espera da rajada)
         globalThis.__logBuf = [];
         const u8m = ultimos8(m.from); (env._resp = env._resp || {})[u8m] = 0; // v424: "só um instante" se demorar + registro de lentidão
-        const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Essa está dando mais trabalho, chefe. Já te respondo ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, 24000) : null;
+        const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Essa está dando mais trabalho, chefe. Já te respondo ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, Math.max(4000, 22000 - (Date.now() - t0p))) : null; // v663: conta desde a chegada (com a espera de 7 s o aviso cairia depois do corte)
         try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); await rajMarcarResp(env); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} sentryEnviar(env, 'warning', 'Helena lenta: ' + Math.round(ms / 1000) + ' s', { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' }, ms }); lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
         catch (e) {
           console.log('[BOT] erro ao tratar mensagem:', e.message); sentryEnviar(env, 'error', 'Erro ao tratar mensagem: ' + String(e.message).slice(0, 150), { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' } }, e);
@@ -32595,9 +32617,33 @@ function calcularValorBot(tab, ped) {
 }
 
 // v660: ORÇAMENTO COMPLETO do dono sem IA. Lê a frase por partes; se sobrar uma palavra que não entende, sai de cena e a IA cuida.
+// v662: medida falada por extenso → número ("um metro e setenta e oito por quatorze e meio" → "178x14,5"). Só mexe quando há "número por número".
+const FALA_U = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9 }, FALA_T = { dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19 }, FALA_D = { vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90 }, FALA_C = { cem: 100, cento: 100, duzentos: 200, trezentos: 300, quatrocentos: 400, quinhentos: 500 };
+function falaMedidas(texto) {
+  const T = String(texto || '').split(/(\s+)/), W = []; T.forEach((t, i) => { if (t && !/^\s+$/.test(t)) { const m = t.match(/^(.*?)([.,;!?]*)$/); W.push({ i, w: normaliza(m[1]), p: m[2] }); } });
+  const w = k => (W[k] ? W[k].w : ''), fim = k => !W[k] || !!W[k].p; // pontuação encerra o número
+  const inteiro = k => { let v = 0, n = k, tem = false; const liga = () => { if (tem && !fim(n - 1) && w(n) === 'e') return n + 1; return tem && !fim(n - 1) ? n : tem ? -1 : n; };
+    if (/^\d+(?:[.,]\d+)?$/.test(w(k))) return { v: numBR(w(k)), n: k + 1, dig: true };
+    if (FALA_C[w(n)]) { v += FALA_C[w(n)]; n++; tem = true; }
+    let q = liga(); if (q > -1 && FALA_T[w(q)]) return { v: v + FALA_T[w(q)], n: q + 1 };
+    if (q > -1 && FALA_D[w(q)]) { v += FALA_D[w(q)]; n = q + 1; tem = true; q = liga(); if (q > -1 && w(n) === 'e' && FALA_U[w(q)]) { v += FALA_U[w(q)]; n = q + 1; } return { v, n }; }
+    if (q > -1 && FALA_U[w(q)] && (!tem || w(n) === 'e')) return { v: v + FALA_U[w(q)], n: q + 1 };
+    return tem ? { v, n } : null; };
+  const numero = k => { const a = inteiro(k); if (!a) return null; let { v, n } = a, ext = !a.dig;
+    if (!fim(n - 1) && /^metros?$/.test(w(n))) { v *= 100; n++; ext = true;
+      if (!fim(n - 1) && w(n) === 'e') { if (/^mei[oa]$/.test(w(n + 1))) { v += 50; n += 2; } else { const b = inteiro(n + 1); if (b && b.v < 100) { v += b.v; n = b.n; if (!fim(n - 1) && w(n) === 'e' && /^mei[oa]$/.test(w(n + 1))) { v += .5; n += 2; } } } } }
+    else if (!fim(n - 1) && w(n) === 'e' && /^mei[oa]$/.test(w(n + 1))) { v += .5; n += 2; ext = true; }
+    else if (!fim(n - 1) && /^(virgula|ponto)$/.test(w(n))) { const b = inteiro(n + 1); if (b && Number.isInteger(b.v)) { v = parseFloat(v + '.' + b.v); n = b.n; ext = true; } }
+    if (!fim(n - 1) && /^(cm|centimetros?)$/.test(w(n))) n++;
+    return { v, n, ext }; };
+  let mudou = false;
+  for (let k = 0; k < W.length; k++) { const a = numero(k); if (!a) continue; if (fim(a.n - 1) || !/^(por|x|vezes)$/.test(w(a.n))) { continue; } const b = numero(a.n + 1); if (!b || !(a.ext || b.ext)) { k = a.n; continue; }
+    const f = x => String(Math.round(x * 100) / 100).replace('.', ','); T[W[k].i] = `${f(a.v)}x${f(b.v)}${W[b.n - 1].p}`; for (let z = W[k].i + 1; z <= W[b.n - 1].i; z++) T[z] = ''; mudou = true; k = b.n - 1; }
+  return mudou ? T.join('') : String(texto || '');
+}
 const jatoK = from => 'orcjato:' + ultimos8(from);
-async function jatoLer(env, from) { try { const s = JSON.parse((await env.HR_KV.get(jatoK(from))) || 'null'); if (s && s.d && !s.d.itens) s.d = { ...s.d, itens: [{ ambiente: s.d.ambiente, pedra: s.d.pedra, pecas: s.d.pecas, acabamento: s.d.acabamento }] }; return s && Date.now() - s.em < 30 * 60000 ? s : null; } catch (_) { return null; } }
-async function jatoSalvar(env, from, s) { await env.HR_KV.put(jatoK(from), JSON.stringify({ ...s, em: Date.now() }), { expirationTtl: 1800 }).catch(() => {}); }
+async function jatoLer(env, from) { try { const s = JSON.parse((await env.HR_KV.get(jatoK(from))) || 'null'); if (s && s.d && !s.d.itens) s.d = { ...s.d, itens: [{ ambiente: s.d.ambiente, pedra: s.d.pedra, pecas: s.d.pecas, acabamento: s.d.acabamento }] }; return s && Date.now() - s.em < (s.feito ? 6 * 3600000 : 30 * 60000) ? s : null; } catch (_) { return null; } }
+async function jatoSalvar(env, from, s) { await env.HR_KV.put(jatoK(from), JSON.stringify({ ...s, em: Date.now() }), { expirationTtl: s.feito ? 21600 : 1800 }).catch(() => {}); }
 const JATO_PARA = 'hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|entrega|entregar|prazo|dias?|a vista|avista|parcelad[oa]|cartao|com|sem|acabamento|acab|soleiras?|peitori(?:l|s|es)|granito|preto|branco|as|ate|daqui|em|pix|dinheiro|medida|ambos|dois|duas|uma?|lados?|e|pagamento|obra|cozinha|bancada|tumulo|que|mim|ele|ela|eles|cliente';
 // tira da frase cliente, prazo, hora e pagamento; devolve o que sobrou (medida, peça, pedra e acabamento, ou nada)
 function jatoPartes(env, bruto) {
@@ -32783,8 +32829,10 @@ async function jatoPdf(env, from, bruto) {
   if (!on && s && s.feito && (!nomeDito || normaliza(s.d.cliente).includes(nomeDito))) return jatoRefazer(env, from, { ped: s.feito, nome: s.d.cliente }, vista || s.vista);
   if (!on) { // o último orçamento de que ela falou, se for um só e recente
     let h = []; try { h = JSON.parse((await env.HR_KV.get('ag:hist')) || '[]') || []; } catch (_) {}
-    for (const x of h.filter(y => y && y.role === 'assistant').slice(-3).reverse()) { const l = [...new Set(String(x.content).match(/ORC-\d{3,6}/g) || [])]; if (l.length === 1) { on = l[0]; break; } if (l.length > 1) return false; }
+    if (soVista) { const u = h.filter(y => y && y.role === 'assistant').slice(-1)[0]; if (u && /\?/.test(String(u.content).slice(-300))) return false; } // resposta a uma pergunta dela
+    for (const x of h.filter(y => y && y.role === 'assistant').slice(-3).reverse()) { const l = [...new Set(String(x.content).match(/ORC-\d{3,6}/g) || [])]; if (l.length === 1) { on = l[0]; break; } if (l.length > 1) { if (soVista) break; return false; } }
   }
+  if (!on && soVista) { await enviar(env, from, 'À vista de qual orçamento? Me diga o número, assim: _gera o pdf do ORC-0641 à vista_. Se for um preço novo, mande a medida e a pedra.'); return true; }
   if (!on) return false;
   const h = await orcDoHistPorId(env, null, on).catch(() => null); if (!h || (nomeDito && !normaliza(h.cliente).includes(nomeDito))) return false;
   if (!vista) { const r = await orcPdfLer(env, on, h.id).catch(() => null), mid = r ? await orcPdfMedia(env, r).catch(() => null) : null; // já tem guardado: manda na hora
@@ -33617,6 +33665,7 @@ async function rotaBotInterna(req, env, url) {
       const n = normalizarBR(d);
       const chave = commsChaveNome(nome);
       if (!chave || !/^55\d{11}$/.test(n)) return; // só celular brasileiro completo
+      if (ehDono(env, n)) return; // v662: o número do dono não é de cliente
       const atual = mapa.get(chave);
       if (atual && atual.atualizado >= (quando || 0)) return;
       mapa.set(chave, { nome: String(nome).trim().slice(0, 80), tel: n.slice(2), numero: n, origem, atualizado: quando || 0 });
@@ -33634,7 +33683,7 @@ async function rotaBotInterna(req, env, url) {
       for (const c of await ctListar(env)) if (c.nome || c.perfil) juntar(c.nome || c.perfil, c.numero, c.ultimo, c.nome ? 'whatsapp' : 'perfil');
     } catch (e) { console.log('[BOT] contatos (agenda):', e.message); }
     const contatos = [...mapa.values()].sort((a, b) => b.atualizado - a.atualizado);
-    return jsonR({ ok: true, total: contatos.length, contatos });
+    return jsonR({ donoFim8: [env.DONO_NUMERO, ...String(env.DONO_EXTRA || '').split(/[,;\s]+/)].map(ultimos8).filter(x => x.length === 8), ok: true, total: contatos.length, contatos });
   }
   if (p.startsWith('/bot/ponto/')) return rotaBotPonto(req, env, url); // v34: HR Ponto (app do dono)
   if (p === '/bot/onb/app' && req.method === 'POST') { const r = await onbIniciarApp(env, await req.json().catch(() => ({}))).catch(e => ({ error: String(e.message || e).slice(0, 120) })); return jsonR(r, r.error ? 400 : 200); } // v508: app → Helena assume
@@ -34323,7 +34372,7 @@ async function rotaBotInterna(req, env, url) {
       }
     }
     if (vivos.length !== ativos.ids.length) await gravarAtivos(env, vivos, ativos.ts).catch(e => falhou(env, 'rotaBotInterna: gravarAtivos', e)); // tira do índice o que saiu da fila
-    return jsonR({ pedidos: await juntarPedidos(env, pedidos) });
+    return jsonR({ pedidos: await juntarPedidos(env, pedidos), ...(url.searchParams.get('f') ? { fila: await filaPendente(env, 34000) } : {}) }); // v663
   }
 
   // Situação limpa de cada pedido (rascunho / aguardando / aceito / encerrado) para o Histórico do app
@@ -34536,6 +34585,7 @@ async function rotaBotInterna(req, env, url) {
   }
 
   // O app não conseguiu montar o orçamento: { id, status: 'revisar', motivo }
+  if (p === '/bot/fila/rodar' && req.method === 'POST') return jsonR({ ok: true, n: await filaReprocessar(env, 2, true).catch(e => { console.log('[FILA] longo:', e.message); return 0; }) }); // v663
   if (p === '/bot/pedidos/status' && req.method === 'POST') {
     let body = {};
     try { body = await req.json(); } catch (_) { return jsonR({ error: 'JSON inválido.' }, 400); }
@@ -34740,7 +34790,7 @@ async function juntarPedidos(env, lista) {
   if (!seg) return lista;
   const agora = Date.now(), saida = [], grupos = new Map();
   for (const x of lista) {
-    if (x.status !== 'pendente' || x.origem !== 'dono' || x.refaz || x.substitui) { saida.push(x); continue; }
+    if (x.status !== 'pendente' || x.origem !== 'dono' || x.refaz || x.substitui || x.semEspera) { saida.push(x); continue; }
     // v445: mesmo cliente (número) e mesma pedra = um orçamento só (peitoril + soleira sem + soleira com no mesmo PDF), mesmo com prazo/pagamento escrito diferente
     // v660: o número do pedido do dono é o DELE: dois clientes com a mesma pedra em 90 s saíam no mesmo PDF. Vale o primeiro nome do cliente.
     const chave = [normaliza(x.nome).split(' ')[0] || x.numero, normaliza(x.pedra)].join('|');
@@ -45811,7 +45861,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__mig202) { globalThis.__mig202 = 1; ctx.waitUntil(mig202Jailton(env).then(() => mig203(env)).then(() => mig206(env)).catch(e => console.log('[MIG202]', e.message))); } // v202/v203
     if (req.method === 'GET') { const sd = await siteDominio(req, env, ctx, url).catch(() => null); if (sd) return sd; } // v90
     if (url.pathname === '/webhook') await tetoCarregar(env).catch(() => {}); // v378
-    if (url.pathname === '/bot/pedidos' && req.method === 'GET' && Date.now() - (globalThis.__filaTick || 0) > 20000) { globalThis.__filaTick = Date.now(); ctx.waitUntil(filaReprocessar(env, 2).catch(e => console.log('[FILA] app:', e.message))); } // v657: o app consulta a toda hora: mensagem que morreu no meio é refeita em menos de 1 min
+    if (url.pathname === '/bot/pedidos' && req.method === 'GET' && !url.searchParams.get('f') && Date.now() - (globalThis.__filaTick || 0) > 20000) { globalThis.__filaTick = Date.now(); ctx.waitUntil(filaReprocessar(env, 2).catch(e => console.log('[FILA] app:', e.message))); } // v657: o app consulta a toda hora: mensagem que morreu no meio é refeita em menos de 1 min
     if (req.method === 'POST' && url.pathname === '/webhook' || url.pathname === '/bot/pedidos') ctx.waitUntil(estTickLeve(comKV(env)).catch(() => {})); // v71b: publicações em processamento não dependem só da rotina agendada
     if (url.pathname === '/gpix' || url.pathname === '/gpix/script' || url.pathname === '/gpix/cfg') return gpixRota(req, env, url, ctx); // v361/v362
     if (req.method === 'GET' && /^\/i\/[A-Za-z0-9]{3,12}\/?$/.test(url.pathname)) return rotaIndicacaoPagina(req, env, url); // v378: página de indicação

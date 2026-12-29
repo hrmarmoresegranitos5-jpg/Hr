@@ -1,4 +1,4 @@
-// app-pdf-bot.js — v9: PDF mais rápido (copia só a folha) e PDF da Helena separado do PDF do dono. v8: multa e juros do app no link. v7: prazo, empresa e instalação para o fechamento pelo link. v6: todas as pedras no link. v5: três opções de pedra no link. v4: manda também os dados da página do orçamento (link /o/nome). v3: manda também as peças (ficha de corte). v1: botão "🤖 Enviar pelo bot" na tela do PDF do orçamento.
+// app-pdf-bot.js — v10: à vista aumentado pelo dono leva o parcelado junto, e a Helena recebe o preço final (não o calculado). v9: PDF mais rápido (copia só a folha) e PDF da Helena separado do PDF do dono. v8: multa e juros do app no link. v7: prazo, empresa e instalação para o fechamento pelo link. v6: todas as pedras no link. v5: três opções de pedra no link. v4: manda também os dados da página do orçamento (link /o/nome). v3: manda também as peças (ficha de corte). v1: botão "🤖 Enviar pelo bot" na tela do PDF do orçamento.
 // O bot manda o PDF ao cliente pelo WhatsApp da HR (dentro ou fora das 24 h, com o modelo aprovado da Meta),
 // registra o orçamento para o acompanhamento automático (parados, retomada, cliente quente) e a assistente
 // passa a saber o valor e o que foi orçado quando o cliente responder. Usa window._ultimoPdf (app-core.js).
@@ -73,7 +73,7 @@
     guardados.push(u.em); if (guardados.length > 50) guardados.shift();
     var q = u.q || {}; if (!(u.num || q.orcNum || q.id) || u.blob.size > 6 * 1024 * 1024) return;
     b64(u.blob).then(function (pdf) {
-      return fetch(base() + '/bot/orcpdf/guardar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ qId: q.id || '', orcNum: u.num || q.orcNum || '', cliente: q.cli || '', cliCod: codDe(q), tel: telDe(q), valor: q._vistaCalc != null ? q._vistaCalc : (q.vista || q.parc || 0), pedido: pedidoDe(q), arquivo: u.nome, resumo: resumoDe(q), link: linkDe(q), pdf: pdf }) });
+      return fetch(base() + '/bot/orcpdf/guardar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ qId: q.id || '', orcNum: u.num || q.orcNum || '', cliente: q.cli || '', cliCod: codDe(q), tel: telDe(q), valor: (q.vista || q.parc || 0), pedido: pedidoDe(q), arquivo: u.nome, resumo: resumoDe(q), link: linkDe(q), pdf: pdf }) });
     }).then(function (r) { return r && r.json ? r.json() : null; }).then(function (j) { if (j && j.link) u.link = j.link; // v451: link da página do orçamento para a legenda do Compartilhar
     }).catch(function () {});
   }
@@ -90,7 +90,7 @@
       var q = u.q || {}, tel = telDe(q);
       tel = prompt('WhatsApp de ' + (q.cli || 'o cliente') + ' (com DDD):', tel ? tel.replace(/^55/, '') : '');
       if (tel == null) return; tel = tel.replace(/\D/g, ''); if (tel.length < 10) return aviso('Número incompleto: use DDD + número.');
-      var valor = q._vistaCalc != null ? q._vistaCalc : (q.vista || q.parc || 0), pedido = pedidoDe(q);
+      var valor = (q.vista || q.parc || 0), pedido = pedidoDe(q);
       if (!confirm('Mandar o orçamento ' + (u.num || '') + ' para ' + (q.cli || 'o cliente') + ' pelo WhatsApp da HR?\n\nO bot acompanha sozinho: se o cliente sumir, aparece em "orçamentos parados" para retomar.')) return;
       b.disabled = true; b.innerHTML = '⏳ Enviando…';
       b64(u.blob).then(function (pdf) {
@@ -137,6 +137,24 @@
       .then(function (r) { clearTimeout(t); return r.json().catch(function () { return { ok: false, erro: 'A Helena deu um erro (HTTP ' + r.status + '). Tente de novo em instantes.' }; }); }, function (e) { clearTimeout(t); throw e; })
       .catch(function (e) { if ((tentativa || 0) < 2) return new Promise(function (ok) { setTimeout(ok, 2500); }).then(function () { return postar(corpo, (tentativa || 0) + 1); }); throw new Error(e && e.name === 'AbortError' ? 'A internet está lenta: a Helena não respondeu a tempo. Veja no WhatsApp da Helena se chegou o aviso antes de mandar de novo.' : 'Sem conexão com a Helena. Confira a internet e tente de novo.'); });
   }
+  // v10: o parcelado nunca fica menor que o à vista. Com desconto, continua no valor calculado; se o dono AUMENTOU o à vista, sobe junto (15%).
+  function acertaParc(q) {
+    if (!q || !(+q.vista > 0) || !(+q.parc > 0) || q.parcDesconto > 0) return false;
+    if (!(+q.vista > (+q._vistaCalc || 0) + 0.004 && q._vistaCalc) && !(+q.parc < +q.vista - 0.004)) return false;
+    var np = Math.round(q.vista * 1.15 * 100) / 100; if (+q.parc >= np - 0.004) return false;
+    q.parc = np; q.p8 = Math.round(np / 8 * 100) / 100; return true;
+  }
+  var ajusteOrig = window.aplicarVistaAdj;
+  if (typeof ajusteOrig === 'function') window.aplicarVistaAdj = function () {
+    var r = ajusteOrig.apply(this, arguments), f = window._formaPagEscolhida || 'vista';
+    if (f !== 'parcelado' && f !== 'boleto' && typeof pendQ !== 'undefined' && acertaParc(pendQ)) { _applyVistaToUI(); aviso('✓ À vista R$ ' + fm(pendQ.vista) + ' · parcelado R$ ' + fm(pendQ.parc)); }
+    return r;
+  };
+  var pdfOrig = window.gerarPDF; // orçamento já salvo com o parcelado menor: conserta ao gerar o PDF
+  if (typeof pdfOrig === 'function') window.gerarPDF = function () {
+    try { if (typeof pendQ !== 'undefined' && pendQ && +pendQ.parc < +pendQ.vista - 0.004 && acertaParc(pendQ)) { _applyVistaToUI(); DB.sv(); } } catch (e) {}
+    return pdfOrig.apply(this, arguments);
+  };
   window._helenaMandarOrc = function (q, tel, msg, done) {
     var acabar = function (ok, j) { window.__helEnviando = null; try { done && done(ok, j); } catch (e) {} };
     if (window.__helEnviando) { aviso('Já estou mandando um orçamento, espere terminar.'); return; }
@@ -149,7 +167,7 @@
     window._libsPdf().then(function () { return pdfPelaTela(q); }).then(function (r) {
       if (!r.blob || !(r.blob.size > 500)) throw new Error('O PDF saiu vazio. Tente de novo.');
       if (r.blob.size > 7.5 * 1024 * 1024) throw new Error('O PDF ficou grande demais para o WhatsApp (' + (r.blob.size / 1048576).toFixed(1) + ' MB). Tire algumas fotos do orçamento e tente de novo.');
-      var qq = r.q, valor = qq._vistaCalc != null ? qq._vistaCalc : (qq.vista || qq.parc || 0);
+      var qq = r.q, valor = (qq.vista || qq.parc || 0);
       return b64(r.blob).then(function (pdf) { return postar({ reqId: reqId, tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: r.nome, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }); })
         .then(function (j) { if (j && j.equipe && typeof _helenaConfirmaEquipe === 'function' && _helenaConfirmaEquipe(j.equipe, qq.cli)) { try { _helenaTirarDoRH(tel); } catch (e) {} return b64(r.blob).then(function (pdf) { return postar({ reqId: reqId + 'e', naoEquipe: true, tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: r.nome, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }); }); } return j; })
         .then(function (j) {

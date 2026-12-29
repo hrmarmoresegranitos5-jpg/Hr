@@ -1,0 +1,22 @@
+// v663: não fica muda, não registra em dobro (nomes inventados; banco de verdade em memória)
+import {T,W,KV,env,sent,msg} from './sim.mjs'; import {d1} from './d1sqlite.mjs'; let e=0; const ok=(c,m,x='')=>{ if(!c)e++; console.log(c?'ok  ':'ERRO',m,c?'':'\n   '+x); }; const dono='5574991484460', keep=setInterval(()=>{},1e3);
+const cat=['Preto São Gabriel'], semear=()=>{ KV.set('ini:91484460','1'); KV.set('cfg:snapshot',JSON.stringify({ts:Date.now(),dados:{geradoEm:new Date().toISOString(),orcamentos:[],clientes:[],boletos:[],catalogo:cat.map(n=>({nome:n,unidade:'m²'})),precosBot:{v:1,pedras:cat.map(n=>({nome:n,pr:400,perda:10,custo:200})),sv:{peit_acb2:20,peit_reto:10}}}})); };
+const D=d1(); env.HR_DB=D; env.BOT_KEY='k'; env.JUNTAR_DONO='0'; const peds=()=>[...KV].filter(([k])=>/^ped:/.test(k)).map(([,v])=>JSON.parse(v)), txt=()=>sent.filter(s=>s.txt).map(s=>s.txt).join('\n---\n'), pausa=()=>new Promise(r=>setTimeout(r,60)); let ia='[IA] resposta',nIA=0; globalThis.__aiFn=()=>{nIA++;return ia;};
+const F='178x14,5 peitoril preto são gabriel para Léia Batista, 3 dias', manda=async(t,id)=>{ await msg(dono,t,{id}); await pausa(); };
+semear(); await manda(F,'a1'); ok(peds().length===1&&peds()[0].msgId==='a1','registra',JSON.stringify(peds()));
+KV.delete('m:a1'); await manda(F,'a1'); ok(peds().length===1&&!/registrado/.test(txt()),'a MESMA mensagem processada de novo: não duplica nem repete a confirmação',txt());
+await manda(F,'a2'); ok(peds().length===1&&/já está registrado/.test(txt()),'mandou de novo em seguida: avisa e não cria outro',txt());
+await manda(F+', à vista','a3'); ok(peds().length===1&&peds()[0].mostrar_vista,'igual, agora à vista: ajusta o mesmo',txt()+JSON.stringify(peds()));
+await manda('178x14,5 peitoril preto são gabriel para Léia Batista, 4 dias','a4'); ok(peds().length===2,'prazo diferente é outro pedido');
+const c=peds()[0]; await msg(dono,'',{type:'interactive',interactive:{type:'button_reply',button_reply:{id:'orc_cancelar|'+c.id,title:'x'}}}); await pausa(); const n=peds().length; await manda(F,'a5'); ok(peds().length===n+1,'cancelou: pode pedir igual de novo',txt());
+// "Avista"
+await manda('Avista','b1'); ok(/vista/i.test(txt())&&!/\[IA\]/.test(txt()),'"Avista" depois do pedido: responde sem IA',txt());
+KV.clear(); semear(); await manda('A vista','b2'); ok(/de qual orçamento/.test(txt())&&!/\[IA\]/.test(txt()),'"A vista" sem contexto: pergunta, não fica muda',txt());
+KV.set('ag:hist',JSON.stringify([{role:'user',content:'Pix da Bia'},{role:'assistant',content:'É à vista ou parcelado?'}])); nIA=0; await manda('A vista','b3'); ok(nIA>0,'resposta a uma pergunta dela: segue a conversa',txt());
+// corte dos 30 s: o app termina
+await T.filaEntrada(env,{id:'z1',from:dono,type:'text',text:{body:'pergunta pendente'}}); await T.enviarTextoPuro(env,dono,'HR Ponto: o celular de Fabrício foi ativado.',true); await pausa(); ok((await D.prepare('SELECT ok FROM msg_fila WHERE id = ?').bind('z1').first()).ok===0,'aviso de outro assunto não dá baixa na pergunta dele'); await T.filaEntrada(env,{id:'z2',from:'5574999000077',type:'text',text:{body:'oi'}}); await T.enviarTextoPuro(env,'5574999000077','resposta por outro caminho',true); await pausa(); ok((await D.prepare('SELECT ok FROM msg_fila WHERE id = ?').bind('z2').first()).ok===1,'cliente: continua como antes'); await D.prepare('DELETE FROM msg_fila').bind().run();
+const api=async(c,m='GET')=>(await W.fetch(new Request('https://x.test'+c,{method:m,headers:{'x-bot-key':'k','Content-Type':'application/json'},...(m==='POST'?{body:'{}'}:{})}),env,{waitUntil:p=>p&&p.catch&&p.catch(()=>{})})).json();
+await T.filaEntrada(env,{id:'c1',from:dono,type:'text',text:{body:'como estava a obra do Cássio mesmo'}}); ok((await api('/bot/pedidos?f=1')).fila===0,'mensagem nova: ainda não'); await D.prepare('UPDATE msg_fila SET em = ?').bind(Date.now()-36000).run(); ok((await api('/bot/pedidos?f=1')).fila===1,'cortada: o app fica sabendo');
+sent.length=0; const [x,y]=await Promise.all([api('/bot/fila/rodar','POST'),api('/bot/fila/rodar','POST')]); await pausa(); ok(sent.filter(s=>/\[IA\]/.test(s.txt||'')).length===1,'dois aparelhos ao mesmo tempo: uma resposta só',JSON.stringify([x,y,sent])); ok((await api('/bot/pedidos?f=1')).fila===0&&(await D.prepare('SELECT ok FROM msg_fila WHERE id = ?').bind('c1').first()).ok===1,'deu baixa');
+ok((await api('/bot/pedidos')).fila===undefined,'app antigo continua igual');
+console.log('ERROS:',e); clearInterval(keep); process.exit(e?1:0);

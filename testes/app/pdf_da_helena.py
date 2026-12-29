@@ -15,7 +15,7 @@ with sync_playwright() as p:
         if 'jspdf' in u: return r.fulfill(path=L+'jspdf/dist/jspdf.umd.min.js',content_type='text/javascript')
         if 'helena.test' in u:
             if r.request.method=='OPTIONS': return r.fulfill(status=204,headers=H)
-            if u.endswith('/bot/pedidos'): return r.fulfill(json={'pedidos':list(fila)},headers=H)
+            if '/bot/pedidos?' in u: return r.fulfill(json={'pedidos':list(fila)},headers=H)
             if u.endswith('/pedidos/enviar'): env.append(json.loads(r.request.post_data)); fila.clear(); return r.fulfill(json={'ok':True},headers=H)
             if u.endswith('/pedidos/status'): sts.append(json.loads(r.request.post_data)); return r.fulfill(json={'ok':True,'ocupado':outro[0]},headers=H)
             return r.fulfill(json={'ok':True},headers=H)

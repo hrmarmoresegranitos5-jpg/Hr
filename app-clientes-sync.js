@@ -71,19 +71,37 @@
     return r;
   }
 
+  // v2: até 29/12/2026 o orçamento pedido pelo dono no WhatsApp gravava o número DELE como telefone do cliente.
+  // Tira esse número de quem não é o dono (ficha e orçamento) e guarda uma cópia do que mudou em hr_tel_dono_copia.
+  function limparTelDoDono(lista, dono) {
+    if (!dono || !dono.length) return 0;
+    var euMesmo = /\b(hangel|rangel|giliarde|hr marmores)\b/, n = 0, copia = [];
+    var ehEu = function (nome) { return euMesmo.test(String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()); };
+    lista.forEach(function (c) { if (c && c.tel && dono.indexOf(fim8(c.tel)) > -1 && !ehEu(c.nome)) { copia.push({ ficha: c.id, nome: c.nome, tel: c.tel }); c.tel = ''; n++; } });
+    var nq = 0; ((typeof DB !== 'undefined' && DB.q) || []).forEach(function (q) { if (q && q.tel && dono.indexOf(fim8(q.tel)) > -1 && !ehEu(q.cli)) { copia.push({ orc: q.id, nome: q.cli, tel: q.tel }); q.tel = ''; nq++; } });
+    if (!copia.length) return 0;
+    try { var v = JSON.parse(localStorage.getItem('hr_tel_dono_copia') || '[]'); localStorage.setItem('hr_tel_dono_copia', JSON.stringify(v.concat([{ em: Date.now(), itens: copia }]).slice(-5))); } catch (e) {}
+    if (nq) { try { DB.sv(); } catch (e) {} }
+    var nomes = copia.map(function (x) { return x.nome; }).filter(function (x, i, l) { return l.indexOf(x) === i; });
+    if (typeof toast === 'function') toast('Tirei o seu telefone de ' + nomes.length + ' cliente(s): ' + nomes.slice(0, 3).join(', ') + (nomes.length > 3 ? '…' : ''));
+    return n;
+  }
+
   function sincronizar(manual) {
     if (rodando || typeof CLDB === 'undefined') return Promise.resolve(null);
     var cfg = typeof _getBotCfg === 'function' ? _getBotCfg() : {};
     rodando = true;
-    var lista = CLDB.get();
-    var nOrc = telefonesDosOrcamentos(lista);
+    var lista, nOrc = 0, nLimpo = 0;
     var pega = (cfg.url && cfg.key && typeof _botHeaders === 'function')
       ? fetch(String(cfg.url).replace(/\/+$/, '') + '/bot/contatos', { headers: _botHeaders() })
         .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       : Promise.resolve(null);
     return pega.then(function (j) {
+      lista = CLDB.get(); // lê só agora: o que o dono cadastrou durante a consulta não se perde
+      nLimpo = limparTelDoDono(lista, j && j.donoFim8);
+      nOrc = telefonesDosOrcamentos(lista);
       var r = j && Array.isArray(j.contatos) ? juntarContatos(lista, j.contatos) : { tel: 0, novos: 0 };
-      if (nOrc || r.tel || r.novos) {
+      if (nOrc || r.tel || r.novos || nLimpo) {
         CLDB.sv(lista);
         if (typeof window.enviarHistoricoBot === 'function') setTimeout(function () { window.enviarHistoricoBot(false); }, 1500);
         if (typeof window.hcRecarregar === 'function') window.hcRecarregar();

@@ -44,3 +44,5 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t66: "à vista" no PDF só quando o dono falou (não quando a IA supôs). v659.
 - t67: orçamento completo sem IA (a frase inteira ou em partes), "à vista" depois, refazer o mesmo PDF, feriado, dois clientes com a mesma pedra. v660.
 - t68: botões Gerar PDF, Ficha técnica e Mais uma pedra no valor (novo e de orçamento que já existe). v661.
+- t69: medida falada por extenso, PDF do dono sem espera de 90 s, botões no pedido registrado. v662.
+- t70: não fica muda ("Avista"), não registra em dobro, o app termina o que o servidor cortou. v663.

@@ -1,4 +1,5 @@
 // app-botpedidos.js — Etapa 1: pedido do WhatsApp → orçamento no app → PDF → volta pro WhatsApp
+// v15: o app aberto manda a Helena terminar as mensagens que o servidor cortou aos 30 s.
 // v14: mais de uma pedra no mesmo orçamento; peça acrescentada troca o orçamento no mesmo número; o telefone do dono não vai mais para o cliente.
 // v13: refaz o PDF de um orçamento que já existe (mesmo número) quando a Helena pede; o horário combinado sai no PDF.
 // v12: o PDF mostra o valor à vista quando o dono pediu "à vista" e em todo pedido de cliente (é o valor que ele confirmou no WhatsApp).
@@ -348,10 +349,18 @@
       .then(function () { devolver(); faixa(''); });
   }
 
+  // A conexão fica aberta até a Helena responder: assim o servidor não corta a resposta no meio
+  var filaRodando = 0;
+  function terminarFila() {
+    if (filaRodando && Date.now() - filaRodando < 150000) return;
+    filaRodando = Date.now();
+    api('/bot/fila/rodar', { method: 'POST', body: '{}' }).catch(function () {}).then(function () { filaRodando = 0; });
+  }
   function ciclo() {
     if (busy || document.hidden || !base()) return;
     busy = true;
-    api('/bot/pedidos').then(function (r) {
+    api('/bot/pedidos?f=1').then(function (r) {
+      if (r.fila > 0) terminarFila();
       var todos = (r.pedidos || []).map(normalizar).filter(function (p) { return !feitos[p.id] && !(p.fase === 'cotar' && cotados[p.id]); });
       // Pedido sem cor/pedra ou sem peças válidas nunca era processado e expirava calado: agora o dono é avisado pelo Worker
       todos.filter(function (p) { return !p.refaz && (!p.pedra || !itensDe(p).every(function (it) { return it.pecas && it.pecas.length && ACB[it.ambiente]; })); })
