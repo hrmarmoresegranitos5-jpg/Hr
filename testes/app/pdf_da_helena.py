@@ -73,4 +73,18 @@ with sync_playwright() as p:
         g.wait_for_timeout(400); d=E("(q=>({orc:q.orcNum,mv:q.mostrarVista,v:q.vista}))(DB.q.find(q=>q.cli==='Uma Teste'))"); ok(len(env)>k and q['orc'] in env[-1]['arquivo'] and d=={'orc':q['orc'],'mv':True,'v':q['v']} and E('DB.q.length')==n0,'refaz '+nome+': mesmo número, à vista, sem cópia',[len(env)-k,env[-1]['arquivo'],d,sts[-1]])
     open('/tmp/pdf_refaz.pdf','wb').write(base64.b64decode(env[-1]['pdf'])); ok(E('oCliente.value')=='Cliente do Dono','refazer não mexe na tela do dono')
     fila.append({'id':310,'origem':'dono','nome':'Ninguém','numero':'','pecas':[],'fase':'gerar','refaz':{'ped':'','id':'999','orcNum':'ORC-9999'}}); E('botPedidosAgora()'); g.wait_for_timeout(6000); ok(sts[-1]['status']=='revisar' and 'Não achei' in sts[-1]['motivo'],'orçamento que não está no aparelho: avisa',sts[-1])
+    # peça acrescentada, com outra pedra: troca o mesmo orçamento
+    p2=E('CFG.stones[2].nm'); n0=E('DB.q.length'); it=lambda pd,c:{'ambiente':'Peitoril','acabamento':'2_lados','pedra':pd,'pecas':[{'comp_cm':c,'larg_cm':14,'qtd':1}]}
+    def manda(o):
+        k=len(env); fila.append(o); E('botPedidosAgora()')
+        for _ in range(80):
+            if len(env)>k: return env[-1]
+            g.wait_for_timeout(500)
+    a1=manda({**ped(400,'Bela Teste'),'numero':'5574991484460'}); orc=E("DB.q.find(q=>q.cli==='Bela Teste').orcNum"); v1=E("DB.q.find(q=>q.cli==='Bela Teste').vista")
+    ok(E("DB.q.find(q=>q.cli==='Bela Teste').tel")=='' and not E("CLDB.get().some(c=>/91484460/.test(c.tel||''))"),'telefone do dono não vira telefone do cliente',E("DB.q.find(q=>q.cli==='Bela Teste').tel"))
+    a2=manda({**ped(401,'Bela Teste'),'substitui':{'ped':'400'},'itens':[it(pedra,178),it(p2,120)]}); g.wait_for_timeout(400); d=E("DB.q.filter(q=>q.cli==='Bela Teste').map(q=>({orc:q.orcNum,v:q.vista,n:q.ambSnap.length,b:q.origemBot}))")
+    ok(a2 and orc in a2['arquivo'] and len(d)==1 and d[0]['orc']==orc and d[0]['n']==2 and d[0]['v']>v1 and E('DB.q.length')==n0+1,'mais uma pedra: mesmo número, 2 pedras, sem cópia',[d,orc,a2 and a2['arquivo'],sts[-1]])
+    if a2: open('/tmp/pdf_duas.pdf','wb').write(base64.b64decode(a2['pdf']))
+    print('VALOR2',E("(q=>[q.vista,q.parc,CFG.stones[0].pr,CFG.stones[2].pr])(DB.q.find(q=>q.cli==='Bela Teste'))"))
+    a3=manda({**ped(402,'Bela Teste'),'substitui':{'ped':'401'}}); ok(a3 and orc in a3['arquivo'] and E("DB.q.filter(q=>q.cli==='Bela Teste').length")==1,'troca de novo em cima da troca',a3 and a3['arquivo'])
     ok(not g.erros,'sem erro no app',g.erros); print('ERROS:',er); b.close(); sys.exit(1 if er else 0)

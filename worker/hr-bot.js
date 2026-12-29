@@ -1,3 +1,4 @@
+// v661: BOTÕES NO VALOR — Gerar PDF, Ficha técnica e Mais uma pedra (outra peça, com a mesma pedra ou outra, no mesmo orçamento); a ficha sai na hora e 'manda pra Fabrício' logo depois manda essa ficha.
 // v660: ORÇAMENTO COMPLETO SEM IA — '178x14,5 peitoril preto são gabriel para Léia Batista, entrega hoje às 17h, à vista' registra na hora; falta algo, pergunta só o que falta; 'à vista' ou 'gera o pdf' refaz o MESMO orçamento (mesmo número). Dois clientes com a mesma pedra em seguida não caem mais no mesmo PDF.
 // v659: VALOR DO PDF = VALOR COMBINADO — quando o dono fala 'à vista', o PDF mostra o à vista e o parcelado; se ele não fala, a confirmação não diz mais 'À vista'. Cliente que confirmou o valor à vista recebe o PDF com esse valor (antes vinha só o parcelado, 15% maior).
 // v658: UM APARELHO POR PEDIDO — com o app aberto no celular e no computador, os dois montavam o mesmo orçamento (dois números) e o mais lento ainda avisava 'não consegui' depois do PDF entregue. Agora o primeiro reserva o pedido.
@@ -4970,7 +4971,8 @@ function linhasRascunho(d) {
   if (d.cliente) l.push(`*Cliente:* ${d.cliente}`);
   if (Array.isArray(d.itens) && d.itens.length > 1) { // v446
     if (d.pedra) l.push(`*Pedra:* ${d.pedra}`);
-    for (const it of d.itens) l.push(`*${it.ambiente === 'Peitoril' ? 'Peitoris' : 'Soleiras'} ${it.acabamento === 'sem' ? 'sem acabamento' : 'com ' + ORC_ACAB_TXT[it.acabamento].toLowerCase()}:* ${textoPecas(it.pecas)}`);
+    const vp = new Set(d.itens.map(x => x.pedra || d.pedra)).size > 1; if (vp) l.splice(l.findIndex(x => /^\*Pedra:/.test(x)), 1);
+    for (const it of d.itens) l.push(`*${it.ambiente === 'Peitoril' ? 'Peitoris' : 'Soleiras'} ${it.acabamento === 'sem' ? 'sem acabamento' : 'com ' + ORC_ACAB_TXT[it.acabamento].toLowerCase()}:* ${textoPecas(it.pecas)}${vp ? ', ' + (it.pedra || d.pedra) : ''}`);
     return l;
   }
   if (d.ambiente) l.push(`*Item:* ${d.ambiente}`);
@@ -5086,7 +5088,9 @@ async function registrarPedidoOrc(env, from, d) {
   });
   if (ped && Array.isArray(d.itens) && d.itens.length > 1) ped.itens = d.itens; // v446
   if (ped && d.pagamento !== 'parcelado' && (env._jatoVista !== undefined ? env._jatoVista : await donoFalouVista(env))) ped.mostrar_vista = true; // v659
-  if (ped && env._jatoVista !== undefined) env._jatoPed = ped.id;
+  if (ped && env._jatoVista !== undefined) { env._jatoPed = ped.id; const sb = env._jatoSubst || {};
+    if (sb.ped) { const a = await lerPedido(env, sb.ped); if (a && a.status === 'pendente' && !(await pedDeOutro(env, a.id + ':gerar', '-'))) { await env.HR_KV.delete(chavePed(a.id)); } else ped.substitui = { ped: String(sb.ped) }; } // o anterior ainda não foi montado: sai da fila; já montado: o app troca no mesmo número
+    else if (sb.q) ped.substitui = { id: String(sb.q) }; }
   if (!ped) {
     await enviar(env, from, 'Sr. Hangel, não foi possível registrar o pedido com os dados informados. Por gentileza, confira as medidas e tente novamente.');
     return true;
@@ -5122,7 +5126,7 @@ async function registrarPedidoOrc(env, from, d) {
       ? `*Prazo:* ${d.prazo_uteis} ${d.prazo_uteis === 1 ? 'dia útil' : 'dias úteis'} (entrega prevista: ${dataBR(d.entrega_prevista)}${d.hora_entrega ? ' às ' + d.hora_entrega : ''})`
       : `*Prazo:* ${dias} ${dias === 1 ? 'dia' : 'dias'}${d.prazo_dias ? '' : ' (padrão para soleira e peitoril)'}`,
     ...(ferNoPrazo.length ? [`_O prazo já desconta: ${ferNoPrazo.map(f => `${f.nome} (${dataBR(f.iso)})`).join(', ')}._`] : []),
-    `*Pagamento:* ${ped.pagamento === 'parcelado' ? 'Parcelado' : ped.mostrar_vista ? 'À vista (o PDF mostra o à vista e o parcelado)' : 'o PDF mostra só o parcelado. Para mostrar o à vista, cancele e peça de novo com _à vista_'}`,
+    `*Pagamento:* ${ped.pagamento === 'parcelado' ? 'Parcelado' : ped.mostrar_vista ? 'À vista (o PDF mostra o à vista e o parcelado)' : 'o PDF mostra só o parcelado. Quer mostrar o à vista também? Escreva _à vista_'}`,
     '',
     (Date.now() - (Number(await env.HR_KV.get(APP_VISTO)) || 0) < 3 * 60000) ? '📲 O app HR está aberto: o PDF chega aqui em instantes.' : '📲 *Abra o app HR no celular* (só abrir, com a tela ligada) e o PDF chega aqui em segundos. Sem o app aberto ele fica na fila.',
     ...(juntarSegundos(env) ? ['', `Se houver outro item deste cliente com a mesma pedra, envie em até ${juntarSegundos(env)} segundos: os itens saem juntos no mesmo PDF.`] : []),
@@ -9339,7 +9343,7 @@ function fichaCortePdf(d) {
       rect(W - M - 10 - w, y + 5, w, 20, [0.11, 0.42, 0.25]);
       txt(t, W - M - 10 - w / 2, y + 11, 8.5, true, BR, 'c');
     }
-    txt('Material: ' + (d.pedra || 'a confirmar'), M + 12, y + 30 + 8, 10, false, ESC);
+    txt('Material: ' + (it.pedra || d.pedra || 'a confirmar'), M + 12, y + 30 + 8, 10, false, ESC);
     const ty = y + 56;
     rect(M + 1, ty, W - 2 * M - 2, 24, [0.96, 0.96, 0.96]);
     txt('PEÇA', M + 12, ty + 7, 8.5, true, CIN);
@@ -19766,7 +19770,7 @@ async function executarFerramenta(env, from, nome, a, F, voz) {
         if (!ACABAMENTOS.includes(it.acabamento)) return { erro: true, texto: `Falta o acabamento de um dos itens (${am}). Pergunte ao Sr. Hangel.` };
         const pc = pecasValidas(it.pecas, am);
         if (!pc.length) return { erro: true, texto: `Faltam as medidas de um dos itens (${am}).` };
-        itensOrc.push({ ambiente: am, acabamento: it.acabamento, pecas: pc });
+        itensOrc.push({ ambiente: am, acabamento: it.acabamento, pecas: pc, ...(it.pedra ? { pedra: String(it.pedra).slice(0, 60) } : {}) });
       }
       a = { ...a, ambiente: itensOrc[0].ambiente, acabamento: itensOrc[0].acabamento, pecas: itensOrc[0].pecas };
     }
@@ -19885,7 +19889,7 @@ async function responderAgente(env, from, bruto, F, voz) {
           const h = await lerHistorico(env), tk = appToks(nomeU), os = h ? h.orcamentos.filter(o => !o.arquivado && appCasaTexto({ cliente: o.cliente }, tk)).sort((x, y) => String(y.data || '').localeCompare(String(x.data || '')) || String(y.id || '').localeCompare(String(x.id || ''))) : [];
           const o = os[0]; let r = null; if (!o && ult) { try { r = JSON.parse((await env.HR_KV.get(ult.k)) || 'null'); } catch (_) {} }
           const v = o ? o.valor : r && r.valor;
-          if (v > 0) { await enviar(env, from, `${o ? o.cliente : r.cliente}${o && o.orcNum ? ' · ' + o.orcNum : ''}${o && o.projeto ? ' · ' + o.projeto : ''}${o && o.material ? ' em ' + o.material : ''}:\n*À vista: R$ ${reais(v)}*${o && o.prazo > 0 ? `\nA prazo: R$ ${reais(o.prazo)}` : ''}`); return; }
+          if (v > 0) { const tv = `${o ? o.cliente : r.cliente}${o && o.orcNum ? ' · ' + o.orcNum : ''}${o && o.projeto ? ' · ' + o.projeto : ''}${o && o.material ? ' em ' + o.material : ''}:\n*À vista: R$ ${reais(v)}*${o && o.prazo > 0 ? `\nA prazo: R$ ${reais(o.prazo)}` : ''}`, bt = await jatoBotoesOrc(env, o).catch(() => null); if (bt) await enviarComBotoes(env, from, tv, bt); else await enviar(env, from, tv); return; }
         }
       }
     }
@@ -26714,6 +26718,7 @@ async function tratarMensagemBase(env, m, ctx) {
 
   if (dono) {
     if (/\b(versoes|versao|vozes|testar|teste|ouvir|manda|mande|envia|envie)\b.*\b(helena|voz|vozes|versoes)\b/.test(msg) && /\b(versoes|natural|premium|regional|v3|4|quatro|tres)\b/.test(msg)) { await enviar(env, from, 'Gerando as versões da Helena, já mando.'); const r = await vozVersoesWhatsApp(env, VOZ_MSG_TESTE).catch(e => ({ ok: false, versoes: [{ erro: e.message }] })); if (!r.ok) await enviar(env, from, 'Não consegui gerar: ' + ((r.versoes || [])[0] || {}).erro); return; } // v296: "manda as versões da Helena"
+    if (m.type === 'interactive') { const bj = String(m.interactive?.button_reply?.id || ''); if (/^j[to]\|/.test(bj)) { await jatoBotao(env, from, bj, F, voz).catch(async e => { console.log('[JATO] botão:', e.message); await enviar(env, from, 'Não consegui agora: ' + String(e.message).slice(0, 120) + '. Toque de novo.'); }); return; } } // v661
     if (['text', 'audio'].includes(m.type) && !(m.context && m.context.id) && (await jatoPdf(env, from, bruto).catch(e => { console.log('[JATO] pdf:', e.message); return false; }) || await jatoDono(env, from, bruto, F, voz).catch(e => { console.log('[JATO]', e.message); return false; }))) return; // v660
     if (['text', 'audio'].includes(m.type) && !(m.context && m.context.id) && await precoNaHoraDono(env, from, bruto).catch(e => { console.log('[PRECO]', e.message); return false; })) return; // v657
     if (await chmPlacar(env, from, normaliza(bruto).replace(/[.!]+$/, '').trim()).catch(e => { console.log('[CHM] placar', e.message); return false; })) return; // v642
@@ -32591,7 +32596,7 @@ function calcularValorBot(tab, ped) {
 
 // v660: ORÇAMENTO COMPLETO do dono sem IA. Lê a frase por partes; se sobrar uma palavra que não entende, sai de cena e a IA cuida.
 const jatoK = from => 'orcjato:' + ultimos8(from);
-async function jatoLer(env, from) { try { const s = JSON.parse((await env.HR_KV.get(jatoK(from))) || 'null'); return s && Date.now() - s.em < 30 * 60000 ? s : null; } catch (_) { return null; } }
+async function jatoLer(env, from) { try { const s = JSON.parse((await env.HR_KV.get(jatoK(from))) || 'null'); if (s && s.d && !s.d.itens) s.d = { ...s.d, itens: [{ ambiente: s.d.ambiente, pedra: s.d.pedra, pecas: s.d.pecas, acabamento: s.d.acabamento }] }; return s && Date.now() - s.em < 30 * 60000 ? s : null; } catch (_) { return null; } }
 async function jatoSalvar(env, from, s) { await env.HR_KV.put(jatoK(from), JSON.stringify({ ...s, em: Date.now() }), { expirationTtl: 1800 }).catch(() => {}); }
 const JATO_PARA = 'hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|entrega|entregar|prazo|dias?|a vista|avista|parcelad[oa]|cartao|com|sem|acabamento|acab|soleiras?|peitori(?:l|s|es)|granito|preto|branco|as|ate|daqui|em|pix|dinheiro|medida|ambos|dois|duas|uma?|lados?|e|pagamento|obra|cozinha|bancada|tumulo|que|mim|ele|ela|eles|cliente';
 // tira da frase cliente, prazo, hora e pagamento; devolve o que sobrou (medida, peça, pedra e acabamento, ou nada)
@@ -32625,16 +32630,17 @@ function jatoNome(bruto, semAcento) { // devolve o nome com os acentos que ele e
   return extrairNome(semAcento);
 }
 // medida + peça + pedra + acabamento; null se sobrar palavra estranha
-async function jatoItem(env, texto) {
-  const peit = /\bpeitori(l|s|es)\b/.test(texto), sol = /\bsoleiras?\b/.test(texto); if (peit === sol) return null;
+async function jatoItem(env, texto, ant) { // ant = peça anterior: o que ele não disser (tipo, pedra, acabamento) repete
+  let peit = /\bpeitori(l|s|es)\b/.test(texto), sol = /\bsoleiras?\b/.test(texto); if (peit && sol) return null; const disse = peit || sol; if (!disse) { if (!ant) return null; peit = ant.ambiente === 'Peitoril'; sol = !peit; }
   const RM = /\d+(?:[.,]\d+)?\s*(?:cm|m)?\s*(?:x|por)\s*\d+(?:[.,]\d+)?\s*(?:cm|m)?(?![a-z0-9])/g;
   const pecas = lerMedidasCliente(texto), n = (texto.replace(/\b\d{1,2}\s*x\s*(?=\d+(?:[.,]\d+)?\s*(?:cm|m)?\s*(?:x|por)\s*\d)/g, ' ').match(RM) || []).length; if (!pecas.length || pecas.length !== n) return null;
   let r = ' ' + texto.replace(/\b\d{1,2}\s*x\s*(?=\d+(?:[.,]\d+)?\s*(?:cm|m)?\s*(?:x|por)\s*\d)/g, ' ').replace(RM, ' ') + ' ', acab = '';
   const tira = re => { const s = r.replace(re, ' '), h = s !== r; r = s; return h; };
   if (tira(/\bsem (?:acabamento|acab)\b/)) acab = 'sem'; else if (tira(/\b(?:com )?(?:acabamento |acab )?(?:em |n?os )?(?:2|dois|ambos os|ambos) lados\b/)) acab = '2_lados'; else if (tira(/\b(?:com )?(?:acabamento |acab )?(?:em |de )?(?:1|um) lado\b/)) acab = '1_lado'; else if (sol && tira(/\b(?:com )?(?:acabamento |acab )?(?:em |a )?45(?: graus)?\b/)) acab = '45';
   tira(/\b(?:soleiras?|peitori(?:l|s|es)|pecas?|unidades?|orcamento|faz(?:er)?|faca|gera(?:r)?|registra(?:r)?|um|uma|dois|duas|tres|quatro|cinco|seis|\d{1,2})\b/g);
-  const pedraTxt = r.replace(/[^a-z ]+/g, ' ').replace(/\b(?:e|de|do|da|o|a|em|na|no|com|granito|marmore|pedra|cor)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (!pedraTxt || /\d/.test(r)) return null;
-  const pedra = await jatoPedra(env, pedraTxt); return pedra ? { ambiente: peit ? 'Peitoril' : 'Soleira', pedra, pecas, acabamento: acab || (peit ? '2_lados' : '1_lado') } : null;
+  if (ant) tira(/\b(?:mais|outr[ao]s?|acrescent\w*|adicion\w*|inclu\w*|coloca|bota|poe|tambem|orcamento|mesm[ao]|nesse|neste|ao|pode|quero)\b/g);
+  const pedraTxt = r.replace(/[^a-z ]+/g, ' ').replace(/\b(?:e|de|do|da|o|a|em|na|no|com|granito|marmore|pedra|cor)\b/g, ' ').replace(/\s+/g, ' ').trim(); if ((!pedraTxt && !ant) || /\d/.test(r)) return null;
+  const pedra = pedraTxt ? await jatoPedra(env, pedraTxt) : ant.pedra; if (!acab && ant && peit === (ant.ambiente === 'Peitoril')) acab = ant.acabamento; return pedra ? { ambiente: peit ? 'Peitoril' : 'Soleira', pedra, pecas, acabamento: acab || (peit ? '2_lados' : '1_lado'), ...(acab ? {} : { padrao: 1 }) } : null;
 }
 async function jatoPedra(env, txt) {
   await carregarApelidosPedra(env).catch(() => {}); const cat = await pedrasDoCatalogo(env), tab = await lerTabelaPrecos(env), nomes = cat.length ? cat : tab ? tab.pedras.map(x => String(x.nome)) : [];
@@ -32643,45 +32649,128 @@ async function jatoPedra(env, txt) {
 async function jatoDono(env, from, bruto, F, voz) {
   if (String(bruto || '').length > 260 || await env.HR_KV.get(ORC_RASC)) return false;
   const o = jatoPartes(env, bruto); if (!o) return false;
-  const s = await jatoLer(env, from), temMed = /\d\s*(?:cm|m)?\s*(?:x|por)\s*\d/.test(o.resto);
-  let d = null, vista = !!(s && s.vista);
+  let s = await jatoLer(env, from); const temMed = /\d\s*(?:cm|m)?\s*(?:x|por)\s*\d/.test(o.resto);
+  if (s && await jatoFichaEquipe(env, from, bruto, s)) return true;
+  const pedeMais = s && (s.aguarda === 'mais' || /^(?:e |pode )?(?:mais|acrescent|adicion|inclu|coloca mais|bota mais|poe mais)/.test(o.resto));
+  if (temMed && pedeMais && !o.cliente) { // v661: outra peça no mesmo orçamento
+    const it = await jatoItem(env, o.resto, s.d.itens[s.d.itens.length - 1]);
+    if (!it) { if (s.aguarda !== 'mais') return false; await enviar(env, from, 'Não entendi essa peça. Me mande a medida e, se mudar, o tipo, a pedra e o acabamento. Ex.: _soleira 120x13 branco itaúnas_.'); return true; }
+    if (s.d.itens.length >= 8) { await enviar(env, from, 'Já são 8 grupos de peças neste orçamento. Para mais que isso, faça pelo app.'); return true; }
+    const n = { d: { ...s.d, itens: [...s.d.itens, it] }, vista: s.vista, falta: [], subst: s.subst || s.feito || '', substQ: s.substQ || '' };
+    jatoJunta(n.d, o); if (o.pag) n.vista = o.pag === 'vista';
+    await jatoSalvar(env, from, n); return jatoMostrar(env, from, n);
+  }
+  if (s && s.aguarda === 'mais' && /^(?:nao|nada|nenhuma|so isso|cancela|deixa|so essa|era so isso)\b/.test(normaliza(bruto))) { delete s.aguarda; await jatoSalvar(env, from, s); return jatoMostrar(env, from, s); }
   if (temMed) { // pedido novo na mesma frase
     if (!o.cliente && !o.data && !o.uteis && !o.hora && o.pag !== 'parcelado') return false; // só preço: precoNaHoraDono responde
-    const it = await jatoItem(env, o.resto); if (!it) return false; d = it; vista = false;
+    const it = await jatoItem(env, o.resto); if (!it) return false; s = { d: { itens: [it] }, vista: false };
   } else {
     if (!s) return false;
     if (s.feito) { // já registrado: "à vista" sozinho refaz o mesmo orçamento mostrando o à vista
       if (o.pag === 'vista' && !o.resto && !o.cliente && !o.data && !o.uteis && !o.hora) return jatoRefazer(env, from, { ped: s.feito, nome: s.d.cliente }, true);
       return false;
     }
-    d = s.d; let r = o.resto;
-    if (s.confDia && /^(?:sim |pode )?(?:mantem|manter|mantenha|deixa|pode manter)(?: assim| nesse dia| esse dia| ai)?$/.test(r)) { d.manter = true; o.ok = 1; r = ''; }
-    else if (s.confDia && s.confDia !== '1' && /^(?:sim |pode )?(?:passa|passar|passe|muda|mudar|mude)(?: pra| para)?(?: esse dia)?$/.test(r)) { d.data = o.data || s.confDia; d.uteis = 0; o.ok = 1; r = ''; }
-    if (r) { // resposta ao que faltava: nome solto ou pedra repetida
-      const ped = await jatoPedra(env, r); if (ped) { d.pedra = ped; r = ''; }
-      else if ((s.falta || []).includes('cliente') && !o.cliente && /^[a-z][a-z' -]{1,40}$/.test(r) && r.split(' ').length <= 4 && !new RegExp('\\b(?:' + JATO_PARA + '|sim|nao|ok|cancela|cancelar|deixa|esquece|depois|quanto|qual|como|quem|obrigad[oa]|bom|boa|tudo|bem|pode|gerar?|manda|pdf|valeu|certo|beleza|blz|show|top|perfeito)\\b').test(r)) { o.cliente = jatoNome(bruto, r); r = ''; }
-      if (r) return false; }
+    let rs = o.resto;
+    if (s.confDia && /^(?:sim |pode )?(?:mantem|manter|mantenha|deixa|pode manter)(?: assim| nesse dia| esse dia| ai)?$/.test(rs)) { s.d.manter = true; o.ok = 1; rs = ''; }
+    else if (s.confDia && s.confDia !== '1' && /^(?:sim |pode )?(?:passa|passar|passe|muda|mudar|mude)(?: pra| para)?(?: esse dia)?$/.test(rs)) { s.d.data = o.data || s.confDia; s.d.uteis = 0; o.ok = 1; rs = ''; }
+    if (rs) { // resposta ao que faltava: nome solto ou pedra repetida
+      const pd = s.d.itens.length === 1 ? await jatoPedra(env, rs) : null; if (pd) { s.d.itens[0].pedra = pd; rs = ''; }
+      else if ((s.falta || []).includes('cliente') && !o.cliente && /^[a-z][a-z' -]{1,40}$/.test(rs) && rs.split(' ').length <= 4 && !new RegExp('\\b(?:' + JATO_PARA + '|sim|nao|ok|cancela|cancelar|deixa|esquece|depois|quanto|qual|como|quem|obrigad[oa]|bom|boa|tudo|bem|pode|gerar?|manda|pdf|ficha|valeu|certo|beleza|blz|show|top|perfeito)\\b').test(rs)) { o.cliente = jatoNome(bruto, rs); rs = ''; }
+      if (rs) return false; }
     if (!o.cliente && !o.data && !o.uteis && !o.hora && !o.pag && !o.ok && o.resto === '') return false;
   }
-  if (o.cliente) d.cliente = o.cliente; if (o.data || o.uteis) { d.data = o.data || ''; d.uteis = o.uteis || 0; if (!o.ok) d.manter = false; } if (o.hora) d.hora = o.hora;
-  if (o.pag) { d.pag = o.pag; vista = o.pag === 'vista'; }
+  jatoJunta(s.d, o); if (o.pag) s.vista = o.pag === 'vista';
+  return jatoSeguir(env, from, s, F, voz);
+}
+function jatoJunta(d, o) { if (o.cliente) d.cliente = o.cliente; if (o.data || o.uteis) { d.data = o.data || ''; d.uteis = o.uteis || 0; if (!o.ok) d.manter = false; } if (o.hora) d.hora = o.hora; if (o.pag) d.pag = o.pag; }
+const jatoLinha = it => `${it.ambiente.toLowerCase()} de ${it.pecas.map(p => (p.qtd > 1 ? p.qtd + '× ' : '') + medidaFalada(p.comp_cm, p.larg_cm)).join(' e ')} em ${it.pedra}`;
+// tem tudo? registra. Falta algo? pergunta só o que falta
+async function jatoSeguir(env, from, s, F, voz) {
+  const d = s.d, vista = !!s.vista, i0 = d.itens[0], base = { d, vista, subst: s.subst || '', substQ: s.substQ || '' };
   const falta = [!d.cliente && 'cliente', !(d.data || d.uteis) && 'prazo'].filter(Boolean);
   if (falta.length) {
-    await jatoSalvar(env, from, { d, vista, falta });
-    await enviar(env, from, `Anotado: ${d.ambiente.toLowerCase()} de ${d.pecas.map(p => (p.qtd > 1 ? p.qtd + '× ' : '') + medidaFalada(p.comp_cm, p.larg_cm)).join(' e ')} em ${d.pedra}${d.cliente ? ', para ' + d.cliente : ''}${vista ? ', à vista' : ''}.\n\n${falta.length === 2 ? 'Para quem é e qual o prazo?' : falta[0] === 'cliente' ? 'Qual o nome do cliente?' : 'Qual o prazo? Ex.: _hoje às 17h_, _amanhã_ ou _2 dias_.'}`);
+    await jatoSalvar(env, from, { ...base, falta });
+    await enviar(env, from, `Anotado: ${d.itens.map(jatoLinha).join('; ')}${d.cliente ? ', para ' + d.cliente : ''}${vista ? ', à vista' : ''}.\n\n${falta.length === 2 ? 'Para quem é e qual o prazo?' : falta[0] === 'cliente' ? 'Qual o nome do cliente?' : 'Qual o prazo? Ex.: _hoje às 17h_, _amanhã_ ou _2 dias_.'}`);
     return true;
   }
-  env._jatoVista = vista; env._jatoPed = null;
-  const x = await executarFerramenta(env, from, 'abrir_orcamento', { cliente: d.cliente, ambiente: d.ambiente, pedra: d.pedra, pecas: d.pecas, acabamento: d.acabamento, ...(d.data ? { data_entrega: d.data } : { prazo_dias_uteis: d.uteis }), ...(d.hora ? { hora_entrega: d.hora } : {}), ...(d.manter ? { manter_feriado: true } : {}), pagamento: d.pag }, F, voz).catch(e => { console.log('[JATO]', e.message); return { erro: true, texto: '' }; });
-  const ped = env._jatoPed; env._jatoVista = undefined; env._jatoPed = null;
+  env._jatoVista = vista; env._jatoPed = null; env._jatoSubst = { ped: base.subst, q: base.substQ };
+  const itens = jatoAgrupa(d.itens);
+  const x = await executarFerramenta(env, from, 'abrir_orcamento', { cliente: d.cliente, ambiente: i0.ambiente, pedra: i0.pedra, pecas: itens[0].pecas, acabamento: i0.acabamento, ...(itens.length > 1 ? { itens } : {}), ...(d.data ? { data_entrega: d.data } : { prazo_dias_uteis: d.uteis }), ...(d.hora ? { hora_entrega: d.hora } : {}), ...(d.manter ? { manter_feriado: true } : {}), pagamento: d.pag }, F, voz).catch(e => { console.log('[JATO]', e.message); return { erro: true, texto: '' }; });
+  const ped = env._jatoPed; env._jatoVista = undefined; env._jatoPed = null; env._jatoSubst = null;
   if (x.erro && !ped) {
     console.log('[JATO] recusou:', x.texto); const q = String(x.texto || '').match(/^(.*?(?:feriado|FOLGA|domingo|expediente)[^]*?)\.? ?Pergunte/), px = String(x.texto || '').match(/passa para (\d{2})\/(\d{2})\/(\d{4})/);
-    await jatoSalvar(env, from, { d, vista, falta: ['prazo'], ...(q ? { confDia: px ? `${px[3]}-${px[2]}-${px[1]}` : '1' } : {}) });
+    await jatoSalvar(env, from, { ...base, falta: ['prazo'], ...(q ? { confDia: px ? `${px[3]}-${px[2]}-${px[1]}` : '1' } : {}) });
     if (!q) return false; // outro motivo: a IA cuida
     await enviar(env, from, `${q[1].replace(/\s*\(combinado pelo Sr\. Hangel\)/, '').trim()}.\n\n${px ? `Mantém nesse dia ou passa para ${px[1]}/${px[2]}? Responda _mantém_ ou _passa_.` : 'Mantém assim? Responda _mantém_ ou diga outro horário.'}`); return true;
   }
   await jatoSalvar(env, from, { d, vista, feito: ped });
   return true;
+}
+// mesmo tipo, pedra e acabamento = um quadro só na ficha e no PDF
+function jatoAgrupa(itens) { const o = []; for (const it of itens) { const a = o.find(x => x.ambiente === it.ambiente && x.pedra === it.pedra && x.acabamento === it.acabamento); if (a) a.pecas = agruparPecas([...a.pecas, ...it.pecas]); else o.push({ ambiente: it.ambiente, acabamento: it.acabamento, pedra: it.pedra, pecas: it.pecas.map(p => ({ ...p })) }); } return o; }
+// v661: valor com os botões
+function jatoConta(tab, itens) {
+  if (!tab) return null; const l = [];
+  for (const it of itens) { const c = calcularValorBot(tab, { cor: it.pedra, interesse: it.ambiente.toLowerCase(), acabamento: it.acabamento, detalhe: '', pecas: it.pecas }); if (c.erro || !(c.vista > 0)) return null; l.push(c); }
+  const vista = l.reduce((t, c) => t + c.vista, 0); return { l, vista, parc: vista * 1.15 };
+}
+const JATO_BT = [{ id: 'jt|pdf', titulo: 'Gerar PDF' }, { id: 'jt|fic', titulo: 'Ficha técnica' }, { id: 'jt|mais', titulo: 'Mais uma pedra' }];
+async function jatoMostrar(env, from, s, tab0) {
+  const tab = tab0 || await lerTabelaPrecos(env), it = s.d.itens, c = jatoConta(tab, it), L = [];
+  if (it.length === 1) L.push(`*${it[0].ambiente}* · ${textoPecas(it[0].pecas)}`, `*Pedra:* ${it[0].pedra}`, `${ORC_ACAB_TXT[it[0].acabamento]}${it[0].padrao ? ' _(o padrão)_' : ''}`);
+  else it.forEach((x, i) => L.push(`*${i + 1}. ${x.ambiente}* · ${textoPecas(x.pecas)} · ${x.pedra} · ${ORC_ACAB_TXT[x.acabamento].toLowerCase()}${c ? ': R$ ' + reais(c.l[i].vista) : ''}`));
+  if (s.d.cliente) L.push(`*Cliente:* ${s.d.cliente}`);
+  if (c) { L.push('', `*${it.length > 1 ? 'Total à vista' : 'À vista'}: R$ ${reais(c.vista)}*`, `Parcelado: R$ ${reais(c.parc)}`);
+    if (it.length === 1 && it[0].padrao && it[0].ambiente === 'Soleira') { const z = jatoConta(tab, [{ ...it[0], acabamento: 'sem' }]); if (z) L.push(`Sem acabamento, à vista: R$ ${reais(z.vista)}`); } }
+  else L.push('', 'O valor sai no PDF: a tabela de preços do app não chegou aqui.');
+  const velho = await avisoCatalogoVelho(env); if (velho) L.push('', velho);
+  if (!s.d.cliente) L.push('', '_Para o PDF, me diga o cliente e o prazo._');
+  await enviarComBotoes(env, from, L.join('\n'), JATO_BT);
+  return true;
+}
+async function jatoFicha(env, from, s, para) { // ficha técnica na hora, sem depender do app
+  const d = s.d, hojeF = dataBahia(), [yy, mm, dd] = hojeF.split('-'), pedras = [...new Set(d.itens.map(x => x.pedra))], quando = d.data ? `Entrega em ${dataBR(d.data)}${d.hora ? ' às ' + d.hora : ''}` : d.uteis ? `Prazo: ${txtUteis(d.uteis)}` : '';
+  const bytes = fichaCortePdf({ titulo: 'FICHA TÉCNICA — SOLEIRA E PEITORIL', cliente: d.cliente || 'a confirmar', pedra: pedras.join(' e '), entrega: quando, geradoEm: `${DIAS_SEMANA[diaSemanaISO(hojeF)]}, ${dd} de ${NOMES_MES[Number(mm) - 1]} de ${yy}`, itens: jatoAgrupa(d.itens).map(x => ({ ambiente: x.ambiente, pedra: x.pedra, acabTxt: ORC_ACAB_TXT[x.acabamento] || '', pecas: agruparPecas(x.pecas) })) });
+  const arq = `Ficha técnica${d.cliente ? ' - ' + d.cliente : ''}.pdf`.replace(/[\\/:*?"<>|]/g, ''), mid = (await subirPdfMeta(env, bytes, arq)).id;
+  await postarMsg(env, para || from, { type: 'document', document: { id: mid, filename: arq, caption: `Ficha técnica${d.cliente ? ': ' + d.cliente : ''} · ${pedras.join(' e ')}${quando ? '\n' + quando : ''}` } });
+}
+// "manda pra Fabrício" logo depois da ficha dos botões
+async function jatoFichaEquipe(env, from, bruto, s) {
+  if (!s.fichaEm || Date.now() - s.fichaEm > 30 * 60000) return false;
+  const m = normaliza(bruto).replace(/[.!]+$/, '').match(/^(?:pode )?(?:mandar?|mande|enviar?|envie|passar?|passe)(?: a ficha| ela| essa| essa ficha| isso)?(?: tecnica)? (?:pra|para|pro|ao|a)(?: o| a)? ([a-z]{3,20})$/); if (!m || /^(cliente|ele|ela|mim)$/.test(m[1])) return false;
+  const cfg = await pontoCfg(env).catch(() => ({ funcs: [] })), f = (cfg.funcs || []).find(x => normaliza(x.nome).split(' ')[0] === m[1] || normaliza(apelidoFunc(cfg, x) || '') === m[1]); if (!f) return false;
+  if (!f.tel) { await enviar(env, from, `${f.nome.split(' ')[0]} está sem WhatsApp cadastrado. Encaminhe a ficha para ele.`); return true; }
+  const num = normalizarBR(String(f.tel).startsWith('55') ? f.tel : '55' + f.tel);
+  if (!(await janela24h(env, num))) { await enviar(env, from, `Faz mais de 24 horas que ${f.nome.split(' ')[0]} não escreve para mim, e o WhatsApp não deixa eu mandar arquivo assim. Encaminhe a ficha para ele, ou peça que ele me mande um oi.`); return true; }
+  await jatoFicha(env, from, s, num); await enviar(env, from, `Ficha${s.d.cliente ? ' de ' + s.d.cliente : ''} enviada para ${f.nome.split(' ')[0]}.`); return true;
+}
+// orçamento que já existe no app (só soleira e peitoril simples) → peças que dá para continuar daqui
+const JATO_AC = { sol_sem: 'sem', sol1: '1_lado', sol2: '2_lados', sol_45: '45', peit_sem: 'sem', peit_acb1: '1_lado', peit_acb2: '2_lados' };
+async function jatoDoHist(env, o) {
+  if (!o || !o.amb || appSecao(o) === 'entregue' || !['pendente', 'rascunho'].includes(appSecao(o))) return null; const itens = [];
+  for (const seg of String(o.amb).split(' | ')) { const m = seg.match(/^\s*(Soleira|Peitoril)\s*:/), k = ((seg.match(/\[([^\]]*)\]\s*$/) || [])[1] || '').split(',').map(x => x.trim()).filter(Boolean); if (!m || /\bcuba\b/.test(seg)) return null;
+    const ac = k.filter(x => JATO_AC[x]); if (ac.length !== 1 || k.some(x => !JATO_AC[x] && x !== 'peit_reto')) return null;
+    const pc = (appPecasDoAmb(seg)[0] || {}).pecas; if (!pc || !pc.length) return null; itens.push({ ambiente: m[1], pedra: o.material, acabamento: JATO_AC[ac[0]], pecas: pc.map(p => ({ comp_cm: p.comp_cm, larg_cm: p.larg_cm, qtd: p.qtd || 1 })) }); }
+  const c = jatoConta(await lerTabelaPrecos(env), itens); if (!c || Math.abs(c.vista - Number(o.valor || 0)) > 0.06) return null; // desconto ou preço antigo: não mexe por aqui
+  const ok = /^\d{4}-\d{2}-\d{2}$/.test(o.prazoEntrega || '') && o.prazoEntrega >= dataBahia();
+  return { d: { itens, cliente: o.cliente, ...(ok ? { data: o.prazoEntrega, hora: /^\d{2}:\d{2}$/.test(o.prazoHora || '') ? o.prazoHora : '' } : {}) }, falta: [], substQ: String(o.id) };
+}
+async function jatoBotoesOrc(env, o) { const on = o && orcNumNorm(o.orcNum || ''); if (!on) return null; return [{ id: 'jo|pdf|' + on, titulo: 'Gerar PDF' }, { id: 'jo|fic|' + on, titulo: 'Ficha técnica' }, ...((await jatoDoHist(env, o).catch(() => null)) ? [{ id: 'jo|mais|' + on, titulo: 'Mais uma pedra' }] : [])]; }
+const JATO_MAIS = 'Qual é a próxima? Me mande a medida; o que você não disser, repito da anterior.\n\nEx.: _120x13_, _soleira 90x15 sem acabamento_ ou _80x14 branco itaúnas_.';
+async function jatoBotao(env, from, id, F, voz) {
+  if (!ehDono(env, from)) return false; const [tp, ac, on] = id.split('|');
+  if (tp === 'jo') {
+    const o = await orcDoHistPorId(env, null, on).catch(() => null); if (!o) { await enviar(env, from, `Não achei o ${on} no histórico. Abra o app para ele sincronizar e toque de novo.`); return true; }
+    if (ac === 'pdf') { if (!(await jatoPdf(env, from, `gera o pdf do ${on}`))) await enviar(env, from, `Não consegui gerar o PDF do ${on}. Abra esse orçamento no app e toque em PDF.`); return true; }
+    if (ac === 'fic') { const r = await fichaTecnicaTool(env, from, { cliente: o.cliente, orc: on }); if (!/JÁ ENVIADA/.test(r.texto || '')) await enviar(env, from, `Não consegui montar a ficha do ${on}: as peças dele ainda não chegaram do app. Abra o app por 1 minuto e toque de novo.`); return true; }
+    const s = await jatoDoHist(env, o); if (!s) { await enviar(env, from, `O ${on} já mudou no app (desconto, aceite ou outro serviço). Acrescente a peça por lá para não perder nada.`); return true; }
+    await jatoSalvar(env, from, { ...s, aguarda: 'mais' }); await enviar(env, from, JATO_MAIS); return true;
+  }
+  const s = await jatoLer(env, from); if (!s) { await enviar(env, from, 'Esse valor já passou de 30 minutos. Me mande a medida de novo que eu refaço na hora.'); return true; }
+  if (ac === 'pdf') { delete s.aguarda; if (s.feito) return jatoRefazer(env, from, { ped: s.feito, nome: s.d.cliente }, s.vista); return (await jatoSeguir(env, from, s, F, voz)) || (await enviar(env, from, 'Não consegui registrar esse pedido. Me diga de novo o cliente e o prazo.'), true); }
+  if (ac === 'fic') { await jatoFicha(env, from, s); await env.HR_KV.delete('dono:ultficha').catch(() => {}); await jatoSalvar(env, from, { ...s, fichaEm: Date.now() }); return true; }
+  if (ac === 'mais') { await jatoSalvar(env, from, { ...s, aguarda: 'mais' }); await enviar(env, from, JATO_MAIS); return true; }
+  return false;
 }
 // "à vista", "gera o pdf", "gera o pdf do ORC-0639 à vista": o app reabre o MESMO orçamento e manda o PDF (não cria outro)
 async function jatoPdf(env, from, bruto) {
@@ -32748,6 +32837,7 @@ async function precoNaHoraDono(env, from, bruto) {
   if (!nomes.length) return false;
   const amb = peit ? 'Peitoril' : 'Soleira', ac = acab || (peit ? '2_lados' : '1_lado');
   const conta = (cor, a) => { const c = calcularValorBot(tab, { cor, interesse: amb.toLowerCase(), acabamento: a, detalhe: ping ? 'pingadeira' : '', pecas }); return c.erro || !(c.vista > 0) ? null : c; };
+  if (nomes.length === 1 && !ping) { const s = { d: { itens: [{ ambiente: amb, pedra: nomes[0], pecas, acabamento: ac, ...(acab ? {} : { padrao: 1 }) }] }, falta: [] }; if (!jatoConta(tab, s.d.itens)) return false; await jatoSalvar(env, from, s); return jatoMostrar(env, from, s, tab); } // v661
   const L = [`*${amb}* · ${textoPecas(pecas)}`, `${ORC_ACAB_TXT[ac]}${ping ? ', com pingadeira' : ''}${acab ? '' : ' _(o padrão)_'}`];
   if (nomes.length === 1) {
     const c = conta(nomes[0], ac); if (!c) return false;
@@ -32759,7 +32849,6 @@ async function precoNaHoraDono(env, from, bruto) {
   }
   const velho = await avisoCatalogoVelho(env); if (velho) L.push('', velho);
   L.push('', '_Para o PDF, me diga o cliente e o prazo._');
-  if (nomes.length === 1 && !ping) await jatoSalvar(env, from, { d: { ambiente: amb, pedra: nomes[0], pecas, acabamento: ac }, falta: [] }); // v660
   await enviar(env, from, L.join('\n'));
   return true;
 }
@@ -34651,7 +34740,7 @@ async function juntarPedidos(env, lista) {
   if (!seg) return lista;
   const agora = Date.now(), saida = [], grupos = new Map();
   for (const x of lista) {
-    if (x.status !== 'pendente' || x.origem !== 'dono' || x.refaz) { saida.push(x); continue; }
+    if (x.status !== 'pendente' || x.origem !== 'dono' || x.refaz || x.substitui) { saida.push(x); continue; }
     // v445: mesmo cliente (número) e mesma pedra = um orçamento só (peitoril + soleira sem + soleira com no mesmo PDF), mesmo com prazo/pagamento escrito diferente
     // v660: o número do pedido do dono é o DELE: dois clientes com a mesma pedra em 90 s saíam no mesmo PDF. Vale o primeiro nome do cliente.
     const chave = [normaliza(x.nome).split(' ')[0] || x.numero, normaliza(x.pedra)].join('|');

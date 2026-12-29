@@ -1,4 +1,5 @@
 // app-botpedidos.js — Etapa 1: pedido do WhatsApp → orçamento no app → PDF → volta pro WhatsApp
+// v14: mais de uma pedra no mesmo orçamento; peça acrescentada troca o orçamento no mesmo número; o telefone do dono não vai mais para o cliente.
 // v13: refaz o PDF de um orçamento que já existe (mesmo número) quando a Helena pede; o horário combinado sai no PDF.
 // v12: o PDF mostra o valor à vista quando o dono pediu "à vista" e em todo pedido de cliente (é o valor que ele confirmou no WhatsApp).
 // v11: com o app aberto em dois aparelhos, só um monta o pedido (o primeiro que está livre reserva).
@@ -42,7 +43,7 @@
   // Cliente do WhatsApp sempre vai para o banco de clientes, sem perguntar (por telefone ou nome parecido)
   function salvarCliente(ped) {
     try {
-      var nome = String(ped.nome || '').trim(), tel = String(ped.numero || '').replace(/^55/, '');
+      var nome = String(ped.nome || '').trim(), tel = ped.origem === 'dono' ? '' : String(ped.numero || '').replace(/^55/, ''); // pedido do dono vem com o número DELE
       if (!nome || typeof CLDB === 'undefined') return;
       var telN = tel.replace(/\D/g, ''), ja = null;
       if (telN) ja = CLDB.get().filter(function (c) { return String(c.tel || '').replace(/\D/g, '') === telN; })[0] || null;
@@ -165,11 +166,15 @@
     novoSilencioso(); // começa de um orçamento limpo (zera também urgência e ajustes do anterior)
     // v445: ordem fixa no PDF — Peitoris, Soleiras sem acabamento, Soleiras com acabamento (mesmo tipo fica junto)
     var ordem = function (it) { return it.ambiente === 'Peitoril' ? 0 : (it.acabamento === 'sem' || !it.acabamento) ? 1 : 2; };
-    var novos = itensDe(ped).slice().sort(function (a, b) { return ordem(a) - ordem(b); }).map(function (it, i) { return ambienteDoItem(it, stone, t + i * 100); });
+    var novos = itensDe(ped).slice().sort(function (a, b) { return ordem(a) - ordem(b); }).map(function (it, i) {
+      var st = it.pedra ? acharPedra(it.pedra) : stone; if (!st) throw new Error('Pedra "' + it.pedra + '" não encontrada (ou ambígua) no catálogo do app.');
+      return ambienteDoItem(it, st, t + i * 100);
+    });
+    if (novos.some(function (a) { return a.selMat !== novos[0].selMat; })) novos.forEach(function (a) { var m = CFG.stones.find(function (x) { return x.id === a.selMat; }); a.pecas.forEach(function (p) { p.desc = m ? m.nm : p.desc; }); }); // pedras diferentes: cada peça diz a sua
     ambientes = novos;
     pendQ = null; pendEditId = null;
     document.getElementById('oCliente').value = ped.nome;
-    document.getElementById('oTel').value = String(ped.numero || '').replace(/^55/, '');
+    document.getElementById('oTel').value = ped.origem === 'dono' ? '' : String(ped.numero || '').replace(/^55/, '');
     ['oCidade', 'oEnd'].forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; });
     var obs = document.getElementById('oObs'); if (obs) obs.value = 'Pedido via WhatsApp (bot).';
     renderAmbientes();
@@ -180,6 +185,10 @@
     window._formaPagEscolhida = q.formaPag;
     if (ped.pagamento !== 'parcelado' && (ped.mostrar_vista || ped.origem !== 'dono')) q.mostrarVista = true;
     if (ped.prazo_modo === 'manual') { q.prazoModo = 'manual'; q.prazoDias = ped.prazo_dias; }
+    if (ped.substitui) { // peça acrescentada: o orçamento que já existe recebe o conteúdo novo, com o mesmo número
+      var sb = ped.substitui, velho = (DB.q || []).find(function (x) { return x !== q && x.status === 'pendente' && (sb.id ? String(x.id) === String(sb.id) : String(x.origemBot) === String(sb.ped)); });
+      if (velho) { var guarda = { id: velho.id, orcNum: velho.orcNum, date: velho.date, tel: velho.tel || q.tel, cidade: velho.cidade || q.cidade, end: velho.end || q.end }; Object.keys(velho).forEach(function (k) { delete velho[k]; }); Object.assign(velho, q, guarda); var ix = DB.q.indexOf(q); if (ix < 0) ix = DB.q.findIndex(function (x) { return x !== velho && String(x.id) === String(q.id); }); if (ix > -1) DB.q.splice(ix, 1); q = pendQ = velho; }
+    }
     q.origemBot = ped.id; doBot = { q: q, em: Date.now() };
     try { DB.sv(); } catch (e) {}
     return q;
