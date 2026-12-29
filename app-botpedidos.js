@@ -1,4 +1,5 @@
 // app-botpedidos.js — Etapa 1: pedido do WhatsApp → orçamento no app → PDF → volta pro WhatsApp
+// v13: refaz o PDF de um orçamento que já existe (mesmo número) quando a Helena pede; o horário combinado sai no PDF.
 // v12: o PDF mostra o valor à vista quando o dono pediu "à vista" e em todo pedido de cliente (é o valor que ele confirmou no WhatsApp).
 // v11: com o app aberto em dois aparelhos, só um monta o pedido (o primeiro que está livre reserva).
 // v10: o PDF da Helena é montado escondido: não abre a tela de PDF, devolve a tela do dono na hora, espera ele parar de mexer e nunca se mistura com um PDF que ele esteja fazendo.
@@ -115,7 +116,7 @@
   // Pedido de CLIENTE (atendimento por IA): vem com interesse, cor e peças soltas. Completa o que falta e
   // anota o que foi presumido; esses avisos aparecem para o dono na hora de aprovar o orçamento.
   function normalizar(p) {
-    if (p.origem === 'dono' || (p.ambiente && p.acabamento)) return p;
+    if (p.refaz || p.origem === 'dono' || (p.ambiente && p.acabamento)) return p;
     var amb = /peitoril/i.test(p.interesse || '') ? 'Peitoril' : /soleira/i.test(p.interesse || '') ? 'Soleira' : '';
     var pecas = (p.pecas || []).map(function (x) {
       return { desc: x.tipo || amb, comp_cm: +x.comp_cm || 0, larg_cm: +x.larg_cm || 0, qtd: Math.max(1, +x.qtd || 1) };
@@ -184,6 +185,19 @@
     return q;
   }
 
+  // Orçamento que já está no Histórico: reabre o mesmo (nada é recalculado nem duplicado)
+  function reabrirQ(ped) {
+    var a = ped.refaz, l = DB.q || [], q = (a.id && l.find(function (x) { return String(x.id) === String(a.id); })) || (a.ped && l.find(function (x) { return String(x.origemBot) === String(a.ped); })) || (a.orcNum && !a.id && l.find(function (x) { return x.orcNum === a.orcNum; }));
+    if (!q) throw new Error('Não achei esse orçamento neste aparelho. Abra o app no aparelho em que ele foi feito.');
+    if (!(q.prazoDias >= 0) || !q.prazoEntrega) throw new Error('Esse orçamento está sem prazo de entrega. Abra no Histórico e gere o PDF por lá.');
+    if (q.prazoEntrega < td()) throw new Error('A entrega desse orçamento (' + fd(q.prazoEntrega) + ') já passou. Peça de novo com o prazo novo.');
+    if (ped.mostrar_vista) q.mostrarVista = true;
+    ambientes = []; pendEditId = null; pendQ = q;
+    window._pdfPrazoData = { dias: q.prazoDias, base: q.prazoInicio || td(), dataEst: q.prazoEntrega, lastEnd: null, emProd: 0, hoje: td(), isUrgent: !!q.prazoUrgente, hora: q.prazoHora || '' };
+    try { DB.sv(); } catch (e) {}
+    return q;
+  }
+
   function blobParaBase64(blob) {
     return new Promise(function (ok, erro) {
       var r = new FileReader();
@@ -202,7 +216,8 @@
     if (!(dias > 0)) dias = Math.max(1, Math.round((new Date(dataEst + 'T00:00:00') - new Date(hoje + 'T00:00:00')) / 86400000));
     var last = lastEnd();
     window._pdfPrazoData = { dias: dias, base: hoje, dataEst: dataEst, lastEnd: null,
-      emProd: (DB.j || []).filter(function (j) { return !j.done; }).length, hoje: hoje, isUrgent: (window._urgPct || 0) > 0 };
+      emProd: (DB.j || []).filter(function (j) { return !j.done; }).length, hoje: hoje, isUrgent: (window._urgPct || 0) > 0, hora: ped.hora_entrega || '' };
+    if (ped.hora_entrega) q.prazoHora = ped.hora_entrega;
     q.prazoDias = dias; q.prazoInicio = hoje; q.prazoEntrega = dataEst; q.prazoModo = 'manual'; q.prazoUrgente = false;
     try { DB.sv(); } catch (e) {}
     return true;
@@ -300,11 +315,12 @@
   function montarEEnviar(ped) {
     var estado = guardarTela(), devolvida = false;
     var devolver = function () { if (devolvida) return; devolvida = true; restaurarTela(estado); };
-    var stone = acharPedra(ped.pedra), q;
+    var stone = ped.refaz ? null : acharPedra(ped.pedra), q;
+    if (!ped.refaz && !stone) { devolver(); return revisar(ped, 'Pedra "' + ped.pedra + '" não encontrada (ou ambígua) no catálogo do app.'); }
     try {
-      q = montarQ(ped, stone);
+      q = ped.refaz ? reabrirQ(ped) : montarQ(ped, stone);
       if (ped.origem !== 'dono') aplicarDesconto(ped, q); // v7
-      if (ped.fase === 'gerar' || ped.origem === 'dono') definirPrazo(ped, q);
+      if (!ped.refaz && (ped.fase === 'gerar' || ped.origem === 'dono')) definirPrazo(ped, q);
       if (!window._pdfPrazoData) throw new Error('Pedido sem prazo de entrega.'); // sem prazo o app abriria a pergunta na tela do dono
     } catch (e) { delete window._pdfPrazoData; devolver(); return revisar(ped, e.message); }
     faixa('Helena está montando o PDF de ' + String(ped.nome || 'um cliente').split(' ')[0]);
@@ -312,7 +328,7 @@
       .then(function (r) {
         return blobParaBase64(r.blob).then(function (b64) {
           var valor = ped.pagamento === 'parcelado' ? q.parc : q.vista;
-          return api('/bot/pedidos/enviar', { method: 'POST', body: JSON.stringify({ id: ped.id, aparelho: APARELHO, pdf: b64, arquivo: r.nome, valor: valor, avisos: ped._avisos || [], resumo: { pedra: stone.nm, itens: itensDe(ped).map(function (it) { return { ambiente: it.ambiente, acabamento: it.acabamento, pecas: it.pecas }; }) } }) });
+          return api('/bot/pedidos/enviar', { method: 'POST', body: JSON.stringify({ id: ped.id, aparelho: APARELHO, pdf: b64, arquivo: r.nome, valor: valor, avisos: ped._avisos || [], resumo: ped.refaz ? undefined : { pedra: stone.nm, itens: itensDe(ped).map(function (it) { return { ambiente: it.ambiente, acabamento: it.acabamento, pecas: it.pecas }; }) } }) });
         });
       })
       .then(function (res) {
@@ -329,12 +345,12 @@
     api('/bot/pedidos').then(function (r) {
       var todos = (r.pedidos || []).map(normalizar).filter(function (p) { return !feitos[p.id] && !(p.fase === 'cotar' && cotados[p.id]); });
       // Pedido sem cor/pedra ou sem peças válidas nunca era processado e expirava calado: agora o dono é avisado pelo Worker
-      todos.filter(function (p) { return !p.pedra || !itensDe(p).every(function (it) { return it.pecas && it.pecas.length && ACB[it.ambiente]; }); })
+      todos.filter(function (p) { return !p.refaz && (!p.pedra || !itensDe(p).every(function (it) { return it.pecas && it.pecas.length && ACB[it.ambiente]; })); })
         .forEach(function (p) {
           revisar(p, !p.pedra ? 'O cliente ainda não informou a cor da pedra.' : 'Faltam medidas válidas ou o tipo (soleira/peitoril) do pedido.');
         });
       var fila = todos.filter(function (p) {
-        return p.pedra && itensDe(p).every(function (it) { return it.pecas && it.pecas.length && ACB[it.ambiente]; });
+        return p.refaz || p.pedra && itensDe(p).every(function (it) { return it.pecas && it.pecas.length && ACB[it.ambiente]; });
       });
       var seq = Promise.resolve();
       fila.forEach(function (p) { seq = seq.then(function () { return p.fase === 'cotar' ? cotar(p) : processar(p); }); });

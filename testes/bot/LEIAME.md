@@ -42,3 +42,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t64: preço na hora sem IA ("178x14,5 peitoril preto são gabriel") e nova tentativa quando o tempo acaba (o aviso "dando mais trabalho" não dá baixa; não repete o que já lançou). v657.
 - t65: dois aparelhos no mesmo pedido: só um monta, a desistência do outro não vira "não consegui" e, se o primeiro fechar no meio, o outro assume. v658.
 - t66: "à vista" no PDF só quando o dono falou (não quando a IA supôs). v659.
+- t67: orçamento completo sem IA (a frase inteira ou em partes), "à vista" depois, refazer o mesmo PDF, feriado, dois clientes com a mesma pedra. v660.

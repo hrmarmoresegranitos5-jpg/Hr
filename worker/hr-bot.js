@@ -1,3 +1,4 @@
+// v660: ORÇAMENTO COMPLETO SEM IA — '178x14,5 peitoril preto são gabriel para Léia Batista, entrega hoje às 17h, à vista' registra na hora; falta algo, pergunta só o que falta; 'à vista' ou 'gera o pdf' refaz o MESMO orçamento (mesmo número). Dois clientes com a mesma pedra em seguida não caem mais no mesmo PDF.
 // v659: VALOR DO PDF = VALOR COMBINADO — quando o dono fala 'à vista', o PDF mostra o à vista e o parcelado; se ele não fala, a confirmação não diz mais 'À vista'. Cliente que confirmou o valor à vista recebe o PDF com esse valor (antes vinha só o parcelado, 15% maior).
 // v658: UM APARELHO POR PEDIDO — com o app aberto no celular e no computador, os dois montavam o mesmo orçamento (dois números) e o mais lento ainda avisava 'não consegui' depois do PDF entregue. Agora o primeiro reserva o pedido.
 // v657: PREÇO NA HORA — '178x14,5 peitoril preto são gabriel' responde em segundos com a conta do app, sem IA; e o aviso 'Essa está dando mais trabalho' não conta mais como resposta: se o tempo acabar, ela tenta de novo sozinha.
@@ -5084,7 +5085,8 @@ async function registrarPedidoOrc(env, from, d) {
     prazo_uteis: d.prazo_uteis, entrega_prevista: d.entrega_prevista, hora_entrega: d.hora_entrega,
   });
   if (ped && Array.isArray(d.itens) && d.itens.length > 1) ped.itens = d.itens; // v446
-  if (ped && d.pagamento !== 'parcelado' && await donoFalouVista(env)) ped.mostrar_vista = true; // v659
+  if (ped && d.pagamento !== 'parcelado' && (env._jatoVista !== undefined ? env._jatoVista : await donoFalouVista(env))) ped.mostrar_vista = true; // v659
+  if (ped && env._jatoVista !== undefined) env._jatoPed = ped.id;
   if (!ped) {
     await enviar(env, from, 'Sr. Hangel, não foi possível registrar o pedido com os dados informados. Por gentileza, confira as medidas e tente novamente.');
     return true;
@@ -26712,6 +26714,7 @@ async function tratarMensagemBase(env, m, ctx) {
 
   if (dono) {
     if (/\b(versoes|versao|vozes|testar|teste|ouvir|manda|mande|envia|envie)\b.*\b(helena|voz|vozes|versoes)\b/.test(msg) && /\b(versoes|natural|premium|regional|v3|4|quatro|tres)\b/.test(msg)) { await enviar(env, from, 'Gerando as versões da Helena, já mando.'); const r = await vozVersoesWhatsApp(env, VOZ_MSG_TESTE).catch(e => ({ ok: false, versoes: [{ erro: e.message }] })); if (!r.ok) await enviar(env, from, 'Não consegui gerar: ' + ((r.versoes || [])[0] || {}).erro); return; } // v296: "manda as versões da Helena"
+    if (['text', 'audio'].includes(m.type) && !(m.context && m.context.id) && (await jatoPdf(env, from, bruto).catch(e => { console.log('[JATO] pdf:', e.message); return false; }) || await jatoDono(env, from, bruto, F, voz).catch(e => { console.log('[JATO]', e.message); return false; }))) return; // v660
     if (['text', 'audio'].includes(m.type) && !(m.context && m.context.id) && await precoNaHoraDono(env, from, bruto).catch(e => { console.log('[PRECO]', e.message); return false; })) return; // v657
     if (await chmPlacar(env, from, normaliza(bruto).replace(/[.!]+$/, '').trim()).catch(e => { console.log('[CHM] placar', e.message); return false; })) return; // v642
     if (await chmComando(env, from, bruto, msg).catch(async e => { console.log('[CHM]', e.message); await falhou(env, 'chamar clientes', e).catch(() => {}); return false; })) return; // v636
@@ -32586,6 +32589,129 @@ function calcularValorBot(tab, ped) {
   return { vista, parc, custo, pedra: pedra.nome, linhas };
 }
 
+// v660: ORÇAMENTO COMPLETO do dono sem IA. Lê a frase por partes; se sobrar uma palavra que não entende, sai de cena e a IA cuida.
+const jatoK = from => 'orcjato:' + ultimos8(from);
+async function jatoLer(env, from) { try { const s = JSON.parse((await env.HR_KV.get(jatoK(from))) || 'null'); return s && Date.now() - s.em < 30 * 60000 ? s : null; } catch (_) { return null; } }
+async function jatoSalvar(env, from, s) { await env.HR_KV.put(jatoK(from), JSON.stringify({ ...s, em: Date.now() }), { expirationTtl: 1800 }).catch(() => {}); }
+const JATO_PARA = 'hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo|entrega|entregar|prazo|dias?|a vista|avista|parcelad[oa]|cartao|com|sem|acabamento|acab|soleiras?|peitori(?:l|s|es)|granito|preto|branco|as|ate|daqui|em|pix|dinheiro|medida|ambos|dois|duas|uma?|lados?|e|pagamento|obra|cozinha|bancada|tumulo|que|mim|ele|ela|eles|cliente';
+// tira da frase cliente, prazo, hora e pagamento; devolve o que sobrou (medida, peça, pedra e acabamento, ou nada)
+function jatoPartes(env, bruto) {
+  let t = normaliza(String(bruto || '').replace(/[×*]/g, 'x').replace(/[?!;\n]+/g, ' , ')).replace(/\s+/g, ' '), o = {};
+  const pega = re => { const m = t.match(re); if (m) t = (t.slice(0, m.index) + ' , ' + t.slice(m.index + m[0].length)).replace(/\s+/g, ' '); return m; };
+  if (/\b(nao|sem)\b[a-z ]{0,20}\ba ?vista\b/.test(t)) return null;
+  if (pega(/\b(?:(?:o )?pagamento |valor |preco |no |em |pra |para )?(?:a ?vista)\b/)) o.pag = 'vista';
+  else if (pega(/\b(?:(?:o )?pagamento |no |em )?(?:parcelad[oa]|cartao)\b/)) o.pag = 'parcelado';
+  let m = pega(/\b(?:as |ate as |ate )(\d{1,2})(?::(\d{2})| ?h(?:oras?)?(\d{2})?)?(?= |,|\.|$)(?! ?x)/) || pega(/\b(\d{1,2})(?::(\d{2})| ?h(?:oras?)?(\d{2})?)(?= |,|\.|$)/);
+  if (m) { if (+m[1] < 6 || +m[1] > 20) return null; o.hora = String(+m[1]).padStart(2, '0') + ':' + (m[2] || m[3] || '00'); }
+  const pre = '(?:(?:pra |para |a )?(?:entrega|entregar|entregue|prazo)(?: de| e| em| pra| para| dia)? |pra |para |em |daqui a |com )?', hoje = dataBahia();
+  if (pega(new RegExp('\\b' + pre + 'hoje(?: mesmo)?\\b'))) o.data = hoje;
+  else if (pega(new RegExp('\\b' + pre + 'depois de amanha\\b'))) o.data = isoSomaDias(hoje, 2);
+  else if (pega(new RegExp('\\b' + pre + 'amanha\\b'))) o.data = isoSomaDias(hoje, 1);
+  else if ((m = pega(new RegExp('\\b' + pre + '(?:dia )?(\\d{1,2})\\/(\\d{1,2})(?:\\/(\\d{2,4}))?\\b')))) {
+    let a = m[3] ? +m[3] : +hoje.slice(0, 4); if (a < 100) a += 2000; const iso = y => `${y}-${String(+m[2]).padStart(2, '0')}-${String(+m[1]).padStart(2, '0')}`;
+    if (+m[1] < 1 || +m[1] > 31 || +m[2] < 1 || +m[2] > 12) return null; o.data = !m[3] && iso(a) < hoje ? iso(a + 1) : iso(a); }
+  else if ((m = pega(new RegExp('\\b' + pre + '(\\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) dias?(?: uteis| util)?\\b')))) o.uteis = +m[1] || NUM_PALAVRA[m[1]];
+  else if ((m = pega(new RegExp('\\b' + pre + '(?:a |na |no |o )?(segunda|terca|quarta|quinta|sexta|sabado)(?:[ -]feira)?\\b')))) { const alvo = { segunda: 1, terca: 2, quarta: 3, quinta: 4, sexta: 5, sabado: 6 }[m[1]]; let x = isoSomaDias(hoje, 1); while (diaSemanaISO(x) !== alvo) x = isoSomaDias(x, 1); o.data = x; }
+  if (o.uteis && !(o.uteis >= 1 && o.uteis <= 60)) return null;
+  // cliente: "para/pra/pro (a) Fulana de Tal", "cliente Fulana"
+  m = t.match(new RegExp('\\b(?:(?:e |eh )?(?:para|pra|pro)(?: a| o)?(?: cliente)?|(?:o |a )?cliente(?: e| se chama)?|em nome de)(?: d[aeo])?:? ((?!(?:' + JATO_PARA + ')\\b)[a-z][a-z\'-]+(?: (?:d[aeo]s? )?(?!(?:' + JATO_PARA + ')\\b)[a-z][a-z\'-]+){0,3})'));
+  if (m) { o.cliente = jatoNome(bruto, m[1]); t = t.slice(0, m.index) + ' , ' + t.slice(m.index + m[0].length); }
+  o.resto = t.replace(/\b(?:entrega|entregar|prazo|pagamento)\b/g, ' ').replace(/[\s,.:;-]+/g, m0 => (/[.,]/.test(m0) && !/\s/.test(m0) ? m0 : ' ')).replace(/^[ ,.]+|[ ,.]+$/g, '').trim();
+  return o;
+}
+function jatoNome(bruto, semAcento) { // devolve o nome com os acentos que ele escreveu
+  const ps = String(bruto).split(/[^\p{L}'-]+/u).filter(Boolean), alvo = semAcento.split(' ');
+  for (let i = 0; i + alvo.length <= ps.length; i++) if (alvo.every((w, k) => normaliza(ps[i + k]) === w)) return extrairNome(ps.slice(i, i + alvo.length).join(' '));
+  return extrairNome(semAcento);
+}
+// medida + peça + pedra + acabamento; null se sobrar palavra estranha
+async function jatoItem(env, texto) {
+  const peit = /\bpeitori(l|s|es)\b/.test(texto), sol = /\bsoleiras?\b/.test(texto); if (peit === sol) return null;
+  const RM = /\d+(?:[.,]\d+)?\s*(?:cm|m)?\s*(?:x|por)\s*\d+(?:[.,]\d+)?\s*(?:cm|m)?(?![a-z0-9])/g;
+  const pecas = lerMedidasCliente(texto), n = (texto.replace(/\b\d{1,2}\s*x\s*(?=\d+(?:[.,]\d+)?\s*(?:cm|m)?\s*(?:x|por)\s*\d)/g, ' ').match(RM) || []).length; if (!pecas.length || pecas.length !== n) return null;
+  let r = ' ' + texto.replace(/\b\d{1,2}\s*x\s*(?=\d+(?:[.,]\d+)?\s*(?:cm|m)?\s*(?:x|por)\s*\d)/g, ' ').replace(RM, ' ') + ' ', acab = '';
+  const tira = re => { const s = r.replace(re, ' '), h = s !== r; r = s; return h; };
+  if (tira(/\bsem (?:acabamento|acab)\b/)) acab = 'sem'; else if (tira(/\b(?:com )?(?:acabamento |acab )?(?:em |n?os )?(?:2|dois|ambos os|ambos) lados\b/)) acab = '2_lados'; else if (tira(/\b(?:com )?(?:acabamento |acab )?(?:em |de )?(?:1|um) lado\b/)) acab = '1_lado'; else if (sol && tira(/\b(?:com )?(?:acabamento |acab )?(?:em |a )?45(?: graus)?\b/)) acab = '45';
+  tira(/\b(?:soleiras?|peitori(?:l|s|es)|pecas?|unidades?|orcamento|faz(?:er)?|faca|gera(?:r)?|registra(?:r)?|um|uma|dois|duas|tres|quatro|cinco|seis|\d{1,2})\b/g);
+  const pedraTxt = r.replace(/[^a-z ]+/g, ' ').replace(/\b(?:e|de|do|da|o|a|em|na|no|com|granito|marmore|pedra|cor)\b/g, ' ').replace(/\s+/g, ' ').trim(); if (!pedraTxt || /\d/.test(r)) return null;
+  const pedra = await jatoPedra(env, pedraTxt); return pedra ? { ambiente: peit ? 'Peitoril' : 'Soleira', pedra, pecas, acabamento: acab || (peit ? '2_lados' : '1_lado') } : null;
+}
+async function jatoPedra(env, txt) {
+  await carregarApelidosPedra(env).catch(() => {}); const cat = await pedrasDoCatalogo(env), tab = await lerTabelaPrecos(env), nomes = cat.length ? cat : tab ? tab.pedras.map(x => String(x.nome)) : [];
+  return resolverPedra(txt, nomes).nome || null;
+}
+async function jatoDono(env, from, bruto, F, voz) {
+  if (String(bruto || '').length > 260 || await env.HR_KV.get(ORC_RASC)) return false;
+  const o = jatoPartes(env, bruto); if (!o) return false;
+  const s = await jatoLer(env, from), temMed = /\d\s*(?:cm|m)?\s*(?:x|por)\s*\d/.test(o.resto);
+  let d = null, vista = !!(s && s.vista);
+  if (temMed) { // pedido novo na mesma frase
+    if (!o.cliente && !o.data && !o.uteis && !o.hora && o.pag !== 'parcelado') return false; // só preço: precoNaHoraDono responde
+    const it = await jatoItem(env, o.resto); if (!it) return false; d = it; vista = false;
+  } else {
+    if (!s) return false;
+    if (s.feito) { // já registrado: "à vista" sozinho refaz o mesmo orçamento mostrando o à vista
+      if (o.pag === 'vista' && !o.resto && !o.cliente && !o.data && !o.uteis && !o.hora) return jatoRefazer(env, from, { ped: s.feito, nome: s.d.cliente }, true);
+      return false;
+    }
+    d = s.d; let r = o.resto;
+    if (s.confDia && /^(?:sim |pode )?(?:mantem|manter|mantenha|deixa|pode manter)(?: assim| nesse dia| esse dia| ai)?$/.test(r)) { d.manter = true; o.ok = 1; r = ''; }
+    else if (s.confDia && s.confDia !== '1' && /^(?:sim |pode )?(?:passa|passar|passe|muda|mudar|mude)(?: pra| para)?(?: esse dia)?$/.test(r)) { d.data = o.data || s.confDia; d.uteis = 0; o.ok = 1; r = ''; }
+    if (r) { // resposta ao que faltava: nome solto ou pedra repetida
+      const ped = await jatoPedra(env, r); if (ped) { d.pedra = ped; r = ''; }
+      else if ((s.falta || []).includes('cliente') && !o.cliente && /^[a-z][a-z' -]{1,40}$/.test(r) && r.split(' ').length <= 4 && !new RegExp('\\b(?:' + JATO_PARA + '|sim|nao|ok|cancela|cancelar|deixa|esquece|depois|quanto|qual|como|quem|obrigad[oa]|bom|boa|tudo|bem|pode|gerar?|manda|pdf|valeu|certo|beleza|blz|show|top|perfeito)\\b').test(r)) { o.cliente = jatoNome(bruto, r); r = ''; }
+      if (r) return false; }
+    if (!o.cliente && !o.data && !o.uteis && !o.hora && !o.pag && !o.ok && o.resto === '') return false;
+  }
+  if (o.cliente) d.cliente = o.cliente; if (o.data || o.uteis) { d.data = o.data || ''; d.uteis = o.uteis || 0; if (!o.ok) d.manter = false; } if (o.hora) d.hora = o.hora;
+  if (o.pag) { d.pag = o.pag; vista = o.pag === 'vista'; }
+  const falta = [!d.cliente && 'cliente', !(d.data || d.uteis) && 'prazo'].filter(Boolean);
+  if (falta.length) {
+    await jatoSalvar(env, from, { d, vista, falta });
+    await enviar(env, from, `Anotado: ${d.ambiente.toLowerCase()} de ${d.pecas.map(p => (p.qtd > 1 ? p.qtd + '× ' : '') + medidaFalada(p.comp_cm, p.larg_cm)).join(' e ')} em ${d.pedra}${d.cliente ? ', para ' + d.cliente : ''}${vista ? ', à vista' : ''}.\n\n${falta.length === 2 ? 'Para quem é e qual o prazo?' : falta[0] === 'cliente' ? 'Qual o nome do cliente?' : 'Qual o prazo? Ex.: _hoje às 17h_, _amanhã_ ou _2 dias_.'}`);
+    return true;
+  }
+  env._jatoVista = vista; env._jatoPed = null;
+  const x = await executarFerramenta(env, from, 'abrir_orcamento', { cliente: d.cliente, ambiente: d.ambiente, pedra: d.pedra, pecas: d.pecas, acabamento: d.acabamento, ...(d.data ? { data_entrega: d.data } : { prazo_dias_uteis: d.uteis }), ...(d.hora ? { hora_entrega: d.hora } : {}), ...(d.manter ? { manter_feriado: true } : {}), pagamento: d.pag }, F, voz).catch(e => { console.log('[JATO]', e.message); return { erro: true, texto: '' }; });
+  const ped = env._jatoPed; env._jatoVista = undefined; env._jatoPed = null;
+  if (x.erro && !ped) {
+    console.log('[JATO] recusou:', x.texto); const q = String(x.texto || '').match(/^(.*?(?:feriado|FOLGA|domingo|expediente)[^]*?)\.? ?Pergunte/), px = String(x.texto || '').match(/passa para (\d{2})\/(\d{2})\/(\d{4})/);
+    await jatoSalvar(env, from, { d, vista, falta: ['prazo'], ...(q ? { confDia: px ? `${px[3]}-${px[2]}-${px[1]}` : '1' } : {}) });
+    if (!q) return false; // outro motivo: a IA cuida
+    await enviar(env, from, `${q[1].replace(/\s*\(combinado pelo Sr\. Hangel\)/, '').trim()}.\n\n${px ? `Mantém nesse dia ou passa para ${px[1]}/${px[2]}? Responda _mantém_ ou _passa_.` : 'Mantém assim? Responda _mantém_ ou diga outro horário.'}`); return true;
+  }
+  await jatoSalvar(env, from, { d, vista, feito: ped });
+  return true;
+}
+// "à vista", "gera o pdf", "gera o pdf do ORC-0639 à vista": o app reabre o MESMO orçamento e manda o PDF (não cria outro)
+async function jatoPdf(env, from, bruto) {
+  const t = normaliza(bruto).replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const m = t.match(/^(?:pode |por favor |agora )*(?:gerar?|gere|manda|mandar|mande|faz|fazer|faca|refaz|refazer|refaca|quero|me manda|envia|envie)(?: de novo)?(?: o| esse| este)? (?:pdf|orcamento em pdf)(?: d[aeo]l[ea]| (?:d[aeo] )?(?:orc ?-? ?|orcamento )?(\d{3,6})|(?: d[aeo] (?!orc)[a-z ]{2,40}?))?(?: de novo)?(?: agora)?( (?:com o valor |com |no |so )?a ?vista)?$/);
+  const soVista = /^(?:com o valor |coloca |mostra |quero |e )?(?:o )?a ?vista$/.test(t); if (!m && !soVista) return false;
+  const vista = soVista || !!(m && m[2]), s = await jatoLer(env, from);
+  let on = m && m[1] ? 'ORC-' + m[1].padStart(4, '0') : '';
+  const nomeDito = m && !m[1] ? (t.match(/ pdf d[aeo] ([a-z ]+?)(?: (?:com o valor |com |no |so )?a ?vista| de novo| agora)*$/) || [])[1] || '' : '';
+  if (!on && s && s.feito && (!nomeDito || normaliza(s.d.cliente).includes(nomeDito))) return jatoRefazer(env, from, { ped: s.feito, nome: s.d.cliente }, vista || s.vista);
+  if (!on) { // o último orçamento de que ela falou, se for um só e recente
+    let h = []; try { h = JSON.parse((await env.HR_KV.get('ag:hist')) || '[]') || []; } catch (_) {}
+    for (const x of h.filter(y => y && y.role === 'assistant').slice(-3).reverse()) { const l = [...new Set(String(x.content).match(/ORC-\d{3,6}/g) || [])]; if (l.length === 1) { on = l[0]; break; } if (l.length > 1) return false; }
+  }
+  if (!on) return false;
+  const h = await orcDoHistPorId(env, null, on).catch(() => null); if (!h || (nomeDito && !normaliza(h.cliente).includes(nomeDito))) return false;
+  if (!vista) { const r = await orcPdfLer(env, on, h.id).catch(() => null), mid = r ? await orcPdfMedia(env, r).catch(() => null) : null; // já tem guardado: manda na hora
+    if (mid) { await postarMsg(env, from, { type: 'document', document: { id: mid, filename: r.arquivo || 'Orcamento.pdf', caption: `${on}, ${h.cliente}.` } }); if (env._resp) env._resp[ultimos8(from)] = 1; await agNota(env, bruto, `Mandei o PDF do ${on} de ${h.cliente}.`); if (env._ctx) env._ctx.agente = true; filaRespondeu(env, from); return true; } }
+  return jatoRefazer(env, from, { id: String(h.id || ''), orcNum: on, nome: h.cliente }, vista);
+}
+async function jatoRefazer(env, from, alvo, vista) {
+  const ped = { id: Date.now() * 10 + (_seqPedido++ % 10), status: 'pendente', origem: 'dono', numero: from, nome: alvo.nome || 'cliente', fase: 'gerar', interesse: '', pecas: [], pagamento: 'vista', refaz: { ped: alvo.ped || '', id: alvo.id || '', orcNum: alvo.orcNum || '' }, ...(vista ? { mostrar_vista: true } : {}), hora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Bahia' }) };
+  if (alvo.ped) { const a = await lerPedido(env, alvo.ped); if (a && a.status === 'pendente') { if (vista) a.mostrar_vista = true; await salvarPedido(env, a); await enviar(env, from, `Certo: o PDF de ${ped.nome} sai${vista ? ' mostrando o valor à vista' : ' assim que o app montar'}.`); return true; } } // ainda nem foi montado: só ajusta
+  await salvarPedido(env, ped);
+  const aberto = Date.now() - (Number(await env.HR_KV.get(APP_VISTO)) || 0) < 3 * 60000;
+  await enviar(env, from, `Refazendo o PDF ${alvo.orcNum ? 'do ' + alvo.orcNum + ' ' : ''}de *${ped.nome}*${vista ? ' com o valor à vista' : ''}. É o mesmo orçamento, não cria outro.\n\n${aberto ? 'O app está aberto: chega aqui em instantes.' : 'Abra o app HR com a tela ligada que ele chega aqui.'}`);
+  const s = await jatoLer(env, from); if (s && s.feito) await jatoSalvar(env, from, { ...s, vista: vista || s.vista });
+  return true;
+}
+
 // v657: PREÇO NA HORA para o dono, sem IA: "178x14,5 peitoril preto são gabriel". Só entra quando a frase inteira é entendida
 //   (medida + soleira/peitoril + pedra); sobrou qualquer outra palavra (cliente, prazo, retenção, túmulo...) → segue o caminho normal.
 //   Padrão da HR quando ele não diz: peitoril = 2 lados, soleira = 1 lado.
@@ -32633,6 +32759,7 @@ async function precoNaHoraDono(env, from, bruto) {
   }
   const velho = await avisoCatalogoVelho(env); if (velho) L.push('', velho);
   L.push('', '_Para o PDF, me diga o cliente e o prazo._');
+  if (nomes.length === 1 && !ping) await jatoSalvar(env, from, { d: { ambiente: amb, pedra: nomes[0], pecas, acabamento: ac }, falta: [] }); // v660
   await enviar(env, from, L.join('\n'));
   return true;
 }
@@ -34524,9 +34651,10 @@ async function juntarPedidos(env, lista) {
   if (!seg) return lista;
   const agora = Date.now(), saida = [], grupos = new Map();
   for (const x of lista) {
-    if (x.status !== 'pendente' || x.origem !== 'dono') { saida.push(x); continue; }
+    if (x.status !== 'pendente' || x.origem !== 'dono' || x.refaz) { saida.push(x); continue; }
     // v445: mesmo cliente (número) e mesma pedra = um orçamento só (peitoril + soleira sem + soleira com no mesmo PDF), mesmo com prazo/pagamento escrito diferente
-    const chave = [x.numero || normaliza(x.nome), normaliza(x.pedra)].join('|');
+    // v660: o número do pedido do dono é o DELE: dois clientes com a mesma pedra em 90 s saíam no mesmo PDF. Vale o primeiro nome do cliente.
+    const chave = [normaliza(x.nome).split(' ')[0] || x.numero, normaliza(x.pedra)].join('|');
     if (!grupos.has(chave)) grupos.set(chave, []);
     grupos.get(chave).push(x);
   }

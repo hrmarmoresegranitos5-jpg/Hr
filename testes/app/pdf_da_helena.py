@@ -63,4 +63,14 @@ with sync_playwright() as p:
             g.wait_for_timeout(500)
         g.wait_for_timeout(300); mv=E("n=>DB.q.find(q=>q.cli===n).mostrarVista===true",n); ok(len(env)>k and mv==quer,'à vista no PDF: '+n+' → '+str(quer),mv)
         if len(env)>k: open('/tmp/pdf_'+n.split()[0]+'.pdf','wb').write(base64.b64decode(env[-1]['pdf']))
+    # refazer o PDF de um orçamento que já existe: mesmo número, sem duplicar
+    q=E("(q=>({id:q.id,orc:q.orcNum,bot:q.origemBot,v:q.vista}))(DB.q.find(q=>q.cli==='Uma Teste'))"); n0=E('DB.q.length')
+    for i,(rf,nome) in enumerate([({'ped':q['bot'],'id':'','orcNum':''},'pelo pedido'),({'ped':'','id':str(q['id']),'orcNum':q['orc']},'pelo orçamento')]):
+        k=len(env); fila.append({'id':300+i,'origem':'dono','nome':'Uma Teste','numero':'','pecas':[],'fase':'gerar','pagamento':'vista','refaz':rf,'mostrar_vista':True}); E('botPedidosAgora()')
+        for _ in range(80):
+            if len(env)>k: break
+            g.wait_for_timeout(500)
+        g.wait_for_timeout(400); d=E("(q=>({orc:q.orcNum,mv:q.mostrarVista,v:q.vista}))(DB.q.find(q=>q.cli==='Uma Teste'))"); ok(len(env)>k and q['orc'] in env[-1]['arquivo'] and d=={'orc':q['orc'],'mv':True,'v':q['v']} and E('DB.q.length')==n0,'refaz '+nome+': mesmo número, à vista, sem cópia',[len(env)-k,env[-1]['arquivo'],d,sts[-1]])
+    open('/tmp/pdf_refaz.pdf','wb').write(base64.b64decode(env[-1]['pdf'])); ok(E('oCliente.value')=='Cliente do Dono','refazer não mexe na tela do dono')
+    fila.append({'id':310,'origem':'dono','nome':'Ninguém','numero':'','pecas':[],'fase':'gerar','refaz':{'ped':'','id':'999','orcNum':'ORC-9999'}}); E('botPedidosAgora()'); g.wait_for_timeout(6000); ok(sts[-1]['status']=='revisar' and 'Não achei' in sts[-1]['motivo'],'orçamento que não está no aparelho: avisa',sts[-1])
     ok(not g.erros,'sem erro no app',g.erros); print('ERROS:',er); b.close(); sys.exit(1 if er else 0)
