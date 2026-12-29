@@ -15,8 +15,13 @@ with sync_playwright() as p:
     zera(); g.click('[data-agp="aba:fila"]'); g.click('.agp-o:has-text("Davi")'); g.wait_for_timeout(350); g.screenshot(path='/tmp/c1.png'); ok('Na frente' in E("document.getElementById('agPro').innerText"),'fila aponta quem passou na frente')
     antes=E("JSON.stringify(DB.j)"); g.click('#agpF >> text=Mudar o dia'); g.wait_for_timeout(200); g.fill('#agpDia',dia(4)); g.wait_for_timeout(350); t=T(); g.screenshot(path='/tmp/c2.png')
     ok('Passa na frente de' in t and 'Mudar mesmo assim' in t,'antecipar mostra quem é prejudicado',t); ok(E("JSON.stringify(DB.j)")==antes,'simular não altera nada')
-    g.fill('#agpDia',dia(39)); g.wait_for_timeout(350); t=T(); ok('Ninguém é prejudicado' in t,'adiar: ninguém é prejudicado',t); g.screenshot(path='/tmp/c3.png')
-    g.click('#agpF .agp-b.p.g'); g.wait_for_timeout(250); ok(J('D','end')==dia(39) and 'Dia mudado' in T(),'salva o dia novo',J('D','end')); ok(not E("hrPlanoFila().filter(m=>m.tipo=='atrasar'&&m.job.cli[0]=='E').length"),'Elisa não foi empurrada')
+    ND=39
+    while True: # o dia do teste não pode cair em fim de semana nem feriado
+        g.fill('#agpDia',dia(ND)); g.wait_for_timeout(350); t=T()
+        if 'é folga' not in t: break
+        ND+=1
+    ok('Ninguém é prejudicado' in t,'adiar: ninguém é prejudicado',t); g.screenshot(path='/tmp/c3.png')
+    g.click('#agpF .agp-b.p.g'); g.wait_for_timeout(250); ok(J('D','end')==dia(ND) and 'Dia mudado' in T(),'salva o dia novo',J('D','end')); ok(not E("hrPlanoFila().filter(m=>m.tipo=='atrasar'&&m.job.cli[0]=='E').length"),'Elisa não foi empurrada')
     g.click('#agpF >> text=Avisar o cliente'); g.wait_for_timeout(300); ok('wa.me' in (E("window.__zap||''")) or 'whats' in E("window.__zap||''"),'abre o WhatsApp do cliente',E("window.__zap")); E("hrDesfazerPlano()"); ok(J('D','end')==dia(18),'desfazer volta o dia',J('D','end'))
     zera(); g.click('[data-agp="aba:fila"]'); g.click('text=Arrumar a fila'); g.wait_for_timeout(300); g.screenshot(path='/tmp/c4.png'); g.click('#hrAutoPlanoOk'); g.wait_for_timeout(400); ok(J('E','end')<J('D','end') and 'Fila em ordem' in E("document.getElementById('agPro').innerText"),'arrumar: Elisa (fechou antes) volta para a frente',[J('E','end'),J('D','end')]); ok(J('A','end')==dia(1),'obra em produção não é mexida')
     zera(); g.click('[data-agp="aba:hoje"]'); g.click('.agp-t:has-text("Gina") >> text=Medidas conferidas'); g.wait_for_timeout(300); ok(J('G','medido'),'medidas conferidas')

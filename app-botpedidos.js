@@ -1,4 +1,5 @@
 // app-botpedidos.js — Etapa 1: pedido do WhatsApp → orçamento no app → PDF → volta pro WhatsApp
+// v11: com o app aberto em dois aparelhos, só um monta o pedido (o primeiro que está livre reserva).
 // v10: o PDF da Helena é montado escondido: não abre a tela de PDF, devolve a tela do dono na hora, espera ele parar de mexer e nunca se mistura com um PDF que ele esteja fazendo.
 // v7: peitoril pelo tipo anotado no atendimento (reto / pingadeira / pedra colada / portal) e desconto combinado no WhatsApp aplicado no PDF.
 // Carregar DEPOIS de app-core.js e app-secretaria.js (usa _getBotCfg, _botHeaders, ambientes, calcular, gerarPDF).
@@ -16,6 +17,7 @@
     Peitoril: { sem: ['peit_sem', 0], '1_lado': ['peit_acb1', 1], '2_lados': ['peit_acb2', 2] }
   };
 
+  var APARELHO = (function () { try { var k = 'hr_aparelho_id', v = localStorage.getItem(k); if (!v) { v = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); localStorage.setItem(k, v); } return v; } catch (e) { return 'a' + Math.random().toString(36).slice(2, 12); } })();
   function base() { return String(_getBotCfg().url || '').replace(/\/+$/, ''); }
   function norm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
 
@@ -32,7 +34,7 @@
     // Falha de rede não é erro de dados: o pedido continua na fila e o app tenta de novo (até 3 vezes)
     if (RE_REDE.test(String(motivo || ''))) { tent[ped.id] = (tent[ped.id] || 0) + 1; if (tent[ped.id] >= 3) feitos[ped.id] = true; }
     else feitos[ped.id] = true;
-    return api('/bot/pedidos/status', { method: 'POST', body: JSON.stringify({ id: ped.id, status: 'revisar', motivo: motivo }) }).catch(function () {});
+    return api('/bot/pedidos/status', { method: 'POST', body: JSON.stringify({ id: ped.id, status: 'revisar', motivo: motivo, aparelho: APARELHO }) }).catch(function () {});
   }
 
   // Cliente do WhatsApp sempre vai para o banco de clientes, sem perguntar (por telefone ou nome parecido)
@@ -254,12 +256,13 @@
   }
 
   function avisarAceito(ped) {
-    return api('/bot/pedidos/status', { method: 'POST', body: JSON.stringify({ id: ped.id, status: 'aceito' }) }).catch(function () {});
+    return api('/bot/pedidos/status', { method: 'POST', body: JSON.stringify({ id: ped.id, status: 'aceito', aparelho: APARELHO }) })
+      .then(function (r) { return !r.ocupado && r._http < 500; }, function () { return false; }); // false = outro aparelho cuida, ou sem internet: fica para a próxima consulta
   }
 
   // Fase 'cotar': calcula só o VALOR (sem PDF, sem modal) e manda ao Worker, que pergunta o prazo ao dono no WhatsApp
-  function cotar(ped) {
-    avisarAceito(ped);
+  function cotar(ped) { return avisarAceito(ped).then(function (meu) { return meu ? cotarAgora(ped) : null; }); }
+  function cotarAgora(ped) {
     var estado = guardarTela();
     var stone = acharPedra(ped.pedra);
     if (!stone) { restaurarTela(estado); return revisar(ped, 'Pedra "' + ped.pedra + '" não encontrada (ou ambígua) no catálogo do app.'); }
@@ -288,10 +291,9 @@
   }
 
   function processar(ped) {
-    avisarAceito(ped);
-    if (!acharPedra(ped.pedra)) return revisar(ped, 'Pedra "' + ped.pedra + '" não encontrada (ou ambígua) no catálogo do app.');
     var libs = window._libsPdf ? window._libsPdf() : Promise.resolve();
-    return libs.then(esperarPausa).then(function (livre) { return livre ? montarEEnviar(ped) : null; }, function (e) { return revisar(ped, 'timeout: ' + (e.message || 'sem internet para preparar o PDF')); });
+    // reserva só na hora de montar: se o dono está usando este aparelho, o outro (parado) pega o pedido na frente
+    return libs.then(esperarPausa).then(function (livre) { return livre ? avisarAceito(ped) : false; }, function () { return false; }).then(function (meu) { return meu ? montarEEnviar(ped) : null; });
   }
   function montarEEnviar(ped) {
     var estado = guardarTela(), devolvida = false;
@@ -308,7 +310,7 @@
       .then(function (r) {
         return blobParaBase64(r.blob).then(function (b64) {
           var valor = ped.pagamento === 'parcelado' ? q.parc : q.vista;
-          return api('/bot/pedidos/enviar', { method: 'POST', body: JSON.stringify({ id: ped.id, pdf: b64, arquivo: r.nome, valor: valor, avisos: ped._avisos || [], resumo: { pedra: stone.nm, itens: itensDe(ped).map(function (it) { return { ambiente: it.ambiente, acabamento: it.acabamento, pecas: it.pecas }; }) } }) });
+          return api('/bot/pedidos/enviar', { method: 'POST', body: JSON.stringify({ id: ped.id, aparelho: APARELHO, pdf: b64, arquivo: r.nome, valor: valor, avisos: ped._avisos || [], resumo: { pedra: stone.nm, itens: itensDe(ped).map(function (it) { return { ambiente: it.ambiente, acabamento: it.acabamento, pecas: it.pecas }; }) } }) });
         });
       })
       .then(function (res) {

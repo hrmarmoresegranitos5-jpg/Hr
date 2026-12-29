@@ -8,7 +8,7 @@ def ok(c,m,x=''):
     if not c: er+=1
     print('ok  ' if c else 'ERRO',m,'' if c else str(x)[:600],flush=True)
 with sync_playwright() as p:
-    b,g=abre(p,390,844); E=g.evaluate; fila=[]; env=[]; sts=[]
+    b,g=abre(p,390,844); E=g.evaluate; fila=[]; env=[]; sts=[]; outro=[False]
     def rota(r):
         u=r.request.url; H={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'}
         if 'html2canvas' in u: return r.fulfill(path=L+'html2canvas/dist/html2canvas.min.js',content_type='text/javascript')
@@ -17,7 +17,7 @@ with sync_playwright() as p:
             if r.request.method=='OPTIONS': return r.fulfill(status=204,headers=H)
             if u.endswith('/bot/pedidos'): return r.fulfill(json={'pedidos':list(fila)},headers=H)
             if u.endswith('/pedidos/enviar'): env.append(json.loads(r.request.post_data)); fila.clear(); return r.fulfill(json={'ok':True},headers=H)
-            if u.endswith('/pedidos/status'): sts.append(json.loads(r.request.post_data)); return r.fulfill(json={'ok':True},headers=H)
+            if u.endswith('/pedidos/status'): sts.append(json.loads(r.request.post_data)); return r.fulfill(json={'ok':True,'ocupado':outro[0]},headers=H)
             return r.fulfill(json={'ok':True},headers=H)
         return r.fallback()
     g.context.route('**/*',rota)
@@ -49,4 +49,10 @@ with sync_playwright() as p:
         if len(env)>1: break
         g.wait_for_timeout(500)
     g.wait_for_timeout(5000); ok(len(env)==2 and 'Sara' in env[1]['arquivo'],'no meio: Helena recebe o PDF certo',[e['arquivo'] for e in env]); ok(E("_ultimoPdf.q.cli")=='Dono Cliente' and E("!!document.getElementById('pdfOv')") and E("!pdfBtnDown.disabled"),'no meio: o do dono continua o dele',E("_ultimoPdf.q.cli"))
+    E("document.getElementById('pdfOv').remove()"); n0=E('DB.q.length'); outro[0]=True; fila.append(ped(103,'Tina Teste')); E('botPedidosAgora()'); g.wait_for_timeout(9000); ok(len(env)==2 and E('DB.q.length')==n0 and sts[-1].get('aparelho'),'outro aparelho pegou: este não cria orçamento repetido',[len(env),n0,E('DB.q.length'),sts[-1]])
+    outro[0]=False; E('botPedidosAgora()')
+    for _ in range(60):
+        if len(env)>2: break
+        g.wait_for_timeout(500)
+    ok(len(env)==3,'o outro soltou: este assume',len(env))
     ok(not g.erros,'sem erro no app',g.erros); print('ERROS:',er); b.close(); sys.exit(1 if er else 0)

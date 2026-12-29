@@ -1,3 +1,4 @@
+// v658: UM APARELHO POR PEDIDO — com o app aberto no celular e no computador, os dois montavam o mesmo orçamento (dois números) e o mais lento ainda avisava 'não consegui' depois do PDF entregue. Agora o primeiro reserva o pedido.
 // v657: PREÇO NA HORA — '178x14,5 peitoril preto são gabriel' responde em segundos com a conta do app, sem IA; e o aviso 'Essa está dando mais trabalho' não conta mais como resposta: se o tempo acabar, ela tenta de novo sozinha.
 // v656: ACESSO A TUDO — saldo do Mercado Pago na hora (relatório + Pix que entraram e saíram depois), cartão a liberar entra na conta com data, avisos dos outros bancos pelo Gmail, 'procura no email ...', 'acessos' mostra o que está ligado.
 // v655: ELA PERGUNTA O SALDO (seg, qua e sex cedo) E CONFERE — se falta dinheiro que ninguém anotou, pergunta com o que foi; 'ver gastos' lista tudo e aponta repetido, sem categoria e pessoal no meio da loja; a carteira do fechamento das 17h vale também.
@@ -8345,6 +8346,21 @@ function conversaEncerrada(hist) {
   const botFecha = /\b(fico a disposicao|qualquer coisa,? (e )?so chamar|e so chamar|estou a disposicao|ate mais|ate logo|sem problema nenhum|procurar uma funeraria)\b/.test(ultA);
   return cliFecha || botFecha;
 }
+// v658: reserva do pedido por aparelho, atômica no D1. Vale 3 min (se o aparelho fechar no meio, outro assume). Sem D1, segue como antes.
+async function pedResTab(env) { if (!env.HR_DB) return null; if (!globalThis.__pedRes) { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS ped_reserva (id TEXT PRIMARY KEY, ap TEXT, ate INTEGER)').run(); globalThis.__pedRes = 1; } return env.HR_DB; }
+async function pedReservar(env, id, ap, ms) {
+  try { const db = await pedResTab(env); if (!db) return true; const ag = Date.now();
+    if (Math.random() < 0.02) await db.prepare('DELETE FROM ped_reserva WHERE ate < ?').bind(ag - 86400000).run().catch(() => {});
+    const r = await db.prepare('INSERT INTO ped_reserva (id, ap, ate) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET ap = excluded.ap, ate = excluded.ate WHERE ped_reserva.ate < ? OR ped_reserva.ap = excluded.ap').bind(String(id), ap, ag + ms, ag).run();
+    return !r.meta || r.meta.changes > 0;
+  } catch (e) { console.log('[RESERVA]', e.message); return true; }
+}
+async function pedDeOutro(env, id, ap) { // reservado por outro aparelho, ou já entregue ('#ok')
+  try { const db = await pedResTab(env); if (!db) return false; const x = await db.prepare('SELECT ap FROM ped_reserva WHERE id = ? AND ate > ?').bind(String(id), Date.now()).first(); return !!(x && x.ap !== ap); } catch (_) { return false; }
+}
+async function pedSoltar(env, id, ap) { try { const db = await pedResTab(env); if (db) await db.prepare('DELETE FROM ped_reserva WHERE id = ? AND ap = ?').bind(String(id), ap).run(); } catch (_) {} }
+// 90 s: cobre o atraso de leitura do KV; depois disso quem manda é a situação do pedido (que pode voltar à fila para corrigir o nome, por exemplo)
+async function pedEntregue(env, id) { try { const db = await pedResTab(env); if (db) await db.prepare("INSERT OR REPLACE INTO ped_reserva (id, ap, ate) VALUES (?, '#ok', ?)").bind(id + ':gerar', Date.now() + 90000).run(); } catch (_) {} }
 async function travaEnvio(env, chave) {
   const k = 'trava:' + chave;
   globalThis.__travas = globalThis.__travas || {};
@@ -34186,6 +34202,7 @@ async function rotaBotInterna(req, env, url) {
     try { body = await req.json(); } catch (_) { return jsonR({ error: 'JSON inválido.' }, 400); }
     const ped = await lerPedido(env, body.id);
     if (!ped) return jsonR({ error: 'Pedido não encontrado (expirou ou id errado).' }, 404);
+    if (body.aparelho && !(await pedReservar(env, body.id + ':gerar', String(body.aparelho).slice(0, 40), 180000))) return jsonR({ error: 'Outro aparelho já cuidou deste pedido.', ocupado: true }, 409); // v658
     if (ped.status === 'enviado') return jsonR({ ok: true, jaEnviado: true });
     if (ped.status === 'enviando' && Date.now() - (ped.tsEnvio || 0) < 3 * 60 * 1000) return jsonR({ error: 'Envio em andamento por outro aparelho.' }, 409);
     if (typeof body.pdf !== 'string' || body.pdf.length > PDF_MAX_BYTES * 1.4) return jsonR({ error: 'PDF ausente ou grande demais (máx. 8 MB).' }, 413);
@@ -34224,7 +34241,7 @@ async function rotaBotInterna(req, env, url) {
           })),
         } : null;
         ped.status = 'aguardando_aprovacao'; delete ped.erro;
-        await salvarPedido(env, ped);
+        await salvarPedido(env, ped); await pedEntregue(env, ped.id);
         await postarMsg(env, numeroDono(env), { type: 'document', document: { id: up.id, filename: up.nome, caption: `Orçamento de ${ped.nome || 'cliente'}, para a sua conferência.` } });
         await enviarComBotoes(env, numeroDono(env), [
           `Sr. Hangel, o orçamento de ${ped.nome || 'cliente'} está pronto.`,
@@ -34251,7 +34268,7 @@ async function rotaBotInterna(req, env, url) {
         if (!/nome/i.test(legenda)) legenda = 'Corrigimos o nome no orçamento. ' + legenda;
         delete ped.nomeCorrigidoEm;
       }
-      await entregarPdf(env, ped, bytes, body.arquivo, legenda);
+      await entregarPdf(env, ped, bytes, body.arquivo, legenda); await pedEntregue(env, ped.id); // v658
       // v18: status e etapa são gravados JUNTOS, numa gravação só. Antes eram duas gravações seguidas da mesma chave
       // (o KV recusa a 2ª em menos de 1 s); a etapa "aguarda_cliente" se perdia e o "Aprovo" do cliente reabria o pedido.
       ped.status = 'enviado'; ped.enviadoEm = Date.now(); ped.valor = Number(body.valor) || ped.valor || null; delete ped.erro;
@@ -34297,7 +34314,9 @@ async function rotaBotInterna(req, env, url) {
     const ped = await lerPedido(env, body.id);
     if (!ped) return jsonR({ error: 'Pedido não encontrado.' }, 404);
     // O app avisa que pegou o pedido e começou a montar (aviso único, só para pedidos do dono)
+    const apar = String(body.aparelho || '').slice(0, 40), chRes = body.id + ':' + (ped.fase === 'cotar' ? 'cotar' : 'gerar'); // v658
     if (body.status === 'aceito') {
+      if (apar && !(await pedReservar(env, chRes, apar, 180000))) return jsonR({ ok: true, ocupado: true }); // outro aparelho já está montando (ou já entregou)
       if (ped.status === 'pendente') { // v27: marca a fase que o app pegou (o bot não faz a mesma fase por cima)
         const fa = ped.fase === 'gerar' ? 'gerar' : 'cotar';
         if (!(ped.aceitoFase && ped.aceitoFase[fa])) { ped.aceitoFase = { ...(ped.aceitoFase || {}), [fa]: Date.now() }; if (ped.aceitoEm) await salvarPedido(env, ped); }
@@ -34310,6 +34329,9 @@ async function rotaBotInterna(req, env, url) {
       return jsonR({ ok: true });
     }
     if (body.status !== 'revisar') return jsonR({ error: 'Status inválido (use "revisar" ou "aceito").' }, 400);
+    // v658: o PDF já saiu, ou outro aparelho está cuidando: a desistência deste não vira aviso falso
+    if (['enviado', 'aguardando_aprovacao', 'cancelado'].includes(ped.status) || (ped.status === 'enviando' && Date.now() - (ped.tsEnvio || 0) < 180000) || await pedDeOutro(env, chRes, apar)) return jsonR({ ok: true, ignorado: true });
+    if (apar) await pedSoltar(env, chRes, apar);
     // Falha de rede do aparelho (ex.: "Failed to fetch"): não é erro de dados. O pedido continua na fila para o app tentar de novo
     // sozinho; o dono só é avisado se falhar 3 vezes seguidas.
     if (/failed to fetch|networkerror|network request failed|load failed|timeout|timed out|abort/i.test(String(body.motivo || ''))) {
