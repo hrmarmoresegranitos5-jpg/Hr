@@ -1,4 +1,5 @@
 // app-botpedidos.js — Etapa 1: pedido do WhatsApp → orçamento no app → PDF → volta pro WhatsApp
+// v10: o PDF da Helena é montado escondido: não abre a tela de PDF, devolve a tela do dono na hora, espera ele parar de mexer e nunca se mistura com um PDF que ele esteja fazendo.
 // v7: peitoril pelo tipo anotado no atendimento (reto / pingadeira / pedra colada / portal) e desconto combinado no WhatsApp aplicado no PDF.
 // Carregar DEPOIS de app-core.js e app-secretaria.js (usa _getBotCfg, _botHeaders, ambientes, calcular, gerarPDF).
 (function () {
@@ -63,20 +64,26 @@
       var el = document.getElementById(id); campos[id] = el ? el.value : '';
     });
     // sobra de um pedido do bot (rascunho salvo quando o app foi fechado no meio): não é trabalho do dono
+    // v10: o quadro do resultado do dono sai de cena inteiro (o pedido do bot é calculado numa cópia) e volta como estava
+    var res = document.getElementById('resArea'), copia = null;
+    if (res && res.parentNode) { copia = res.cloneNode(true); res.parentNode.replaceChild(copia, res); }
     var sobra = /Pedido via WhatsApp \(bot\)/.test(campos.oObs || '');
-    return { amb: ambientes, campos: campos, pend: pendQ, edit: pendEditId, parcN: window._orcParcN || 0, sobra: sobra };
+    return { amb: ambientes, campos: campos, pend: pendQ, edit: pendEditId, parcN: window._orcParcN || 0, sobra: sobra, forma: window._formaPagEscolhida, res: res, copia: copia, y: window.pageYOffset };
   }
   function novoSilencioso() { // o mesmo "Novo" do app, sem a pergunta de confirmação
     var oc = window.confirm; window.confirm = function () { return true; };
     try { novoOrcamento(); } catch (e) {} finally { window.confirm = oc; }
   }
   function restaurarTela(s) {
+    if (s.copia && s.copia.parentNode) s.copia.parentNode.replaceChild(s.res, s.copia);
+    window._formaPagEscolhida = s.forma;
     if (s.sobra) { novoSilencioso(); return; }
     ambientes = s.amb; pendQ = s.pend; pendEditId = s.edit; window._orcParcN = s.parcN || 0;
     Object.keys(s.campos).forEach(function (id) { var el = document.getElementById(id); if (el) el.value = s.campos[id]; });
     try { renderAmbientes(); } catch (e) {}
     var res = document.getElementById('resArea');
     if (res && !s.pend) res.style.display = 'none';
+    try { if (Math.abs(window.pageYOffset - s.y) > 2) window.scrollTo(0, s.y); } catch (e) {}
   }
 
   // Um ambiente do app para cada item do pedido (pedido simples = 1 item)
@@ -142,6 +149,12 @@
     try { DB.sv(); } catch (e) {}
   }
 
+  // v10: o Consultor de Desconto abre um instante depois do cálculo: o do pedido do bot não pode cair na tela do dono (nem gastar IA)
+  var doBot = null;
+  window.addEventListener('load', function () {
+    var orig = window._cliMostrarConsultor; if (typeof orig !== 'function') return;
+    window._cliMostrarConsultor = function (q) { if (doBot && doBot.q === q && Date.now() - doBot.em < 15000) return; return orig.apply(this, arguments); };
+  });
   function montarQ(ped, stone) {
     var t = Date.now();
     salvarCliente(ped);
@@ -162,7 +175,7 @@
     q.formaPag = ped.pagamento === 'parcelado' ? 'parcelado' : 'vista';
     window._formaPagEscolhida = q.formaPag;
     if (ped.prazo_modo === 'manual') { q.prazoModo = 'manual'; q.prazoDias = ped.prazo_dias; }
-    q.origemBot = ped.id;
+    q.origemBot = ped.id; doBot = { q: q, em: Date.now() };
     try { DB.sv(); } catch (e) {}
     return q;
   }
@@ -191,11 +204,52 @@
     return true;
   }
 
-  function gerarPdfDoBot() {
+  // v10: o dono está mexendo no app? Espera uma pausa (o desenho do PDF ocupa o celular por alguns segundos)
+  var ultToque = 0;
+  ['pointerdown', 'touchstart', 'touchmove', 'keydown', 'input', 'wheel'].forEach(function (n) { document.addEventListener(n, function () { ultToque = Date.now(); }, { capture: true, passive: true }); });
+  function ocupado() { return !!(document.getElementById('pdfOv') || window.__helEnviando || window._botPdfHook); } // PDF do próprio dono aberto ou saindo
+  function digitando() { var a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+  function esperarPausa() {
+    var t0 = Date.now();
+    return new Promise(function (ok) {
+      (function ver() {
+        var dt = Date.now() - t0;
+        if (ocupado()) { if (dt > 90000) return ok(false); return setTimeout(ver, 700); } // fica para a próxima consulta da fila
+        if ((Date.now() - ultToque > 3500 && !digitando()) || dt > 25000) return ok(true);
+        setTimeout(ver, 500);
+      })();
+    });
+  }
+  function faixa(txt) { // aviso pequeno, que não atrapalha o toque
+    var d = document.getElementById('botPdfFaixa');
+    if (!txt) { if (d) d.remove(); return; }
+    if (!d) { d = document.createElement('div'); d.id = 'botPdfFaixa'; d.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(66px + env(safe-area-inset-top,0px));z-index:9000;pointer-events:none;background:rgba(20,24,23,.92);color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:8px 14px;font-size:.74rem;font-weight:600;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;'; document.body.appendChild(d); }
+    d.textContent = txt;
+  }
+
+  // Gera o PDF sem abrir a tela: gerarPDF() monta tudo na mesma hora e só o desenho fica para depois, então a tela de PDF
+  // sai antes de aparecer e o formulário volta para o dono logo em seguida (devolver()).
+  function gerarPdfDoBot(alvo, devolver) {
     return new Promise(function (ok, erro) {
-      var t = setTimeout(function () { window._botPdfHook = null; delete window._pdfPrazoData; erro(new Error('O PDF demorou demais para ficar pronto.')); }, PDF_TIMEOUT_MS);
-      window._botPdfHook = function (blob, nome, q) { clearTimeout(t); ok({ blob: blob, nome: nome, q: q }); };
-      gerarPDF();
+      var fim = function () { clearTimeout(t); if (window._botPdfHook === gancho) window._botPdfHook = null; };
+      var t = setTimeout(function () { fim(); erro(new Error('O PDF demorou demais para ficar pronto.')); }, PDF_TIMEOUT_MS);
+      function gancho(blob, nome, q) {
+        if (q !== alvo) { window._botPdfHook = gancho; return; } // é o PDF do dono que ficou pronto primeiro: não é este pedido
+        fim();
+        // se o dono abriu um PDF dele nesse meio tempo, os botões da tela dele não podem passar para este arquivo
+        var bts = [].slice.call(document.querySelectorAll('#pdfBtnDown,#pdfBtnShare')), ids = bts.map(function (b) { return b.id; }), antes = window._ultimoPdf;
+        bts.forEach(function (b) { b.removeAttribute('id'); });
+        setTimeout(function () {
+          bts.forEach(function (b, i) { b.id = ids[i]; });
+          if (window._ultimoPdf && window._ultimoPdf.q === alvo) { window._ultimoPdfBot = window._ultimoPdf; window._ultimoPdf = antes; }
+        }, 0);
+        ok({ blob: blob, nome: nome, q: q });
+      }
+      window._botPdfHook = gancho;
+      try { gerarPDF(); } catch (e) { fim(); devolver(); erro(e); return; }
+      delete window._pdfPrazoData;
+      var ov = document.getElementById('pdfOv'); if (ov) ov.remove();
+      devolver();
     });
   }
 
@@ -235,17 +289,23 @@
 
   function processar(ped) {
     avisarAceito(ped);
-    var estado = guardarTela();
-    var stone = acharPedra(ped.pedra);
-    if (!stone) { restaurarTela(estado); return revisar(ped, 'Pedra "' + ped.pedra + '" não encontrada (ou ambígua) no catálogo do app.'); }
-    var q;
-    try { q = montarQ(ped, stone); }
-    catch (e) { restaurarTela(estado); return revisar(ped, e.message); }
-    if (ped.origem !== 'dono') aplicarDesconto(ped, q); // v7
-    if (ped.fase === 'gerar' || ped.origem === 'dono') definirPrazo(ped, q); // sem prazo definido, o modal abre como antes
-    return gerarPdfDoBot()
+    if (!acharPedra(ped.pedra)) return revisar(ped, 'Pedra "' + ped.pedra + '" não encontrada (ou ambígua) no catálogo do app.');
+    var libs = window._libsPdf ? window._libsPdf() : Promise.resolve();
+    return libs.then(esperarPausa).then(function (livre) { return livre ? montarEEnviar(ped) : null; }, function (e) { return revisar(ped, 'timeout: ' + (e.message || 'sem internet para preparar o PDF')); });
+  }
+  function montarEEnviar(ped) {
+    var estado = guardarTela(), devolvida = false;
+    var devolver = function () { if (devolvida) return; devolvida = true; restaurarTela(estado); };
+    var stone = acharPedra(ped.pedra), q;
+    try {
+      q = montarQ(ped, stone);
+      if (ped.origem !== 'dono') aplicarDesconto(ped, q); // v7
+      if (ped.fase === 'gerar' || ped.origem === 'dono') definirPrazo(ped, q);
+      if (!window._pdfPrazoData) throw new Error('Pedido sem prazo de entrega.'); // sem prazo o app abriria a pergunta na tela do dono
+    } catch (e) { delete window._pdfPrazoData; devolver(); return revisar(ped, e.message); }
+    faixa('Helena está montando o PDF de ' + String(ped.nome || 'um cliente').split(' ')[0]);
+    return gerarPdfDoBot(q, devolver)
       .then(function (r) {
-        var ov = document.getElementById('pdfOv'); if (ov) ov.remove();
         return blobParaBase64(r.blob).then(function (b64) {
           var valor = ped.pagamento === 'parcelado' ? q.parc : q.vista;
           return api('/bot/pedidos/enviar', { method: 'POST', body: JSON.stringify({ id: ped.id, pdf: b64, arquivo: r.nome, valor: valor, avisos: ped._avisos || [], resumo: { pedra: stone.nm, itens: itensDe(ped).map(function (it) { return { ambiente: it.ambiente, acabamento: it.acabamento, pecas: it.pecas }; }) } }) });
@@ -255,8 +315,8 @@
         if (res && (res.ok || res._http === 410)) { feitos[ped.id] = true; if (res.ok) _orcMarcarPdf(q); } // 410 = janela de 24 h (Worker já avisou o dono)
         else if (res && res._http && res._http !== 409) console.warn('[bot] envio falhou:', res);
       })
-      .catch(function (e) { delete window._pdfPrazoData; return revisar(ped, e.message || 'Falha ao gerar o PDF.'); })
-      .then(function () { restaurarTela(estado); });
+      .catch(function (e) { return revisar(ped, e.message || 'Falha ao gerar o PDF.'); })
+      .then(function () { devolver(); faixa(''); });
   }
 
   function ciclo() {

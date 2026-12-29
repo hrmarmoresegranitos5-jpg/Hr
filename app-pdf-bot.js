@@ -1,4 +1,4 @@
-// app-pdf-bot.js — v8: multa e juros do app no link. v7: prazo, empresa e instalação para o fechamento pelo link. v6: todas as pedras no link. v5: três opções de pedra no link. v4: manda também os dados da página do orçamento (link /o/nome). v3: manda também as peças (ficha de corte). v1: botão "🤖 Enviar pelo bot" na tela do PDF do orçamento.
+// app-pdf-bot.js — v9: PDF mais rápido (copia só a folha) e PDF da Helena separado do PDF do dono. v8: multa e juros do app no link. v7: prazo, empresa e instalação para o fechamento pelo link. v6: todas as pedras no link. v5: três opções de pedra no link. v4: manda também os dados da página do orçamento (link /o/nome). v3: manda também as peças (ficha de corte). v1: botão "🤖 Enviar pelo bot" na tela do PDF do orçamento.
 // O bot manda o PDF ao cliente pelo WhatsApp da HR (dentro ou fora das 24 h, com o modelo aprovado da Meta),
 // registra o orçamento para o acompanhamento automático (parados, retomada, cliente quente) e a assistente
 // passa a saber o valor e o que foi orçado quando o cliente responder. Usa window._ultimoPdf (app-core.js).
@@ -66,16 +66,17 @@
   }
   function codDe(q) { try { var c = (JSON.parse(localStorage.getItem('hr_clientes') || '[]')).find(function (x) { return typeof _cliNorm === 'function' && _cliNorm(x.nome) === _cliNorm(q.cli); }); return (c && c.cod) || ''; } catch (e) { return ''; } }
   // v2: todo PDF de orçamento gerado no app fica guardado no bot (ele manda depois, sem o app aberto)
-  var guardadoEm = 0;
-  setInterval(function () {
-    var u = window._ultimoPdf; if (!u || !u.blob || u.em <= guardadoEm || !base()) return;
-    guardadoEm = u.em;
+  var guardados = [];
+  setInterval(function () { guardar(window._ultimoPdf); guardar(window._ultimoPdfBot); }, 3000); // v9: o PDF feito pela Helena vem separado do PDF do dono
+  function guardar(u) {
+    if (!u || !u.blob || guardados.indexOf(u.em) > -1 || !base()) return;
+    guardados.push(u.em); if (guardados.length > 50) guardados.shift();
     var q = u.q || {}; if (!(u.num || q.orcNum || q.id) || u.blob.size > 6 * 1024 * 1024) return;
     b64(u.blob).then(function (pdf) {
       return fetch(base() + '/bot/orcpdf/guardar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ qId: q.id || '', orcNum: u.num || q.orcNum || '', cliente: q.cli || '', cliCod: codDe(q), tel: telDe(q), valor: q._vistaCalc != null ? q._vistaCalc : (q.vista || q.parc || 0), pedido: pedidoDe(q), arquivo: u.nome, resumo: resumoDe(q), link: linkDe(q), pdf: pdf }) });
-    }).then(function (r) { return r && r.json ? r.json() : null; }).then(function (j) { if (j && j.link && window._ultimoPdf === u) u.link = j.link; // v451: link da página do orçamento para a legenda do Compartilhar
+    }).then(function (r) { return r && r.json ? r.json() : null; }).then(function (j) { if (j && j.link) u.link = j.link; // v451: link da página do orçamento para a legenda do Compartilhar
     }).catch(function () {});
-  }, 3000);
+  }
 
   function botao(share) {
     if (document.getElementById('pdfBtnBot') || !base()) return;
@@ -109,6 +110,17 @@
     return (typeof html2canvas !== 'undefined' ? Promise.resolve() : carregar('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'))
       .then(function () { return window.jspdf ? null : carregar('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'); });
   }
+  // v9: o html2canvas copiava o app INTEIRO (todas as telas) antes de desenhar só a folha. Agora copia só a folha: bem mais rápido no celular.
+  function acelerar() {
+    var h = window.html2canvas; if (typeof h !== 'function' || h.__hr) return;
+    var novo = function (el, op) {
+      if (el && el.id === 'pdfReceipt') op = Object.assign({ ignoreElements: function (e) { return e.parentNode === document.body && !e.contains(el) && !/^(STYLE|LINK)$/.test(e.tagName); } }, op || {});
+      return h.call(this, el, op);
+    };
+    novo.__hr = true; window.html2canvas = novo;
+  }
+  window._libsPdf = function () { return libsPdf().then(acelerar); };
+  window.addEventListener('load', function () { setTimeout(function () { window._libsPdf().catch(function () {}); }, 9000); }); // já deixa pronto: o primeiro PDF não espera baixar
   function pdfPelaTela(q) { // gera o PDF pelo mesmo gerador do botão PDF e devolve o arquivo
     return new Promise(function (ok, erro) {
       var fim = false, falha = function (m) { if (fim) return; fim = true; clearTimeout(tmo); window.removeEventListener('unhandledrejection', rej); window._botPdfHook = null; erro(new Error(m)); };
@@ -134,7 +146,7 @@
     if (!(+q.vista > 0 || +q.parc > 0)) { aviso('O orçamento está sem valor. Calcule antes de mandar.'); return done && done(false); }
     window.__helEnviando = { id: q.id, em: Date.now() };
     var reqId = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    libsPdf().then(function () { return pdfPelaTela(q); }).then(function (r) {
+    window._libsPdf().then(function () { return pdfPelaTela(q); }).then(function (r) {
       if (!r.blob || !(r.blob.size > 500)) throw new Error('O PDF saiu vazio. Tente de novo.');
       if (r.blob.size > 7.5 * 1024 * 1024) throw new Error('O PDF ficou grande demais para o WhatsApp (' + (r.blob.size / 1048576).toFixed(1) + ' MB). Tire algumas fotos do orçamento e tente de novo.');
       var qq = r.q, valor = qq._vistaCalc != null ? qq._vistaCalc : (qq.vista || qq.parc || 0);
