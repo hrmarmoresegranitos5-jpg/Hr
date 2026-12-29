@@ -39,3 +39,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t54: conversas de fechamento repetidas do começo ao fim (dados inventados): endereço sem rua, CEP pela cidade e por áudio, resumo do contrato, aviso só 1 vez por dia. v648.
 - t55: o que o cliente fala no meio do fechamento (oi, desistiu, vou pensar, corrigir cadastro, concordo escrito, boleto recusado, lembretes). v649.
 - t56: quem já comprou (oi, problema com foto, cancelar, mudar dia/endereço) e dono na conversa. v650.
+- t64: preço na hora sem IA ("178x14,5 peitoril preto são gabriel") e nova tentativa quando o tempo acaba (o aviso "dando mais trabalho" não dá baixa; não repete o que já lançou). v657.

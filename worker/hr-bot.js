@@ -1,3 +1,4 @@
+// v657: PREÇO NA HORA — '178x14,5 peitoril preto são gabriel' responde em segundos com a conta do app, sem IA; e o aviso 'Essa está dando mais trabalho' não conta mais como resposta: se o tempo acabar, ela tenta de novo sozinha.
 // v656: ACESSO A TUDO — saldo do Mercado Pago na hora (relatório + Pix que entraram e saíram depois), cartão a liberar entra na conta com data, avisos dos outros bancos pelo Gmail, 'procura no email ...', 'acessos' mostra o que está ligado.
 // v655: ELA PERGUNTA O SALDO (seg, qua e sex cedo) E CONFERE — se falta dinheiro que ninguém anotou, pergunta com o que foi; 'ver gastos' lista tudo e aponta repetido, sem categoria e pessoal no meio da loja; a carteira do fechamento das 17h vale também.
 // v654: CONTADOR E FREIO — 'como estamos' mostra o dinheiro livre de verdade (saldo − boletos, equipe, contas do mês, imposto e dia a dia em 30 dias); 'posso comprar X por Y' responde sim ou não com motivo e data; avisa antes de faltar.
@@ -604,7 +605,7 @@ function filaRespondeu(env, para) {
 }
 async function enviarTextoPuro(env, para, texto, jaVariado) {
   try { if (env && env._resp) env._resp[ultimos8(para)] = 1; } catch (_) {} // v424
-  if (!/^Só um instante/.test(String(texto || ''))) filaRespondeu(env, para); // o "Só um instante…" não conta como resposta
+  if (!/^(Só um instante|Essa está dando mais trabalho)/.test(String(texto || ''))) filaRespondeu(env, para); // v657: o aviso ao dono também não conta // o "Só um instante…" não conta como resposta
   if (env && env._painelCap && ehDono(env, para)) { env._painelCap.push(String(texto || '')); return 'painel'; } // v286: comando digitado no Painel do computador
   if (!jaVariado && env && !ehDono(env, para) && String(env.PARTIR_MSG ?? '1') !== '0') { // v272: explicação grande vai em 2 ou 3 mensagens, como gente escreve
     const partes = partirMensagem(String(texto || ''));
@@ -20022,7 +20023,8 @@ async function responderAgente(env, from, bruto, F, voz) {
       const resultados = [];
       for (const u of usos) {
         let out;
-        filaPasso(env, 'ferramenta ' + u.name);
+        if (env._filaId && env.HR_DB && !/^(consultar|buscar|ver|listar|ler|pesquisar)/.test(String(u.name || ''))) { env._filaMexeu = 1; await env.HR_DB.prepare('UPDATE msg_fila SET passo = ? WHERE id = ?').bind('MEXEU ' + u.name, env._filaId).run().catch(() => {}); } // v657
+        else filaPasso(env, 'ferramenta ' + u.name);
         try { out = await executarFerramenta(env, from, u.name, u.input || {}, F, voz); }
         catch (e) {
           console.log('[BOT] ferramenta', u.name, 'FALHOU:', String((e && e.message) || e), String((e && e.stack) || '').slice(0, 400));
@@ -26682,6 +26684,7 @@ async function tratarMensagemBase(env, m, ctx) {
 
   if (dono) {
     if (/\b(versoes|versao|vozes|testar|teste|ouvir|manda|mande|envia|envie)\b.*\b(helena|voz|vozes|versoes)\b/.test(msg) && /\b(versoes|natural|premium|regional|v3|4|quatro|tres)\b/.test(msg)) { await enviar(env, from, 'Gerando as versões da Helena, já mando.'); const r = await vozVersoesWhatsApp(env, VOZ_MSG_TESTE).catch(e => ({ ok: false, versoes: [{ erro: e.message }] })); if (!r.ok) await enviar(env, from, 'Não consegui gerar: ' + ((r.versoes || [])[0] || {}).erro); return; } // v296: "manda as versões da Helena"
+    if (['text', 'audio'].includes(m.type) && !(m.context && m.context.id) && await precoNaHoraDono(env, from, bruto).catch(e => { console.log('[PRECO]', e.message); return false; })) return; // v657
     if (await chmPlacar(env, from, normaliza(bruto).replace(/[.!]+$/, '').trim()).catch(e => { console.log('[CHM] placar', e.message); return false; })) return; // v642
     if (await chmComando(env, from, bruto, msg).catch(async e => { console.log('[CHM]', e.message); await falhou(env, 'chamar clientes', e).catch(() => {}); return false; })) return; // v636
     if (await qrMandarPraEle(env, from, bruto, msg).catch(e => { console.log('[QR] mandar pra ele:', e.message); return false; })) return; // v115
@@ -26995,13 +26998,13 @@ async function travaDOChamar(stub, acao, dados) {
 // (publicação nova do bot, limite de tempo do segundo plano), a Meta não reenvia e a mensagem ficava sem resposta.
 // Cada mensagem recebida é anotada; quando termina, é baixada. Se passar de 2 min sem baixa, o bot trata de novo (uma vez).
 let __filaOk = false;
-async function filaDb(env) { if (!env.HR_DB) return null; if (!__filaOk) { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS msg_fila (id TEXT PRIMARY KEY, de TEXT, em INTEGER, m TEXT, ok INTEGER DEFAULT 0, tent INTEGER DEFAULT 0, passo TEXT)').run(); __filaOk = true; } return env.HR_DB; }
+async function filaDb(env) { if (!env.HR_DB) return null; if (!__filaOk) { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS msg_fila (id TEXT PRIMARY KEY, de TEXT, em INTEGER, m TEXT, ok INTEGER DEFAULT 0, tent INTEGER DEFAULT 0, passo TEXT)').run(); await env.HR_DB.prepare('CREATE INDEX IF NOT EXISTS msg_fila_pend ON msg_fila (em) WHERE ok = 0').run().catch(() => {}); __filaOk = true; } return env.HR_DB; }
 async function filaEntrada(env, m) {
   if (!m || !m.id || !m.from || m.type === 'reaction' || m._reproc) return;
   try { const db = await filaDb(env); if (db) await db.prepare('INSERT OR IGNORE INTO msg_fila (id, de, em, m) VALUES (?, ?, ?, ?)').bind(m.id, String(m.from), Date.now(), JSON.stringify(m).slice(0, 20000)).run(); } catch (e) { console.log('[FILA] entrada:', e.message); }
 }
 // diagnóstico: em que passo a mensagem estava quando o processamento morreu (ex.: 'audio 3,2s')
-function filaPasso(env, passo) { const id = env && env._filaId; if (!id || !env.HR_DB) return; const ms = Date.now() - (env._t0 || Date.now()); env.HR_DB.prepare('UPDATE msg_fila SET passo = ? WHERE id = ?').bind(`${passo} ${(ms / 1000).toFixed(1)}s`, id).run().catch(() => {}); }
+function filaPasso(env, passo) { const id = env && env._filaId; if (!id || !env.HR_DB) return; const ms = Date.now() - (env._t0 || Date.now()); env.HR_DB.prepare('UPDATE msg_fila SET passo = ? WHERE id = ?').bind(`${env._filaMexeu ? 'MEXEU ' : ''}${passo} ${(ms / 1000).toFixed(1)}s`, id).run().catch(() => {}); }
 async function filaOk(env, id) { if (!id) return; try { const db = await filaDb(env); if (db) await db.prepare('UPDATE msg_fila SET ok = 1 WHERE id = ?').bind(String(id).replace(/#r$/, '')).run(); } catch (_) {} }
 // v369b: mensagem do Sr. Hangel que morreu no meio (o Worker foi encerrado) gera aviso com o passo em que parou
 async function donoTravadoRotina(env) {
@@ -27021,11 +27024,16 @@ async function donoTravadoRotina(env) {
 async function filaReprocessar(env, maxTent = 1) {
   const db = await filaDb(env); if (!db) return 0; const agora = Date.now();
   if (Math.random() < 0.05) await db.prepare('DELETE FROM msg_fila WHERE em < ?').bind(agora - 3 * 86400000).run().catch(() => {});
-  const rs = await db.prepare('SELECT id, m FROM msg_fila WHERE ok = 0 AND tent < ? AND em < ? AND em > ? ORDER BY em LIMIT 3').bind(maxTent, agora - 40000, agora - 45 * 60000).all(); // v589: 40 s (o aviso da Meta morre aos 30 s)
+  const rs = await db.prepare('SELECT id, m, tent, passo FROM msg_fila WHERE ok = 0 AND tent < ? AND em < ? AND em > ? ORDER BY em LIMIT 3').bind(maxTent, agora - 40000, agora - 45 * 60000).all(); // v589: 40 s (o aviso da Meta morre aos 30 s)
   let n = 0;
   for (const x of rs.results || []) {
-    const r = await db.prepare('UPDATE msg_fila SET tent = tent + 1 WHERE id = ? AND tent < ?').bind(x.id, maxTent).run(); if (!(r.meta && r.meta.changes)) continue; // outro processo já pegou
+    if (Date.now() - agora > 5000) break; // v657: uma mensagem demorada por vez (o segundo plano só tem 30 s)
+    const r = await db.prepare('UPDATE msg_fila SET tent = tent + 1, em = ? WHERE id = ? AND ok = 0 AND tent = ?').bind(Date.now(), x.id, +x.tent || 0).run(); if (!(r.meta && r.meta.changes)) continue; // outro processo já pegou (v657: e ninguém mais pega nos próximos 40 s)
     let m = null; try { m = JSON.parse(x.m); } catch (_) {} if (!m) continue;
+    if (/^MEXEU/.test(x.passo || '')) { // v657: já tinha mudado alguma coisa quando o tempo acabou: repetir lançaria em dobro
+      await enviarTextoPuro(env, m.from, `Sr. Hangel, o tempo acabou no meio do pedido "${String(m.text?.body || 'seu áudio').replace(/\s+/g, ' ').slice(0, 120)}". Uma parte pode já ter sido feita, então não repeti para não lançar em dobro. Confira antes de pedir de novo.`).catch(() => {});
+      await filaOk(env, x.id); n++; continue; }
+    env._t0msg = Date.now(); // v657: o limite de tempo conta desta tentativa
     await esquecerMensagem(env, m); m._reproc = true; m._semRepeticao = false;
     console.log('[FILA] reprocessando mensagem sem resposta de', ultimos8(m.from));
     const u8 = ultimos8(m.from); (env._resp = env._resp || {})[u8] = 0; let falhou = '';
@@ -32548,6 +32556,57 @@ function calcularValorBot(tab, ped) {
   const fator = tab.fatorMO != null ? Number(tab.fatorMO) : 0.55;
   const custo = (custoPedra > 0 ? custoPedra : totalPedT) + totalAcT * fator;
   return { vista, parc, custo, pedra: pedra.nome, linhas };
+}
+
+// v657: PREÇO NA HORA para o dono, sem IA: "178x14,5 peitoril preto são gabriel". Só entra quando a frase inteira é entendida
+//   (medida + soleira/peitoril + pedra); sobrou qualquer outra palavra (cliente, prazo, retenção, túmulo...) → segue o caminho normal.
+//   Padrão da HR quando ele não diz: peitoril = 2 lados, soleira = 1 lado.
+async function precoNaHoraDono(env, from, bruto) {
+  const t0 = normaliza(String(bruto || '').replace(/[×*]/g, 'x')).replace(/[?!;]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (t0.length > 160 || !/\d\s*(?:cm|m)?\s*(?:x|por)\s*\d/.test(t0)) return false;
+  const peit = /\bpeitori(l|s|es)\b/.test(t0), sol = /\bsoleiras?\b/.test(t0);
+  if (peit === sol || !botCalculaLigado(env)) return false; // nenhum, ou os dois juntos
+  const pecas = lerMedidasCliente(bruto), nMed = (t0.match(/\d+(?:[.,]\d+)?\s*(?:cm|m)?\s*(?:x|por)\s*\d+(?:[.,]\d+)?(?!\s*(?:cm|m)?\s*(?:x|por)\s*\d)/g) || []).length;
+  if (!pecas.length || pecas.length !== nMed) return false;
+  let resto = ' ' + t0 + ' ', acab = '';
+  const tira = re => { const tem = re.test(resto); resto = resto.replace(re, ' '); return tem; };
+  tira(/\b\d{1,2}\s*x\s*(?=\d+(?:[.,]\d+)?\s*(?:cm|m)?\s*(?:x|por)\s*\d)/g);
+  tira(/\d+(?:[.,]\d+)?\s*(?:cm|m)?\s*(?:x|por)\s*\d+(?:[.,]\d+)?\s*(?:cm|m)?(?![a-z0-9])/g);
+  if (tira(/\bsem (?:acabamento|acab)\b/g)) acab = 'sem';
+  else if (tira(/\b(?:com )?(?:acabamento |acab )?(?:em |n?os )?(?:2|dois|ambos os|ambos) lados\b/g)) acab = '2_lados';
+  else if (tira(/\b(?:com )?(?:acabamento |acab )?(?:em |de )?(?:1|um|um so) lado\b/g)) acab = '1_lado';
+  else if (sol && tira(/\b(?:com )?(?:acabamento |acab )?(?:em |a )?45(?: graus)?(?![\d.,a-z])/g)) acab = '45';
+  if (peit && acab === '45') return false;
+  const ping = peit && tira(/\b(?:com )?pingadeira\b/g);
+  tira(/\b(?:quanto|qual)\b/g); tira(/\b(?:fica|custa|da|sai|seria|valor|preco|a vista|avista|so|me|passa|manda|diz|fala)\b/g);
+  tira(/\b(?:soleiras?|peitori(?:l|s|es)|pecas?|unidades?|und)\b/g);
+  tira(/\b(?:\d{1,2}|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\b/g);
+  const pedraTxt = resto.replace(/[.,:()\-]+/g, ' ').replace(/\b(?:e|de|do|dos|das|o|os|um|em|na|no|com|granito|marmore|pedra|cor)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!pedraTxt || /\d/.test(pedraTxt)) return false;
+  try { // se ela acabou de pedir um dado de orçamento, isto é a resposta: a conversa continua com a IA
+    const u = (JSON.parse((await env.HR_KV.get('ag:hist')) || '[]') || []).filter(x => x && x.role === 'assistant').slice(-1)[0], c = String((u && u.content) || '').slice(-400), f = normaliza(c);
+    if (c.includes('?') && /medida|pedra|peca|soleira|peitoril|acabamento|largura|comprimento/.test(f)) return false;
+  } catch (_) {}
+  if (await env.HR_KV.get(ORC_RASC)) return false;
+  const tab = await lerTabelaPrecos(env); if (!tab) return false;
+  await carregarApelidosPedra(env).catch(() => {});
+  const p = resolverPedra(pedraTxt, tab.pedras.map(x => String(x.nome))), nomes = p.nome ? [p.nome] : p.opcoes || [];
+  if (!nomes.length) return false;
+  const amb = peit ? 'Peitoril' : 'Soleira', ac = acab || (peit ? '2_lados' : '1_lado');
+  const conta = (cor, a) => { const c = calcularValorBot(tab, { cor, interesse: amb.toLowerCase(), acabamento: a, detalhe: ping ? 'pingadeira' : '', pecas }); return c.erro || !(c.vista > 0) ? null : c; };
+  const L = [`*${amb}* · ${textoPecas(pecas)}`, `${ORC_ACAB_TXT[ac]}${ping ? ', com pingadeira' : ''}${acab ? '' : ' _(o padrão)_'}`];
+  if (nomes.length === 1) {
+    const c = conta(nomes[0], ac); if (!c) return false;
+    L.splice(1, 0, `*Pedra:* ${c.pedra}`); L.push('', `*À vista: R$ ${reais(c.vista)}*`, `Parcelado: R$ ${reais(c.parc)}`);
+    if (!acab && sol) { const s = conta(nomes[0], 'sem'); if (s) L.push(`Sem acabamento, à vista: R$ ${reais(s.vista)}`); }
+  } else {
+    const v = nomes.map(n => conta(n, ac)).filter(Boolean); if (!v.length) return false;
+    L.push('', '*À vista, em cada pedra:*', ...v.map(c => `• ${c.pedra}: R$ ${reais(c.vista)}`));
+  }
+  const velho = await avisoCatalogoVelho(env); if (velho) L.push('', velho);
+  L.push('', '_Para o PDF, me diga o cliente e o prazo._');
+  await enviar(env, from, L.join('\n'));
+  return true;
 }
 
 // O app avisa "aceito" quando começa a processar o pedido (em cada fase). Sem esse aviso a tempo, o bot assume.
@@ -45500,6 +45559,7 @@ export default {
     if (ctx && ctx.waitUntil && !globalThis.__mig202) { globalThis.__mig202 = 1; ctx.waitUntil(mig202Jailton(env).then(() => mig203(env)).then(() => mig206(env)).catch(e => console.log('[MIG202]', e.message))); } // v202/v203
     if (req.method === 'GET') { const sd = await siteDominio(req, env, ctx, url).catch(() => null); if (sd) return sd; } // v90
     if (url.pathname === '/webhook') await tetoCarregar(env).catch(() => {}); // v378
+    if (url.pathname === '/bot/pedidos' && req.method === 'GET' && Date.now() - (globalThis.__filaTick || 0) > 20000) { globalThis.__filaTick = Date.now(); ctx.waitUntil(filaReprocessar(env, 2).catch(e => console.log('[FILA] app:', e.message))); } // v657: o app consulta a toda hora: mensagem que morreu no meio é refeita em menos de 1 min
     if (req.method === 'POST' && url.pathname === '/webhook' || url.pathname === '/bot/pedidos') ctx.waitUntil(estTickLeve(comKV(env)).catch(() => {})); // v71b: publicações em processamento não dependem só da rotina agendada
     if (url.pathname === '/gpix' || url.pathname === '/gpix/script' || url.pathname === '/gpix/cfg') return gpixRota(req, env, url, ctx); // v361/v362
     if (req.method === 'GET' && /^\/i\/[A-Za-z0-9]{3,12}\/?$/.test(url.pathname)) return rotaIndicacaoPagina(req, env, url); // v378: página de indicação
