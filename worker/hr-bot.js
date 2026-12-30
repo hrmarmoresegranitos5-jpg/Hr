@@ -1,3 +1,4 @@
+// v666: DRIVE SEM CHAVES — 'conectar drive' manda um código pronto para o script.google.com da conta do dono; o script busca os PDFs dos relatórios a cada 10 min e guarda na pasta do Drive. A Helena não recebe acesso ao Google dele.
 // v665: RELATÓRIOS DE PONTO NO GOOGLE DRIVE DO DONO — 'conectar drive' (uma vez) e o app guarda o PDF de cada funcionário na pasta particular 'Relatórios de ponto HR'; corrigiu o ponto, troca o mesmo arquivo. Não manda nada a funcionário.
 // v664: DESCONTO NÃO SOMA — no orçamento mandado pelo app a Helena sabia só um valor (o à vista) e a frase 'desconto à vista até 13%': podia descontar de novo. Agora recebe os dois preços (à vista, já com o desconto, e no cartão) e, se o dono escondeu o à vista, não fala dele.
 // v663: NÃO FICA MUDA E NÃO REGISTRA EM DOBRO — o que o servidor corta aos 30 s o app aberto manda terminar sem esse limite; o aviso de demora sai sempre antes do corte; pedido igual (reprocessado ou repetido) não vira outro orçamento; 'à vista' vale por 6 horas depois do pedido.
@@ -1749,7 +1750,56 @@ async function gbpLinkConectar(env) {
 // v665: Drive do dono — autorização separada do perfil do Google (pode ser outra conta). Escopo drive.file: a Helena
 // só enxerga os arquivos que ela mesma criou, nunca o resto do Drive.
 const DRV_PASTA = 'Relatórios de ponto HR';
-async function drvLigado(env) { return !!(GBP_ON(env) && await env.HR_KV.get('drv:rt')); }
+async function drvLigado(env) { return !!((GBP_ON(env) && await env.HR_KV.get('drv:rt')) || await relScriptOn(env)); }
+// v666: caminho sem chaves — quem guarda é um Apps Script na conta do dono. A chave dele só serve para buscar os relatórios.
+async function relScriptOn(env) { return !!(await env.HR_KV.get('rels:on')); }
+const REL_SCRIPT = `// HR Mármores — guarda no seu Google Drive os relatórios de ponto da equipe, na pasta "Relatórios de ponto HR".
+// Só mexe nessa pasta. Para parar, apague este projeto em script.google.com.
+const URL_REL = '__URL__', CHAVE = '__CHAVE__', PASTA = 'Relatórios de ponto HR';
+function guardarRelatorios() {
+  const r = UrlFetchApp.fetch(URL_REL + '?k=' + CHAVE, { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('A Helena não respondeu (' + r.getResponseCode() + '). Peça "conectar drive" de novo.');
+  const itens = JSON.parse(r.getContentText()).itens || [], P = PropertiesService.getScriptProperties();
+  let pasta = null; try { pasta = DriveApp.getFolderById(P.getProperty('pasta')); if (pasta.isTrashed()) pasta = null; } catch (e) {}
+  if (!pasta) { pasta = DriveApp.createFolder(PASTA); P.setProperty('pasta', pasta.getId()); }
+  const feitos = [];
+  itens.forEach(function (it) {
+    const velhos = [], v = pasta.getFilesByName(it.arquivo); while (v.hasNext()) velhos.push(v.next());
+    pasta.createFile(Utilities.newBlob(Utilities.base64Decode(it.pdf), 'application/pdf', it.arquivo));
+    velhos.forEach(function (f) { f.setTrashed(true); });
+    feitos.push({ id: it.id, em: it.em });
+  });
+  if (feitos.length) UrlFetchApp.fetch(URL_REL, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ chave: CHAVE, feitos: feitos }), muteHttpExceptions: true });
+}
+function instalar() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('guardarRelatorios').timeBased().everyMinutes(10).create();
+  guardarRelatorios();
+}
+`;
+async function relRota(req, env, url) {
+  const txt = (t, st) => new Response(t, { status: st, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  if (url.pathname === '/relponto/script') { // página com o código (link mandado só ao dono)
+    const t = String(url.searchParams.get('t') || '').replace(/[^a-z0-9]/gi, ''); if (!t || !(await env.HR_KV.get('rels:tok:' + t))) return txt('Link expirado. Peça de novo à Helena: "conectar drive".', 403);
+    let k = await env.HR_KV.get('cfg:relkey'); if (!k) { k = estId(24); await env.HR_KV.put('cfg:relkey', k); }
+    const cod = REL_SCRIPT.replace('__URL__', (await urlDoWorker(env)) + '/relponto').replace('__CHAVE__', k), e = x => String(x).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    return new Response(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Relatórios de ponto no Drive</title><style>:root{color-scheme:light dark}*{box-sizing:border-box}body{font:16px/1.5 system-ui;background:light-dark(#f4f6f5,#0b0f0e);color:light-dark(#15201c,#eef3f1);margin:0 auto;padding:22px 18px 40px;max-width:640px}h1{font-size:24px;line-height:1.2;margin:0 0 6px}ol{padding-left:22px}li{margin:10px 0}p{margin:8px 0}a{color:light-dark(#0b6b4a,#63d3a6)}pre{background:light-dark(#fff,#141a18);border:1px solid light-dark(#cfd8d4,#2c3633);border-radius:14px;padding:14px;white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:38vh;overflow:auto}button{background:light-dark(#15201c,#eef3f1);color:light-dark(#fff,#0b0f0e);border:0;border-radius:14px;min-height:56px;font:700 17px system-ui;width:100%;margin:14px 0}.n{color:light-dark(#4d5a55,#a6b3ae);font-size:14px}</style></head><body><h1>Relatórios de ponto no seu Drive</h1><p>Uns 5 minutos, uma vez só. No computador é mais fácil.</p><button id="b">Copiar o código</button><ol><li>Abra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener noreferrer">script.google.com</a> com a <b>mesma conta Google que está ligada ao Claude</b>.</li><li>Apague o que estiver escrito, cole o código e toque no disquete (<b>Salvar</b>).</li><li>No menu de cima, escolha a função <b>instalar</b> e toque em <b>Executar</b>.</li><li>Quando pedir permissão: <b>Revisar permissões</b>, sua conta, <b>Avançado</b>, <b>Acessar projeto</b> e <b>Permitir</b>.</li><li>A Helena avisa no WhatsApp quando estiver ligado.</li></ol><p class="n">Sobre a permissão: o Google só oferece "ver e editar o Drive" para este tipo de programa. O código fica na sua conta, mexe apenas na pasta "${DRV_PASTA}" e a Helena não recebe acesso ao seu Google. Não mostre este código a ninguém: ele tem a chave dos relatórios.</p><pre id="c">${e(cod)}</pre><script>document.getElementById('b').onclick=function(){var b=this,c=document.getElementById('c');navigator.clipboard.writeText(c.textContent).then(function(){b.textContent='Código copiado'},function(){var r=document.createRange();r.selectNodeContents(c);var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Segure no código e toque em Copiar'})}</script></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+  }
+  const chave = await env.HR_KV.get('cfg:relkey');
+  if (req.method === 'POST') { // o script confirma o que guardou; se o relatório mudou nesse meio tempo, continua na fila
+    const b = await req.json().catch(() => null); if (!chave || !b || b.chave !== chave) return jsonR({ erro: 'chave' }, 401);
+    for (const f of (Array.isArray(b.feitos) ? b.feitos : []).slice(0, 10)) {
+      const kq = 'rels:q:' + String(f.id || '').slice(0, 80); let x = null; try { x = JSON.parse((await env.HR_KV.get(kq)) || 'null'); } catch (_) {}
+      if (x && x.em === +f.em) { await env.HR_KV.delete(kq); await env.HR_KV.put('drv:ult', JSON.stringify({ em: Date.now(), nome: x.arquivo })); }
+    }
+    return jsonR({ ok: true });
+  }
+  if (!chave || url.searchParams.get('k') !== chave) return jsonR({ erro: 'chave' }, 401);
+  if (!(await relScriptOn(env))) { await env.HR_KV.put('rels:on', '1'); await pontoAvisarDono(env, `Google Drive ligado. Os relatórios de ponto vão para a pasta *${DRV_PASTA}*. Agora abra o app da HR e deixe aberto uns 2 minutos para guardar os primeiros.`).catch(() => {}); }
+  const itens = [];
+  for (const k of (await env.HR_KV.list({ prefix: 'rels:q:', limit: 5 })).keys) { try { const x = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); if (x) itens.push({ id: k.name.slice(7), em: x.em, arquivo: x.arquivo, pdf: x.b64 }); } catch (_) {} }
+  return jsonR({ ok: true, itens });
+}
 async function drvLink(env) { const k = estId(16); await env.HR_KV.put('gbp:state:' + k, 'drive', { expirationTtl: 3600 }); return `${await urlPublica(env)}/google/conectar?k=${k}`; }
 async function drvToken(env) {
   const c = await env.HR_KV.get('drv:at'); if (c) return c;
@@ -1777,8 +1827,9 @@ async function drvPasta(env) {
   await env.HR_KV.put('drv:pasta', j.id); return j.id;
 }
 async function drvGuardar(env, x, dnv) { // x: {id, nome, di, df, b64} — o mesmo funcionário e período é sempre o mesmo arquivo
-  const kArq = `drv:f:${x.id}:${x.df}`, bytes = Uint8Array.from(atob(x.b64), c => c.charCodeAt(0));
   const nome = `${x.di.slice(0, 7)} dia ${x.di.slice(8)} a ${x.df.slice(8)} - ${String(x.nome).replace(/[\\/:*?"<>|\r\n]/g, ' ').trim()}.pdf`;
+  if (await relScriptOn(env)) { await env.HR_KV.put(`rels:q:${x.id}:${x.df}`, JSON.stringify({ arquivo: nome, b64: x.b64, em: Date.now() }), { expirationTtl: 30 * 86400 }); return nome; } // v666: o script vem buscar
+  const kArq = `drv:f:${x.id}:${x.df}`, bytes = Uint8Array.from(atob(x.b64), c => c.charCodeAt(0));
   let arq = await env.HR_KV.get(kArq), j = null;
   if (arq) j = await drvApi(env, `https://www.googleapis.com/upload/drive/v3/files/${arq}?uploadType=media&fields=id,trashed`, { method: 'PATCH', headers: { 'content-type': 'application/pdf' }, body: bytes }).catch(e => { if (e.st === 404) return null; throw e; });
   if (!j || j.trashed) {
@@ -1889,9 +1940,9 @@ async function gbpComando(env, from, msg, bruto) {
   if (/^conectar (o )?google$|^ligar (o )?google$/.test(msg)) {
     if (!GBP_ON(env)) { await enviar(env, from, 'Para conectar o Google falta colocar no Cloudflare as chaves *GBP_CLIENT_ID* e *GBP_CLIENT_SECRET* (o Claude te guia quando a API for aprovada).'); return true; }
     await enviar(env, from, `Abra este link e entre com a conta *dona do perfil* (hrproplay), depois toque em *Permitir*:\n${await gbpLinkConectar(env)}`); return true; }
-  if (/^(conectar|ligar) (o )?(google )?drive$/.test(msg)) { await enviar(env, from, !GBP_ON(env) ? 'Falta colocar as chaves do Google no Cloudflare (GBP_CLIENT_ID e GBP_CLIENT_SECRET).' : `Abra este link, entre com a conta Google onde quer guardar os relatórios e toque em *Permitir*. Eu só vejo os arquivos que eu mesma criar:\n${await drvLink(env)}`); return true; }
+  if (/^(conectar|ligar) (o )?(google )?drive$/.test(msg)) { if (!GBP_ON(env)) { const tR = estId(16); await env.HR_KV.put('rels:tok:' + tR, '1', { expirationTtl: 2 * 86400 }); await enviar(env, from, `*Guardar os relatórios de ponto no seu Google Drive* (uns 5 minutos, uma vez só)\n\n1. Abra este link, que é só seu e vale 2 dias:\n${await urlDoWorker(env)}/relponto/script?t=${tR}\n2. Toque em *Copiar o código* e siga os passos da página.\n\nSe travar, me mande o print.`); return true; } await enviar(env, from, `Abra este link, entre com a conta Google onde quer guardar os relatórios e toque em *Permitir*. Eu só vejo os arquivos que eu mesma criar:\n${await drvLink(env)}`); return true; }
   if (/^(google )?drive status$|^status (do )?(google )?drive$/.test(msg)) { let u = null; try { u = JSON.parse((await env.HR_KV.get('drv:ult')) || 'null'); } catch (_) {} await enviar(env, from, !(await drvLigado(env)) ? 'Google Drive: não conectado. Mande *conectar drive*.' : `Google Drive conectado. ${u ? `Último relatório guardado: ${u.nome}, ${dataBR(diaIso(u.em))} às ${horaTs(u.em)}.` : 'Nenhum relatório guardado ainda: abra o app da HR.'}`); return true; }
-  if (/^desconectar (o )?(google )?drive$/.test(msg)) { for (const kD of ['drv:rt', 'drv:at', 'drv:pasta']) await env.HR_KV.delete(kD); await enviar(env, from, 'Google Drive desconectado. Os arquivos que já estão lá continuam com você.'); return true; }
+  if (/^desconectar (o )?(google )?drive$/.test(msg)) { for (const kD of ['drv:rt', 'drv:at', 'drv:pasta', 'rels:on', 'cfg:relkey', ...(await env.HR_KV.list({ prefix: 'rels:q:' })).keys.map(x => x.name)]) await env.HR_KV.delete(kD); await enviar(env, from, 'Google Drive desconectado. Os arquivos que já estão lá continuam com você.'); return true; }
   if (/^google status$|^status (do )?google$/.test(msg)) { const L = await gbpLocal(env); await enviar(env, from, !GBP_ON(env) ? 'Google: falta configurar as chaves no Cloudflare.' : L ? `Google conectado: *${L.nome}*. Avaliações conferidas a cada 3 h; fotos novas toda segunda.` : 'Google: chaves ok, falta conectar. Mande *conectar google*.'); return true; }
   if (/^(avaliacoes|avaliações|responder avaliacoes|responder avaliações) (do )?google$/.test(msg)) { await gbpAvaliacoes(env, true).catch(e => enviar(env, from, 'Erro no Google: ' + e.message)); return true; }
   if (/^google fotos( agora)?$|^(colocar|postar) fotos no google$/.test(msg)) { await gbpFotos(env, true).catch(e => enviar(env, from, 'Erro no Google: ' + e.message)); return true; }
@@ -2155,7 +2206,7 @@ async function ferrPontoFuncionario(env, a) {
     const feitos = [];
     for (const [tipo, hora] of novos) {
       let ja = l.find(b => b.tipo === tipo && b.status !== 'recusada');
-      if (ja && ja.hora === hora) continue;
+      if (ja && ja.hora === hora) { if (ja.status === 'pendente') { ja.status = 'ok'; ja.motivo = (ja.motivo ? ja.motivo + ' · ' : '') + 'aprovada pelo Sr. Hangel no WhatsApp'; feitos.push(`${PONTO_TIPOS[tipo]} ${hora} aprovada`); } continue; } // v666: estava esperando aprovação
       { const mm = x => +String(x).slice(0, 2) * 60 + +String(x).slice(3, 5); // v234: a "entrada" das 13h era a volta do almoço — vira volta, não some
         if (ja && tipo === 'entrada' && mm(ja.hora) >= 735 && mm(ja.hora) <= 885 && mm(hora) < mm(ja.hora) && !l.some(b => b.tipo === 'volta_almoco' && b.status !== 'recusada') && !novos.some(x => x[0] === 'volta_almoco')) { ja.tipo = 'volta_almoco'; ja.motivo = (ja.motivo ? ja.motivo + ' · ' : '') + 'era a volta do almoço (Sr. Hangel)'; feitos.push(`${ja.hora} virou volta do almoço`); ja = null; } }
       if (ja) { ja.status = 'recusada'; ja.motivo = (ja.motivo ? ja.motivo + ' · ' : '') + 'substituída por ' + hora + ' (Sr. Hangel)'; }
@@ -45958,6 +46009,7 @@ export default {
     if (url.pathname === '/totem' || url.pathname.startsWith('/totem/')) { const r = await rotaTotem(req, env, ctx, url); if (r) return r; } // v312: totem do balcão
     if (url.pathname.startsWith('/balcao/')) { const r = await balcaoRota(req, env, url); if (r) return r; } // v320: parear o tablet
     if (url.pathname.startsWith('/cam/')) { const r = await rotaCam(req, env, url); if (r) return r; } // v317: câmeras (agente do PC)
+    if (url.pathname === '/relponto' || url.pathname === '/relponto/script') return relRota(req, comKV(env), url); // v666
     if (url.pathname === '/google/conectar' || url.pathname === '/google/callback') { const r = await rotaGoogle(req, comKV(env), url); if (r) return r; } // v418
     if (url.pathname === '/boletos' || url.pathname === '/boletos/pago') { const r = await rotaBoletos(req, comKV(env), url); if (r) return r; } // v417
     if (url.pathname === '/tela' || url.pathname === '/tela/dados' || url.pathname.startsWith('/tela/img/') || url.pathname.startsWith('/tela/insp/') || url.pathname.startsWith('/tela/arq/') || url.pathname.startsWith('/tela/vid/')) { const r = await rotaTela(req, env, url); if (r) return r; } // v277

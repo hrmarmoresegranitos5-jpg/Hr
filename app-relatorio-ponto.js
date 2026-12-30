@@ -165,6 +165,16 @@ var HR_RELATORIO_PONTO = (function () {
       Object.values(_todos).forEach(function (x) { if (x && x.data && x.data > _ultimoPonto && (x.entrada || x.horas)) _ultimoPonto = x.data; });
     } catch (e) {}
 
+    // v23 (30/12/2026): bateu no celular, mas a batida espera a aprovação do dono (ou o RH está marcado sem horas).
+    // Isso NÃO é falta: aparece como "conferir" e não desconta até ele decidir.
+    var _conferir = {};
+    try {
+      var _sy = JSON.parse(localStorage.getItem('hr_ponto_sync') || '{}');
+      [['aguardando', 'batida esperando aprovação'], ['divergentes', 'bateu no celular, mas o RH está sem horas']].forEach(function (x) {
+        (_sy[x[0]] || []).forEach(function (k) { var c = String(k).split('|'); if (c[0] === String(funcId)) _conferir[c[1]] = x[1]; });
+      });
+    } catch (e) {}
+
     // Indexa registros por data para acesso O(1)
     var regPorData = {};
     meusRegs.forEach(function (r) { regPorData[r.data] = r; });
@@ -233,6 +243,12 @@ var HR_RELATORIO_PONTO = (function () {
           data: iso, diaTxt: _labelDia(dow), entrada: '—', saidaAlm: '—', voltaAlm: '—', saida: '—',
           trabMin: 0, esperadoMin: 0, saldoMin: 0, valorExtra: 0, extraMin: 0, tipoHE: 'normal',
           obs: 'férias', tipo: 'ferias', autoComp: false, destinoBanco: false, excDescricao: ''
+        });
+      } else if (_conferir[iso] && dow !== 0 && !(r && (parseFloat(r.horas) > 0 || r.entrada || r.tipo === 'abonado'))) {
+        linhas.push({
+          data: iso, diaTxt: _labelDia(dow), entrada: '—', saidaAlm: '—', voltaAlm: '—', saida: '—',
+          trabMin: 0, esperadoMin: 0, saldoMin: 0, valorExtra: 0, extraMin: 0, tipoHE: 'normal',
+          obs: _conferir[iso], tipo: 'pendente', conferir: true, autoComp: false, destinoBanco: false, excDescricao: ''
         });
       } else if (r) {
         var trabMin       = Math.round((parseFloat(r.horas) || 0) * 60);
@@ -1063,7 +1079,7 @@ var HR_RELATORIO_PONTO = (function () {
       var alm = l.almocoDireta ? 'sem batida do almoço' : (l.almocoDiretoConf ? 'sem almoço' : (l.saidaAlm && l.saidaAlm !== '—' ? 'almoço ' + l.saidaAlm + '–' + l.voltaAlm : ''));
       v.detalhe = [alm, l.trabMin ? 'trabalhou ' + _hmC(l.trabMin) : ''].filter(Boolean).join(' · ');
     }
-    if (l.tipo === 'pendente') { v.horario = 'ponto não lançado'; v.res = 'não descontado'; v.res2 = l.obs; v.cor = [150, 120, 40]; v.bg = [255, 250, 232]; return v; }
+    if (l.tipo === 'pendente') { v.horario = l.conferir ? 'conferir o ponto' : 'ponto não lançado'; v.res = 'não descontado'; v.res2 = l.obs; v.cor = [150, 120, 40]; v.bg = [255, 250, 232]; return v; }
     if (l.tipo === 'ferias') { v.horario = 'férias'; v.res = 'sem desconto'; v.cor = [30, 120, 110]; v.bg = [234, 247, 244]; return v; }
     var semPonto = (!l.trabMin && l.esperadoMin > 0 && l.tipo !== 'abonado');
     if (l.tipo === 'abonado' || /abonad/.test(l.obs || '')) { v.res = 'atestado'; v.cor = [70, 110, 160]; v.bg = [238, 244, 251]; }

@@ -4515,6 +4515,12 @@ var HR_FUNC = (function () {
 
     var descontarDecendio = descSel ? parseInt(descSel, 10) : null;
     var descontarMes      = descontarDecendio ? data.slice(0,7) : null;
+    // 30/12/2026: vale de hoje para um período que já passou é do mês que vem
+    // (ex.: 30/12 "descontar na 1ª quinzena" = 15/01, não 15/12, onde o desconto se perdia).
+    if (descontarDecendio && _periodoDecendio(descontarDecendio, descontarMes, funcId).df < data) {
+      var _am = descontarMes.split('-'), _dm = new Date(+_am[0], +_am[1], 1);
+      descontarMes = _dm.getFullYear() + '-' + String(_dm.getMonth() + 1).padStart(2, '0');
+    }
 
     // notificar:false porque a notificação já é disparada explicitamente
     // abaixo (mantém 100% o comportamento original desta tela)
@@ -4542,7 +4548,7 @@ var HR_FUNC = (function () {
     }
 
     var t = _TIPOS_PAG[tipo] || _TIPOS_PAG.outro;
-    var descTxt = descontarDecendio ? (' — desconto '+(_ehQuinzenal(funcId)?'na '+descontarDecendio+'ª quinzena':'no '+descontarDecendio+'º decêndio')) : '';
+    var descTxt = descontarDecendio ? (' — desconto '+((_ehQuinzenal(funcId)?'na '+descontarDecendio+'ª quinzena':'no '+descontarDecendio+'º decêndio')+' de '+descontarMes.slice(5)+'/'+descontarMes.slice(0,4))) : '';
     var heTxt = creditoGerado ? (' · ' + _fmtMoeda(heValor) + ' de HE acumulada pro próximo decêndio') : '';
     if (restanteAviso > 0.01) heTxt += ' · 📌 restam ' + _fmtMoeda(restanteAviso) + ' (opção no próximo decêndio)';
     _toast(t.icon + ' ' + t.label + ' de ' + _fmtMoeda(valor) + ' registrado!' + descTxt + heTxt);

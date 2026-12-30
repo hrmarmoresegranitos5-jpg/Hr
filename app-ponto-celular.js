@@ -767,7 +767,7 @@
     if (typeof HR_IMPORT === 'undefined' || !HR_IMPORT._calcDia) return lancarVales().then(function () { return null; }); // v46: vales não dependem do cálculo
     sincronizando = true;
     return api('/bot/ponto/registros?de=' + diaMenos(25) + '&ate=' + hoje()).then(function (j) { // v33: 25 dias (período atual + o anterior, que costuma ser pago depois) · v22: 12 dias (o decêndio inteiro) — correção de dia antigo do período também entra
-      var regs = lerJ('hr_registros'), funcs = lerJ('hr_funcionarios'), r = { novos: 0, atualizados: 0, incompletos: [], pendentes: 0, aguardando: [] };
+      var regs = lerJ('hr_registros'), funcs = lerJ('hr_funcionarios'), r = { novos: 0, atualizados: 0, incompletos: [], pendentes: 0, aguardando: [], divergentes: [] };
       var nomes = {}; (j.funcs || []).forEach(function (f) { nomes[f.id] = f.nome; });
       var CF = (typeof CFG !== 'undefined' && CFG) ? CFG : {};
       Object.keys(j.dias || {}).sort().forEach(function (d) {
@@ -795,7 +795,7 @@
           Object.keys(regs).some(function (k) { var g = regs[k]; if (g && String(g.funcionarioId) === String(fid) && g.data === d) { existe = g; return true; } });
           // v33: registro de outro lugar mas VAZIO (sem entrada/saída, não é falta/abono/folga) não vale mais que o celular → o celular preenche
           var vazioOutro = existe && existe.origem !== 'ponto-celular' && !existe.entrada && !existe.saida && !(+existe.horas > 0) && (!existe.tipo || existe.tipo === 'normal');
-          if (existe && existe.origem !== 'ponto-celular' && !vazioOutro) return; // veio de outro lugar com horário: não mexe
+          if (existe && existe.origem !== 'ponto-celular' && !vazioOutro) { if (!existe.entrada && !existe.saida && !(+existe.horas > 0) && existe.tipo !== 'abonado') r.divergentes.push(String(fid) + '|' + d); return; } // veio de outro lugar com horário: não mexe (v667: no RH está sem horas, mas ele bateu → o relatório avisa em vez de descontar)
           if (vazioOutro) existe.origem = 'ponto-celular';
           if (existe && existe.entrada === x.ent && existe.saida === x.sai && (existe.saidaAlmoco || '') === x.aI && (existe.voltaAlmoco || '') === x.aF && (+existe.foraMin || 0) === fora && (+existe.foraAbonadoMin || 0) === foraAb) return;
           var c = HR_IMPORT._calcDia(e, s, d, alm + fora, fid);
@@ -829,7 +829,7 @@
       if (r.novos || r.atualizados) {
         localStorage.setItem('hr_registros', JSON.stringify(regs));
       }
-      var st = { em: new Date().toISOString(), novos: r.novos, atualizados: r.atualizados, incompletos: r.incompletos, pendentes: r.pendentes, aguardando: r.aguardando };
+      var st = { em: new Date().toISOString(), novos: r.novos, atualizados: r.atualizados, incompletos: r.incompletos, pendentes: r.pendentes, aguardando: r.aguardando, divergentes: r.divergentes };
       try { localStorage.setItem('hr_ponto_sync', JSON.stringify(st)); } catch (e) {}
       estado.ultimoSync = st;
       if (avisar && (r.novos || r.atualizados)) toastP('📱 Ponto: ' + (r.novos ? r.novos + ' dia(s) lançado(s) no RH' : '') + (r.novos && r.atualizados ? ' · ' : '') + (r.atualizados ? r.atualizados + ' atualizado(s)' : ''));
