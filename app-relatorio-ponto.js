@@ -375,7 +375,7 @@ var HR_RELATORIO_PONTO = (function () {
           excDescricao: exc ? (exc.descricao || '') : '',
           minNoturno: minNoturno,
         });
-      } else if (dow !== 0 && (iso >= _hoje || (_ultimoPonto && iso > _ultimoPonto))) {
+      } else if (dow !== 0 && !(exc && ((exc.tipo === 'feriado' && !exc.meioperiodo) || exc.tipo === 'acordo')) && (iso >= _hoje || (_ultimoPonto && iso > _ultimoPonto))) { // folga já marcada não é 'ponto a lançar'
         // v17: sem batida, mas o ponto deste dia ainda não entrou no sistema → não desconta
         linhas.push({
           data: iso, diaTxt: _labelDia(dow), entrada: '—', saidaAlm: '—', voltaAlm: '—', saida: '—',
@@ -1056,7 +1056,7 @@ var HR_RELATORIO_PONTO = (function () {
   function _linhaVisual(l) {
     var v = { dia: l.data.slice(8, 10) + '/' + l.data.slice(5, 7), sem: _SEMANA[l.diaTxt] || l.diaTxt || '', marca: '', horario: '', detalhe: '', res: '', cor: [120, 120, 120], bg: null };
     var meio = l.esperadoMin > 0 && l.esperadoMin < 480 && l.diaTxt !== 'Sáb';
-    if (l.tipo === 'feriado') v.marca = meio ? 'meio feriado' : 'feriado'; else if (l.tipo === 'acordo') v.marca = 'acordo'; else if (meio) v.marca = 'meio período';
+    if (l.tipo === 'feriado') v.marca = meio ? 'meio feriado' : 'feriado'; else if (l.tipo === 'acordo') v.marca = l.excDescricao === 'recesso' ? 'recesso' : 'acordo'; else if (meio) v.marca = 'meio período';
     var temHora = l.entrada && l.entrada !== '—';
     if (temHora) {
       v.horario = l.entrada + ' às ' + (l.saida && l.saida !== '—' ? l.saida : '?');
@@ -1136,7 +1136,7 @@ var HR_RELATORIO_PONTO = (function () {
     var valorGrande = pago && fin.totalPago > 0 ? fin.totalPago : Math.abs(fin.saldoFinal);
     var tile = function (n, t, c) { return '<div style="flex:1;background:#f5f7fa;border-radius:8px;padding:10px 8px;text-align:center;"><div style="font-size:22px;font-weight:800;color:' + c + ';">' + n + '</div><div style="font-size:12.5px;color:#666;margin-top:2px;">' + t + '</div></div>'; };
 
-    return '<div style="font-family:Arial,sans-serif;background:#fff;padding:18px 22px;color:#111;width:754px;box-sizing:border-box;">' +
+    return '<div style="font-family:Arial,sans-serif;background:#fff;padding:18px 22px;color:#111;width:754px;margin:0 auto;box-sizing:border-box;">' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #1a3660;padding-bottom:10px;">' +
         '<div><div style="font-size:13px;color:#888;letter-spacing:1px;">RELATÓRIO DE PONTO</div><div style="font-size:24px;font-weight:800;color:#1a3660;">' + _esc(f.nome || '') + '</div></div>' +
         '<div style="text-align:right;font-size:14px;color:#555;">' + fmtData(di) + ' a ' + fmtData(df) + '<br><span style="font-size:12px;color:#999;">' + mesRef + '</span></div>' +

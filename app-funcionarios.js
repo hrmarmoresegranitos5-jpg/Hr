@@ -2985,6 +2985,8 @@ var HR_FUNC = (function () {
 
       '<button onclick="HR_FUNC._salvarPagamento()" style="'+CSS_BTN_GREEN+'">✅ Confirmar Pagamento</button>'+
       '<button onclick="HR_FUNC._gerarRelatorioPonto()" style="'+CSS_BTN_GHOST+'margin-bottom:6px;">📄 Relatório de Ponto</button>'+
+      '<button onclick="HR_FUNC._relatoriosEquipe()" style="'+CSS_BTN_GHOST+'margin-bottom:6px;">👥 Relatórios de toda a equipe</button>'+
+      '<button onclick="HR_FUNC._abrirRecesso()" style="'+CSS_BTN_GHOST+'margin-bottom:6px;">📅 Recesso da equipe</button>'+
       '<button onclick="HR_FUNC._rodarMigracaoCreditos()" style="'+CSS_BTN_GHOST+'margin-bottom:6px;font-size:.68rem;">🔧 Verificar créditos retroativos (rodar 1 vez)</button>'+
       '<button onclick="HR_FUNC._closePagamento()" style="'+CSS_BTN_GHOST+'">Cancelar</button>'+
     '</div>';
@@ -3500,50 +3502,145 @@ var HR_FUNC = (function () {
     var decNum     = _numDoDia(funcId, dia);
     var per        = _periodoDecendio(decNum, mesPeriodo, funcId);
 
-    // Se não houver ponto importado nesse período exato, recua decêndio a
-    // decêndio (até ~2 meses) procurando o mais recente com registros —
-    // evita devolver um relatório vazio sem explicar o motivo.
-    var achado = _buscarPeriodoComDados(funcId, decNum, mesPeriodo);
-    var diStr = achado ? achado.di : per.di;
-    var dfStr = achado ? achado.df : per.df;
-
-    if (achado && achado.di !== per.di) {
-      _toast('📄 Sem registros no período selecionado — mostrando o mais recente com dados ('+
-        achado.di.slice(8)+'/'+achado.di.slice(5,7)+' a '+achado.df.slice(8)+'/'+achado.df.slice(5,7)+').');
-    } else if (!achado) {
-      _toast('ℹ Nenhum registro de ponto encontrado perto de '+per.di.slice(8)+'/'+per.di.slice(5,7)+
-        ' — mostrando o período selecionado mesmo assim.');
-    }
+    // 30/12/2026: o relatório é SEMPRE do período escolhido na tela. Antes, sem
+    // nenhuma batida no período (ex.: férias), ele voltava sozinho para um
+    // decêndio anterior e podia ir para o funcionário com data e valor errados.
+    var temPonto = Object.values(getRegistros()).some(function(r){
+      return r && r.funcionarioId != null && r.funcionarioId == funcId && r.data >= per.di && r.data <= per.df;
+    });
 
     if (typeof HR_RELATORIO_PONTO === 'undefined' || !HR_RELATORIO_PONTO.gerarPDF) {
       _toast('⚠ Módulo de relatório não carregado (app-relatorio-ponto.js).'); return;
     }
-    HR_RELATORIO_PONTO.gerarPDF(funcId, diStr, dfStr);
+    var ferias = !temPonto && HR_RELATORIO_PONTO.feriasPeriodo ? HR_RELATORIO_PONTO.feriasPeriodo(getFuncionarios()[funcId], per.di, per.df).dias : 0;
+    if (!temPonto && !ferias) _toast('ℹ Nenhum ponto lançado de '+per.di.slice(8)+'/'+per.di.slice(5,7)+' a '+per.df.slice(8)+'/'+per.df.slice(5,7)+'.');
+    HR_RELATORIO_PONTO.gerarPDF(funcId, per.di, per.df);
   }
 
-  // Procura, a partir do decêndio/mês informado, o mais recente (igual ou
-  // anterior) que tenha algum registro de ponto do funcionário. Recua até
-  // 6 decêndios (~2 meses). Retorna {di, df} ou null se nada foi encontrado.
-  function _buscarPeriodoComDados(funcId, decNumInicial, mesInicial) {
-    var regs = getRegistros();
-    var num = decNumInicial, mes = mesInicial;
-    for (var i = 0; i < 6; i++) {
-      var per = _periodoDecendio(num, mes, funcId);
-      var temDados = Object.values(regs).some(function(r){
-        return r && r.funcionarioId != null && r.funcionarioId == funcId &&
-          r.data >= per.di && r.data <= per.df;
-      });
-      if (temDados) return per;
-      if (num > 1) {
-        num -= 1;
-      } else {
-        num = _numPeriodos(funcId);
-        var p = mes.split('-'), a = parseInt(p[0],10), m = parseInt(p[1],10) - 1 - 1;
-        if (m < 0) { m = 11; a -= 1; }
-        mes = a + '-' + String(m + 1).padStart(2,'0');
-      }
+  // 30/12/2026: RECESSO — marca de uma vez os dias em que a equipe não trabalha. Vira exceção do
+  // ponto (jornada 0): não é falta e não desconta. Feriado fica 'feriado'; o resto, 'acordo'
+  // (quem trabalhar no recesso recebe hora extra pela regra normal, não em triplo).
+  function _recDias(ini, volta) {
+    var out = [], d = new Date(ini + 'T12:00:00'), g = 0;
+    while (g++ < 62) { var iso = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); if (iso >= volta) break; if (d.getDay() !== 0) out.push(iso); d.setDate(d.getDate() + 1); }
+    return out;
+  }
+  function _recDB(iso) { return iso.slice(8) + '/' + iso.slice(5,7); }
+  function _recAnalisa() {
+    var i = (document.getElementById('rec_ini')||{}).value || '', v = (document.getElementById('rec_volta')||{}).value || '';
+    if (!i || !v) return { erro:'' };
+    if (v <= i) return { erro:'O dia da volta precisa ser depois do primeiro dia.' };
+    if ((new Date(v + 'T12:00:00') - new Date(i + 'T12:00:00')) / 86400000 > 60) return { erro:'O recesso pode ter no máximo 60 dias. Confira as datas.' };
+    var exc = _load(KEYS.exc), por = {}; Object.values(exc).forEach(function(e){ if (e && e.data) por[e.data] = e; });
+    var r = { novos:[], jaFolga:[], conflito:[], bateu:[] }, dias = _recDias(i, v), fs = getFuncionarios();
+    dias.forEach(function(d){ var e = por[d]; if (!e) r.novos.push(d); else if ((e.tipo === 'feriado' && !e.meioperiodo) || e.tipo === 'acordo') r.jaFolga.push(d); else r.conflito.push(d); });
+    Object.values(getRegistros()).forEach(function(g){ if (g && r.novos.indexOf(g.data) >= 0 && (g.entrada || parseFloat(g.horas) > 0) && fs[g.funcionarioId]) r.bateu.push(fs[g.funcionarioId].nome + ' em ' + _recDB(g.data)); });
+    return r;
+  }
+  function _recPrevia() {
+    var box = document.getElementById('rec_previa'), bt = document.getElementById('rec_ok'); if (!box) return;
+    var r = _recAnalisa(), l = [];
+    if (r.erro != null) { box.textContent = r.erro; bt.disabled = true; bt.style.opacity = '.45'; return; }
+    if (r.novos.length) l.push('Sem desconto: <strong style="color:'+T1+';">' + r.novos.map(_recDB).join(', ') + '</strong>.');
+    if (r.jaFolga.length) l.push('Já estavam como folga: ' + r.jaFolga.map(_recDB).join(', ') + '.');
+    if (r.conflito.length) l.push('<span style="color:'+GOLD+';">Já têm meio período ou horário combinado, não mudei: ' + r.conflito.map(_recDB).join(', ') + '.</span>');
+    if (r.bateu.length) l.push('<span style="color:'+GOLD+';">Tem ponto batido: ' + r.bateu.map(_esc).join(', ') + '. Essas horas vão contar como hora extra.</span>');
+    box.innerHTML = l.join('<br>'); bt.disabled = !r.novos.length; bt.style.opacity = r.novos.length ? '1' : '.45';
+  }
+  function _abrirRecesso() {
+    var marc = Object.values(_load(KEYS.exc)).filter(function(e){ return e && e.recesso; }).map(function(e){ return e.data; }).sort();
+    _overlay('hrRecesso', '<div style="width:100%;max-width:500px;padding:0 16px;">'+
+      _overlayHeader('Recesso da equipe','📅 Dias parados, sem falta e sem desconto','HR_FUNC._fecharRecesso()')+
+      _secao('', _grid2(_campo('Primeiro dia parado', _inp('rec_ini','date','','')), _campo('Dia em que voltam', _inp('rec_volta','date','','')))+
+        '<div id="rec_previa" style="font-size:.8rem;color:'+T2+';line-height:1.6;min-height:1.6em;"></div>')+
+      '<button id="rec_ok" disabled onclick="HR_FUNC._salvarRecesso()" style="'+CSS_BTN_GREEN+'opacity:.45;">Marcar recesso</button>'+
+      (marc.length ? _secao('Dias marcados', '<div style="font-size:.85rem;color:'+T1+';line-height:1.6;margin-bottom:10px;">' + marc.map(_recDB).join(', ') + '</div><button onclick="HR_FUNC._limparRecesso()" style="'+CSS_BTN_GHOST+'">Desfazer recesso</button>') : '')+
+      '</div>');
+    ['rec_ini','rec_volta'].forEach(function(k){ var e = document.getElementById(k); e.addEventListener('input', _recPrevia); e.addEventListener('change', _recPrevia); });
+  }
+  function _fecharRecesso() { _closeOverlay('hrRecesso'); }
+  function _recGravou(msg) {
+    try { if (typeof DB !== 'undefined' && DB.sv) DB.sv(); } catch(e) {}
+    _toast(msg); if (typeof HR_FUNC._atualizarPainelPagamento === 'function' && document.getElementById('pag_func')) HR_FUNC._atualizarPainelPagamento();
+  }
+  function _salvarRecesso() {
+    var r = _recAnalisa(); if (!r.novos || !r.novos.length) return;
+    var exc = _load(KEYS.exc), fixo = ['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'], cf = (typeof CFG !== 'undefined' && Array.isArray(CFG.feriados)) ? CFG.feriados : [];
+    r.novos.forEach(function(d){ var fer = fixo.indexOf(d.slice(5)) >= 0 || cf.indexOf(d) >= 0;
+      exc['rec_' + d] = { data:d, tipo: fer ? 'feriado' : 'acordo', meioperiodo:false, descricao:'recesso', recesso:true, horEntrada:null, horSaida:null }; });
+    _save(KEYS.exc, exc); _fecharRecesso();
+    _recGravou('✓ Recesso marcado: ' + r.novos.length + (r.novos.length === 1 ? ' dia' : ' dias') + ' sem desconto.');
+  }
+  function _limparRecesso() {
+    if (!window.confirm('Desfazer o recesso? Os dias sem ponto voltam a contar como falta.')) return;
+    var exc = _load(KEYS.exc); Object.keys(exc).forEach(function(k){ if (exc[k] && exc[k].recesso) delete exc[k]; });
+    _save(KEYS.exc, exc); _fecharRecesso(); _recGravou('Recesso desfeito.');
+  }
+
+  // 30/12/2026: gera de uma vez o relatório de ponto de TODOS no período da data
+  // escolhida no pagamento. Só monta os PDFs no aparelho: nada sai sem o dono tocar em enviar.
+  var _relEq = null;
+  function _relatoriosEquipe() {
+    if (_relEq && _relEq.rodando) return;
+    if (typeof HR_RELATORIO_PONTO === 'undefined' || !HR_RELATORIO_PONTO.gerarParaBot) { _toast('⚠ Módulo de relatório não carregado.'); return; }
+    var inp = document.getElementById('pag_data'), dataVal = (inp && inp.value) || _hoje();
+    var lista = Object.values(getFuncionarios()).filter(function(f){ return f && f.nome && f.ativo !== false && !f.socio; })
+      .sort(function(a,b){ return a.nome.localeCompare(b.nome); });
+    if (!lista.length) { _toast('⚠ Nenhum funcionário ativo.'); return; }
+    var meu = _relEq = { rodando:true, arqs:[] };
+    _overlay('hrRelEquipe',
+      '<div style="width:100%;max-width:500px;padding:0 16px;">'+
+      _overlayHeader('Relatórios da equipe','👥 '+dataVal.slice(5,7)+'/'+dataVal.slice(0,4)+' · período do dia '+dataVal.slice(8),'HR_FUNC._fecharRelEquipe()')+
+      '<div id="rel_eq_lista"></div><div id="rel_eq_acoes" style="margin-top:14px;font-size:.8rem;color:'+T2+';">Atualizando o ponto…</div></div>');
+    var box = document.getElementById('rel_eq_lista'), ac = document.getElementById('rel_eq_acoes');
+    function linha(f, per, dir, sub, cor) {
+      var d = document.createElement('div');
+      d.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid rgba(255,255,255,.08);';
+      d.innerHTML = '<div style="min-width:0;"><div style="font-size:.95rem;font-weight:700;color:'+T1+';">'+_esc(f.nome)+'</div><div style="font-size:.74rem;color:'+T3+';margin-top:2px;">'+per.di.slice(8)+'/'+per.di.slice(5,7)+' a '+per.df.slice(8)+'/'+per.df.slice(5,7)+(sub?' · '+_esc(sub):'')+'</div></div>'+
+        '<div style="font-size:.95rem;font-weight:700;color:'+cor+';white-space:nowrap;">'+_esc(dir)+'</div>';
+      box.appendChild(d);
     }
-    return null;
+    function limite(pr, ms) { return Promise.race([pr, new Promise(function(_, er){ setTimeout(function(){ er(new Error('demorou')); }, ms); })]); }
+    var sinc = Promise.resolve();
+    try { if (window.HRPonto && HRPonto.sincronizarAuto) sinc = limite(Promise.resolve(HRPonto.sincronizarAuto(false)), 6000).catch(function(){}); } catch(e) {}
+    sinc.then(function(){
+      return lista.reduce(function(seq, f, i){
+        return seq.then(function(){
+          if (_relEq !== meu) return;
+          ac.textContent = 'Gerando ' + (i + 1) + ' de ' + lista.length + '…';
+          var per = _periodoDecendio(_numDoDia(f.id, parseInt(dataVal.slice(8,10),10)), dataVal.slice(0,7), f.id);
+          return limite(HR_RELATORIO_PONTO.gerarParaBot(f.id, per.di, per.df, ''), 40000).then(function(r){
+            if (_relEq !== meu) return;
+            meu.arqs.push(new File([r.blob], r.fileName, { type:'application/pdf' }));
+            var ds = r.dias || [], fer = ds.filter(function(d){ return d.tipo === 'ferias'; }).length,
+                sem = ds.filter(function(d){ return d.esp > 0 && !(d.trab > 0) && d.tipo === 'ausente'; }).length,
+                pen = ds.filter(function(d){ return d.tipo === 'pendente'; }).length;
+            var sub = [fer ? 'férias' : '', sem ? sem + (sem === 1 ? ' dia sem ponto' : ' dias sem ponto') : '', pen ? pen + ' a lançar' : ''].filter(Boolean).join(' · ');
+            linha(f, per, r.status === 'pago' ? 'quitado' : _fmtMoeda(r.valor), sub, r.status === 'pago' ? GREEN : T1);
+          }).catch(function(e){ if (_relEq === meu) linha(f, per, 'não gerou', (e && e.message) || '', RED); });
+        });
+      }, Promise.resolve());
+    }).then(function(){
+      meu.rodando = false;
+      if (_relEq !== meu) return;
+      if (!meu.arqs.length) { ac.textContent = 'Nenhum relatório foi gerado.'; return; }
+      var pode = false; try { pode = !!(navigator.canShare && navigator.canShare({ files: meu.arqs })); } catch(e) {}
+      var n = meu.arqs.length, qt = n === 1 ? '1 relatório' : n + ' relatórios';
+      ac.innerHTML = (pode ? '<button onclick="HR_FUNC._enviarRelEquipe()" style="'+CSS_BTN_GREEN+'">Enviar '+qt+'</button>' : '')+
+        '<button onclick="HR_FUNC._salvarRelEquipe()" style="'+(pode ? CSS_BTN_GHOST : CSS_BTN_GREEN)+'">⬇ Salvar '+qt+' no aparelho</button>';
+    });
+  }
+  function _fecharRelEquipe() { _relEq = null; _closeOverlay('hrRelEquipe'); }
+  function _enviarRelEquipe() {
+    if (!_relEq || !_relEq.arqs.length) return;
+    navigator.share({ files: _relEq.arqs, title: 'Relatórios de ponto da equipe' }).catch(function(e){ if (e && e.name !== 'AbortError') _toast('⚠ Não deu para enviar. Use Salvar no aparelho.'); });
+  }
+  function _salvarRelEquipe() {
+    if (!_relEq) return;
+    _relEq.arqs.forEach(function(a, i){ setTimeout(function(){
+      var u = URL.createObjectURL(a), l = document.createElement('a'); l.href = u; l.download = a.name;
+      document.body.appendChild(l); l.click(); l.remove(); setTimeout(function(){ URL.revokeObjectURL(u); }, 30000);
+    }, i * 500); });
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -6066,6 +6163,8 @@ var HR_FUNC = (function () {
     _htmlProjecaoFolha:       _htmlProjecaoFolha,
     _closePagamento:          _closePagamento,
     _gerarRelatorioPonto:     _gerarRelatorioPonto,
+    _abrirRecesso: _abrirRecesso, _fecharRecesso: _fecharRecesso, _salvarRecesso: _salvarRecesso, _limparRecesso: _limparRecesso,
+    _relatoriosEquipe: _relatoriosEquipe, _fecharRelEquipe: _fecharRelEquipe, _enviarRelEquipe: _enviarRelEquipe, _salvarRelEquipe: _salvarRelEquipe,
     _pagarDecendioRapido:     _pagarDecendioRapido,
     _onPeriodicidadeChange:   _onPeriodicidadeChange,
     _salvarPagamento:         _salvarPagamento,
