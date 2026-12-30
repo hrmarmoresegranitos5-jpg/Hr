@@ -1,3 +1,4 @@
+// v665: RELATÓRIOS DE PONTO NO GOOGLE DRIVE DO DONO — 'conectar drive' (uma vez) e o app guarda o PDF de cada funcionário na pasta particular 'Relatórios de ponto HR'; corrigiu o ponto, troca o mesmo arquivo. Não manda nada a funcionário.
 // v664: DESCONTO NÃO SOMA — no orçamento mandado pelo app a Helena sabia só um valor (o à vista) e a frase 'desconto à vista até 13%': podia descontar de novo. Agora recebe os dois preços (à vista, já com o desconto, e no cartão) e, se o dono escondeu o à vista, não fala dele.
 // v663: NÃO FICA MUDA E NÃO REGISTRA EM DOBRO — o que o servidor corta aos 30 s o app aberto manda terminar sem esse limite; o aviso de demora sai sempre antes do corte; pedido igual (reprocessado ou repetido) não vira outro orçamento; 'à vista' vale por 6 horas depois do pedido.
 // v662: PDF SEM ESPERAR 90 s nos pedidos do dono (a peça a mais entra pelo botão), medida falada por extenso no áudio ('um metro e setenta e oito por quatorze e meio') e o telefone do dono sai do cadastro dos clientes.
@@ -1745,22 +1746,75 @@ async function gbpLinkConectar(env) {
   const k = estId(16); await env.HR_KV.put('gbp:state:' + k, '1', { expirationTtl: 3600 });
   return `${await urlPublica(env)}/google/conectar?k=${k}`;
 }
+// v665: Drive do dono — autorização separada do perfil do Google (pode ser outra conta). Escopo drive.file: a Helena
+// só enxerga os arquivos que ela mesma criou, nunca o resto do Drive.
+const DRV_PASTA = 'Relatórios de ponto HR';
+async function drvLigado(env) { return !!(GBP_ON(env) && await env.HR_KV.get('drv:rt')); }
+async function drvLink(env) { const k = estId(16); await env.HR_KV.put('gbp:state:' + k, 'drive', { expirationTtl: 3600 }); return `${await urlPublica(env)}/google/conectar?k=${k}`; }
+async function drvToken(env) {
+  const c = await env.HR_KV.get('drv:at'); if (c) return c;
+  const rt = await env.HR_KV.get('drv:rt'); if (!rt || !GBP_ON(env)) throw new Error('Drive não conectado');
+  const q = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: env.GBP_CLIENT_ID, client_secret: env.GBP_CLIENT_SECRET, refresh_token: rt, grant_type: 'refresh_token' }) });
+  const j = await q.json().catch(() => ({}));
+  if (!j.access_token) {
+    if (j.error === 'invalid_grant') { await env.HR_KV.delete('drv:rt'); await pontoAvisarDono(env, 'O Google Drive desconectou e parei de guardar os relatórios de ponto. Para voltar, mande *conectar drive*.').catch(() => {}); }
+    throw new Error('Drive: autorização recusada');
+  }
+  await env.HR_KV.put('drv:at', j.access_token, { expirationTtl: Math.max(60, (j.expires_in || 3600) - 120) });
+  return j.access_token;
+}
+async function drvApi(env, url, opt = {}) {
+  const q = await fetch(url, { ...opt, headers: { authorization: 'Bearer ' + await drvToken(env), 'content-type': 'application/json', ...(opt.headers || {}) } });
+  const j = await q.json().catch(() => ({}));
+  if (q.status === 401) await env.HR_KV.delete('drv:at');
+  if (!q.ok) { const e = new Error(`Drive ${q.status}: ${String((j.error && j.error.message) || '').slice(0, 160)}`); e.st = q.status; throw e; }
+  return j;
+}
+async function drvPasta(env) {
+  const c = await env.HR_KV.get('drv:pasta'); if (c) return c;
+  const j = await drvApi(env, 'https://www.googleapis.com/drive/v3/files?fields=id', { method: 'POST', body: JSON.stringify({ name: DRV_PASTA, mimeType: 'application/vnd.google-apps.folder' }) });
+  if (!j.id) throw new Error('Drive: pasta não criada');
+  await env.HR_KV.put('drv:pasta', j.id); return j.id;
+}
+async function drvGuardar(env, x, dnv) { // x: {id, nome, di, df, b64} — o mesmo funcionário e período é sempre o mesmo arquivo
+  const kArq = `drv:f:${x.id}:${x.df}`, bytes = Uint8Array.from(atob(x.b64), c => c.charCodeAt(0));
+  const nome = `${x.di.slice(0, 7)} dia ${x.di.slice(8)} a ${x.df.slice(8)} - ${String(x.nome).replace(/[\\/:*?"<>|\r\n]/g, ' ').trim()}.pdf`;
+  let arq = await env.HR_KV.get(kArq), j = null;
+  if (arq) j = await drvApi(env, `https://www.googleapis.com/upload/drive/v3/files/${arq}?uploadType=media&fields=id,trashed`, { method: 'PATCH', headers: { 'content-type': 'application/pdf' }, body: bytes }).catch(e => { if (e.st === 404) return null; throw e; });
+  if (!j || j.trashed) {
+    const lim = 'hr' + estId(16), pasta = await drvPasta(env);
+    const corpo = new Blob([`--${lim}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: nome, parents: [pasta] })}\r\n--${lim}\r\ncontent-type: application/pdf\r\n\r\n`, bytes, `\r\n--${lim}--`]);
+    j = await drvApi(env, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,trashed', { method: 'POST', headers: { 'content-type': 'multipart/related; boundary=' + lim }, body: corpo }).catch(e => { if (e.st === 404) return { trashed: true }; throw e; });
+    if (j.trashed) { if (dnv) throw new Error('Drive: pasta na lixeira'); await env.HR_KV.delete('drv:pasta'); await env.HR_KV.delete(kArq); return drvGuardar(env, x, true); } // o dono apagou a pasta: faz outra
+  }
+  await env.HR_KV.put(kArq, j.id, { expirationTtl: 120 * 86400 });
+  await env.HR_KV.put('drv:ult', JSON.stringify({ em: Date.now(), nome })); return nome;
+}
 async function rotaGoogle(req, env, url) {
   const base = await urlPublica(env), redir = base + '/google/callback';
   const pag = (t, x) => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#0d0d0e;color:#f2efe8;font:16px system-ui;padding:30px;text-align:center"><h2 style="color:#d9b86a">${t}</h2><p>${x}</p></body>`, { headers: { 'content-type': 'text/html; charset=utf-8' } });
   if (url.pathname === '/google/conectar') {
-    const k = url.searchParams.get('k') || ''; if (!(await env.HR_KV.get('gbp:state:' + k))) return pag('Link vencido', 'Mande "conectar google" para a Helena e use o link novo.');
+    const k = url.searchParams.get('k') || ''; const tpL = await env.HR_KV.get('gbp:state:' + k); if (!tpL) return pag('Link vencido', 'Peça um link novo para a Helena: "conectar google" ou "conectar drive".');
     if (!GBP_ON(env)) return pag('Falta configurar', 'As chaves GBP_CLIENT_ID e GBP_CLIENT_SECRET ainda não foram colocadas no Cloudflare.');
-    const q = new URLSearchParams({ client_id: env.GBP_CLIENT_ID, redirect_uri: redir, response_type: 'code', scope: 'https://www.googleapis.com/auth/business.manage', access_type: 'offline', prompt: 'consent', state: k });
+    const q = new URLSearchParams({ client_id: env.GBP_CLIENT_ID, redirect_uri: redir, response_type: 'code', scope: tpL === 'drive' ? 'https://www.googleapis.com/auth/drive.file' : 'https://www.googleapis.com/auth/business.manage', access_type: 'offline', prompt: 'consent', state: k });
     return Response.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + q.toString(), 302);
   }
   if (url.pathname === '/google/callback') {
     const k = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '';
-    if (!(await env.HR_KV.get('gbp:state:' + k)) || !code) return pag('Não deu certo', 'Link vencido ou acesso negado. Mande "conectar google" de novo.');
+    const tpC = await env.HR_KV.get('gbp:state:' + k); if (!tpC || !code) return pag('Não deu certo', 'Link vencido ou acesso negado. Peça um link novo para a Helena.');
     await env.HR_KV.delete('gbp:state:' + k);
     const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ code, client_id: env.GBP_CLIENT_ID, client_secret: env.GBP_CLIENT_SECRET, redirect_uri: redir, grant_type: 'authorization_code' }) });
     const j = await r.json().catch(() => ({}));
     if (!j.refresh_token) return pag('Não deu certo', 'O Google não devolveu a autorização. Tente de novo com a conta dona do perfil.');
+    if (tpC === 'drive') { // v665
+      if (!String(j.scope || '').includes('drive.file')) return pag('Faltou uma permissão', 'Peça um link novo com "conectar drive" e marque a permissão do Google Drive.');
+      for (const kD of ['drv:pasta', 'drv:at']) await env.HR_KV.delete(kD);
+      for (const kD of (await env.HR_KV.list({ prefix: 'drv:f:' })).keys) await env.HR_KV.delete(kD.name); // conta nova: arquivos novos
+      await env.HR_KV.put('drv:rt', j.refresh_token);
+      try { await drvPasta(env); } catch (e) { await env.HR_KV.delete('drv:rt'); console.log('[DRV]', e.message); return pag('Quase lá', 'O Google autorizou, mas recusou criar a pasta. A Google Drive API precisa estar ativada no projeto do Google Cloud.'); }
+      await pontoAvisarDono(env, `Google Drive conectado. Os relatórios de ponto vão para a pasta *${DRV_PASTA}*, só sua. Abra o app da HR para guardar os primeiros.`).catch(() => {});
+      return pag('Pronto!', `Google Drive conectado. A pasta "${DRV_PASTA}" já está no seu Drive.`);
+    }
     await env.HR_KV.put('gbp:rt', j.refresh_token); if (j.access_token) await env.HR_KV.put('gbp:at', j.access_token, { expirationTtl: Math.max(60, (j.expires_in || 3600) - 120) });
     let msg = '';
     try {
@@ -1835,6 +1889,9 @@ async function gbpComando(env, from, msg, bruto) {
   if (/^conectar (o )?google$|^ligar (o )?google$/.test(msg)) {
     if (!GBP_ON(env)) { await enviar(env, from, 'Para conectar o Google falta colocar no Cloudflare as chaves *GBP_CLIENT_ID* e *GBP_CLIENT_SECRET* (o Claude te guia quando a API for aprovada).'); return true; }
     await enviar(env, from, `Abra este link e entre com a conta *dona do perfil* (hrproplay), depois toque em *Permitir*:\n${await gbpLinkConectar(env)}`); return true; }
+  if (/^(conectar|ligar) (o )?(google )?drive$/.test(msg)) { await enviar(env, from, !GBP_ON(env) ? 'Falta colocar as chaves do Google no Cloudflare (GBP_CLIENT_ID e GBP_CLIENT_SECRET).' : `Abra este link, entre com a conta Google onde quer guardar os relatórios e toque em *Permitir*. Eu só vejo os arquivos que eu mesma criar:\n${await drvLink(env)}`); return true; }
+  if (/^(google )?drive status$|^status (do )?(google )?drive$/.test(msg)) { let u = null; try { u = JSON.parse((await env.HR_KV.get('drv:ult')) || 'null'); } catch (_) {} await enviar(env, from, !(await drvLigado(env)) ? 'Google Drive: não conectado. Mande *conectar drive*.' : `Google Drive conectado. ${u ? `Último relatório guardado: ${u.nome}, ${dataBR(diaIso(u.em))} às ${horaTs(u.em)}.` : 'Nenhum relatório guardado ainda: abra o app da HR.'}`); return true; }
+  if (/^desconectar (o )?(google )?drive$/.test(msg)) { for (const kD of ['drv:rt', 'drv:at', 'drv:pasta']) await env.HR_KV.delete(kD); await enviar(env, from, 'Google Drive desconectado. Os arquivos que já estão lá continuam com você.'); return true; }
   if (/^google status$|^status (do )?google$/.test(msg)) { const L = await gbpLocal(env); await enviar(env, from, !GBP_ON(env) ? 'Google: falta configurar as chaves no Cloudflare.' : L ? `Google conectado: *${L.nome}*. Avaliações conferidas a cada 3 h; fotos novas toda segunda.` : 'Google: chaves ok, falta conectar. Mande *conectar google*.'); return true; }
   if (/^(avaliacoes|avaliações|responder avaliacoes|responder avaliações) (do )?google$/.test(msg)) { await gbpAvaliacoes(env, true).catch(e => enviar(env, from, 'Erro no Google: ' + e.message)); return true; }
   if (/^google fotos( agora)?$|^(colocar|postar) fotos no google$/.test(msg)) { await gbpFotos(env, true).catch(e => enviar(env, from, 'Erro no Google: ' + e.message)); return true; }
@@ -40966,7 +41023,14 @@ async function rotaBotPonto(req, env, url) {
     const reg = { funcId: String(b.funcId), nome: String((f && f.nome) || b.nome || '').slice(0, 60), di: b.di, df: b.df, label: String(b.label || '').slice(0, 40), valor: +b.valor || 0, status: b.status === 'pago' ? 'pago' : 'pendente',
       fin: (Array.isArray(b.fin) ? b.fin : []).slice(0, 25).map(x => ({ label: String(x.label || '').slice(0, 80), valor: +x.valor || 0, sinal: String(x.sinal || '').slice(0, 1), sub: !!x.sub })), em: Date.now() };
     await env.HR_KV.put('ponto:previa:' + reg.funcId, JSON.stringify(reg), { expirationTtl: 20 * 86400 });
-    return jsonR({ ok: true });
+    return jsonR({ ok: true, drive: await drvLigado(env) });
+  }
+  if (p === '/bot/ponto/relatorio-drive' && req.method === 'POST') { // v665: só guarda a cópia no Drive do dono; não avisa nem manda nada a ninguém
+    const b = await req.json().catch(() => ({})), ok = /^\d{4}-\d{2}-\d{2}$/, b64 = String(b.pdf || ''), nm = String(b.nome || '').slice(0, 60).trim();
+    if (!/^[\w-]{1,40}$/.test(String(b.funcId || '')) || !nm || !ok.test(b.di || '') || !ok.test(b.df || '') || b64.length < 500 || b64.length > 3000000 || !b64.startsWith('JVBER')) return jsonR({ error: 'dados' }, 400);
+    if (!(await drvLigado(env))) return jsonR({ ok: true, drive: false });
+    try { return jsonR({ ok: true, drive: true, arquivo: await drvGuardar(env, { id: String(b.funcId), nome: nm, di: b.di, df: b.df, b64 }) }); }
+    catch (e) { console.log('[DRV]', e.message); return jsonR({ error: 'Drive não aceitou agora' }, 502); }
   }
   if (p === '/bot/ponto/relatorio-pdf' && req.method === 'POST') { // v41: o app do dono manda o PDF do período que fechou
     const b = await req.json().catch(() => ({}));

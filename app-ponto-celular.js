@@ -1058,6 +1058,20 @@
   setTimeout(function () { sincronizarAuto(false); }, 15000);
   // v: prévia da folha — o quanto cada um tem a receber no período ATUAL (mesmo cálculo do relatório de ponto) vai ao bot,
   // para ele responder "quanto o Gibson recebe amanhã?". Roda com o app aberto, no máximo a cada 30 min.
+  // v665: cópia do relatório no Google Drive do dono (só se ele conectou). Só sobe quando algo mudou; o período
+  // anterior continua sendo guardado por 6 dias, porque é quando ele costuma ser corrigido e pago.
+  function subirDrive(f, per, r) {
+    var k = 'hr_drv_' + f.id + '_' + per.df, h = JSON.stringify([f.nome, r.valor, r.status, r.fin, r.dias]);
+    if (localStorage.getItem(k) === h) return Promise.resolve();
+    return blob64(r.blob).then(function (b64) { return api('/bot/ponto/relatorio-drive', { funcId: f.id, nome: f.nome, di: per.di, df: per.df, pdf: b64 }); })
+      .then(function (j) { if (j && j.arquivo) { try { localStorage.setItem(k, h); } catch (e) {} } });
+  }
+  function guardarNoDrive(f, per, r) {
+    return subirDrive(f, per, r).then(function () {
+      var ant = periodoAnterior(per); if (!ant || Date.now() - new Date(ant.df + 'T23:59:00-03:00').getTime() > 6 * 86400000) return;
+      return HR_RELATORIO_PONTO.gerarParaBot(f.id, ant.di, ant.df, '').then(function (r2) { return subirDrive(f, ant, r2); });
+    });
+  }
   var previaEm = 0, previaRodando = false;
   function enviarPrevias(forcar) {
     if (!bot() || previaRodando || typeof HR_RELATORIO_PONTO === 'undefined' || !HR_RELATORIO_PONTO.gerarParaBot) return;
@@ -1068,7 +1082,7 @@
       seq = seq.then(function () {
         var per = periodoAtual(f.id); if (!per || !per.di) return;
         return Promise.race([HR_RELATORIO_PONTO.gerarParaBot(f.id, per.di, per.df, ''), new Promise(function (_, er) { setTimeout(function () { er(new Error('demorou')); }, 30000); })])
-          .then(function (r) { return api('/bot/ponto/previa', { funcId: f.id, nome: f.nome, di: per.di, df: per.df, label: per.label || '', valor: r.valor, status: r.status, fin: r.fin }); })
+          .then(function (r) { return api('/bot/ponto/previa', { funcId: f.id, nome: f.nome, di: per.di, df: per.df, label: per.label || '', valor: r.valor, status: r.status, fin: r.fin }).then(function (j) { if (j && j.drive) return guardarNoDrive(f, per, r); }); })
           .catch(function (e) { console.warn('[HRPonto] prévia', f.nome, e && e.message); });
       });
     });
