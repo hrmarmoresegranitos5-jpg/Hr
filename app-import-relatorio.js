@@ -402,14 +402,12 @@ var HR_IMPORT = (function () {
     } catch(e) {}
 
     // Verifica se o funcionário está de férias nesta data → jornada = 0
-    // Qualquer minuto trabalhado durante férias é hora extra 100%
+    // Qualquer minuto trabalhado durante férias é hora extra em dobro
     if (funcId) {
       try {
         var funcs2 = JSON.parse(localStorage.getItem('hr_funcionarios') || '{}');
         var fFunc = funcs2[funcId];
-        if (fFunc && fFunc.ativo === 'ferias' && fFunc.feriasInicio && fFunc.feriasFim) {
-          if (isoDate >= fFunc.feriasInicio && isoDate <= fFunc.feriasFim) return 0;
-        }
+        if (fFunc && window.HR_RELATORIO_PONTO && HR_RELATORIO_PONTO.emFerias && HR_RELATORIO_PONTO.emFerias(fFunc, isoDate)) return 0; // mesma regra do relatório (datas da ficha)
       } catch(e) {}
     }
 
@@ -484,7 +482,7 @@ var HR_IMPORT = (function () {
    *   2. Domingo inteiro                             → HE200 (3×) triplicada
    *   3. Feriado                                     → HE200 (3×) triplicada
    *   4. Sábado tarde (saída após CFG.limiteSabadoTarde, padrão 12:00) → HE200 (3×)
-   *   5. Trabalho durante férias                     → HE200 (3×)
+   *   5. Trabalho durante férias                     → HE50 (2×), pela regra 6/7
    *   6. Minutos antes de CFG.janelaNoturnaFim (padrão 07:00)  → HE200 (3×),
    *      SÓ os minutos que caem antes do limite — o resto do dia continua ×2.
    *   7. Minutos depois de CFG.janelaTardeInicio (padrão 18:00) → HE200 (3×),
@@ -546,19 +544,7 @@ var HR_IMPORT = (function () {
       return result;
     }
 
-    // ── 5. Trabalho durante férias → triplicada ──────────────────────────────
-    if (funcId) {
-      try {
-        var funcsF = JSON.parse(localStorage.getItem('hr_funcionarios') || '{}');
-        var fF = funcsF[funcId];
-        if (fF && fF.ativo === 'ferias' && fF.feriasInicio && fF.feriasFim) {
-          if (data >= fF.feriasInicio && data <= fF.feriasFim) {
-            result.extra200 = extraMin;
-            return result;
-          }
-        }
-      } catch(e) {}
-    }
+    // ── 5. Trabalho durante férias: em dobro (decisão do dono, 30/12/2026) → segue a regra 6/7 abaixo
 
     // ── 6 e 7. Sábado manhã / dia útil: minutos antes do LIMITE_CEDO e depois
     // do LIMITE_TARDE são triplicada (só o excedente); o resto é dobrada ─────

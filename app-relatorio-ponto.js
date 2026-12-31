@@ -115,7 +115,7 @@ var HR_RELATORIO_PONTO = (function () {
 
   // v21 (23/12/2026): FÉRIAS REMUNERADAS — dia de férias sem batida não é falta e não desconta nada.
   // Datas da ficha (feriasInicio/feriasFim). Sem data de volta: vale até 30 dias do início.
-  // Se a pessoa trabalhou no dia, ele conta como dia normal de trabalho.
+  // Se a pessoa trabalhou no dia, as horas são extra em dobro (30/12/2026).
   function emFerias(f, iso) {
     var i = f && f.feriasInicio, fim = f && f.feriasFim;
     if (!i || !iso || iso < i) return false;
@@ -170,7 +170,7 @@ var HR_RELATORIO_PONTO = (function () {
     var _conferir = {};
     try {
       var _sy = JSON.parse(localStorage.getItem('hr_ponto_sync') || '{}');
-      [['aguardando', 'batida esperando aprovação'], ['divergentes', 'bateu no celular, mas o RH está sem horas']].forEach(function (x) {
+      [['aguardando', 'batida esperando aprovação'], ['divergentes', 'bateu no celular, mas o RH está sem horas'], ['partidas', 'faltou bater uma parte do dia']].forEach(function (x) {
         (_sy[x[0]] || []).forEach(function (k) { var c = String(k).split('|'); if (c[0] === String(funcId)) _conferir[c[1]] = x[1]; });
       });
     } catch (e) {}
@@ -238,7 +238,7 @@ var HR_RELATORIO_PONTO = (function () {
         esperadoMin = 0; compensarMin = 0;
         obsExcecao = 'falta abonada' + (r.motivoAbono ? ' — ' + r.motivoAbono : '');
       }
-      if (dow !== 0 && emFerias(f, iso) && !(r && (parseFloat(r.horas) > 0 || r.entrada))) {
+      if (dow !== 0 && emFerias(f, iso) && !_conferir[iso] && !(r && (parseFloat(r.horas) > 0 || r.entrada))) {
         linhas.push({
           data: iso, diaTxt: _labelDia(dow), entrada: '—', saidaAlm: '—', voltaAlm: '—', saida: '—',
           trabMin: 0, esperadoMin: 0, saldoMin: 0, valorExtra: 0, extraMin: 0, tipoHE: 'normal',
@@ -261,6 +261,9 @@ var HR_RELATORIO_PONTO = (function () {
         var minNoturno = (typeof HR_IMPORT !== 'undefined' && typeof HR_IMPORT.minutosNoturnos === 'function')
           ? HR_IMPORT.minutosNoturnos(r.entrada || '', r.saida || '') : 0;
         var trabDiurno = Math.max(0, trabMin - minNoturno);
+        // 30/12/2026 (decisão do Hangel): trabalhou estando de férias → tudo é hora extra em DOBRO, sem jornada a cumprir.
+        // As regras de triplo de sempre (domingo, feriado, antes das 7h, depois das 18h) continuam valendo.
+        if (emFerias(f, iso)) esperadoMin = 0;
 
         // Extra/déficit agora SEMPRE vêm do saldo real do dia (trabalhado −
         // esperado), calculado aqui — não mais do campo r.extra salvo na
@@ -371,7 +374,7 @@ var HR_RELATORIO_PONTO = (function () {
           saidaAlm:   r.saidaAlmoco  || '—',
           voltaAlm:   r.voltaAlmoco  || '—',
           saida:      r.saida        || '—',
-          almocoDireta: almocoDireta,
+          emFerias: emFerias(f, iso), almocoDireta: almocoDireta,
           almocoDiretoConf: almocoDiretoConf,
           trabMin:    trabMin,
           esperadoMin:esperadoMin,
@@ -1072,7 +1075,7 @@ var HR_RELATORIO_PONTO = (function () {
   function _linhaVisual(l) {
     var v = { dia: l.data.slice(8, 10) + '/' + l.data.slice(5, 7), sem: _SEMANA[l.diaTxt] || l.diaTxt || '', marca: '', horario: '', detalhe: '', res: '', cor: [120, 120, 120], bg: null };
     var meio = l.esperadoMin > 0 && l.esperadoMin < 480 && l.diaTxt !== 'Sáb';
-    if (l.tipo === 'feriado') v.marca = meio ? 'meio feriado' : 'feriado'; else if (l.tipo === 'acordo') v.marca = l.excDescricao === 'recesso' ? 'recesso' : 'acordo'; else if (meio) v.marca = 'meio período';
+    if (l.tipo === 'feriado') v.marca = meio ? 'meio feriado' : 'feriado'; else if (l.tipo === 'acordo') v.marca = l.excDescricao === 'recesso' ? 'recesso' : 'acordo'; else if (l.emFerias) v.marca = 'férias'; else if (meio) v.marca = 'meio período';
     var temHora = l.entrada && l.entrada !== '—';
     if (temHora) {
       v.horario = l.entrada + ' às ' + (l.saida && l.saida !== '—' ? l.saida : '?');

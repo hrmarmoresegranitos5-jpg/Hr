@@ -1,3 +1,4 @@
+// v667: ponto ditado pelo dono corrige o TIPO da batida que já existe no mesmo horário (chegou à tarde e ficou como 'saída almoço').
 // v666: DRIVE SEM CHAVES — 'conectar drive' manda um código pronto para o script.google.com da conta do dono; o script busca os PDFs dos relatórios a cada 10 min e guarda na pasta do Drive. A Helena não recebe acesso ao Google dele.
 // v665: RELATÓRIOS DE PONTO NO GOOGLE DRIVE DO DONO — 'conectar drive' (uma vez) e o app guarda o PDF de cada funcionário na pasta particular 'Relatórios de ponto HR'; corrigiu o ponto, troca o mesmo arquivo. Não manda nada a funcionário.
 // v664: DESCONTO NÃO SOMA — no orçamento mandado pelo app a Helena sabia só um valor (o à vista) e a frase 'desconto à vista até 13%': podia descontar de novo. Agora recebe os dois preços (à vista, já com o desconto, e no cartão) e, se o dono escondeu o à vista, não fala dele.
@@ -2205,6 +2206,10 @@ async function ferrPontoFuncionario(env, a) {
     const k = `ponto:d:${d}:${f.id}`, l = await pontoDia(env, d, f.id);
     const feitos = [];
     for (const [tipo, hora] of novos) {
+      { // v667: a batida existe nesse horário, mas gravada com outro tipo (ex.: chegou 13:47 e ficou "saída almoço") → vira o tipo que o dono disse, sem duplicar
+        const tr = l.find(b => b.hora === hora && b.tipo !== tipo && b.status !== 'recusada' && !novos.some(x => x[0] === b.tipo)), tem = l.some(b => b.tipo === tipo && b.status !== 'recusada');
+        if (tr) { tr.motivo = (tr.motivo ? tr.motivo + ' · ' : '') + `era ${PONTO_TIPOS[tr.tipo]} (Sr. Hangel corrigiu)`; if (tem) tr.status = 'recusada'; else { tr.tipo = tipo; tr.status = 'ok'; feitos.push(`${hora} virou ${PONTO_TIPOS[tipo]}`); } }
+      }
       let ja = l.find(b => b.tipo === tipo && b.status !== 'recusada');
       if (ja && ja.hora === hora) { if (ja.status === 'pendente') { ja.status = 'ok'; ja.motivo = (ja.motivo ? ja.motivo + ' · ' : '') + 'aprovada pelo Sr. Hangel no WhatsApp'; feitos.push(`${PONTO_TIPOS[tipo]} ${hora} aprovada`); } continue; } // v666: estava esperando aprovação
       { const mm = x => +String(x).slice(0, 2) * 60 + +String(x).slice(3, 5); // v234: a "entrada" das 13h era a volta do almoço — vira volta, não some

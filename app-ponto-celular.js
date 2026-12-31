@@ -767,7 +767,7 @@
     if (typeof HR_IMPORT === 'undefined' || !HR_IMPORT._calcDia) return lancarVales().then(function () { return null; }); // v46: vales não dependem do cálculo
     sincronizando = true;
     return api('/bot/ponto/registros?de=' + diaMenos(25) + '&ate=' + hoje()).then(function (j) { // v33: 25 dias (período atual + o anterior, que costuma ser pago depois) · v22: 12 dias (o decêndio inteiro) — correção de dia antigo do período também entra
-      var regs = lerJ('hr_registros'), funcs = lerJ('hr_funcionarios'), r = { novos: 0, atualizados: 0, incompletos: [], pendentes: 0, aguardando: [], divergentes: [] };
+      var regs = lerJ('hr_registros'), funcs = lerJ('hr_funcionarios'), r = { novos: 0, atualizados: 0, incompletos: [], pendentes: 0, aguardando: [], divergentes: [], partidas: [] };
       var nomes = {}; (j.funcs || []).forEach(function (f) { nomes[f.id] = f.nome; });
       var CF = (typeof CFG !== 'undefined' && CFG) ? CFG : {};
       Object.keys(j.dias || {}).sort().forEach(function (d) {
@@ -783,8 +783,8 @@
             var hAgora = new Date().getHours(), meio = !!(excD && excD.tipo === 'feriado' && excD.meioperiodo);
             if (d < hoje() || meio || hAgora >= 17) { if (!meio && !excD) r.incompletos.push(nome + ' ' + d.slice(8) + '/' + d.slice(5, 7) + ': só entrada e saída do almoço — lancei ' + x.aI + ' como saída'); x.sai = x.aI; x.aI = ''; }
           }
-          if (!x.ent || !x.sai) { if (d < hoje()) r.incompletos.push(nome + ' ' + d.slice(8) + '/' + d.slice(5, 7) + ': falta ' + (x.ent ? 'a saída' : 'a entrada')); return; }
-          if ((x.aI && !x.aF) || (!x.aI && x.aF)) { if (d < hoje()) r.incompletos.push(nome + ' ' + d.slice(8) + '/' + d.slice(5, 7) + ': almoço com uma batida só'); return; }
+          if (!x.ent || !x.sai) { if (d < hoje()) r.partidas.push(String(fid) + '|' + d); if (d < hoje()) r.incompletos.push(nome + ' ' + d.slice(8) + '/' + d.slice(5, 7) + ': falta ' + (x.ent ? 'a saída' : 'a entrada')); return; }
+          if ((x.aI && !x.aF) || (!x.aI && x.aF)) { if (d < hoje()) r.partidas.push(String(fid) + '|' + d); if (d < hoje()) r.incompletos.push(nome + ' ' + d.slice(8) + '/' + d.slice(5, 7) + ': almoço com uma batida só'); return; }
           if (!funcs[fid]) return; // funcionário não existe mais no RH
           var e = min(x.ent), s = min(x.sai), alm = (x.aI && x.aF) ? Math.max(0, min(x.aF) - min(x.aI)) : 0;
           var sl = ((j.saidas || {})[d] || {})[fid] || [], fora = 0, foraAb = 0; // v131: saída no expediente (desconta, a não ser atestado aceito)
@@ -829,7 +829,7 @@
       if (r.novos || r.atualizados) {
         localStorage.setItem('hr_registros', JSON.stringify(regs));
       }
-      var st = { em: new Date().toISOString(), novos: r.novos, atualizados: r.atualizados, incompletos: r.incompletos, pendentes: r.pendentes, aguardando: r.aguardando, divergentes: r.divergentes };
+      var st = { em: new Date().toISOString(), novos: r.novos, atualizados: r.atualizados, incompletos: r.incompletos, pendentes: r.pendentes, aguardando: r.aguardando, divergentes: r.divergentes, partidas: r.partidas };
       try { localStorage.setItem('hr_ponto_sync', JSON.stringify(st)); } catch (e) {}
       estado.ultimoSync = st;
       if (avisar && (r.novos || r.atualizados)) toastP('📱 Ponto: ' + (r.novos ? r.novos + ' dia(s) lançado(s) no RH' : '') + (r.novos && r.atualizados ? ' · ' : '') + (r.atualizados ? r.atualizados + ' atualizado(s)' : ''));
