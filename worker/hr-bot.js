@@ -1,3 +1,4 @@
+// v669: HELENA MAIS RÁPIDA — lê os dados do app todos ao mesmo tempo antes de pensar; pedido claro do dono não espera 4 a 7 s; o monitoramento mostra em que etapa demorou e quando o servidor cortou.
 // v668: HELENA SEM EMBARALHAR — ponto e pagamento da equipe na hora, sem IA; cada mensagem do dono é respondida uma vez só (a antiga não gruda na nova);
 //   resposta demorada sai citando a pergunta; aviso automático espera a conversa terminar; Pix que já está no RH não é perguntado como gasto; Gmail lê primeiro os e-mails mais novos.
 // v667: ponto ditado pelo dono corrige o TIPO da batida que já existe no mesmo horário (chegou à tarde e ficou como 'saída almoço').
@@ -20003,6 +20004,7 @@ async function chamarAnthropicFerramentas(env, sistemaBlocos, msgs) {
   return j;
 }
 
+function tempoAnotar(env, nome, ini) { try { (env._tempos = env._tempos || []).push(`${nome} ${((Date.now() - ini) / 1000).toFixed(1)}s`); } catch (_) {} } // v669: só nomes de etapa e segundos, sem conteúdo
 async function responderAgente(env, from, bruto, F, voz) {
   env._agBruto = String(bruto || ''); // v180
   if (env._ctx) env._ctx.agente = true; // v48
@@ -20052,10 +20054,11 @@ async function responderAgente(env, from, bruto, F, voz) {
       try { const ul = JSON.parse((await env.HR_KV.get('dono:ultbot')) || '[]').filter(x => Date.now() - x.t < 20 * 60000); if (ul.length) bruto = `[Avisos que o bot acabou de mandar ao Sr. Hangel (o "desse/dele" provavelmente é o cliente do ÚLTIMO): ${ul.map(x => '"' + x.r + '"').join(' · ')}]\n${bruto}`; } catch (_) {} }
   }
   try {
-    const ctx = await contextoIA(env);
-    const pedras = await pedrasDoCatalogo(env);
-    const memoria = textoMemoria(await lerMemoria(env));
-    const capac = textoCapac(await lerCapac(env));
+    const tCtx = Date.now(); // v669: tudo de uma vez (antes era uma leitura depois da outra)
+    const [ctx, pedras, memL, capL, indL, livL, pergL] = await Promise.all([contextoIA(env), pedrasDoCatalogo(env), lerMemoria(env), lerCapac(env), appResumoPrompt(env), livContextoTxt(env), lerPerguntasPendentes(env)]);
+    const memoria = textoMemoria(memL);
+    const capac = textoCapac(capL);
+    tempoAnotar(env, 'dados', tCtx);
     let desejos = [];
     try { desejos = JSON.parse((await env.HR_KV.get(DESEJOS_KEY)) || '[]') || []; } catch (_) {}
     const hoje = dataBahia();
@@ -20073,7 +20076,7 @@ async function responderAgente(env, from, bruto, F, voz) {
     let blocoLinks = ''; // v122
     try { const wu = await urlDoWorker(env), pu = await urlPublica(env);
       blocoLinks = `LINKS DA HR (use quando o Sr. Hangel pedir o site ou um link; nunca diga que não existe): site oficial ${pu || 'https://' + DOMINIO_SITE}; catálogo de pedras ${(pu || wu)}/portfolio; álbum de obras ${(pu || wu)}/obras${wu && wu !== pu ? '; endereço do bot ' + wu : ''}.`; } catch (_) {}
-    const blocoIndice = await appResumoPrompt(env); // v340
+    const blocoIndice = indL; // v340
     const _regrasL = [
       blocoIndice,
       blocoMP,
@@ -20083,11 +20086,11 @@ async function responderAgente(env, from, bruto, F, voz) {
       ``,
       `PEDIDOS RECENTES E SITUAÇÃO ATUAL (fonte oficial para perguntas como "ele aceitou?", "já pagou?", "como está o pedido do fulano?", "últimas conversas"; "aceitou" = o cliente confirmou o valor e/ou aprovou o PDF, conforme o campo situacao; "pago_ou_sinal" é a fonte sobre pagamento do pedido (para entregas já feitas veja também o LIVRO DE ENTREGAS E PAGAMENTOS abaixo); se o pedido não estiver aqui, diga que não encontrou; NUNCA invente status, pagamento ou aceite):\n${JSON.stringify(await resumoPedidosParaIA(env))}`,
       ``,
-      `LIVRO DE ENTREGAS E PAGAMENTOS (memória FIXA, fonte oficial de data de entrega, datas e formas de pagamento e saldo de cada serviço; para perguntas sobre entrega ou pagamento de serviço já entregue, responda por aqui e pelo campo pago_ou_sinal; se o serviço não estiver aqui ou não tiver pagamento registrado, diga que NÃO CONSTA e ofereça registrar; nunca invente):\n${await livContextoTxt(env)}`,
+      `LIVRO DE ENTREGAS E PAGAMENTOS (memória FIXA, fonte oficial de data de entrega, datas e formas de pagamento e saldo de cada serviço; para perguntas sobre entrega ou pagamento de serviço já entregue, responda por aqui e pelo campo pago_ou_sinal; se o serviço não estiver aqui ou não tiver pagamento registrado, diga que NÃO CONSTA e ofereça registrar; nunca invente):\n${livL}`,
       ``,
       `ÚLTIMOS LEADS DE CLIENTES:\n${JSON.stringify(ctx.leads)}`,
       ``,
-      `PERGUNTAS DE CLIENTES QUE O BOT NÃO SOUBE RESPONDER (se o Sr. Hangel responder uma delas, use memorizar com escopo "atendimento" para o bot responder sozinho da próxima vez, e confirme a ele o que foi aprendido):\n${JSON.stringify(await lerPerguntasPendentes(env))}`,
+      `PERGUNTAS DE CLIENTES QUE O BOT NÃO SOUBE RESPONDER (se o Sr. Hangel responder uma delas, use memorizar com escopo "atendimento" para o bot responder sozinho da próxima vez, e confirme a ele o que foi aprendido):\n${JSON.stringify(pergL)}`,
       ``,
       `PEDRAS DO CATÁLOGO (m²): ${pedras.slice(0, 200).join('; ') || '(lista indisponível)'}`,
       `LINK DO CATÁLOGO DE PEDRAS COM FOTOS (o portfólio do bot; mande quando o Sr. Hangel pedir o link do portfólio ou do catálogo): ${await urlDoWorker(env).then(b => /^https:/.test(b) ? b + '/portfolio' : '(indisponível)').catch(() => '(indisponível)')}`,
@@ -20197,7 +20200,7 @@ async function responderAgente(env, from, bruto, F, voz) {
         terminou = true; break;
       }
       filaPasso(env, 'agente volta ' + (volta + 1));
-      const r = await chamarModeloAgente(env, [blocoRegras, blocoDados, blocoVivo], msgs); // v184: ordem para o cache
+      const tIA = Date.now(), r = await chamarModeloAgente(env, [blocoRegras, blocoDados, blocoVivo], msgs); tempoAnotar(env, 'ia' + (volta + 1), tIA); // v184: ordem para o cache
       const blocos = Array.isArray(r.content) ? r.content : [];
       const usos = blocos.filter(b => b.type === 'tool_use'); usouFerr += usos.length; if (usos.some(u => !/^(consultar|buscar|ver|listar|ler|pesquisar)/.test(String(u.name || '')))) mexeu = 1;
       if (r.stop_reason !== 'tool_use' || !usos.length) {
@@ -20213,7 +20216,7 @@ async function responderAgente(env, from, bruto, F, voz) {
         let out;
         if (env._filaId && env.HR_DB && !/^(consultar|buscar|ver|listar|ler|pesquisar)/.test(String(u.name || ''))) { env._filaMexeu = 1; await env.HR_DB.prepare('UPDATE msg_fila SET passo = ? WHERE id = ?').bind('MEXEU ' + u.name, env._filaId).run().catch(() => {}); } // v657
         else filaPasso(env, 'ferramenta ' + u.name);
-        try { out = await executarFerramenta(env, from, u.name, u.input || {}, F, voz); }
+        const tF = Date.now(); try { out = await executarFerramenta(env, from, u.name, u.input || {}, F, voz); tempoAnotar(env, u.name, tF); }
         catch (e) {
           console.log('[BOT] ferramenta', u.name, 'FALHOU:', String((e && e.message) || e), String((e && e.stack) || '').slice(0, 400));
           await falhou(env, 'ferramenta ' + u.name, e).catch(() => {}); // avisa o dono com a causa real (1x por tipo/dia)
@@ -20327,6 +20330,8 @@ function rapDiaTexto(d, l) {
   const e = g('entrada'), ai = g('saida_almoco'), af = g('volta_almoco'), s = g('saida');
   return `*${dataBR(d)}*\nEntrada: ${e || 'não batida'}\nAlmoço: ${ai || af ? `${ai || 'saída não batida'} até ${af || 'volta não batida'}` : 'não batido'}\nSaída: ${s || 'não batida'}`;
 }
+// v669: pedido inteiro e claro (termina em ponto e tem o dia ou o valor): não precisa esperar outra mensagem
+function rapClaro(txt) { const t = String(txt || '').trim(); return /[.!?]$/.test(t) && !/\n/.test(t) && t.length < 220 && (/^(mostr|ver |veja|lan[cç]|coloc|registr)\w*\s.*\b(batida|ponto|hor[aá]rio)s?\b.*(\d\/\d|hoje|ontem)/i.test(t) || /^(registr|lan[cç]|anot)\w*\s.*\b(pagamento|adiantamento|vale)\b.*\d/i.test(t)); }
 async function donoRapido(env, from, bruto) {
   const cru = String(bruto || '').trim(); if (!cru || cru.length > 220 || /\n/.test(cru) || !ehDono(env, from) || (env._ctx && env._ctx.citado)) return '';
   const t = normaliza(cru).replace(/\s+/g, ' ').replace(/[.!?]+$/, '').trim(); let m;
@@ -26786,6 +26791,10 @@ async function tratarMensagemBase(env, m, ctx) {
     await env.HR_KV.put('m:' + m.id, '1', { expirationTtl: 3600 });
   }
 
+  if (m.type === 'text' && ehDono(env, from) && env.HR_KV.adiantar) { // v669: os "assuntos pendentes" eram conferidos um por um (quase 40 leituras em fila)
+    const u = ultimos8(from);
+    env.HR_KV.adiantar(['prazo:fila', 'teste:cliente', 'cfg:falas', 'orc:rascunho', 'orcjato:' + u, 'qrcli:ultimo', 'pq:aguarda', 'bolteste:aguarda', 'onb:dono', 'fech:dono', 'ct:pede', 'etpconf:ult', 'qrcli:semnum', 'cub:ult:' + from, 'comms:rascunho:' + u, 'brief:pend', 'fech:pend', 'conf:sessao', 'post:ultimo', 'hora:aguarda', 'orcenv:valor:aguarda', 'det:txt', 'fech:estado', 'await:desc', 'eq:cttpend', 'dono:pdcpend', 'dono:relcorrpend', 'ponto:cfg', 'eq:tels2', 'eq:telfix', 'dono:ultficha', 'cfg:desejos', 'acv:ultimaRec', 'cfg:self', 'cfg:dominio', 'ag:hist'], ['pend:', 'vh:']);
+  }
   if (m.type === 'reaction') return; // v23: 👍/❤️ numa mensagem é reação, não pedido (antes o cliente recebia "só leio texto")
   digitando(env, m.id);
   if (m.id) { // v130: renova o "digitando..." a cada 20 s até a resposta sair (antes sumia no meio de respostas demoradas)
@@ -27244,11 +27253,22 @@ function comKV(env) {
   if (!kv || kv.__hr24) return env;
   const w = {
     __hr24: true,
-    get: (...a) => kv.get(...a),
+    // v669: leitura adiantada — vale UMA vez, por até 8 s, e é descartada se alguém gravar ou apagar a chave
+    __ad: new Map(),
+    adiantar(chaves, prefixos) {
+      w.__ad.clear(); const em = Date.now();
+      const poe = (id, p) => { p.catch(() => {}); w.__ad.set(id, { p, em }); };
+      for (const k of chaves || []) poe('k:' + k, Promise.resolve(kv.get(k)));
+      for (const x of prefixos || []) poe('l:' + x, Promise.resolve(kv.list({ prefix: x })));
+    },
+    __tira(id) { const x = w.__ad.get(id); if (!x) return null; w.__ad.delete(id); return Date.now() - x.em < 8000 ? x.p : null; },
+    __solta(k) { if (!w.__ad.size) return; w.__ad.delete('k:' + k); for (const id of [...w.__ad.keys()]) if (id[0] === 'l' && String(k).startsWith(id.slice(2))) w.__ad.delete(id); },
+    get(...a) { return (a.length === 1 && w.__ad.size && w.__tira('k:' + a[0])) || kv.get(...a); },
     getWithMetadata: (...a) => kv.getWithMetadata(...a),
-    list: (...a) => kv.list(...a),
-    delete: (...a) => kv.delete(...a),
+    list(...a) { const o = a[0]; return (a.length === 1 && w.__ad.size && o && Object.keys(o).length === 1 && o.prefix && w.__tira('l:' + o.prefix)) || kv.list(...a); },
+    delete(...a) { w.__solta(a[0]); return kv.delete(...a); },
     put(k, v, o) {
+      w.__solta(k);
       if (typeof k === 'string' && k.startsWith('ca:') && typeof v === 'string') {
         v = mascararCpfTexto(v); // v551: o CPF não fica aberto no histórico da conversa (o cadastro cifrado guarda o número)
         const md = metaConversa(v);
@@ -27311,6 +27331,7 @@ async function filaReprocessar(env, maxTent = 1, longo = false) { // longo = ped
     if (Date.now() - agora > (longo ? 60000 : 5000)) break; // v657: uma mensagem demorada por vez (o segundo plano só tem 30 s)
     const r = await db.prepare('UPDATE msg_fila SET tent = tent + 1, em = ? WHERE id = ? AND ok = 0 AND tent = ?').bind(Date.now() + (longo ? 90000 : 0), x.id, +x.tent || 0).run(); if (!(r.meta && r.meta.changes)) continue; // outro processo já pegou (v657: e ninguém mais pega nos próximos 40 s)
     let m = null; try { m = JSON.parse(x.m); } catch (_) {} if (!m) continue;
+    sentryEnviar(env, 'warning', 'Helena cortada pelo limite de tempo', { tags: { dono: ehDono(env, m.from) ? 'sim' : 'nao', tipo: m.type }, etapas: String(x.passo || '').slice(0, 200) }); // v669
     if (/^MEXEU/.test(x.passo || '') && !/^MEXEU ponto_funcionario/.test(x.passo || '')) { // v657: já tinha mudado alguma coisa quando o tempo acabou: repetir lançaria em dobro
       await enviarTextoPuro(env, m.from, `Sr. Hangel, o tempo acabou no meio do pedido "${String(m.text?.body || 'seu áudio').replace(/\s+/g, ' ').slice(0, 120)}". Uma parte pode já ter sido feita, então não repeti para não lançar em dobro. Confira antes de pedir de novo.`).catch(() => {});
       await filaOk(env, x.id); n++; continue; }
@@ -27368,6 +27389,7 @@ async function comTrava(env, from, fn, m) {
 //   ESPERA_CLIENTE=0 desliga. Equipe e dono não esperam.
 function esperaRajadaMs(m, txt, r) {
   if (Date.now() - r.ini > 20000) return 1500; // v564: o Sr. Hangel prefere demorar um pouco mais e responder tudo junto, certo · v425: já esperou muito: responde (o segundo plano só tem 30 s)
+  if (m._rajInterno && rapClaro(txt)) return 1200; // v669
   if (m._rajInterno) { const n0 = normaliza(txt).trim(), raw0 = String(txt || '').trim(); if (m.type === 'audio') return 5000; if (/[,:;]$/.test(raw0) || /\b(e|mas|que|de|da|do|para|pra|com)$/.test(n0) || (n0.length < 12 && !/[?.!]$/.test(raw0))) return 7000; return 4000; } // v419: dono/equipe: espera curta
   if (m.type === 'audio') return 9000; // v358e: espera mais (o cliente costuma mandar 2-3 mensagens seguidas)
   const n = normaliza(txt).trim(), raw = String(txt || '').trim();
@@ -27477,11 +27499,11 @@ async function tratarPayload(env, payload) {
         if (['text', 'audio', 'image', 'document', 'video', 'interactive', 'button'].includes(m.type)) digitando(env, m.id); // v427: visto azul + "digitando" na hora (antes só depois da espera da rajada)
         await filaEntrada(env, m); // v288: toda mensagem fica anotada até ser respondida (nada some em silêncio)
         if (await esperarRajada(env, m).catch(e => { console.log('[RAJ]', e.message); return false; })) { await filaOk(env, m.id); continue; } // v272: veio mensagem mais nova: ela responde por todas
-        const t0m = Date.now(); env._t0msg = typeof t0p === 'number' ? t0p : t0m; // v619: o limite conta do início do atendimento (inclui a espera da rajada)
+        env._tempos = []; const t0m = Date.now(); env._t0msg = typeof t0p === 'number' ? t0p : t0m; // v619: o limite conta do início do atendimento (inclui a espera da rajada)
         globalThis.__logBuf = [];
         const u8m = ultimos8(m.from); (env._resp = env._resp || {})[u8m] = 0; // v424: "só um instante" se demorar + registro de lentidão
         const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Essa está dando mais trabalho, chefe. Já te respondo ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, Math.max(4000, 22000 - (Date.now() - t0p))) : null; // v663: conta desde a chegada (com a espera de 7 s o aviso cairia depois do corte)
-        try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); await rajMarcarResp(env); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} sentryEnviar(env, 'warning', 'Helena lenta: ' + Math.round(ms / 1000) + ' s', { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' }, ms }); lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
+        try { try { await comTrava(env, m.from, () => tratarMensagem(env, m), m); await rajMarcarResp(env); } finally { if (tAviso) clearTimeout(tAviso); try { const ms = Date.now() - t0m; if (ms > 15000 && ['text', 'audio'].includes(m.type)) { let lg = []; try { lg = JSON.parse((await env.HR_KV.get('lento:log')) || '[]'); } catch (_) {} sentryEnviar(env, 'warning', 'Helena lenta: ' + Math.round(ms / 1000) + ' s', { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' }, ms, etapas: (env._tempos || []).join(' | ').slice(0, 400) }); lg.push({ t: Date.now(), ms, tp: m.type, dono: ehDono(env, m.from) ? 1 : 0, x: String((m.text && m.text.body) || '').slice(0, 60) }); await env.HR_KV.put('lento:log', JSON.stringify(lg.slice(-60)), { expirationTtl: 30 * 86400 }); } } catch (_) {} } await filaOk(env, m.id); await silencioDono(env, m, t0m); }
         catch (e) {
           console.log('[BOT] erro ao tratar mensagem:', e.message); sentryEnviar(env, 'error', 'Erro ao tratar mensagem: ' + String(e.message).slice(0, 150), { tags: { tipo: m.type, dono: ehDono(env, m.from) ? 'sim' : 'nao' } }, e);
           await filaOk(env, m.id); // v288: o erro já é avisado abaixo; não reprocessa
