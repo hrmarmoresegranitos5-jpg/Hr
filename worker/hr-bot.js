@@ -1,3 +1,4 @@
+// v671: MENOS 3,5 s EM TODA RESPOSTA DA IA AO DONO — a espera por outra mensagem era feita duas vezes; o monitoramento agora mede também o que vem antes da IA.
 // v670: E-MAIL DO PIX — acha o nome em qualquer formato, não confunde enviado com recebido, não dá o nome de um Pix a outro de mesmo valor; consultas da IA ao mesmo tempo; se a IA falha depois de registrar, ela conta o que já fez. Avisos das rotinas esperam o dono terminar a conversa. Atendimento de cliente e equipe também lê tudo adiantado. "Paguei 200 a Gibson" vai para o RH (antes virava gasto comum) e o ponto é entendido do jeito que se fala.
 // v669: HELENA MAIS RÁPIDA — lê os dados do app todos ao mesmo tempo antes de pensar; pedido claro do dono não espera 4 a 7 s; o monitoramento mostra em que etapa demorou e quando o servidor cortou.
 // v668: HELENA SEM EMBARALHAR — ponto e pagamento da equipe na hora, sem IA; cada mensagem do dono é respondida uma vez só (a antiga não gruda na nova);
@@ -17409,6 +17410,7 @@ async function previsaoRotina(env) {
 
 // v193: o dono manda várias mensagens seguidas (encaminha a lista e depois "Verde Ubatuba"): a IA responde uma vez só, com tudo junto
 async function juntarMsgsDono(env, texto) {
+  if (env._raj && env._raj.meu) return texto; // v671: esperarRajada já esperou e já juntou as mensagens
   if (!env.HR_DB || String(env.JUNTAR_DONO ?? '1') === '0') return texto;
   try {
     if (!globalThis.__agbufT) { await env.HR_DB.prepare('CREATE TABLE IF NOT EXISTS ag_buf (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, texto TEXT)').run(); globalThis.__agbufT = 1; }
@@ -20017,7 +20019,7 @@ async function chamarAnthropicFerramentas(env, sistemaBlocos, msgs) {
 
 function tempoAnotar(env, nome, ini) { try { (env._tempos = env._tempos || []).push(`${nome} ${((Date.now() - ini) / 1000).toFixed(1)}s`); } catch (_) {} } // v669: só nomes de etapa e segundos, sem conteúdo
 async function responderAgente(env, from, bruto, F, voz) {
-  env._agNotas = null;
+  env._agNotas = null; if (env._t0med) tempoAnotar(env, 'antes', env._t0med); // v671
   env._agBruto = String(bruto || ''); // v180
   if (env._ctx) env._ctx.agente = true; // v48
   { const at = await donoRapido(env, from, bruto).catch(e => { console.log('[RAPIDO]', e.message); return ''; }); // v668: ponto, pagamento da equipe e resposta de gasto, sem IA
@@ -27600,7 +27602,7 @@ async function tratarPayload(env, payload) {
         if (['text', 'audio', 'image', 'document', 'video', 'interactive', 'button'].includes(m.type)) digitando(env, m.id); // v427: visto azul + "digitando" na hora (antes só depois da espera da rajada)
         await filaEntrada(env, m); // v288: toda mensagem fica anotada até ser respondida (nada some em silêncio)
         if (await esperarRajada(env, m).catch(e => { console.log('[RAJ]', e.message); return false; })) { await filaOk(env, m.id); continue; } // v272: veio mensagem mais nova: ela responde por todas
-        env._tempos = []; const t0m = Date.now(); env._t0msg = typeof t0p === 'number' ? t0p : t0m; // v619: o limite conta do início do atendimento (inclui a espera da rajada)
+        env._tempos = [`espera ${((m._esperou || 0) / 1000).toFixed(1)}s`]; const t0m = env._t0med = Date.now(); env._t0msg = typeof t0p === 'number' ? t0p : t0m; // v619: o limite conta do início do atendimento (inclui a espera da rajada)
         globalThis.__logBuf = [];
         const u8m = ultimos8(m.from); (env._resp = env._resp || {})[u8m] = 0; // v424: "só um instante" se demorar + registro de lentidão
         const tAviso = ['text', 'audio'].includes(m.type) ? setTimeout(() => { if (!env._resp[u8m]) enviarTextoPuro(env, m.from, ehDono(env, m.from) ? 'Essa está dando mais trabalho, chefe. Já te respondo ⏳' : 'Só um instante, já te respondo 🙂', true).catch(() => {}); }, Math.max(4000, 22000 - (Date.now() - t0p))) : null; // v663: conta desde a chegada (com a espera de 7 s o aviso cairia depois do corte)
