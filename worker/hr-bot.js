@@ -17961,7 +17961,7 @@ async function siteDominio(req, env, ctx, url) {
   if (p === '/' || p === '/index.html') return new Response(PORTFOLIO_HTML.replace('content="/portfolio/img/logo/1"', 'content="https://' + dom + '/portfolio/img/logo/1"'), { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v360d: o domínio abre direto o site novo (monte o seu projeto)
   if (p.startsWith('/cartao/') && p.length > 8) { const im = cartaoImagem(p); if (im) return im; }
   if (p === '/cartao' || p === '/cartao/') return new Response(CARTAO_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }); // v614
-  if (!(/^\/(img\/[\w.-]+|bot\.json|robots\.txt|favicon\.ico)$/.test(p))) return null; // o resto (álbum, catálogo, ponto...) é o próprio bot
+  if (!(/^\/(img\/[\w.-]+|bot\.json|robots\.txt|favicon\.ico|privacidade\.html)$/.test(p))) return null; // o resto (álbum, catálogo, ponto...) é o próprio bot
   const r = await fetch(SITE_ORIGEM + (p === '/' ? '/' : p), { cf: { cacheTtl: 300, cacheEverything: true } });
   const h = new Headers(r.headers); h.delete('x-github-request-id'); h.set('Cache-Control', r.ok && p.startsWith('/img/cena') ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
   return new Response(r.body, { status: r.status, headers: h });
@@ -42971,6 +42971,7 @@ footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
             <div class="campo" id="cTel"><label for="fTel">Seu WhatsApp (com DDD)</label><input id="fTel" inputmode="tel" autocomplete="tel" placeholder="(74) 9 9999-9999" maxlength="20"></div>
             <div class="campo"><label for="fCidade">Cidade</label><input id="fCidade" autocomplete="address-level2" maxlength="50"></div>
             <div class="campo"><label for="fObs">Observação (opcional)</label><textarea id="fObs" maxlength="400" placeholder="Ex.: bancada em L, quero sainha de 10 cm…"></textarea></div>
+            <div class="obs">Seus dados servem só para o orçamento. <a href="/privacidade.html" target="_blank" rel="noopener" style="color:inherit">Ver a política de privacidade</a></div>
             <div class="erro" id="erro"></div>
           </div>
         </div>
@@ -42990,7 +42991,7 @@ footer{background:#e4dccd;color:#544b3e}footer b{color:#1d1a16}
   </section>
 </main>
 
-<footer><div class="wrap" id="rodape"></div></footer>
+<footer><div class="wrap" id="rodape"></div><div class="wrap"><a href="/privacidade.html" style="color:inherit;text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;min-height:44px">Política de privacidade</a></div></footer>
 <a class="zapflut" id="zapFlut" href="#" target="_blank" rel="noopener" aria-label="WhatsApp" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.6 12.3c-.2.6-1.2 1.2-1.7 1.2-.4.1-1 .1-1.6-.1-.4-.1-.9-.3-1.5-.6-2.6-1.1-4.3-3.8-4.4-4-.1-.2-1.1-1.4-1.1-2.7s.7-1.9.9-2.2c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.1.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.5 1.9 1 .9 1.9 1.2 2.2 1.3.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.8.9c.3.1.5.2.5.3.1.1.1.6-.1 1.2z"/></svg></a>
 <div class="barCapa" id="barCapa" aria-hidden="true"><button class="cta" id="barComecar" tabindex="-1">Montar meu projeto →</button></div>
 
@@ -44600,7 +44601,7 @@ dialog[open]{animation:abre .35s var(--mola)}@keyframes abre{from{opacity:0;tran
   <dl><div><dt>Endereço</dt><dd id="end">Av. Rodolfo de Queiroz Filho, 653, Centro, Pilão Arcado – BA</dd></div><div><dt>Horário</dt><dd id="hor">Segunda a sábado</dd></div><div><dt>Atendemos</dt><dd>Pilão Arcado, Remanso, Campo Alegre de Lourdes, Casa Nova, Sento Sé e região</dd></div></dl>
 </div></div></section>
 </main>
-<footer><div class="w" id="rod">HR Mármores e Granitos</div></footer>
+<footer><div class="w" id="rod">HR Mármores e Granitos</div><div class="w"><a href="/privacidade.html" style="color:inherit;text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;min-height:44px">Política de privacidade</a></div></footer>
 <a class="flut" id="zap4" href="#" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 1c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg></a>
 <dialog id="zoom"><img id="zI" alt=""><p id="zT"></p><button id="zF">Fechar</button></dialog>
 <script>

@@ -276,6 +276,7 @@ body.menu-on .hamb span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
 
 footer{padding:34px 0 100px;color:var(--t3);font-size:.8rem;border-top:1px solid var(--linha)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:12px 30px;justify-content:space-between}
+.priv{color:var(--ouro2);text-decoration:underline;text-underline-offset:3px}footer .priv{display:inline-flex;align-items:center;min-height:44px;margin-right:76px}
 .flutua{position:fixed;right:18px;bottom:18px;z-index:60;width:60px;height:60px;border-radius:50%;background:#25d366;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px #0008;transition:transform .2s}
 .flutua:hover{transform:scale(1.07)}
 .flutua svg{width:31px;height:31px;fill:#fff}
@@ -550,7 +551,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 30px;justify-content:space-bet
       <div>
         <div class="olho surge">Orçamento</div>
         <h2 class="surge">Monte o seu pedido</h2>
-        <p class="sub surge">Preencha o que souber. A mensagem fica pronta e você envia pelo WhatsApp com um toque. Nada fica salvo no site.</p>
+        <p class="sub surge">Preencha o que souber. A mensagem fica pronta e você envia pelo WhatsApp com um toque. Nada fica salvo no site. <a href="privacidade.html" class="priv">Privacidade</a></p>
         <p class="sub surge" style="margin-top:14px">Do outro lado, a nossa assistente responde na hora, inclusive à noite e no fim de semana.</p>
       </div>
       <form class="form surge" id="form" onsubmit="return false">
@@ -590,7 +591,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 30px;justify-content:space-bet
 </main>
 
 <footer>
-  <div class="wrap"><span>© <span id="ano"></span> HR Mármores e Granitos · Pilão Arcado — BA</span><span>Granitos · Mármores · Quartzitos · Ultra compactos</span></div>
+  <div class="wrap"><span>© <span id="ano"></span> HR Mármores e Granitos · Pilão Arcado — BA</span><span>Granitos · Mármores · Quartzitos · Ultra compactos</span><a href="privacidade.html" class="priv">Política de privacidade</a></div>
   <div class="wrap" style="font-size:.8rem;opacity:.75;margin-top:8px">Atendemos também: <a class="cidl" data-p="/marmoraria-remanso" href="/marmoraria-remanso">Remanso</a> · <a class="cidl" data-p="/marmoraria-campo-alegre-de-lourdes" href="/marmoraria-campo-alegre-de-lourdes">Campo Alegre de Lourdes</a> · <a class="cidl" data-p="/marmoraria-xique-xique" href="/marmoraria-xique-xique">Xique-Xique</a> · <a class="cidl" data-p="/marmoraria-sento-se" href="/marmoraria-sento-se">Sento Sé</a> · <a class="cidl" data-p="/marmoraria-casa-nova" href="/marmoraria-casa-nova">Casa Nova</a> · <a class="cidl" data-p="/marmoraria-buritirama" href="/marmoraria-buritirama">Buritirama</a></div>
 </footer>
 <script>(function(){var B=/hrmarmoresegranitos\.com\.br$/.test(location.hostname)?location.origin:'https://tiny-sunset-e26ahr-whatzapp.hrmarmoresegranitos5.workers.dev';[].forEach.call(document.querySelectorAll('.cidl'),function(a){a.href=B+a.getAttribute('data-p');a.style.color='inherit'})})();</script>
