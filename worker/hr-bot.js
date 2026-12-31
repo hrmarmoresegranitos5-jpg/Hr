@@ -1,3 +1,5 @@
+// v668: HELENA SEM EMBARALHAR — ponto e pagamento da equipe na hora, sem IA; cada mensagem do dono é respondida uma vez só (a antiga não gruda na nova);
+//   resposta demorada sai citando a pergunta; aviso automático espera a conversa terminar; Pix que já está no RH não é perguntado como gasto; Gmail lê primeiro os e-mails mais novos.
 // v667: ponto ditado pelo dono corrige o TIPO da batida que já existe no mesmo horário (chegou à tarde e ficou como 'saída almoço').
 // v666: DRIVE SEM CHAVES — 'conectar drive' manda um código pronto para o script.google.com da conta do dono; o script busca os PDFs dos relatórios a cada 10 min e guarda na pasta do Drive. A Helena não recebe acesso ao Google dele.
 // v665: RELATÓRIOS DE PONTO NO GOOGLE DRIVE DO DONO — 'conectar drive' (uma vez) e o app guarda o PDF de cada funcionário na pasta particular 'Relatórios de ponto HR'; corrigiu o ponto, troca o mesmo arquivo. Não manda nada a funcionário.
@@ -614,6 +616,9 @@ function filaRespondeu(env, para) {
     const p = env.HR_DB.prepare('UPDATE msg_fila SET ok = 1 WHERE ok = 0 AND de LIKE ? AND em <= ?').bind('%' + u8, Date.now() + (env._longo ? 95000 : 0)).run().catch(() => {});
     if (env._ctx && env._ctx.waitUntil) env._ctx.waitUntil(p); } catch (_) {}
 }
+function waCitar(env, para, texto) { // v668: demorou mais de 8 s → a resposta sai em cima da pergunta, para não confundir com outra (uma vez por mensagem)
+  try { if (!env || !env._filaId || !env._t0 || env._citou === env._filaId || !ehDono(env, para) || !env._ctx || ultimos8(env._ctx.de) !== ultimos8(para) || /^(Só um instante|Essa está dando mais trabalho)/.test(String(texto || '')) || Date.now() - env._t0 < 8000) return {}; env._citou = env._filaId; return { context: { message_id: env._filaId } }; } catch (_) { return {}; }
+}
 async function enviarTextoPuro(env, para, texto, jaVariado) {
   try { if (env && env._resp && !/^(Só um instante|Essa está dando mais trabalho)/.test(String(texto || ''))) env._resp[ultimos8(para)] = 1; } catch (_) {} // v424 · v663: o aviso de demora não é resposta
   if (!/^(Só um instante|Essa está dando mais trabalho)/.test(String(texto || ''))) filaRespondeu(env, para); // v657: o aviso ao dono também não conta // o "Só um instante…" não conta como resposta
@@ -641,6 +646,7 @@ async function enviarTextoPuro(env, para, texto, jaVariado) {
       messaging_product: 'whatsapp',
       to: normalizarBR(para),
       type: 'text',
+      ...waCitar(env, para, texto),
       text: { body: String(texto).slice(0, 4000), preview_url: false },
     }),
   });
@@ -20000,6 +20006,14 @@ async function chamarAnthropicFerramentas(env, sistemaBlocos, msgs) {
 async function responderAgente(env, from, bruto, F, voz) {
   env._agBruto = String(bruto || ''); // v180
   if (env._ctx) env._ctx.agente = true; // v48
+  { const at = await donoRapido(env, from, bruto).catch(e => { console.log('[RAPIDO]', e.message); return ''; }); // v668: ponto, pagamento da equipe e resposta de gasto, sem IA
+    if (at) {
+      if (at !== true) await enviar(env, from, at);
+      let hR = []; try { hR = JSON.parse((await env.HR_KV.get('ag:hist')) || '[]') || []; } catch (_) {}
+      hR.push({ role: 'user', content: String(bruto || '') }, { role: 'assistant', content: at === true ? 'OK [já registrado e confirmado ao Sr. Hangel com botões]' : String(at).slice(0, 900) });
+      await env.HR_KV.put('ag:hist', JSON.stringify(hR.slice(-AGENTE_HIST_MAX)), { expirationTtl: AGENTE_HIST_TTL }).catch(() => {});
+      return;
+    } }
   { // v48: respondeu citando uma mensagem do bot: a IA recebe qual era
     const cid = env._ctx && env._ctx.citado; const cit = cid ? ((await env.HR_KV.get('wo:' + cid).catch(() => null)) || (await crmTextoCitado(env, cid).catch(() => '')) || null) : null; // v325: também pelo CRM
     { const mf = cit && String(cit).match(/Ficha t[eé]cnica:\s*([^·\n]+?)\s*(?:·\s*([^·\n]+?))?\s*(?:·\s*([^\n]+))?\s*$/m), nb = normaliza(String(bruto || '')), mp = nb.match(/\b(?:mand[ae]|envi[ae]|passa|repassa)\b.*?\b(?:pra|para|pro|ao|a)\s+(?:o |a )?([a-z]{3,})/); // v365: "mande pra Fabrício" em cima da ficha → a MESMA ficha vai, com o recado junto
@@ -20290,6 +20304,86 @@ if (!globalThis.__oaRetWrap) { // se a OpenAI recusar o campo de retenção, rep
 // v492: PERGUNTA SIMPLES → MODELO LEVE. Consulta curta ("quanto entrou hoje?", "o João já pagou?") vai para o gpt-4.1-mini
 //   (5× mais barato que o gpt-4.1); qualquer pedido que REGISTRA, ENVIA, COBRA ou MUDA algo continua no modelo principal.
 // v620: atalhos sem IA para os pedidos mais comuns do Sr. Hangel (resposta em ~1 s e zero tokens)
+// v668: PEDIDOS DE PONTO E PAGAMENTO DA EQUIPE SEM IA. Só age quando a frase é inteira e clara; qualquer dúvida devolve '' e segue para a IA.
+function rapDatas(t) { // "dias 16, 17 e 19/12", "dia 29/12/2026", "hoje", "ontem"
+  const hoje = dataBahia(); if (/\bhoje\b/.test(t)) return [hoje]; if (/\bontem\b/.test(t)) return [somaDias(hoje, -1)];
+  const m = t.match(/\bdias? ((?:\d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?(?:\s*,\s*|\s+e\s+(?:n?o )?(?:dia )?)?)+)/); if (!m) return [];
+  const ps = [...m[1].matchAll(/(\d{1,2})(?:\/(\d{1,2})(?:\/(\d{2,4}))?)?/g)]; let mes = '', ano = '';
+  const out = []; for (const p of ps.reverse()) {
+    if (p[2]) { mes = p[2]; ano = p[3] || ''; } const mm = +(mes || hoje.slice(5, 7)), dd = +p[1]; let aa = ano ? +(ano.length === 2 ? '20' + ano : ano) : +hoje.slice(0, 4);
+    const iso = a => `${a}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`; if (!ano && iso(aa) > somaDias(hoje, 31)) aa--; // "29/12" dito em janeiro
+    const d = iso(aa), v = new Date(d + 'T12:00:00Z'); if (!(mm >= 1 && mm <= 12) || isNaN(v) || v.toISOString().slice(0, 10) !== d) return []; out.unshift(d); }
+  return out.slice(0, 10);
+}
+const RAP_H = '(\\d{1,2}(?:(?::|h)\\d{2}|\\s*h(?:oras?)?)?)';
+function rapHora(x) { const m = String(x || '').trim().match(/^(\d{1,2})(?:(?::|h)(\d{2})|\s*h(?:oras?)?)?$/); return m && +m[1] < 24 && +(m[2] || 0) < 60 ? String(+m[1]).padStart(2, '0') + ':' + (m[2] || '00') : ''; }
+async function rapFunc(env, nome) { // um só da equipe, pelo primeiro nome
+  const cfg = await pontoCfg(env), q = normaliza(nome).trim().split(' '), l = (cfg.funcs || []).filter(f => { const n = normaliza(f.nome).split(' '); return q.every(w => n.includes(w)); });
+  return l.length === 1 ? l[0] : null;
+}
+function rapDiaTexto(d, l) {
+  const v = (l || []).filter(b => b.status !== 'recusada'), g = t => { const b = v.find(x => x.tipo === t); return b ? b.hora + (b.status === 'pendente' ? ' (espera sua aprovação)' : '') : ''; };
+  if (!v.length) return `*${dataBR(d)}*: nenhuma batida.`;
+  const e = g('entrada'), ai = g('saida_almoco'), af = g('volta_almoco'), s = g('saida');
+  return `*${dataBR(d)}*\nEntrada: ${e || 'não batida'}\nAlmoço: ${ai || af ? `${ai || 'saída não batida'} até ${af || 'volta não batida'}` : 'não batido'}\nSaída: ${s || 'não batida'}`;
+}
+async function donoRapido(env, from, bruto) {
+  const cru = String(bruto || '').trim(); if (!cru || cru.length > 220 || /\n/.test(cru) || !ehDono(env, from) || (env._ctx && env._ctx.citado)) return '';
+  const t = normaliza(cru).replace(/\s+/g, ' ').replace(/[.!?]+$/, '').trim(); let m;
+  // mostrar batidas
+  if ((m = t.match(/^(?:me )?(?:mostr\w+|ver|veja|quais (?:sao )?|qual (?:e )?)\s*(?:as |o |os )?(?:batidas?|pontos?|horarios?) (?:do |da |de )([a-z]+(?: (?!nos?\b|os?\b|em\b|de\b|dias?\b|hoje\b|ontem\b|r\b)[a-z]+)?) (?:(?:n?o |n?os |em |de )?(?=dias? |hoje|ontem))((?:dias? [\d\/, e]+(?:n?o dia [\d\/]+)?|hoje|ontem))(?:[.,]? *(?:nao mud\w+ nada|so (?:me )?mostr\w+)[a-z ,]*)?$/))) {
+    const f = await rapFunc(env, m[1]), ds = rapDatas(m[2]); if (!f || !ds.length) return '';
+    const L = []; for (const d of ds) L.push(rapDiaTexto(d, await pontoDia(env, d, f.id)));
+    return `Ponto de *${f.nome}*\n\n${L.join('\n\n')}`;
+  }
+  // lançar horários
+  if ((m = t.match(/^(?:lanc\w+|coloc\w+|registr\w+) (?:o )?ponto (?:do |da |de )([a-z]+(?: (?!nos?\b|os?\b|em\b|de\b|dias?\b|hoje\b|ontem\b|r\b)[a-z]+)?) (?:(?:n?o |em )?(?=dia |hoje|ontem))(dia [\d\/]+|hoje|ontem)\s*[:,-]?\s*(.+)$/))) {
+    const f = await rapFunc(env, m[1]), ds = rapDatas(m[2]); if (!f || ds.length !== 1) return ''; let x = m[3];
+    const pega = re => { const y = x.match(re); if (!y) return null; x = x.replace(y[0], ' '); return y; }, a = {};
+    let y = pega(new RegExp('almoco (?:d[ae]s? )?' + RAP_H + ' (?:as|a|ate(?: as)?) ' + RAP_H)); if (y) { a.saida_almoco = rapHora(y[1]); a.volta_almoco = rapHora(y[2]); if (!a.saida_almoco || !a.volta_almoco) return ''; }
+    y = pega(new RegExp('(?:entrada|entrou) (?:as |a )?' + RAP_H)); if (y && !(a.entrada = rapHora(y[1]))) return '';
+    y = pega(new RegExp('(?:saida|saiu) (?:as |a )?' + RAP_H)); if (y && !(a.saida = rapHora(y[1]))) return '';
+    if (x.replace(/\b(e|as|a)\b/g, '').replace(/[\s,.;:-]/g, '') || !(a.entrada || a.saida)) return ''; // sobrou algo que eu não entendi: a IA vê
+    const mn = h => +h.slice(0, 2) * 60 + +h.slice(3), sq = [a.entrada, a.saida_almoco, a.volta_almoco, a.saida].filter(Boolean).map(mn); if (sq.some((v, i) => i && v <= sq[i - 1])) return ''; // fora de ordem: a IA pergunta
+    if (ds[0] > dataBahia()) return '';
+    const r = await ferrPontoFuncionario(env, { funcionarios: [f.nome], data: ds[0], ...a }); if (!r || r.erro) return '';
+    return `Lancei o ponto de *${f.nome}*.\n\n${rapDiaTexto(ds[0], await pontoDia(env, ds[0], f.id))}\n\nEntra no relatório quando o app da HR abrir.`;
+  }
+  // pagamento a funcionário
+  if ((m = t.match(/^(?:registr\w+|lanc\w+|anot\w+) (?:o |um )?(pagamento d[ao] (?:quinzena|decendio)|adiantamento|vale) (?:do |da |de |pro |para o |pra )([a-z]+(?: (?!nos?\b|os?\b|em\b|de\b|dias?\b|hoje\b|ontem\b|r\b)[a-z]+)?)\s*[:,-]?\s*(?:de )?r ?([\d.]+(?:,\d{1,2})?)\s*,?\s*(?:(?:no |em |via )?(pix|dinheiro|ted))?\s*,?\s*(?:(?:n?o |em )?(?=dia |hoje|ontem)(dia [\d\/]+|hoje|ontem))?$/))) {
+    const f = await rapFunc(env, m[2]), ds = m[5] ? rapDatas(m[5]) : [dataBahia()], v = Number(m[3].replace(/\./g, '').replace(',', '.')); if (!f || ds.length !== 1 || !(v > 0) || ds[0] > dataBahia()) return '';
+    const tipo = /pagamento/.test(m[1]) ? 'decendio' : m[1], ig = await pagIgual(env, { valor: v, data: ds[0], funcId: f.id, dias: 0 });
+    if (ig) return `Esse já está anotado: R$ ${reais(v)} para *${f.nome}* em ${dataBR(ds[0])}. Não lancei de novo.\n\nSe foi mesmo outro pagamento igual no mesmo dia, me diga: _são dois pagamentos diferentes_.`;
+    const r = await executarFerramenta(env, from, 'pagar_funcionario', { funcionario: f.nome, valor: v, tipo, forma: m[4] || 'pix', data: ds[0] }, null, false); return r && !r.erro ? true : '';
+  }
+  // "pagamento de Gibson" logo depois da pergunta de um gasto
+  if ((m = t.match(/^(?:(?:foi|e|era|isso e|isso foi) )?(?:o )?(?:pagamento|salario|quinzena|decendio|vale|adiantamento)(?: d[ao] (?:quinzena|decendio))? (?:do |da |de |pro |para |pra )(?:o |a )?([a-z]+(?: (?!nos?\b|os?\b|em\b|de\b|dias?\b|hoje\b|ontem\b|r\b)[a-z]+)?)$/))) {
+    const uq = await env.HR_KV.get('mpq:ult'), g = uq ? JSON.parse((await env.HR_KV.get('mpx:p:' + uq)) || 'null') : null, f = g && g.sentido === 'out' ? await rapFunc(env, m[1]) : null; if (!g || !f) return '';
+    const ig = await pagIgual(env, { valor: g.valor, data: g.data, funcId: f.id, dias: 1 });
+    if (ig) { await mpxJaNoRH(env, uq); return `Certo. O Pix de R$ ${reais(g.valor)} é o pagamento de *${f.nome}* que já está no RH. Não lancei de novo.`; }
+    await env.HR_KV.put('mpx:p:' + uq, JSON.stringify({ ...g, h: uq, func: { id: f.id, nome: f.nome, socio: !!f.socio } }), { expirationTtl: MPX_PEND_TTL });
+    await enviarComBotoes(env, from, `*${f.nome}:* Pix de R$ ${reais(g.valor)} em ${dataBR(g.data)}. Ainda não está no RH. O que foi?`, [{ id: `mprh|${uq}|vale`, titulo: 'Vale' }, { id: `mprh|${uq}|decendio`, titulo: 'Pagamento' }, { id: `mprh|${uq}|adiantamento`, titulo: 'Adiantamento' }]); return true;
+  }
+  return '';
+}
+// v668: pagamento de funcionário já anotado com o mesmo valor (e dia próximo)
+async function pagIgual(env, { valor, data, funcId, dias }) {
+  const l = await listarTodas(env, 'pag:'), ach = [];
+  for (const k of l.keys.slice(-150)) { let x = null; try { x = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
+    if (x && !x.desfeito && !x.cancelado && Math.abs(+x.valor - valor) < 0.01 && (!funcId || String(x.funcId) === String(funcId)) && Math.abs(Date.parse(x.data + 'T12:00:00Z') - Date.parse(data + 'T12:00:00Z')) <= dias * 86400000 + 1000) ach.push(x); }
+  return funcId ? (ach[0] || null) : (ach.length === 1 ? ach[0] : null);
+}
+async function mpxJaNoRH(env, h) { // o Pix já está no RH: some da fila sem ensinar regra para os próximos
+  await env.HR_KV.put('mpx:l:' + h, 'rh', { expirationTtl: MPX_TTL }); await env.HR_KV.delete('mpx:p:' + h); await env.HR_KV.delete('mpx:pq:' + h); await movMPStatus(env, h, 'lancado').catch(() => {});
+}
+// v668: o dono está no meio de uma conversa (mensagem dele nos últimos 3 min)? Aviso que pode esperar, espera.
+async function donoConversando(env) {
+  try { const db = await filaDb(env); if (!db) return false; const x = await db.prepare('SELECT MAX(em) AS t FROM msg_fila WHERE de LIKE ?').bind('%' + ultimos8(numeroDono(env))).first(); return !!(x && Date.now() - (+x.t || 0) < 180000); } catch (_) { return false; }
+}
+async function adiadosSoltar(env) { // perguntas de gasto que esperaram a conversa terminar
+  let a = []; try { a = JSON.parse((await env.HR_KV.get('mpx:adiado')) || '[]') || []; } catch (_) {}
+  if (!a.length || await donoConversando(env)) return; await env.HR_KV.delete('mpx:adiado'); await perguntarDesconhecidosMPX(env, a);
+}
 async function agenteAtalho(env, bruto) {
   const t = normaliza(String(bruto || '')).replace(/[?!.]+$/, '').trim();
   if (!t || t.length > 70) return '';
@@ -22596,6 +22690,7 @@ async function mpqBotao(env, from, id) { // mpq|h|cat  ·  mpq|h|nl (não lembro
   const rp0 = await env.HR_KV.get('mpx:p:' + h);
   if (!rp0) { await enviar(env, from, 'Esse gasto já foi resolvido.'); return true; }
   try { await env.HR_KV.put('mpx:nm:' + h, String(JSON.parse(rp0).desc || '').slice(0, 80), { expirationTtl: 3600 }); } catch (_) {}
+  if (c === 'rh') { await mpxJaNoRH(env, h); await enviar(env, from, 'Certo, é o mesmo pagamento. Não lancei de novo.'); return true; } // v668
   if (c === 'nl') {
     const r = JSON.parse((await env.HR_KV.get('mpx:p:' + h)) || 'null');
     await registrarLancamento(env, { type: 'out', value: r.valor, desc: (`A identificar — ${nomeBonitoMP(r.desc) || tipoFaladoMPX(r)}`).slice(0, 70) + ' (Mercado Pago)', date: r.data, cat: 'outros', origem: 'mpx', semUltimo: true });
@@ -22611,6 +22706,7 @@ async function mpqBotao(env, from, id) { // mpq|h|cat  ·  mpq|h|nl (não lembro
 }
 // v58: pergunta, em texto livre, sobre gasto com favorecido desconhecido (até 3 por vez; o resto fica no app)
 async function perguntarDesconhecidosMPX(env, hs) {
+  if (await donoConversando(env)) { let ad = []; try { ad = JSON.parse((await env.HR_KV.get('mpx:adiado')) || '[]') || []; } catch (_) {} await env.HR_KV.put('mpx:adiado', JSON.stringify([...new Set([...ad, ...hs])].slice(-40)), { expirationTtl: MPX_PEND_TTL }); return; } // v668
   if (!env._gpixRod) await gpixProcessar(env, { semPerguntar: true }).catch(() => {}); // v361: o e-mail do Pix já pode ter trazido o nome
   const lista = [];
   for (const h of hs) { const r = JSON.parse((await env.HR_KV.get('mpx:p:' + h)) || 'null'); if (r && !(await env.HR_KV.get('mpx:pq:' + h))) lista.push(r); }
@@ -22620,6 +22716,8 @@ async function perguntarDesconhecidosMPX(env, hs) {
   const nome = r => (r.semNome || /^(payment|pagamento)$/i.test(r.desc || '')) ? 'nome não informado pelo Mercado Pago' : (nomeBonitoMP(r.desc) || 'nome não informado');
   for (const r of vai) { // v236: um por vez, com pistas e 1 toque
     if (!(await travaEnvio(env, 'mpqenv:' + r.h))) continue; // v254: duas rotinas ao mesmo tempo mandavam a mesma pergunta duas vezes
+    const jaRH = await pagIgual(env, { valor: r.valor, data: r.data, dias: 1 }).catch(() => null); // v668
+    if (jaRH) { await env.HR_KV.put('mpq:ult', r.h, { expirationTtl: 7 * 86400 }).catch(() => {}); await enviarComBotoes(env, numeroDono(env), `*Pix de R$ ${reais(r.valor)}* em ${dataBR(r.data)}${r.hora ? ' às ' + r.hora : ''}.\nÉ o pagamento de *${jaRH.nome}* que já está no RH?`, [{ id: `mpq|${r.h}|rh`, titulo: 'Sim, é esse' }, { id: `mpq|${r.h}|prolabore`, titulo: CAT_CURTA.prolabore }, { id: `mpq|${r.h}|nl`, titulo: 'Não lembro' }]).catch(() => {}); continue; }
     const pi = await finPistas(env, r).catch(() => ({ sug: null, linhas: [] }));
     const bts = (pi.sugs && pi.sugs.length ? pi.sugs : (pi.sug ? [pi.sug] : [])).filter(c => CATS[c]).slice(0, 2).map(c => ({ id: `mpq|${r.h}|${c}`, titulo: (CAT_CURTA[c] || CATS[c]).slice(0, 20) }));
     if (!bts.some(b => b.id.endsWith('|prolabore'))) { bts.length = Math.min(bts.length, 1); bts.push({ id: `mpq|${r.h}|prolabore`, titulo: CAT_CURTA.prolabore }); } // v643: "foi pessoal" sempre a um toque
@@ -22718,6 +22816,7 @@ function gpixLer(it) {
 async function gpixChave(env) { let k = await env.HR_KV.get('cfg:gpixkey'); if (!k) { k = estId(10) + estId(10); await env.HR_KV.put('cfg:gpixkey', k); } return k; }
 async function gpixRota(req, env, url, ctx) {
   if (url.pathname === '/gpix/cfg') { const k = String(url.searchParams.get('k') || ''); if (!k || k !== (await env.HR_KV.get('cfg:gpixkey'))) return jsonR({ erro: 'chave' }, 401);
+    { const pA = adiadosSoltar(env).catch(e => console.log('[ADIADO]', e.message)); if (ctx && ctx.waitUntil) ctx.waitUntil(pA); else await pA; } // v668: roda a cada 5 min com o Gmail
     { const v = Math.min(9, +url.searchParams.get('v') || 2), g = await gmailVer(env); if (!g || g.v !== v || Date.now() - g.em > 20 * 60000) await env.HR_KV.put('cfg:gpixvisto', JSON.stringify({ v, em: Date.now() })); } // v656: a última vez que o Gmail falou com ela
     if (!(await env.HR_KV.get('gpix:v2'))) { await env.HR_KV.put('gpix:v2', '1'); await enviar(env, numeroDono(env), '📧 *Gmail atualizado!* Agora, além dos Pix enviados, eu acompanho:\n• *Pix recebido* de cliente → pergunto se dou baixa no saldo dele;\n• *Compras no Mercado Livre* → lanço o gasto com o nome do produto e aviso quando sai e quando chega;\n• *Boletos, faturas e contas* que chegam no e-mail → pergunto se cadastro no app como conta a pagar.').catch(() => {}); } const qs = [...GPIX_Q]; if (+url.searchParams.get('v') >= 3) { const bf = +(await env.HR_KV.get('cfg:gpixbf')) || 0; if (bf < 12) { await env.HR_KV.put('cfg:gpixbf', String(bf + 1)); qs.push({ ...GPIX_Q.find(x => x.t === 'conta'), dias: 45, max: 4 }); if (!bf) await enviar(env, numeroDono(env), 'Gmail atualizado. Agora leio também os avisos dos bancos, já estou olhando as contas dos últimos 45 dias que ainda vão vencer, e posso procurar e-mail antigo: _procura no email a nota da J.C. Brito_.').catch(() => {}); } for (const b of await ctLista(env, 'gpix:busca')) qs.push({ t: 'busca', id: b.id, q: b.q, livre: 1 }); } return jsonR({ q: qs }); }
   if (url.pathname === '/gpix/script') { // página com o código pronto para colar (link de uso único mandado ao Sr. Hangel)
@@ -22732,13 +22831,16 @@ async function gpixRota(req, env, url, ctx) {
   if (b.busca) { await gmailAchou(env, b); return jsonR({ ok: true }); } // v656
   let novos = 0;
   const outros = [];
-  for (const it of (Array.isArray(b.itens) ? b.itens : []).slice(0, 60)) {
+  const vindos = (Array.isArray(b.itens) ? b.itens : []).filter(Boolean).sort((p, q) => (+q.ts || 0) - (+p.ts || 0)); // v668
+  const gd = { em: Date.now(), ult: 0, lidos: 0, semNome: 0 };
+  for (const it of vindos.slice(0, 60)) {
     const id = String(it.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 40); if (!id || await env.HR_KV.get('gpix:' + id) || await env.HR_KV.get('gx:' + id)) continue;
     if (it.tipo === 'ml' || it.tipo === 'conta' || it.tipo === 'banco') { await env.HR_KV.put('gx:' + id, JSON.stringify({ st: 'rec', em: Date.now() }), { expirationTtl: 10 * 86400 }); outros.push({ ...it, id }); continue; } // v362
-    const x = gpixLer(it); if (!(x.valor > 0)) continue;
+    const x = gpixLer(it); if (!(x.valor > 0)) continue; gd.lidos++; if (!x.nome) gd.semNome++; gd.ult = Math.max(gd.ult, Number(it.ts) || 0);
     await env.HR_KV.put('gpix:' + id, JSON.stringify({ id, ...x, st: 'p', em: Date.now(), txt: String(it.txt || '').slice(0, 600) }), { expirationTtl: 10 * 86400 }); novos++;
   }
   if (novos && !(await env.HR_KV.get('gpix:ligado'))) { await env.HR_KV.put('gpix:ligado', '1'); await pontoAvisarDono(env, '📧 *Gmail ligado!* Os Pix do Mercado Pago que chegam no seu e-mail já vêm para mim com o nome de quem recebeu. Eu lanço sozinho os que já conheço e pergunto só a categoria dos novos.').catch(() => {}); }
+  if (gd.lidos) await env.HR_KV.put('gpix:diag', JSON.stringify(gd), { expirationTtl: 60 * 86400 }).catch(() => {}); // v668: aparece em "o que você consegue ver"
   if (novos) await gpixProcessar(env).catch(e => console.log('[GPIX]', e.message));
   if (outros.length) { const t = (async () => { for (const it of outros) await (it.tipo === 'ml' ? gmlTratar(env, it) : it.tipo === 'banco' ? gbanTratar(env, it) : gctaTratar(env, it)).catch(e => console.log('[GMAIL]', it.tipo, e.message)); })(); if (ctx && ctx.waitUntil) ctx.waitUntil(t); else await t; } // v362
   return jsonR({ ok: true, novos, outros: outros.length });
@@ -22747,7 +22849,7 @@ async function gpixProcessar(env, opc = {}) {
   if (env._gpixRod) return []; env._gpixRod = 1;
   try {
     const its = []; let cursor;
-    for (let i = 0; i < 3; i++) { const l = await env.HR_KV.list({ prefix: 'gpix:', cursor, limit: 1000 }).catch(() => null); if (!l) break; for (const k of l.keys) if (!/^gpix:(tok|ligado)/.test(k.name)) { try { const x = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); if (x && x.st === 'p' && x.nome) its.push(x); } catch (_) {} } if (l.list_complete || !l.cursor) break; cursor = l.cursor; }
+    for (let i = 0; i < 3; i++) { const l = await env.HR_KV.list({ prefix: 'gpix:', cursor, limit: 1000 }).catch(() => null); if (!l) break; for (const k of l.keys) if (!/^gpix:(tok|ligado|diag|v2|busca)/.test(k.name)) { try { const x = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); if (x && x.st === 'p' && x.nome) its.push(x); } catch (_) {} } if (l.list_complete || !l.cursor) break; cursor = l.cursor; }
     for (const x of its.filter(y => y.sentido === 'in')) { await gpixRecebido(env, x).catch(e => console.log('[GPIX] recebido:', e.message)); } // v362: Pix recebido de cliente
     const outs = its.filter(y => y.sentido !== 'in');
     if (!outs.length) return [];
@@ -27209,7 +27311,7 @@ async function filaReprocessar(env, maxTent = 1, longo = false) { // longo = ped
     if (Date.now() - agora > (longo ? 60000 : 5000)) break; // v657: uma mensagem demorada por vez (o segundo plano só tem 30 s)
     const r = await db.prepare('UPDATE msg_fila SET tent = tent + 1, em = ? WHERE id = ? AND ok = 0 AND tent = ?').bind(Date.now() + (longo ? 90000 : 0), x.id, +x.tent || 0).run(); if (!(r.meta && r.meta.changes)) continue; // outro processo já pegou (v657: e ninguém mais pega nos próximos 40 s)
     let m = null; try { m = JSON.parse(x.m); } catch (_) {} if (!m) continue;
-    if (/^MEXEU/.test(x.passo || '')) { // v657: já tinha mudado alguma coisa quando o tempo acabou: repetir lançaria em dobro
+    if (/^MEXEU/.test(x.passo || '') && !/^MEXEU ponto_funcionario/.test(x.passo || '')) { // v657: já tinha mudado alguma coisa quando o tempo acabou: repetir lançaria em dobro
       await enviarTextoPuro(env, m.from, `Sr. Hangel, o tempo acabou no meio do pedido "${String(m.text?.body || 'seu áudio').replace(/\s+/g, ' ').slice(0, 120)}". Uma parte pode já ter sido feita, então não repeti para não lançar em dobro. Confira antes de pedir de novo.`).catch(() => {});
       await filaOk(env, x.id); n++; continue; }
     env._t0msg = Date.now(); // v657: o limite de tempo conta desta tentativa
@@ -27296,7 +27398,7 @@ async function esperarRajada(env, m) {
     const mx = (await env.HR_DB.prepare('SELECT MAX(id) AS id FROM raj WHERE num = ? AND usado = 0').bind(num).first() || {}).id || meu;
     if (mx > meu) { await env.HR_KV.put('m:' + m.id, '1', { expirationTtl: 3600 }).catch(() => {}); return true; } // a mais nova responde por todas
     m._esperou = Date.now() - agora;
-    const ps = ((await env.HR_DB.prepare('SELECT id, mid, tp, t, audio FROM raj WHERE num = ? AND resp = 0 AND id <= ? AND ts > ? ORDER BY id').bind(num, meu, agora - 180000).all()).results) || []; // v358e: inclui as que uma resposta anterior descartou (chegou mensagem nova enquanto pensava)
+    const ps = ((await env.HR_DB.prepare('SELECT id, mid, tp, t, audio FROM raj WHERE num = ? AND resp = 0' + (m._rajInterno ? ' AND usado = 0' : '') + ' AND id <= ? AND ts > ? ORDER BY id').bind(num, meu, agora - 180000).all()).results) || []; // v358e: inclui as que uma resposta anterior descartou (chegou mensagem nova enquanto pensava)
     env._raj = { num, meu };
     await env.HR_DB.prepare('UPDATE raj SET usado = 1 WHERE num = ? AND id <= ?').bind(num, meu).run();
     if (Math.random() < 0.03) await env.HR_DB.prepare('DELETE FROM raj WHERE ts < ?').bind(agora - 86400000).run().catch(() => {});
@@ -30542,10 +30644,15 @@ async function gmailAchou(env, b) { // resultado da busca: só mostra ao dono, n
   const its = (Array.isArray(b.itens) ? b.itens : []).filter(i => !RE_GSEG.test(normaliza(`${i.assunto || ''} ${String(i.txt || '').slice(0, 300)}`))).sort((p, q) => (+q.ts || 0) - (+p.ts || 0)).slice(0, 5);
   await enviar(env, numeroDono(env), its.length ? `*No e-mail: ${x.q}*\n\n${its.map(i => { const v = (String(i.txt || '').match(/R\$\s*[\d.]+,\d{2}/) || [])[0]; return `*${dataBR(new Date((+i.ts || 0) - 3 * 3600000).toISOString().slice(0, 10))}* · ${String(i.de || '').replace(/\s*<.*>/, '').replace(/"/g, '').slice(0, 40)}\n${String(i.assunto || 'sem assunto').slice(0, 90)}${v ? ` · ${v}` : ''}\n${String(i.txt || '').replace(/https?:\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 160)}`; }).join('\n\n')}`.slice(0, 3800) : `Não achei nenhum e-mail com *${x.q}*. Tente só o nome de quem mandou.`);
 }
+async function gpixDiagTexto(env, quando) { // v668: diz se os e-mails de Pix estão mesmo chegando com nome
+  let d = null; try { d = JSON.parse((await env.HR_KV.get('gpix:diag')) || 'null'); } catch (_) {}
+  const pend = await mpxPendentes(env).catch(() => []); let sem = 0; for (const h of pend.slice(-40)) { try { const r = JSON.parse((await env.HR_KV.get('mpx:p:' + h)) || 'null'); if (r && r.sentido === 'out' && (r.semNome || /^(payment|pagamento|pix enviado.*)$/i.test(r.desc || ''))) sem++; } catch (_) {} }
+  return (d ? `\nÚltimo e-mail de Pix: ${quando(d.ult || d.em)}${d.semNome ? ` (na última leitura, ${d.semNome} de ${d.lidos} sem nome)` : ', com nome'}.` : '\nAinda não li nenhum e-mail de Pix depois da última atualização.') + (sem ? `\nGastos esperando nome: ${sem}.` : '');
+}
 async function acessosTexto(env) {
   const h = t => new Date(t - 3 * 3600000).toISOString(), quando = t => `${h(t).slice(0, 10) === dataBahia() ? 'hoje' : dataBR(h(t).slice(0, 10)).slice(0, 5)} às ${h(t).slice(11, 16)}`, L = ['*O que eu consigo ver*'];
   if (!mpAtivo(env)) L.push('*Mercado Pago:* desligado. Falta a chave no Cloudflare.'); else { const m = await ctMP(env), lib = (await ctLiberar(env)).reduce((t, x) => t + x.v, 0); let er = null; try { er = JSON.parse((await env.HR_KV.get('mpx:erro')) || 'null'); } catch (_) {} L.push(`*Mercado Pago:* ligado. ${m ? `Saldo ${ctR(m.v)}, visto ${quando(m.hora || m.ts || m.em)}.` : 'Ainda sem saldo: escreva _extrato mp_.'}${lib ? ` Cartão a liberar: ${ctR(lib)}.` : ''}${er ? `\nÚltimo problema (${quando(er.em)}): ${String(er.msg).slice(0, 160)}` : ''}`); }
-  const g = await gmailVer(env), lig = await env.HR_KV.get('gpix:ligado'); L.push(!g && !lig ? '*Gmail:* desligado. Escreva _ligar gmail_ e siga os passos (5 minutos, uma vez só).' : `*Gmail:* ${!g ? 'já foi ligado, mas ainda não vi a leitura de hoje' : Date.now() - g.em < 2 * 3600000 ? `ligado, última leitura ${quando(g.em)}` : `*parado* desde ${quando(g.em)}. Escreva _atualizar gmail_`}.\nLeio: Pix do Mercado Pago, compras do Mercado Livre, boletos e contas, e avisos dos bancos.${!g || g.v < 3 ? '\nPara eu também procurar e-mails antigos: _atualizar gmail_.' : ''}`);
+  const g = await gmailVer(env), lig = await env.HR_KV.get('gpix:ligado'); L.push(!g && !lig ? '*Gmail:* desligado. Escreva _ligar gmail_ e siga os passos (5 minutos, uma vez só).' : `*Gmail:* ${!g ? 'já foi ligado, mas ainda não vi a leitura de hoje' : Date.now() - g.em < 2 * 3600000 ? `ligado, última leitura ${quando(g.em)}` : `*parado* desde ${quando(g.em)}. Escreva _atualizar gmail_`}.${await gpixDiagTexto(env, quando)}\nLeio: Pix do Mercado Pago, compras do Mercado Livre, boletos e contas, e avisos dos bancos.${!g || g.v < 3 ? '\nPara eu também procurar e-mails antigos: _atualizar gmail_.' : ''}`);
   L.push(`*Boletos (Asaas):* ${asaasAtivo(env) ? 'ligado' : 'desligado'}.`, '*Outros bancos:* só pelo e-mail de aviso. No app do banco, ligue as notificações por e-mail.', '*Não consigo ver:* dinheiro em mãos e o que for pago sem aviso. Isso você me diz.'); return L.join('\n\n');
 }
 // ── v655: PERGUNTA O SALDO E CONFERE OS GASTOS ──
