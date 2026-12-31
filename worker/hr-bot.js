@@ -1,4 +1,4 @@
-// v670: E-MAIL DO PIX — acha o nome em qualquer formato, não confunde enviado com recebido, não dá o nome de um Pix a outro de mesmo valor; consultas da IA ao mesmo tempo; se a IA falha depois de registrar, ela conta o que já fez. Avisos das rotinas esperam o dono terminar a conversa. Atendimento de cliente e equipe também lê tudo adiantado.
+// v670: E-MAIL DO PIX — acha o nome em qualquer formato, não confunde enviado com recebido, não dá o nome de um Pix a outro de mesmo valor; consultas da IA ao mesmo tempo; se a IA falha depois de registrar, ela conta o que já fez. Avisos das rotinas esperam o dono terminar a conversa. Atendimento de cliente e equipe também lê tudo adiantado. "Paguei 200 a Gibson" vai para o RH (antes virava gasto comum) e o ponto é entendido do jeito que se fala.
 // v669: HELENA MAIS RÁPIDA — lê os dados do app todos ao mesmo tempo antes de pensar; pedido claro do dono não espera 4 a 7 s; o monitoramento mostra em que etapa demorou e quando o servidor cortou.
 // v668: HELENA SEM EMBARALHAR — ponto e pagamento da equipe na hora, sem IA; cada mensagem do dono é respondida uma vez só (a antiga não gruda na nova);
 //   resposta demorada sai citando a pergunta; aviso automático espera a conversa terminar; Pix que já está no RH não é perguntado como gasto; Gmail lê primeiro os e-mails mais novos.
@@ -3376,6 +3376,7 @@ async function tratarBotao(env, from, id, F) {
   if (id.startsWith('aid|')) { if (ehDono(env, from)) await aidBotao(env, from, id); return true; } // v249
   if (id.startsWith('dva|') || id.startsWith('dvx|')) { if (ehDono(env, from)) await dividaAcaoBotao(env, from, id); return true; } // v257
   if (id.startsWith('igp|')) { if (ehDono(env, from)) await estBotao(env, from, id); return true; } // v69
+  if (id.startsWith('rhp|')) { if (ehDono(env, from)) await rhpBotao(env, from, id); return true; } // v670
   if (id.startsWith('mprh|')) { const [, h, tipo] = id.split('|'); if (ehDono(env, from)) await mpxParaRH(env, from, h, ['vale', 'decendio', 'adiantamento'].includes(tipo) ? tipo : 'vale'); return true; }
   if (id === 'folha_ok' || id === 'folha_no' || id === 'folha_prep' || id === 'folha_ja') return rhFolhaBotao(env, from, id); // v81
   if (id.startsWith('bolrev|')) return bolRevBotao(env, from, id); // v84
@@ -3634,6 +3635,7 @@ async function tratarFinancas(env, from, bruto, msg, F, voz) {
     return true;
   }
   const l = interpretarLancamento(bruto);
+  if (l && l.type === 'out' && ehDono(env, from) && !(env._ctx && env._ctx.citado) && await rapPagLer(env, bruto)) return false; // v670: pagamento da equipe não é gasto comum: segue para o RH
   if (!l) return false;
   if (await ehPagamentoDeCliente(env, msg)) return false; // v362: "Renata fez um Pix de 500" / "coloque mais 500 pago" citando o extrato → é baixa no saldo da cliente (o agente cuida), não gasto/entrada solta
   if (l.type === 'out' && l.desc === 'Despesa sem descrição') {
@@ -20346,6 +20348,56 @@ function rapDiaTexto(d, l) {
 }
 // v669: pedido inteiro e claro (termina em ponto e tem o dia ou o valor): não precisa esperar outra mensagem
 function rapClaro(txt) { const t = String(txt || '').trim(); return /[.!?]$/.test(t) && !/\n/.test(t) && t.length < 220 && (/^(mostr|ver |veja|lan[cç]|coloc|registr)\w*\s.*\b(batida|ponto|hor[aá]rio)s?\b.*(\d\/\d|hoje|ontem)/i.test(t) || /^(registr|lan[cç]|anot)\w*\s.*\b(pagamento|adiantamento|vale)\b.*\d/i.test(t)); }
+// v670: "paguei 200 a gibson", "vale de 50 pro hugo", "gibson recebeu 400 dia 24/12 da quinzena" → pagamento da EQUIPE. Só vale se, tirando valor, dia, forma e tipo, sobrar apenas o nome
+async function rapPagLer(env, bruto) {
+  const cru = String(bruto || '').trim(); if (!cru || cru.length > 120 || /[\n?]/.test(cru)) return null;
+  let t = ' ' + normaliza(cru).replace(/[.!]+$/, '').replace(/,(?!\d)/g, ' ').replace(/[;:()-]/g, ' ').replace(/\s+/g, ' ').trim() + ' '; if (/ (nao|recebi|pagou|devolveu|cobr\w*|falta|deve|devo|vou|quero|amanha) /.test(t)) return null;
+  if (!/^ (?:ja |hoje |ontem )?(?:eu )?(paguei|mandei|enviei|transferi|dei|passei|repassei|adiantei|fiz|pix|vale|adiantamento|pagamento|(?:registr|lanc|anot)\w*) |^ (?:o )?[a-z]+(?: [a-z]+)? recebeu /.test(t)) return null;
+  const ds = [...t.matchAll(/ (dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?|hoje|ontem)(?= )/g)]; if (ds.length > 1) return null; if (ds.length) t = t.replace(ds[0][0], ' ');
+  const vs = [...t.matchAll(/ (?:r )?(\d[\d.]*(?:,\d{1,2})?)(?: reais| conto| contos)?(?= )/g)]; if (vs.length !== 1) return null; t = t.replace(vs[0][0], ' ');
+  const valor = Number(vs[0][1].replace(/\./g, '').replace(',', '.')), data = ds.length ? rapDatas(ds[0][1]) : [dataBahia()]; if (!(valor > 0) || data.length !== 1 || data[0] > dataBahia()) return null;
+  const tipo = / vale /.test(t) ? 'vale' : / (adiantamento|adiantei|adiantado) /.test(t) ? 'adiantamento' : / (quinzena|decendio) /.test(t) ? 'decendio' : '', forma = (t.match(/ (dinheiro|ted) /) || [, 'pix'])[1];
+  const resto = t.split(' ').filter(w => w && !/^(ja|eu|um|uma|o|a|ao|os|as|de|do|da|pro|pra|para|no|na|em|via|por|e|foi|como|que|paguei|mandei|enviei|transferi|dei|passei|repassei|adiantei|fiz|recebeu|pix|dinheiro|ted|vale|adiantamento|adiantado|pagamento|quinzena|decendio|(registr|lanc|anot)\w*)$/.test(w));
+  if (!resto.length || resto.length > 3) return null; const f = await rapFunc(env, resto.join(' ')); return f ? { f, valor, data: data[0], tipo, forma } : null;
+}
+async function rapPagar(env, from, x) {
+  const { f, valor, data, tipo, forma } = x, ig = await pagIgual(env, { valor, data, funcId: f.id, dias: 0 });
+  if (ig) return `Esse já está anotado: R$ ${reais(valor)} para *${f.nome}* em ${dataBR(data)}. Não lancei de novo.\n\nSe foi mesmo outro pagamento igual no mesmo dia, me diga: _são dois pagamentos diferentes_.`;
+  let h = ''; if (forma === 'pix') { const ps = []; for (const p of (await mpxPendentes(env).catch(() => [])).slice(-60)) { let g = null; try { g = JSON.parse((await env.HR_KV.get('mpx:p:' + p)) || 'null'); } catch (_) {} if (g && g.sentido === 'out' && Math.abs(g.valor - valor) < 0.01 && g.data === data && (g.semNome || /^(payment|pagamento|pix enviado.*)$/i.test(g.desc || '') || normaliza(g.desc || '').includes(normaliza(f.nome).split(' ')[0]))) ps.push({ ...g, h: p }); }
+    if (ps.length === 1) { h = ps[0].h; await env.HR_KV.put('mpx:p:' + h, JSON.stringify({ ...ps[0], func: { id: f.id, nome: f.nome, socio: !!f.socio } }), { expirationTtl: MPX_PEND_TTL }); } } // é o Pix que o Mercado Pago mostrou sem nome: resolve os dois de uma vez
+  if (tipo && h) { await mpxParaRH(env, from, h, tipo); return true; }
+  if (tipo) { const r = await executarFerramenta(env, from, 'pagar_funcionario', { funcionario: f.nome, valor, tipo, forma, data }, null, false); return r && !r.erro ? true : ''; }
+  const id = h || estId(8); if (!h) await env.HR_KV.put('rhp:' + id, JSON.stringify({ nome: f.nome, funcId: f.id, valor, data, forma }), { expirationTtl: 2 * 86400 });
+  await enviarComBotoes(env, from, `*${f.nome}:* R$ ${reais(valor)} em ${dataBR(data)}${forma === 'pix' ? '' : ' (' + forma + ')'}. Vai para o RH. O que foi?\n\n_Se não for o ${String(f.nome).split(' ')[0]} da equipe, me diga com o que foi o gasto._`, [['vale', 'Vale'], ['decendio', 'Pagamento'], ['adiantamento', 'Adiantamento']].map(([c, tt]) => ({ id: `${h ? 'mprh' : 'rhp'}|${id}|${c}`, titulo: tt }))); return true;
+}
+async function rhpBotao(env, from, id) {
+  const [, k, tipo] = id.split('|'); let x = null; try { x = JSON.parse((await env.HR_KV.get('rhp:' + k)) || 'null'); } catch (_) {}
+  if (!x || !(await travaEnvio(env, 'rhp:' + k))) { await enviar(env, from, 'Esse pagamento já foi anotado.'); return true; }
+  const r = await executarFerramenta(env, from, 'pagar_funcionario', { funcionario: x.nome, valor: x.valor, tipo: ['vale', 'decendio', 'adiantamento'].includes(tipo) ? tipo : 'vale', forma: x.forma, data: x.data }, null, false);
+  if (r && r.erro) await enviar(env, from, `Não consegui anotar o pagamento de *${x.nome}*. ${/ainda não enviou/.test(r.texto) ? 'Abra o app da HR e toque em Sincronizar agora no bot; depois me mande de novo.' : 'Me mande de novo, por favor.'}`); else await env.HR_KV.delete('rhp:' + k);
+  return true;
+}
+// v670: ponto do jeito que se fala: "fabrício trabalhou hoje das 13:47 às 17:45", "lança o ponto do hugo hoje 7h às 12h e 13h às 17h", "que horas gibson chegou hoje?"
+async function rapPontoFala(env, t, perg) {
+  const N = "([a-z]+(?: (?!nos?\\b|os?\\b|em\\b|de\\b|das?\\b|dias?\\b|hoje\\b|ontem\\b|trabalhou\\b|entrou\\b|chegou\\b|saiu\\b|bateu\\b|entrada\\b)[a-z]+)?)", DD = '(?:(?:n?o |em |de )?(dia \\d{1,2}(?:\\/\\d{1,2}(?:\\/\\d{2,4})?)?|hoje|ontem))'; let m;
+  if ((m = t.match(new RegExp('^(?:cade )?(?:as |o |os )?(?:batidas?|ponto|horarios?) (?:do |da |de )' + N + ' ' + DD + '$'))) || ((perg || /^(que horas?|quando) /.test(t)) && (m = t.match(new RegExp('^(?:que horas? |quando )?(?:foi que )?(?:o |a )?' + N + ' (?:ja )?(?:chegou|entrou|saiu|trabalhou|veio|bateu(?: o)? ponto) ' + DD + '$'))))) {
+    const f = await rapFunc(env, m[1]), ds = rapDatas(m[2]); return f && ds.length === 1 ? `Ponto de *${f.nome}*\n\n${rapDiaTexto(ds[0], await pontoDia(env, ds[0], f.id))}` : '';
+  }
+  if (perg) return '';
+  m = t.match(new RegExp('^(?:lanc|coloc|registr|anot)\\w* (?:o )?ponto (?:do |da |de )' + N + ' (.+)$')) || t.match(new RegExp('^(?:(?:lanc|coloc|registr|anot|marc)\\w* que )?(?:o |a )?' + N + ' ((?:trabalhou|entrou|chegou|saiu) .+)$')); if (!m) return '';
+  const f = await rapFunc(env, m[1]); if (!f) return ''; let x = ' ' + m[2].replace(/,/g, ' ') + ' ';
+  const dt = [...x.matchAll(/ (?:n?o |em )?(dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?|hoje|ontem)(?= )/g)]; if (dt.length !== 1) return ''; x = x.replace(dt[0][0], ' ').replace(/\s+/g, ' '); const ds = rapDatas(dt[0][1]); if (ds.length !== 1 || ds[0] > dataBahia()) return '';
+  const a = {}, H = RAP_H, F = '(?:(?:d?as|de|a) )?' + H + ' (?:as|a|ate(?: as)?) ' + H; let y;
+  const pega = re => { const z = x.match(re); if (z) x = x.replace(z[0], ' '); return z; };
+  if ((y = pega(new RegExp(' (?:com |e )?(?:almoco|intervalo) ' + F + '(?= )')))) { a.saida_almoco = rapHora(y[1]); a.volta_almoco = rapHora(y[2]); }
+  if (!y && (y = pega(new RegExp(' (?:trabalhou )?' + F + ' (?:e )?(?:depois |voltou )?' + F + '(?= )')))) { [a.entrada, a.saida_almoco, a.volta_almoco, a.saida] = y.slice(1, 5).map(rapHora); }
+  else if ((y = pega(new RegExp(' (?:trabalhou )?' + F + '(?= )')))) { a.entrada = rapHora(y[1]); a.saida = rapHora(y[2]); }
+  else { if ((y = pega(new RegExp(' (?:entrou|chegou|entrada) (?:as |a )?' + H + '(?= )')))) a.entrada = rapHora(y[1]); if ((y = pega(new RegExp(' (?:e )?(?:saiu|saida) (?:as |a )?' + H + '(?= )')))) a.saida = rapHora(y[1]); }
+  if (x.replace(/\b(e|as|a|com)\b/g, '').replace(/[\s.;:-]/g, '') || !(a.entrada || a.saida) || Object.values(a).some(v => !v)) return '';
+  const mn = h => +h.slice(0, 2) * 60 + +h.slice(3), sq = [a.entrada, a.saida_almoco, a.volta_almoco, a.saida].filter(Boolean).map(mn); if (sq.some((v, i) => i && v <= sq[i - 1])) return '';
+  const r = await ferrPontoFuncionario(env, { funcionarios: [f.nome], data: ds[0], ...a }); if (!r || r.erro) return '';
+  return `Lancei o ponto de *${f.nome}*.\n\n${rapDiaTexto(ds[0], await pontoDia(env, ds[0], f.id))}\n\nEntra no relatório quando o app da HR abrir.`;
+}
 async function donoRapido(env, from, bruto) {
   const cru = String(bruto || '').trim(); if (!cru || cru.length > 220 || /\n/.test(cru) || !ehDono(env, from) || (env._ctx && env._ctx.citado)) return '';
   const t = normaliza(cru).replace(/\s+/g, ' ').replace(/[.!?]+$/, '').trim(); let m;
@@ -20355,6 +20407,7 @@ async function donoRapido(env, from, bruto) {
     const L = []; for (const d of ds) L.push(rapDiaTexto(d, await pontoDia(env, d, f.id)));
     return `Ponto de *${f.nome}*\n\n${L.join('\n\n')}`;
   }
+  { const pf = await rapPontoFala(env, t, /\?\s*$/.test(cru)); if (pf) return pf; } // v670
   // lançar horários
   if ((m = t.match(/^(?:lanc\w+|coloc\w+|registr\w+) (?:o )?ponto (?:do |da |de )([a-z]+(?: (?!nos?\b|os?\b|em\b|de\b|dias?\b|hoje\b|ontem\b|r\b)[a-z]+)?) (?:(?:n?o |em )?(?=dia |hoje|ontem))(dia [\d\/]+|hoje|ontem)\s*[:,-]?\s*(.+)$/))) {
     const f = await rapFunc(env, m[1]), ds = rapDatas(m[2]); if (!f || ds.length !== 1) return ''; let x = m[3];
@@ -20368,6 +20421,7 @@ async function donoRapido(env, from, bruto) {
     const r = await ferrPontoFuncionario(env, { funcionarios: [f.nome], data: ds[0], ...a }); if (!r || r.erro) return '';
     return `Lancei o ponto de *${f.nome}*.\n\n${rapDiaTexto(ds[0], await pontoDia(env, ds[0], f.id))}\n\nEntra no relatório quando o app da HR abrir.`;
   }
+  { const pg = await rapPagLer(env, cru); if (pg) { const rp = await rapPagar(env, from, pg); if (rp) return rp; } } // v670
   // pagamento a funcionário
   if ((m = t.match(/^(?:registr\w+|lanc\w+|anot\w+) (?:o |um )?(pagamento d[ao] (?:quinzena|decendio)|adiantamento|vale) (?:do |da |de |pro |para o |pra )([a-z]+(?: (?!nos?\b|os?\b|em\b|de\b|dias?\b|hoje\b|ontem\b|r\b)[a-z]+)?)\s*[:,-]?\s*(?:de )?r ?([\d.]+(?:,\d{1,2})?)\s*,?\s*(?:(?:no |em |via )?(pix|dinheiro|ted))?\s*,?\s*(?:(?:n?o |em )?(?=dia |hoje|ontem)(dia [\d\/]+|hoje|ontem))?$/))) {
     const f = await rapFunc(env, m[2]), ds = m[5] ? rapDatas(m[5]) : [dataBahia()], v = Number(m[3].replace(/\./g, '').replace(',', '.')); if (!f || ds.length !== 1 || !(v > 0) || ds[0] > dataBahia()) return '';
