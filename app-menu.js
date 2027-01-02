@@ -13,6 +13,7 @@
   function chama(nome) { return function () { var f = window[nome]; if (typeof f === 'function') f(); else aviso('Essa função ainda está carregando. Tente de novo em instantes.'); }; }
   function pagina(n) { return function () { if (typeof window.go === 'function') window.go(n); }; }
   function existe(nome) { return function () { return typeof window[nome] === 'function'; }; }
+  function noCelular() { return !window.matchMedia('(min-width:900px)').matches; }
   function aviso(t) { if (typeof toast === 'function') toast(t); else alert(t); }
   function temPg(n) { return function () { return !!document.querySelector('#nav .ni[data-pg="' + n + '"]') || !!document.getElementById('pg' + n); }; }
 
@@ -51,11 +52,14 @@
     ] },
     { k: 'helena', ic: '🤖', nm: 'Helena', pg: 11 },
     { k: 'mais', ic: '☰', nm: 'Mais', pgs: [5, 6, 13, 77], itens: [
+      // no celular o menu tem cinco lugares: Helena e Equipe abrem por aqui
+      ['🤖', 'Helena', 'Conversas, pedidos e o que precisa de você', pagina(11), noCelular],
+      ['👷', 'Equipe', 'Ponto, pagamentos, pontos e fotos da equipe', function () { abrirArea('equipe'); }, noCelular],
       ['🖥️', 'Central (painel do computador)', 'Resumo da empresa na tela grande', chama('abrirPainelPC'), existe('abrirPainelPC')],
-      ['🏢', 'Empresa', 'Dados da empresa, logo e contato', pagina(5)],
+      ['📄', 'Empresa', 'Dados da empresa, logo e contato', pagina(5)],
       ['⚙️', 'Configurações', 'Preços, pedras, cubas, serviços e sincronização', pagina(6)],
       ['🔄', 'Atualizar o aplicativo', 'Versão ' + (window.HR_VERSAO || '') + '. Toque para buscar a mais nova', function () { if (window.HRAtualizar) { if (typeof toast === 'function') toast('Buscando a versão mais nova…'); HRAtualizar.atualizar(); } else location.reload(); }],
-      ['↩️', 'Voltar ao menu antigo', 'Mostra de novo todos os itens embaixo', function () { if (confirm('Voltar ao menu antigo? (dá para voltar a este em ☰ Mais)')) { try { localStorage.setItem('hr_menu_antigo', '1'); } catch (e) {} location.reload(); } }]
+      ['📋', 'Voltar ao menu antigo', 'Mostra de novo todos os itens embaixo', function () { if (confirm('Voltar ao menu antigo? (dá para voltar a este em ☰ Mais)')) { try { localStorage.setItem('hr_menu_antigo', '1'); } catch (e) {} location.reload(); } }]
     ] }
   ];
 
@@ -104,7 +108,7 @@
       var on = document.querySelector('#nav .ni[data-pg].on'), pg = on ? +on.getAttribute('data-pg') : null;
       AREAS.forEach(function (a) {
         var el = document.querySelector('#nav .mn-ni[data-mn="' + a.k + '"]'); if (!el) return;
-        var ativo = pg != null && (a.pg === pg || (a.pgs || []).indexOf(pg) >= 0);
+        var ativo = pg != null && (a.pg === pg || (a.pgs || []).indexOf(pg) >= 0 || (a.k === 'mais' && noCelular() && (pg === 11 || pg === 30)));
         if (el.classList.contains('on') !== ativo) el.classList.toggle('on', ativo);
       });
       if (typeof window.aplicarEstiloNi === 'function') window.aplicarEstiloNi();

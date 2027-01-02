@@ -22,7 +22,7 @@
     return true;
   }
   function move() {
-    if (!marca || !nav) return; var on = nav.querySelector('.mn-ni.on');
+    if (!marca || !nav) return; var on = [].filter.call(nav.querySelectorAll('.mn-ni.on'), function (x) { return x.offsetWidth; })[0]; // Equipe e Helena ficam dentro de Mais no celular
     if (on !== move.ult) { move.ult = on; mostra(true); } // trocou de página: a barra volta
     if (!on) { marca.style.opacity = '0'; return; }
     marca.style.opacity = '1'; marca.style.width = on.offsetWidth + 'px'; marca.style.transform = 'translateX(' + on.offsetLeft + 'px)';
