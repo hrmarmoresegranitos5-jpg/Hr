@@ -103,7 +103,7 @@
     var ent = soma(function (x) { return x.type === 'in' && String(x.date || '').slice(0, 7) === mes; });
     var sai = soma(function (x) { return x.type === 'out' && String(x.date || '').slice(0, 7) === mes; });
     var entHoje = soma(function (x) { return x.type === 'in' && x.date === hoje; });
-    var pend = t.filter(function (x) { return x.type === 'pend'; }), aRec = pend.reduce(function (s, x) { return s + (+x.value || 0); }, 0);
+    var pend = t.filter(function (x) { return x.type === 'pend'; }), aRec = (typeof finAReceber === 'function') ? finAReceber().total : pend.reduce(function (s, x) { return s + (+x.value || 0); }, 0);
     var st = function (x) { return x.status === 'aprovado' ? 'aceito' : (x.status || 'pendente'); };
     var qMes = q.filter(function (x) { return String(x.date || '').slice(0, 7) === mes; });
     var aceitosMes = qMes.filter(function (x) { return /aceito|concluido|conclu/.test(st(x)); });

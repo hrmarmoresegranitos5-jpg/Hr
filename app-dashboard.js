@@ -21,7 +21,7 @@ function renderDashboard() {
     .reduce(function(s,t){ return s+(t.value||0); }, 0);
   var pendentes = (DB.t||[]).filter(function(t){ return t.type==='pend'; });
   var pendVenc  = pendentes.filter(function(t){ return t.date && t.date < hoje; });
-  var totPend   = pendentes.reduce(function(s,t){ return s+(t.value||0); }, 0);
+  var totPend   = (typeof finAReceber === 'function') ? finAReceber().total : pendentes.reduce(function(s,t){ return s+(t.value||0); }, 0);
   var fixos     = (CFG.fixos||[]).reduce(function(s,f){ return s+(f.v||0); }, 0);
   var vars      = (CFG.variaveis||[]).reduce(function(s,f){ return s+(f.v||0); }, 0);
   var proLaboreMes = (DB.t||[]).filter(function(t){ return t.type==='out' && t.isProLabore && (t.date||'').slice(0,7)===mes; })
@@ -1205,7 +1205,7 @@ function _inadimpReceberJob(jobId) {
     'Registrar R$ ' + fm(resto) + ' recebido de ' + j.cli + '?',
     function() {
       if (typeof addTr === 'function') addTr('in', 'Recebimento — ' + j.cli, resto, null, j.id);
-      j.pago = j.value;
+      j.pago = j.value; _hrSincRecebido(j);
       DB.sv();
       hideCB();
       toast('✓ R$ ' + fm(resto) + ' registrado!');

@@ -74,7 +74,7 @@
   function _toast(m)  { if (typeof toast === 'function') toast(m); else console.log('[BH]', m); }
   function _esc(s)    { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   function _fmtData(iso) { if (!iso) return '—'; var p = iso.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
-  function _hoje()    { return new Date().toISOString().slice(0, 10); }
+  function _hoje()    { return td(); }
   function _closeOverlay(id) { var e = document.getElementById(id); if (e) e.remove(); }
   function _overlay(id, html) {
     _closeOverlay(id);

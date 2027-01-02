@@ -99,7 +99,7 @@
   function limparInternas(ids) {
     if (typeof DB === 'undefined' || !DB.t) return;
     var antes = DB.t.length, set = {}; ids.forEach(function (i) { set[i] = 1; });
-    DB.t = DB.t.filter(function (t) { return !(set[t.waId] || /reserve_for_payout|payout_cancel|recebido de payout\b/i.test(t.desc || '')); });
+    DB.t = DB.t.filter(function (t) { var sai = (t.waId && set[t.waId]) || /reserve_for_payout|payout_cancel|recebido de payout\b/i.test(t.desc || ''); if (sai) DB.marcarExcluido('t', t.id); return !sai; });
     var n = antes - DB.t.length;
     if (n) { try { DB.sv(); } catch (e) {} try { if (typeof renderFin === 'function') renderFin(); } catch (e) {} if (typeof toast === 'function') toast('🧹 Tirei ' + n + ' lançamento(s) internos do Mercado Pago que tinham entrado por engano'); }
   }

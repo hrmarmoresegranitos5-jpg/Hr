@@ -380,7 +380,7 @@
       var comp = document.getElementById('ag2RecvComp').checked;
       fechaReceber();
       var tr = (typeof addTr === 'function') ? addTr('in', 'Entrega — ' + j.cli + ' · ' + forma, v, null, j.id) : null;
-      j.pago = (j.pago || 0) + v;
+      j.pago = (j.pago || 0) + v; _hrSincRecebido(j);
       DB.sv();
       renderAgV2();
       if (typeof toast === 'function') toast('✓ R$ ' + brl(v) + ' (' + forma + ') lançado em Finanças');

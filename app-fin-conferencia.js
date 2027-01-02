@@ -68,7 +68,7 @@
     var feitosN = 0, erros = 0;
     (ops || []).forEach(function (o) {
       if (o.op === 'renomear') { var t = (DB.t || []).find(function (x) { return x.id == o.id; }); if (!t) { erros++; return; } t.desc = o.desc; if (o.cli) t.cli = o.cli; feitosN++; }
-      else if (o.op === 'del') { var i = (DB.t || []).findIndex(function (x) { return x.id == o.id; }); if (i < 0) { erros++; return; } DB.t.splice(i, 1); feitosN++; }
+      else if (o.op === 'del') { var i = (DB.t || []).findIndex(function (x) { return x.id == o.id; }); if (i < 0) { erros++; return; } DB.marcarExcluido('t', DB.t[i].id); DB.t.splice(i, 1); feitosN++; }
       else if (o.op === 'add') {
         var ja = (DB.t || []).some(function (x) { return x.type === o.type && Math.abs((Number(x.value) || 0) - o.value) < 0.011 && x.date === o.date && norm(x.desc) === norm(o.desc); });
         if (ja) return;
@@ -146,7 +146,7 @@
       if (t.tipo === 'orc_aceito') { // v4: o cliente fechou pelo WhatsApp → orçamento "Aceito" no Histórico (o pagamento continua sendo lançado pelo senhor)
         var q = (DB.q || []).find(function (x) { return String(x.id) === String(t.orcId); });
         if (q && q.status !== 'aceito' && q.status !== 'entregue' && q.status !== 'concluido') {
-          q.status = 'aceito'; q._statusDate = new Date().toISOString().slice(0, 10); q._fechadoPeloBot = new Date().toISOString();
+          q.status = 'aceito'; q._statusDate = td(); q._fechadoPeloBot = new Date().toISOString();
           try { DB.sv(); } catch (e) {} try { if (typeof renderOrc === 'function') renderOrc(); } catch (e) {}
           if (typeof toast === 'function') toast('✅ ' + (q.cli || 'Cliente') + ' fechou pelo WhatsApp: orçamento Aceito');
         }
@@ -156,7 +156,7 @@
       if (t.tipo === 'orc_sinal') { // v6: o cliente pagou (sinal ou total) pelo Pix do bot → orçamento Aceito e obra agendada no cronograma
         var qs = (DB.q || []).find(function (x) { return String(x.id) === String(t.orcId); }), ag = false;
         if (qs) {
-          if (qs.status === 'pendente' || !qs.status) { qs.status = 'aceito'; qs._statusDate = new Date().toISOString().slice(0, 10); qs._fechadoPeloBot = qs._fechadoPeloBot || new Date().toISOString(); }
+          if (qs.status === 'pendente' || !qs.status) { qs.status = 'aceito'; qs._statusDate = td(); qs._fechadoPeloBot = qs._fechadoPeloBot || new Date().toISOString(); }
           qs._aceitoConfirmado = true; qs._valorRecebido = Math.max(+qs._valorRecebido || 0, +t.valor || 0);
           try { DB.sv(); } catch (e) {}
           try { if (typeof _agendarAposAceite === 'function') ag = !!_agendarAposAceite(qs, false); } catch (e) {}

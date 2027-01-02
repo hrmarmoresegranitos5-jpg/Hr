@@ -1334,6 +1334,11 @@ async function saveBoleto() {
   if (carga) { obj.cargaId = carga.cargaId; obj.parcAtual = carga.parcAtual; obj.parcTotal = carga.parcTotal; }
   if (!_editBoletoId && _bCompraIdPdf && !obj.cargaId) obj.compraId = _bCompraIdPdf;
 
+  var _antes = _editBoletoId ? (DB.b||[]).find(function(x){return x.id===_editBoletoId;}) : null;
+  var _virouPago = obj.status === 'pago' && !(_antes && _antes.status === 'pago'), _reabriu = !!_antes && _antes.status === 'pago' && obj.status !== 'pago';
+  if (_virouPago) obj.status = 'pendente'; // bMarcarPago, logo abaixo, dá a baixa e lança em Finanças
+  if (_antes && !_virouPago && !_reabriu) ['dtPag','valorPago','comprovanteId','baixaRevisao'].forEach(function(k){ if (_antes[k] != null) obj[k] = _antes[k]; });
+  if (_antes && _bAnexoDadosExtra == null) ['linhaDig','nn','nDoc','cnpjBenef','cargaId','parcAtual','parcTotal'].forEach(function(k){ if (_antes[k] != null && obj[k] == null) obj[k] = _antes[k]; });
   if (_editBoletoId) {
     var idx = (DB.b||[]).findIndex(function(x){return x.id===_editBoletoId;});
     // Não há campo no formulário pra editar o código Pix — preserva o que já
@@ -1346,11 +1351,14 @@ async function saveBoleto() {
     if (!DB.b) DB.b = [];
     DB.b.unshift(obj);
   }
+  if (_reabriu) _bTirarTr(obj.id);
 
   DB.sv();
+  if (_virouPago) bMarcarPago(obj.id, { silent: true });
+  if (_reabriu) { try { renderFin(); } catch (e) {} }
   closeAll();
   bAutoStatus();
-  toast('✅ Boleto salvo!');
+  toast(_virouPago ? '✅ Boleto salvo e pagamento lançado em Finanças' : _reabriu ? '✅ Boleto reaberto: o pagamento saiu de Finanças' : '✅ Boleto salvo!');
   _bRerender();
   bUpdDot();
 }
@@ -1465,10 +1473,29 @@ function _bToggleDetOriginais() {
 // ══════════════════════════════════════════════════════════════════════
 // AÇÕES
 // ══════════════════════════════════════════════════════════════════════
+// Boleto pago: lançamento na data em que foi pago, com categoria e ligado ao boleto
+var B_CAT_FIN = { energia:'fixo', agua:'fixo', aluguel:'fixo', imposto:'fixo', funcionario:'mao_obra', servico:'mao_obra', ferramentas:'ferramentas', material:'material', outros_pagar:'outros', outros:'outros' };
+function _bLigarTr(tr, b) {
+  if (!tr) return;
+  tr._bolId = b.id; tr.origem = 'boleto';
+  if (tr.type === 'out') {
+    var c = B_CAT_FIN[b.cat] || ((typeof _finGuessCategoria === 'function') ? _finGuessCategoria((b.cli || '') + ' ' + (b.desc || '')) : '');
+    if (c) tr.cat = c;
+    if (b.cat === 'imposto') tr._imposto = true;
+  }
+  DB.sv(); try { renderFin(); } catch (e) {}
+}
+// Boleto reaberto (estava pago e voltou para pendente): tira o lançamento que a baixa criou
+function _bTirarTr(id) {
+  var n = 0;
+  (DB.t || []).slice().forEach(function(t) { if (t && t._bolId != null && t._bolId === id) { DB.t.splice(DB.t.indexOf(t), 1); DB.marcarExcluido('t', t.id); n++; } });
+  return n;
+}
 function bMarcarPago(id, opts) {
   opts = opts || {};
   var b = (DB.b||[]).find(function(x){return x.id===id;});
   if (!b) return;
+  if (b.status === 'pago') { if (!opts.silent) toast('Este boleto já estava pago'); return; } // 2º toque lançava o gasto de novo
   b.status = 'pago';
   b.dtPag  = opts.dtPag || td();
   // Valor realmente pago (pode ter juros/multa de atraso). Mantém b.valor original.
@@ -1478,10 +1505,10 @@ function bMarcarPago(id, opts) {
 
   // Auto-lançar no financeiro se for receber
   if (b.tipo === 'receber' && _vPago > 0) {
-    addTr('in', (b.cli||b.desc||'Boleto') + (b.parc?' ('+b.parc+')':''), _vPago);
+    _bLigarTr(addTr('in', (b.cli||b.desc||'Boleto') + (b.parc?' ('+b.parc+')':''), _vPago, b.dtPag), b);
   }
   if (b.tipo === 'pagar' && _vPago > 0) {
-    addTr('out', (b.cli||b.desc||'Boleto') + ' — ' + (B_CAT[b.cat]||{label:''}).label, _vPago);
+    _bLigarTr(addTr('out', (b.cli||b.desc||'Boleto') + ' — ' + ((B_CAT[b.cat]||{}).label || 'Boleto'), _vPago, b.dtPag), b);
   }
 
   if (!opts.silent) {
@@ -1617,6 +1644,7 @@ function delBoleto(id) {
   if (!confirm('Remover este boleto?')) return;
   var b = (DB.b||[]).find(function(x){return x.id===id;});
   DB.b = (DB.b||[]).filter(function(x){return x.id!==id;});
+  DB.marcarExcluido('b', id);
   DB.sv();
   closeAll();
   toast('✓ Removido');

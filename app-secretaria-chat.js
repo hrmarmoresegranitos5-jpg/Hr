@@ -1316,8 +1316,7 @@ function _jobLog(job, campo, de, para) {
           if (!resPag.ok) {
             result.extra = '⚠️ ' + resPag.erro;
           } else {
-            var descFin = 'Pagamento ' + funcEncontrado.nome + (pagForma !== 'dinheiro' ? ' (' + pagForma + ')' : '');
-            if (typeof addTr === 'function') addTr('out', descFin, pagValor);
+            // registrarPagamento já lança em Finanças (lançar aqui de novo contava o salário em dobro)
 
             if (typeof HR_FUNC.renderPaginaFuncionarios === 'function') {
               HR_FUNC.renderPaginaFuncionarios();
@@ -1366,8 +1365,10 @@ function _jobLog(job, campo, de, para) {
         if (!jobEncontrado) {
           result.extra = '⚠️ Job de **' + data.cli + '** não encontrado em produção.';
         } else {
-          var valPago = +(data.valor) || jobEncontrado.value || 0;
           var pagoAntes = jobEncontrado.pago || 0;
+          var _faltaJob = Math.max(0, Math.round(((jobEncontrado.value || 0) - pagoAntes) * 100) / 100);
+          if (_faltaJob <= 0.005) { result.extra = '✅ O serviço de **' + jobEncontrado.cli + '** já está quitado. Não lancei nada.'; break; }
+          var valPago = +(data.valor) || _faltaJob; // sem valor dito: só o que falta, não o total de novo
           jobEncontrado.pago = pagoAntes + valPago;
           _jobLog(jobEncontrado, 'pago', 'R$ ' + fm(pagoAntes), 'R$ ' + fm(jobEncontrado.pago));
           if (jobEncontrado.pago >= (jobEncontrado.value || 0)) {
@@ -1377,7 +1378,8 @@ function _jobLog(job, campo, de, para) {
           } else {
             result.extra = '✅ Pagamento parcial de **R$ ' + fm(valPago) + '** registrado no job de **' + jobEncontrado.cli + '**. Falta: R$ ' + fm((jobEncontrado.value||0) - jobEncontrado.pago);
           }
-          addTr('in', 'Recebimento job — ' + jobEncontrado.cli + (jobEncontrado.desc ? ' | ' + jobEncontrado.desc.slice(0,30) : ''), valPago);
+          addTr('in', 'Recebimento job — ' + jobEncontrado.cli + (jobEncontrado.desc ? ' | ' + jobEncontrado.desc.slice(0,30) : ''), valPago, null, jobEncontrado.id);
+          _hrSincRecebido(jobEncontrado);
           _dbSv();
           if (typeof renderAg === 'function') renderAg();
           result.actions.push({label:'📅 Ver Agenda', fn:'go(0)'});
@@ -1400,7 +1402,7 @@ function _jobLog(job, campo, de, para) {
           result.extra = '⚠️ Lançamento a receber **"'+(data.desc||data.id)+'"** não encontrado.';
         } else {
           var pend = DB.t[idx];
-          DB.t.splice(idx, 1);
+          DB.t.splice(idx, 1); DB.marcarExcluido('t', pend.id);
           DB.t.unshift({id:_genId(), type:'in', desc:(pend.desc||'Recebimento'), value:pend.value, date:hoje});
           _dbSv(); renderFin();
           result.extra = '✅ **R$ '+fm(pend.value)+'** de **'+(pend.desc||'?')+'** marcado como **recebido**!';
@@ -2194,7 +2196,7 @@ function _injectChatWa() {
 function chatDesfazerTr(id) {
   var i = (DB.t || []).findIndex(function(t) { return t.id === id; });
   if (i < 0) { _chatBotReply('Esse lançamento já não existe mais.', null); return; }
-  var t = DB.t.splice(i, 1)[0];
+  var t = DB.t.splice(i, 1)[0]; DB.marcarExcluido('t', t.id);
   DB.sv();
   if (typeof renderFin === 'function') renderFin();
   _chatBotReply('↩️ Desfeito: ' + (t.type === 'in' ? 'entrada' : 'despesa') + ' de **R$ ' + fm(t.value) + '** (' + escH(t.desc) + ') removida.', null);

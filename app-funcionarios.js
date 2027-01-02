@@ -4215,6 +4215,7 @@ var HR_FUNC = (function () {
       isProLabore: !!(f && f.socio),
       _rhPagId: pagId
     });
+    if (!(f && f.socio)) DB.t[0].cat = 'mao_obra';
     if (typeof DB.sv === 'function') DB.sv();
     if (typeof renderFin === 'function') try { renderFin(); } catch(e){}
   }
@@ -4223,7 +4224,7 @@ var HR_FUNC = (function () {
     if (typeof DB === 'undefined' || !DB || !DB.t) return;
     var idx = DB.t.findIndex(function(x){ return x._rhPagId === pagId; });
     if (idx === -1) return;
-    DB.t.splice(idx, 1);
+    DB.marcarExcluido('t', DB.t[idx].id); DB.t.splice(idx, 1);
     if (typeof DB.sv === 'function') DB.sv();
     if (typeof renderFin === 'function') try { renderFin(); } catch(e){}
   }
@@ -4257,16 +4258,23 @@ var HR_FUNC = (function () {
     var jaLancados = {};
     DB.t.forEach(function(t){ if (t._rhPagId) jaLancados[t._rhPagId] = true; });
 
-    var importados = 0;
+    var importados = 0, ligados = 0;
     Object.keys(pags).forEach(function(id){
       if (jaLancados[id]) return; // já espelhado, não duplica
       var p = pags[id];
       if (!p || !p.valor || !p.data) return;
+      var _f = getFuncionarios()[p.funcionarioId], _pn = String((_f && _f.nome) || '').split(/\s+/)[0].toLowerCase();
+      var _ja = _pn && DB.t.find(function(t){
+        return t.type === 'out' && !t._rhPagId && Math.abs((+t.value || 0) - (+p.valor || 0)) < 0.011 &&
+          Math.abs(Date.parse((t.date || '') + 'T12:00:00') - Date.parse(p.data + 'T12:00:00')) <= 86400000 && String(t.desc || '').toLowerCase().indexOf(_pn) >= 0;
+      });
+      if (_ja) { _ja._rhPagId = id; _ja.funcionarioId = p.funcionarioId; _ja.origem = 'rh_pagamento'; if (_f && _f.socio) { _ja.isProLabore = true; delete _ja.cat; } else if (!_ja.cat) _ja.cat = 'mao_obra'; ligados++; return; }
       _lancarFinancasPagamento(id, p.funcionarioId, p.valor, p.tipo, p.data, p.obs);
       importados++;
     });
 
-    return { ok:true, importados: importados };
+    if (ligados && typeof DB.sv === 'function') DB.sv();
+    return { ok:true, importados: importados, ligados: ligados };
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -5531,7 +5539,7 @@ var HR_FUNC = (function () {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   }
   function _hoje() {
-    return new Date().toISOString().slice(0, 10);
+    return (typeof td === 'function') ? td() : new Date().toISOString().slice(0, 10);
   }
 
   // ── Cálculo genérico (multiplier = 2 ou 3) ──
@@ -5846,7 +5854,7 @@ var HR_FUNC = (function () {
       doc.setFont('helvetica', 'bold');   doc.setFontSize(11); doc.setTextColor(220, 210, 190);
       doc.text('COMPROVANTE DE PAGAMENTO', pW - mR, y, { align: 'right' });
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8);  doc.setTextColor(140, 130, 110);
-      doc.text('Emitido em: ' + _fmtData(new Date().toISOString().slice(0,10)), pW - mR, y + 5, { align: 'right' });
+      doc.text('Emitido em: ' + _fmtData(td()), pW - mR, y + 5, { align: 'right' });
       doc.text('Ref.: ' + periodoLabel, pW - mR, y + 11, { align: 'right' });
       y = 46;
 

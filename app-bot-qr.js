@@ -100,6 +100,7 @@
     var v = r2(item.valor);
     q._qrPagos.push(item.ref);
     q._valorRecebido = r2((q._valorRecebido || 0) + v);
+    var _jq = (DB.j || []).find(function (j) { return j && j.qId === q.id; }); if (_jq) _jq.pago = Math.max(+_jq.pago || 0, q._valorRecebido); // a agenda seguia mostrando o valor cheio a receber
     q._aceitoValor = r2((q._aceitoValor || 0) + v); q._aceitoForma = 'Pix'; q._aceitoData = hoje(); q._aceitoConfirmado = true;
     DB.sv();
     try { renderOrc(); } catch (e) {}

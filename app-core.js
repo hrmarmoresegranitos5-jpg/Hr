@@ -282,7 +282,7 @@ function renderOrc() {
   var grupos = _orcAgrupar(DB.q);
   var total = grupos.length;
   var totalVista = grupos.reduce(function(s,g){return s+(g.main.vista||0);},0);
-  var thisMonth = (new Date()).toISOString().slice(0,7);
+  var thisMonth = td().slice(0,7);
   var mesCount = grupos.filter(function(g){return (g.main.date||'').slice(0,7)===thisMonth;}).length;
   var cConcl = grupos.filter(function(g){return g.secao==='concluido';}).length;
 
@@ -755,7 +755,7 @@ function _aceitarSolPeitSemEntrada(q) {
 
 function _aplicarStatusOrc(q, novoStatus) {
   q.status = novoStatus;
-  q._statusDate = (new Date()).toISOString().slice(0,10);
+  q._statusDate = td();
   DB.sv();
   renderOrc();
   toast((ORC_STATUS_LABELS[novoStatus]||novoStatus)+' — '+escH(q.cli));
@@ -783,7 +783,7 @@ function _abrirModalStatusOrc(q, tipo) {
   var titulo = isAceito ? 'Confirmar Aceite' : 'Confirmar Conclusão';
   var iconTop = isAceito ? '✅' : '🏆';
   var subt = isAceito ? 'Confirme o valor de entrada recebido' : 'Confirme o valor pago na conclusão';
-  var hoje = (new Date()).toISOString().slice(0,10);
+  var hoje = td();
   var formas = ['Dinheiro','Pix','Cartão','Transferência'];
   var formaIcons = {'Dinheiro':'💵','Pix':'📱','Cartão':'💳','Transferência':'🏦'};
 
@@ -974,7 +974,8 @@ function _abrirModalStatusOrc(q, tipo) {
     var _trNova = null;
     if (typeof addTr === 'function') {
       var descBase = isAceito ? 'Entrada (aceito)' : 'Pagamento final (concluído)';
-      _trNova = addTr('in', descBase + ' — ' + (q.cli||'Cliente') + (q.tipo ? ' — '+q.tipo : '') + ' · ' + forma, valor, data);
+      var _jbTr = (DB.j||[]).find(function(j){ return j.qId === q.id; });
+      _trNova = addTr('in', descBase + ' — ' + (q.cli||'Cliente') + (q.tipo ? ' — '+q.tipo : '') + ' · ' + forma, valor, data, _jbTr ? _jbTr.id : undefined);
     }
     q._valorRecebido = (q._valorRecebido||0) + valor;
 
@@ -1155,7 +1156,7 @@ function _orcPainelPagamento(id, e){
   if (!q) return;
   var old = document.getElementById('_orcPagSheet'); if (old) old.remove();
   var r = _orcResumoPag(q), job = _orcJobDe(q), st = _orcStatusDe(q);
-  var hoje = (new Date()).toISOString().slice(0,10);
+  var hoje = td();
   var entPrev = (job && job.end) || q.prazoEntrega || '';
   var pct = r.total > 0 ? Math.min(100, Math.round(r.pago / r.total * 100)) : 0;
   var formas = ['Pix','Dinheiro','Cartão','Transferência'], ic = {'Dinheiro':'💵','Pix':'📱','Cartão':'💳','Transferência':'🏦'};
@@ -1347,8 +1348,26 @@ var DB={
     if(!collKey||id==null||!this.tombstones[collKey])return;
     delete this.tombstones[collKey][id];
   },
+  // Cada lançamento (t) e boleto (b) guarda quando foi mexido (_up): na sincronização vale a versão mais nova.
+  // Antes cada aparelho ficava com a sua, e um valor corrigido no celular nunca chegava no computador.
+  _base:null,
+  _foto:function(){
+    var o={t:{},b:{}},self=this;
+    ['t','b'].forEach(function(k){(self[k]||[]).forEach(function(x){if(x&&x.id!=null)o[k][x.id]=_syncSemMarca(x);});});
+    return o;
+  },
+  _carimbar:function(){
+    var self=this,ant=this._base,agora=Date.now();
+    if(ant)['t','b'].forEach(function(k){(self[k]||[]).forEach(function(x){
+      if(!x||x.id==null)return;
+      var a=ant[k][x.id];
+      if(a!==undefined&&a!==_syncSemMarca(x))x._up=agora;
+    });});
+    this._base=this._foto();
+  },
   sv:function(){
     var self=this;
+    try{this._carimbar();}catch(eC){console.warn('[DB] carimbo:',eC);}
     // Só os orçamentos "vivos" (não arquivados) vão pro localStorage — os
     // arquivados (ver _hrCarregarOrcamentosArquivados acima) ficam só em
     // memória + IndexedDB, mas continuam em self.q pra tudo que LÊ funcionar
@@ -1395,7 +1414,30 @@ var DB={
     if(SYNC.on)SYNC.push();
   }
 };
+DB._base=DB._foto();
 var CFG=JSON.parse(localStorage.getItem('hr_cfg')||'null');
+
+// O recebido do serviço (agenda) passa para o orçamento: sem isso o orçamento seguia "devendo" e o pagamento era lançado de novo.
+function _hrSincRecebido(j){
+  try{
+    var q=j&&j.qId&&(DB.q||[]).find(function(x){return String(x.id)===String(j.qId);});
+    if(q&&(+j.pago||0)>(+q._valorRecebido||0)+0.005)q._valorRecebido=Math.round(j.pago*100)/100;
+  }catch(e){}
+}
+function _syncSemMarca(x){return JSON.stringify(x,function(k,v){return k==='_up'?undefined:v;});}
+// O mesmo lançamento do WhatsApp recebido por dois aparelhos ao mesmo tempo pode vir com ids diferentes: fica um só.
+function _syncDedupWa(arr,tomb){
+  var visto={},sai={};
+  (arr||[]).forEach(function(x){
+    if(!x||!x.waId||x.id==null)return;
+    var a=visto[x.waId];
+    if(!a){visto[x.waId]=x;return;}
+    if(String(a.id)===String(x.id))return;
+    var fica=String(a.id)<String(x.id)?a:x,perde=fica===a?x:a;
+    visto[x.waId]=fica;sai[perde.id]=1;tomb[perde.id]=Date.now();
+  });
+  return Object.keys(sai).length?arr.filter(function(x){return !x||!sai[x.id];}):arr;
+}
 
 // Mescla um array local com a versão recebida de outro aparelho, por ID —
 // nunca perde um item novo de nenhum dos dois lados. Em caso de o MESMO id
@@ -1413,7 +1455,9 @@ function _syncMergeById(localArr, remoteArr, tomb){
   }
   var localIds = {};
   localArr.forEach(function(item){ if(item && item.id!=null) localIds[item.id]=true; });
-  var merged = localArr.slice();
+  var maisNovo = {};
+  remoteArr.forEach(function(r){ if(r && r.id!=null && r._up) maisNovo[r.id]=r; });
+  var merged = localArr.map(function(l){ var r = l && l.id!=null && maisNovo[l.id]; return (r && r._up > (l._up||0)) ? r : l; });
   remoteArr.forEach(function(rItem){
     if(!rItem || rItem.id==null) return;
     if(!localIds[rItem.id]) merged.push(rItem);
@@ -1684,7 +1728,8 @@ var SYNC={
         // conjunto completo.
         if(d.q)DB.q=_syncMergeById(DB.q,d.q,DB.tombstones.q);
         if(d.j)DB.j=_syncMergeById(DB.j,d.j,DB.tombstones.j);
-        if(d.t)DB.t=_syncMergeById(DB.t,d.t,DB.tombstones.t);
+        if(!DB.tombstones.t)DB.tombstones.t={};
+        if(d.t)DB.t=_syncDedupWa(_syncMergeById(DB.t,d.t,DB.tombstones.t),DB.tombstones.t);
         if(d.b)DB.b=_syncMergeById(DB.b,d.b,DB.tombstones.b);
         if(d.n)DB.n=_syncMergeById(DB.n||[],d.n,DB.tombstones.n);
         // Orçamento igual criado independentemente nos dois aparelhos (mesmo
@@ -1692,13 +1737,19 @@ var SYNC={
         // o merge por ID acima não detecta isso. Poda as cópias extras aqui,
         // já marcando tombstone pra elas não "voltarem" num próximo sync.
         DB.q=_dedupOrcamentosSync(DB.q);
+        DB._base=DB._foto(); // o que veio de fora não conta como edição deste aparelho
         try { DB.sv(); } catch(eSv) { console.warn('[SYNC] salvar local:', eSv && eSv.message); }
         try { localStorage.setItem('hr_sync_ts',d._ts); } catch(eTs) {}
         // 23/11: cada tela se redesenha sozinha — uma que não está aberta (ex.: serviços fora do orçamento) não pode parar a sincronização
         self._puxando = false;
         // só devolve para a nuvem se este aparelho tinha algo que a nuvem não tinha
         var _n = function(a){ return Array.isArray(a) ? a.length : (a && typeof a === 'object' ? Object.keys(a).length : 0); };
-        var _temMais = ['q','j','t','b','n'].some(function(k){ return _n(DB[k]) > _n(d[k]); });
+        var _temMais = ['q','j','t','b','n'].some(function(k){ return _n(DB[k]) > _n(d[k]); })
+          || ['t','b'].some(function(k){ // ou uma edição mais nova
+            var R={}, rl=d[k]||{};
+            Object.keys(rl).forEach(function(i){ var r=rl[i]; if(r && r.id!=null) R[r.id]=r._up||0; });
+            return (DB[k]||[]).some(function(l){ return l && l._up && R[l.id]!==undefined && l._up>R[l.id]; });
+          });
         if(_temMais || (typeof _primeiraDoCel!=='undefined' && _primeiraDoCel)) setTimeout(function(){ self.push().catch(function(){}); }, 1500);
         [function(){buildMat();},function(){buildSV();},function(){buildCatalog();},function(){buildCubaList();},function(){renderAg();},function(){renderFin();},function(){updEmp();}].forEach(function(f){ try{ f(); }catch(eR){} });
         try{ if(typeof renderNotas==='function') renderNotas(); }catch(e){}
@@ -10796,9 +10847,20 @@ function openJobModal(id){
     _refreshOrcLinkOptions();
   }
   _paintJobInstala();
+  _setJobUrg(!!(id&&j&&j.urgente),(id&&j&&j.urgMotivo)||'');
   document.getElementById('jobDp').classList.remove('on');
   showMd('jobMd');
 }
+// Botão "Urgente" do serviço (o botão existia na tela, mas a função não)
+var _jobUrgOn=false;
+function _setJobUrg(on,motivo){
+  _jobUrgOn=!!on;
+  var b=document.getElementById('jUrgBtn'),h=document.getElementById('jUrgHint'),m=document.getElementById('jUrgMotivo');
+  if(b){b.textContent=on?'⚡ Urgente':'⚡ Normal';b.classList.toggle('on',!!on);b.setAttribute('aria-pressed',on?'true':'false');}
+  if(h)h.textContent=on?'Passa na frente na produção':'Sem prioridade especial';
+  if(m){m.style.display=on?'':'none';if(motivo!==undefined)m.value=motivo;}
+}
+function togJUrg(){_setJobUrg(!_jobUrgOn);}
 function prevJobDias(){var d=+document.getElementById('jDias').value,s=document.getElementById('jStart').value,p=document.getElementById('jobDp');if(!d||!s){p.classList.remove('on');return;}p.textContent='Entrega: '+fd(addD(s,d));p.classList.add('on');}
 function saveJob(){
   var cli=document.getElementById('jCli').value.trim(),desc=document.getElementById('jDesc').value.trim();
@@ -10808,9 +10870,11 @@ function saveJob(){
   var instala=!!_jobInstalaOn;
   if(editJobId){
     var j=DB.j.find(function(x){return x.id===editJobId;});
-    if(j){j.cli=cli;j.desc=desc;j.start=s;j.end=end;j.value=val;j.pago=pago;j.obs=obs;j.instala=instala;_syncJobDone(j);DB.sv();}
+    // sem dias digitados, a entrega marcada continua (antes, editar o telefone ou o valor apagava a data)
+    if(j){if(!d)end=j.end||'';j.cli=cli;j.desc=desc;j.start=s;j.end=end;j.value=val;j.pago=pago;j.obs=obs;j.instala=instala;j.urgente=!!_jobUrgOn;j.urgMotivo=_jobUrgOn?document.getElementById('jUrgMotivo').value.trim():'';_hrSincRecebido(j);_syncJobDone(j);DB.sv();}
   } else {
     var _novoJobManual={id:Date.now(),cli:cli,desc:desc,start:s,end:end,value:val,pago:pago,obs:obs,done:false,instala:instala,stage:'producao'};
+    if(_jobUrgOn){_novoJobManual.urgente=true;_novoJobManual.urgMotivo=document.getElementById('jUrgMotivo').value.trim();}
     if(_jobLinkedQId) _novoJobManual.qId=_jobLinkedQId;
     DB.j.unshift(_novoJobManual);DB.sv();
     if(pago>0)setTimeout(function(){showCB('Registrar entrada de R$ '+fm(pago)+' do '+cli+'?',function(){addTr('in','Entrada — '+cli,pago,null,_novoJobManual.id);hideCB();},function(){hideCB();});},400);
@@ -10819,8 +10883,8 @@ function saveJob(){
 }
 
 function editJob(id){openJobModal(id);}
-function togJob(id){var j=DB.j.find(function(x){return x.id===id;});if(!j)return;j.done=!j.done;DB.sv();renderAg();updUrgDot();if(j.done){toast('✓ Concluído!');var r=j.value-(j.pago||0);if(r>0)setTimeout(function(){showCB(j.cli+' concluído! Recebeu R$ '+fm(r)+' da entrega?',function(){var _tr=addTr('in','Entrega — '+j.cli,r,null,j.id);j.pago=j.value;DB.sv();renderAg();hideCB();toast('✓ Registrado!');if(typeof gerarComprovante==='function')setTimeout(function(){showCB('🧾 Gerar comprovante para '+j.cli+'?',function(){hideCB();gerarComprovante(_tr.id);},function(){hideCB();});},350);},function(){hideCB();});},400);}}
-function pagRest(id){var j=DB.j.find(function(x){return x.id===id;});if(!j)return;var r=j.value-(j.pago||0);showCB('Registrar R$ '+fm(r)+' do '+j.cli+'?',function(){var _tr=addTr('in','Pagamento — '+j.cli,r,null,j.id);j.pago=j.value;DB.sv();renderAg();hideCB();toast('✓ Registrado!');if(typeof gerarComprovante==='function')setTimeout(function(){showCB('🧾 Gerar comprovante para '+j.cli+'?',function(){hideCB();gerarComprovante(_tr.id);},function(){hideCB();});},350);},function(){hideCB();});}
+function togJob(id){var j=DB.j.find(function(x){return x.id===id;});if(!j)return;j.done=!j.done;DB.sv();renderAg();updUrgDot();if(j.done){toast('✓ Concluído!');var r=j.value-(j.pago||0);if(r>0)setTimeout(function(){showCB(j.cli+' concluído! Recebeu R$ '+fm(r)+' da entrega?',function(){var _tr=addTr('in','Entrega — '+j.cli,r,null,j.id);j.pago=j.value;_hrSincRecebido(j);DB.sv();renderAg();hideCB();toast('✓ Registrado!');if(typeof gerarComprovante==='function')setTimeout(function(){showCB('🧾 Gerar comprovante para '+j.cli+'?',function(){hideCB();gerarComprovante(_tr.id);},function(){hideCB();});},350);},function(){hideCB();});},400);}}
+function pagRest(id){var j=DB.j.find(function(x){return x.id===id;});if(!j)return;var r=j.value-(j.pago||0);showCB('Registrar R$ '+fm(r)+' do '+j.cli+'?',function(){var _tr=addTr('in','Pagamento — '+j.cli,r,null,j.id);j.pago=j.value;_hrSincRecebido(j);DB.sv();renderAg();hideCB();toast('✓ Registrado!');if(typeof gerarComprovante==='function')setTimeout(function(){showCB('🧾 Gerar comprovante para '+j.cli+'?',function(){hideCB();gerarComprovante(_tr.id);},function(){hideCB();});},350);},function(){hideCB();});}
 function delJob(id){var idx=DB.j.findIndex(function(j){return j.id===id;});if(idx<0)return;_undoDelete(DB.j,idx,'Serviço removido',function(){DB.sv();renderAg();updUrgDot();},'j');}
 function updUrgDot(){var u=DB.j.filter(function(j){return !j.done&&j.end&&dDiff(j.end)>=0&&dDiff(j.end)<=3;}).length;document.getElementById('urgDot').classList.toggle('on',u>0);}
 
@@ -10846,7 +10910,7 @@ function _jobPagamentoFlow(j){
     setTimeout(function(){
       showCB(j.cli+' — recebeu R$ '+fm(r)+' da entrega?',function(){
         var _tr=addTr('in','Entrega — '+j.cli,r,null,j.id);
-        j.pago=j.value;DB.sv();renderAg();hideCB();toast('✓ Registrado!');
+        j.pago=j.value;_hrSincRecebido(j);DB.sv();renderAg();hideCB();toast('✓ Registrado!');
         if(typeof gerarComprovante==='function')setTimeout(function(){
           showCB('🧾 Gerar comprovante para '+j.cli+'?',function(){hideCB();gerarComprovante(_tr.id);},function(){hideCB();});
         },350);
@@ -11192,7 +11256,7 @@ function jCard(j){
 // ═══ FINANÇAS ═══
 function openFin(t){fType=t;document.querySelectorAll('.ts').forEach(function(o){o.classList.toggle('on',o.dataset.ftp===t);});var fd=document.getElementById('fData');if(fd&&!fd.value)fd.value=td();showMd('finMd');}
 function setFT(t){fType=t;document.querySelectorAll('[data-ftp]').forEach(function(o){o.classList.toggle('on',o.dataset.ftp===t);});}
-function addTr(type,desc,value,date,jId){var _tr={id:Date.now(),type:type,desc:desc,value:value,date:date||td()};if(jId)_tr.jId=jId;DB.t.unshift(_tr);DB.sv();renderFin();return _tr;}
+function addTr(type,desc,value,date,jId){value=Math.round((+value||0)*100)/100;var _tr={id:Date.now(),type:type,desc:desc,value:value,date:date||td()};if(jId)_tr.jId=jId;DB.t.unshift(_tr);DB.sv();renderFin();return _tr;}
 function saveFin(){var desc=document.getElementById('fDesc').value.trim(),val=+document.getElementById('fVal').value||0,date=document.getElementById('fData').value;if(!desc){toast('Preencha a descrição');return;}DB.t.unshift({id:Date.now(),type:fType,desc:desc,value:val,date:date});DB.sv();renderFin();closeAll();document.getElementById('fDesc').value='';document.getElementById('fVal').value='';toast('✓ Lançado!');}
 function openEditTr(id){
   editTrId=id;
@@ -13811,7 +13875,9 @@ function fm(v){return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDi
 function fd(s){try{var p=s.split('-');return p[2]+'/'+p[1]+'/'+p[0];}catch(e){return s||'';}}
 function dDiff(s){try{var t=new Date(s+'T00:00:00');var n=new Date();n.setHours(0,0,0,0);return Math.ceil((t-n)/86400000);}catch(e){return 0;}}
 function addD(s,n){try{var d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return d.toISOString().split('T')[0];}catch(e){return s;}}
-function td(){return new Date().toISOString().split('T')[0];}
+// dia na hora do aparelho (antes era a hora de Londres: depois das 21h já virava "amanhã")
+function _hrDiaLocal(x){var d=x==null?new Date():new Date(x);if(isNaN(d.getTime()))return '';return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+function td(){return _hrDiaLocal();}
 function lastEnd(){var a=DB.j.filter(function(j){return !j.done&&j.end&&!_jobForaFila(j);}).sort(function(a,b){return new Date(b.end)-new Date(a.end);});return a.length?a[0].end:null;}
 // ═══════════════════════════════════════════════
 // ── GERADOR DE PDF PARA TÚMULOS ──

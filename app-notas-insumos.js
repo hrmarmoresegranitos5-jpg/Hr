@@ -690,7 +690,7 @@
     if (n.trId && typeof DB !== 'undefined' && DB.t) {
       var tr = DB.t.filter(function (t) { return t.id === n.trId && t._notaId === id; })[0];
       if (tr && confirm('Também excluir o gasto de R$ ' + brl(tr.value) + ' lançado em Finanças?')) {
-        DB.t = DB.t.filter(function (t) { return t !== tr; }); msg = ' e o gasto';
+        DB.t = DB.t.filter(function (t) { return t !== tr; }); DB.marcarExcluido('t', tr.id); msg = ' e o gasto';
       } else if (tr) { delete tr._notaId; }
       try { DB.sv(); } catch (e) {}
     }

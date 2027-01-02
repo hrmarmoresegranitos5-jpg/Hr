@@ -40,6 +40,52 @@ function _finToggleCatWrap(t, wrapId) {
   if (wrap) wrap.style.display = (t === 'out') ? '' : 'none';
 }
 
+// ═══ CONTAS DE BASE (usadas por Finanças, painel e pró-labore) ═══
+// Lançamento igual já existente: mesmo tipo e valor, até 1 dia de diferença
+function finParecido(tipo, valor, data, desc) {
+  var alvo = Date.parse((data || td()) + 'T12:00:00');
+  return (DB.t || []).find(function(t) {
+    return t.type === tipo && Math.abs((+t.value || 0) - valor) < 0.011 && Math.abs(Date.parse((t.date || '') + 'T12:00:00') - alvo) <= 86400000;
+  }) || null;
+}
+// Saldo em caixa. Com o saldo acertado (CFG.caixaInicio), parte do dinheiro que existia de verdade naquele dia;
+// sem ele, é a soma de tudo que já foi lançado na vida da empresa (e quase nunca bate com o banco).
+function finSaldoCaixa() {
+  var ci = (typeof CFG !== 'undefined' && CFG && CFG.caixaInicio) || null;
+  var s = ci ? (+ci.base || 0) : 0;
+  (DB.t || []).forEach(function(t) {
+    if (!t.date || (t.type !== 'in' && t.type !== 'out')) return;
+    if (ci && t.date < ci.data) return;
+    s += (t.type === 'in' ? 1 : -1) * (+t.value || 0);
+  });
+  return Math.round(s * 100) / 100;
+}
+// A receber = pendências lançadas + o que falta dos serviços da agenda.
+// A pendência automática "A Receber (orçamento aprovado)" some da conta quando o serviço já está na agenda (era o mesmo dinheiro duas vezes).
+function finPendRepetida(t) {
+  var m = /^A Receber \(orçamento aprovado\) — (.+?)(?: — (.+))?$/.exec(String(t.desc || '')); if (!m) return false;
+  var n = function(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); };
+  return (DB.j || []).some(function(j) { return j && n(j.cli) === n(m[1]) && (!m[2] || n(j.desc).indexOf(n(m[2])) === 0 || n(j.cat) === n(m[2])); });
+}
+function finAReceber() {
+  var hoje = td(), qs = {}, serv = [];
+  (DB.q || []).forEach(function(q) { if (q && q.id != null) qs[q.id] = q; });
+  (DB.j || []).forEach(function(j) {
+    if (!j || !(+j.value > 0) || j.naoCobrar) return;
+    var q = j.qId != null ? qs[j.qId] : null, pago = Math.max(+j.pago || 0, (q && +q._valorRecebido) || 0);
+    var falta = Math.round(((+j.value) - pago) * 100) / 100; if (falta <= 0.005) return;
+    var venc = (j.fiado && j.fiado.venc) || '', entregue = !!j.done || j.stage === 'entregue' || j.stage === 'instalado';
+    serv.push({ j: j, falta: falta, venc: venc, entregue: entregue, atrasado: !!(venc && venc < hoje) });
+  });
+  serv.sort(function(a, b) { return (b.atrasado - a.atrasado) || (b.entregue - a.entregue) || (b.falta - a.falta); });
+  var pend = (DB.t || []).filter(function(t) { return t.type === 'pend' && !finPendRepetida(t); });
+  var soma = function(l, f) { return l.reduce(function(s, x) { return s + f(x); }, 0); };
+  var tp = soma(pend, function(t) { return +t.value || 0; }), ts = soma(serv, function(x) { return x.falta; });
+  return { pend: pend, serv: serv, totalPend: tp, totalServ: ts, total: Math.round((tp + ts) * 100) / 100 };
+}
+// Categoria de uma saída, mesmo nos lançamentos antigos que vieram do RH sem ela
+function finCatDe(t) { return t.cat || (t.origem === 'rh_pagamento' && !t.isProLabore ? 'mao_obra' : ''); }
+
 // ═══ ABRIR MODAL DE LANÇAMENTO ═══
 function openFin(t) {
   fType = t;
@@ -74,6 +120,14 @@ function saveFin() {
   var _fCat = document.getElementById('fCat');
   var cat = (fType === 'out' && _fCat && _fCat.value) ? _fCat.value : undefined;
   if (fType === 'out' && !cat) { toast('Escolha uma categoria pra despesa'); return; }
+  if (fType !== 'note' && !(val > 0)) { toast('Digite o valor'); _fVal.focus(); return; }
+  val = Math.round(val * 100) / 100;
+  if (!date) date = td();
+  if (fType === 'in' || fType === 'out') {
+    var _ig = finParecido(fType, val, date, desc);
+    if (_ig && Date.now() - Math.floor(+_ig.id || 0) < 4000 && _ig.desc === desc) return; // segundo toque no Salvar
+    if (_ig && !confirm('Já existe ' + (fType === 'in' ? 'uma entrada' : 'um gasto') + ' de R$ ' + fm(val) + ' em ' + fd(_ig.date) + ':\n"' + (_ig.desc || '') + '"\n\nÉ outro? Toque em OK para lançar mesmo assim.')) return;
+  }
   var _tr = { id: Date.now(), type: fType, desc: desc, value: val, date: date };
   if (cat) _tr.cat = cat;
   DB.t.unshift(_tr);
@@ -117,13 +171,13 @@ function saveTrEdit() {
   var tp = document.querySelector('[data-tet].on');
   t.type  = tp ? tp.dataset.tet : t.type;
   t.desc  = document.getElementById('teDesc').value.trim() || t.desc;
-  t.value = +document.getElementById('teVal').value || t.value;
+  t.value = Math.round((+document.getElementById('teVal').value || t.value || 0) * 100) / 100;
   t.date  = document.getElementById('teData').value || t.date;
   if (t.type === 'out') {
     var _teCat = document.getElementById('teCat');
     var cat = _teCat ? _teCat.value : '';
-    if (!cat) { toast('Escolha uma categoria pra despesa'); return; }
-    t.cat = cat;
+    if (!cat && !t.isProLabore) { toast('Escolha uma categoria pra despesa'); return; }
+    if (cat) { t.cat = cat; if (t.isProLabore && !t._rhPagId) delete t.isProLabore; }
   } else {
     delete t.cat;
   }
@@ -131,9 +185,10 @@ function saveTrEdit() {
 }
 
 function delTr() {
-  if (!confirm('Excluir lançamento?')) return;
-  DB.t = DB.t.filter(function(x) { return x.id !== editTrId; });
-  DB.sv(); renderFin(); closeAll(); toast('✓ Excluído!');
+  var idx = (DB.t || []).findIndex(function(x) { return x.id === editTrId; }); if (idx < 0) return;
+  closeAll();
+  // marca a exclusão (senão o outro aparelho devolvia o lançamento) e deixa desfazer por 5 segundos
+  _undoDelete(DB.t, idx, 'Lançamento excluído', function() { DB.sv(); renderFin(); }, 't');
 }
 
 // ═══ MARCAR PENDENTE COMO RECEBIDO ═══
@@ -144,6 +199,11 @@ function receberPend(id) {
   t.date = td();
   DB.sv(); renderFin();
   toast('✅ Marcado como recebido!');
+}
+
+function finReceberServico(id) {
+  var j = (DB.j || []).find(function(x) { return String(x.id) === String(id); }); if (!j) return;
+  if (window.HRRec && HRRec.abrirReceber) HRRec.abrirReceber(j.id); else _jobPagamentoFlow(j);
 }
 
 // ═══ TROCAR ABA ═══
@@ -167,7 +227,9 @@ function renderFin() {
   var totalRecebido = recebidos.reduce(function(s, t) { return s + (t.value || 0); }, 0);
   var totalDespesas = despesas.reduce(function(s, t)  { return s + (t.value || 0); }, 0);
   var totalPendente = pendentes.reduce(function(s, t) { return s + (t.value || 0); }, 0);
-  var saldoReal     = totalRecebido - totalDespesas;
+  var saldoReal     = finSaldoCaixa();
+  var _ar = finAReceber();
+  pendentes = _ar.pend; totalPendente = _ar.total;
 
   var recebidoHoje = recebidos
     .filter(function(t) { return t.date === hoje; })
@@ -177,7 +239,11 @@ function renderFin() {
     .filter(function(t) { return (t.date || '').slice(0, 7) === mesAtual; })
     .reduce(function(s, t) { return s + (t.value || 0); }, 0);
 
-  var atrasados     = pendentes.filter(function(t) { return t.date && t.date < hoje; });
+  var despesaMes = despesas
+    .filter(function(t) { return (t.date || '').slice(0, 7) === mesAtual; })
+    .reduce(function(s, t) { return s + (t.value || 0); }, 0);
+
+  var atrasados     = pendentes.filter(function(t) { return t.date && t.date < hoje; }).concat(_ar.serv.filter(function(x) { return x.atrasado; }).map(function(x) { return { value: x.falta }; }));
   var totalAtrasado = atrasados.reduce(function(s, t) { return s + (t.value || 0); }, 0);
 
   // Hero
@@ -196,8 +262,8 @@ function renderFin() {
   var fmc = document.getElementById('finMiniCards');
   if (fmc) {
     fmc.innerHTML = ''
-      + '<div class="fc"><div class="fcl">Entradas</div><div class="fcv g">R$ ' + fm(totalRecebido) + '</div></div>'
-      + '<div class="fc"><div class="fcl">Saídas</div><div class="fcv r">R$ ' + fm(totalDespesas) + '</div></div>'
+      + '<div class="fc"><div class="fcl">Entrou no mês</div><div class="fcv g">R$ ' + fm(recebidoMes) + '</div></div>'
+      + '<div class="fc"><div class="fcl">Saiu no mês</div><div class="fcv r">R$ ' + fm(despesaMes) + '</div></div>'
       + '<div class="fc" style="cursor:pointer;" onclick="finTab(\'areceber\')">'
         + '<div class="fcl">A Receber</div>'
         + '<div class="fcv b">R$ ' + fm(totalPendente) + '</div>'
@@ -206,7 +272,7 @@ function renderFin() {
 
   window._finMetrics = {
     saldoReal, totalRecebido, totalDespesas, totalPendente,
-    lucro: saldoReal, recebidoHoje, recebidoMes,
+    lucro: recebidoMes - despesaMes, despesaMes, aReceber: _ar, recebidoHoje, recebidoMes,
     totalAtrasado, recebidos, despesas, pendentes, atrasados, hoje, mesAtual
   };
 
@@ -240,7 +306,7 @@ function _finResumo(m) {
   h += '<div class="fin-cards6">';
   h += _finCard('📅', 'Recebido Hoje',    fm(m.recebidoHoje),  'grn');
   h += _finCard('📆', 'Recebido no Mês',  fm(m.recebidoMes),   'grn');
-  h += _finCard('📈', 'Lucro Líquido',    fm(m.lucro),         m.lucro >= 0 ? 'grn' : 'red');
+  h += _finCard('📈', 'Sobrou no Mês',    fm(m.lucro),         m.lucro >= 0 ? 'grn' : 'red'); // antes somava a vida inteira da empresa e chamava de lucro
   // v11 limpeza: 'Previsão a Rec.' saiu (é o mesmo número do 'A receber' lá em cima)
   h += '</div>';
 
@@ -310,10 +376,21 @@ function _finAReceber(m) {
   h += '</div>';
   h += '<div class="fin-add-btn-wrap"><button class="fin-add-btn fin-add-yel" data-qa="pend">+ Nova Pendência</button></div>';
 
-  if (!m.pendentes.length) return h + _finEmpty('Nenhuma pendência — tudo recebido! ✅');
+  var serv = (m.aReceber && m.aReceber.serv) || [];
+  if (!m.pendentes.length && !serv.length) return h + _finEmpty('Nenhuma pendência — tudo recebido! ✅');
+
+  if (serv.length) {
+    h += '<div class="fin-mes-hd fin-mes-yel"><span>Falta dos serviços</span><span class="yel">R$ ' + fm(m.aReceber.totalServ) + '</span></div><div class="fin-list">';
+    serv.forEach(function(x) {
+      h += '<div class="fin-row' + (x.atrasado ? ' fin-row-atras' : '') + '"><div class="fin-row-body"><div class="fin-row-cli">' + escH(x.j.cli || 'Cliente') + '</div><div class="fin-row-sub">' + escH(x.j.desc || '') + '</div>'
+        + '<div class="fin-row-dt">' + (x.venc ? 'vence ' + fd(x.venc) : x.entregue ? 'entregue, falta pagar' : 'em produção') + (x.atrasado ? ' <span class="fin-tag-atras">ATRASADO</span>' : '') + '</div></div>'
+        + '<div class="fin-row-right"><div class="fin-row-val fin-val-pend">R$ ' + fm(x.falta) + '</div><button class="fin-receber fin-recserv" onclick="finReceberServico(\'' + String(x.j.id).replace(/[^\w.]/g, '') + '\')">Receber</button></div></div>';
+    });
+    h += '</div>';
+  }
 
   if (atras.length) {
-    h += '<div class="fin-mes-hd fin-mes-red"><span>⚠️ Atrasados</span><span class="red">R$ ' + fm(m.totalAtrasado) + '</span></div>';
+    h += '<div class="fin-mes-hd fin-mes-red"><span>⚠️ Atrasados</span><span class="red">R$ ' + fm(atras.reduce(function(s, t) { return s + (t.value || 0); }, 0)) + '</span></div>';
     h += '<div class="fin-list">';
     atras.forEach(function(t) { h += _finRow(t, hoje, true); });
     h += '</div>';
@@ -333,7 +410,8 @@ function _finAReceber(m) {
 function _finDespesas(m) {
   var h = '';
   h += '<div class="fin-hd-blk red-blk">';
-  h += '<div><div class="fin-hd-lbl">Total Despesas</div><div class="fin-hd-val red">R$ ' + fm(m.totalDespesas) + '</div></div>';
+  h += '<div><div class="fin-hd-lbl">Este mês</div><div class="fin-hd-val red">R$ ' + fm(m.despesaMes || 0) + '</div></div>';
+  h += '<div><div class="fin-hd-lbl">Desde o começo</div><div class="fin-hd-val">R$ ' + fm(m.totalDespesas) + '</div></div>';
   h += '</div>';
   h += '<div class="fin-add-btn-wrap"><button class="fin-add-btn fin-add-red" data-qa="out">+ Nova Despesa</button></div>';
 
@@ -365,9 +443,7 @@ function _finCaixa(m) {
                              .sort(function(a, b) { return b.localeCompare(a); });
 
   // Saldo total
-  var saldoCaixa = todos.reduce(function(s, t) {
-    return s + (t.type === 'in' ? t.value : -t.value);
-  }, 0);
+  var saldoCaixa = finSaldoCaixa();
 
   h += '<div class="fin-hd-blk">';
   h += '<div><div class="fin-hd-lbl">Saldo do Caixa</div><div class="fin-hd-val ' + (saldoCaixa >= 0 ? 'grn' : 'red') + '">R$ ' + fm(saldoCaixa) + '</div></div>';
@@ -504,7 +580,7 @@ function importarPagamentosRH() {
   if (typeof HR_FUNC === 'undefined' || !HR_FUNC.migrarPagamentosParaFinancas) return;
   var r = HR_FUNC.migrarPagamentosParaFinancas();
   if (r && r.ok) {
-    toast('✓ ' + r.importados + ' pagamento(s) importado(s) pra Finanças');
+    toast('✓ ' + r.importados + ' pagamento(s) importado(s) pra Finanças' + (r.ligados ? ' · ' + r.ligados + ' já estavam lançados' : ''));
   } else {
     toast('Erro ao importar pagamentos');
   }
@@ -616,11 +692,11 @@ function _sfGetConfig() {
     { n: 'Café da manhã', v: 300 },
     { n: 'Depreciação de máquinas', v: 190 }
   ];
-  var _crChanged = false;
-  _crDefaults.forEach(function(d) {
-    if (!_crList.some(function(x) { return x.n === d.n; })) { _crList.push(d); _crChanged = true; }
-  });
-  if (_crChanged) svCFG();
+  if (!CFG.saudeFinanceira.custosRecorrentes._padrao) { // só na primeira vez: antes o custo que você apagava voltava sozinho
+    if (!_crList.length) _crDefaults.forEach(function(d) { _crList.push(d); });
+    CFG.saudeFinanceira.custosRecorrentes._padrao = 1;
+    svCFG();
+  }
   return CFG.saudeFinanceira;
 }
 
@@ -644,9 +720,7 @@ function renderSaudeFinanceira() {
     .filter(function(t) { return t.type === 'out' && (t.date || '').slice(0,7) === mes; })
     .reduce(function(s, t) { return s + (t.value || 0); }, 0);
 
-  var pendMes = (DB.t || [])
-    .filter(function(t) { return t.type === 'pend'; })
-    .reduce(function(s, t) { return s + (t.value || 0); }, 0);
+  var pendMes = finAReceber().total;
 
   var saldoMes      = recMes - despMes;
   var metaFat       = sf.metaFaturamento || 0;
@@ -800,7 +874,7 @@ function _sfAlertas(recMes, despMes, fixos, vars, orcVar, gastoVar, saldoMes, pe
     alertas.push({ tipo: 'yel', msg: '🟡 Faturamento ainda não cobre os custos — mas há pendentes a receber.' });
   }
 
-  if (despMes > recMes * 0.4) {
+  if (recMes > 0 && despMes > recMes * 0.4) {
     alertas.push({ tipo: 'yel', msg: '🟡 Despesas avulsas acima de 40% do faturamento (' + Math.round(despMes/recMes*100) + '%).' });
   }
 
@@ -865,7 +939,7 @@ function _plGetConfig() {
 // data de venda — é quando o serviço entrou pra produção.
 function _plVendidoNoMes(mes) {
   return (DB.j || []).filter(function(j) {
-    return j.id && new Date(j.id).toISOString().slice(0,7) === mes;
+    return j.id && _hrDiaLocal(+j.id).slice(0,7) === mes;
   }).reduce(function(s, j) { return s + (j.value || 0); }, 0);
 }
 
@@ -921,9 +995,15 @@ function _plEhDespesaFerramentas(t) {
 // parte, via custo do job — ver _plEhDespesaMaterial acima) e sem
 // gastos com máquinas (contados à parte, via reserva de depreciação —
 // ver _plEhDespesaFerramentas acima).
+// Guia de imposto paga (DAS): o imposto já sai do lucro pelo % sobre o recebido, então a guia não entra de novo
+function _plEhImposto(t) {
+  if (!(((_sfGetConfig().custosRecorrentes || {}).impostoPct || 0) > 0)) return false;
+  return !!t._imposto || /—\s*Imposto\s*$|\bDAS\b|simples nacional/.test(t.desc || '');
+}
+
 function _plDespesasBrutasNoPeriodo(di, df) {
   return (DB.t || []).filter(function(t) {
-    return t.type === 'out' && !t.isProLabore && !_plEhDespesaMaterial(t) && !_plEhDespesaFerramentas(t) &&
+    return t.type === 'out' && !t.isProLabore && !_plEhImposto(t) && !_plEhDespesaMaterial(t) && !_plEhDespesaFerramentas(t) &&
       t.date && t.date >= di && t.date <= df;
   });
 }
@@ -941,7 +1021,7 @@ function _plDespesasPorCategoriaNoPeriodo(di, df) {
   var porCat = {};
   Object.keys(PL_CAT_LABEL).forEach(function(k) { porCat[k] = 0; });
   _plDespesasBrutasNoPeriodo(di, df).forEach(function(t) {
-    var k = (t.cat && PL_CAT_LABEL.hasOwnProperty(t.cat)) ? t.cat : '';
+    var c = finCatDe(t), k = (c && PL_CAT_LABEL.hasOwnProperty(c)) ? c : '';
     porCat[k] += (t.value || 0);
   });
   return porCat;
@@ -970,7 +1050,7 @@ function _plCustoMaterialNoPeriodo(di, df) {
     });
     var legacyPago = Math.max(0, (j.pago || 0) - trackedPago);
     if (legacyPago > 0) {
-      var dj = new Date(j.id).toISOString().slice(0,10);
+      var dj = _hrDiaLocal(+j.id);
       if (dj >= di && dj <= df) total += legacyPago * custoPorReal;
     }
   });
@@ -981,13 +1061,31 @@ function _plCustoMaterialNoPeriodo(di, df) {
 // configurados em CFG.saudeFinanceira.custosRecorrentes.fixosMensais —
 // rateados pelos dias do período, pra não precisar lançar manualmente
 // todo mês/decêndio.
+// O gasto lançado é este custo fixo? ("Luz" casa com "Conta de energia", "Insumos" com a categoria insumos)
+function _crCasa(nome, t) {
+  var n = function(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+  var a = n(nome), d = n(t.desc);
+  if (/^insumos/.test(a)) return t.cat === 'insumos';
+  if (/^(luz|energia)/.test(a)) return /\b(luz|energia|coelba|neoenergia)\b/.test(d);
+  if (/^agua/.test(a)) return /\b(conta de agua|agua|embasa|saae)\b/.test(d) && !/mineral|garraf|galao/.test(d);
+  if (/^contador/.test(a)) return /\b(contador|contabilidade|contabil)\b/.test(d);
+  if (/^deprecia/.test(a)) return false;
+  var p = a.replace(/\(.*?\)/g, '').trim().split(/\s+/)[0];
+  return p.length >= 4 && new RegExp('\\b' + p.replace(/[^a-z0-9]/g, '')).test(d);
+}
 function _plRecorrentesNoPeriodo(di, df) {
   var sf = _sfGetConfig();
   var lista = (sf.custosRecorrentes && sf.custosRecorrentes.fixosMensais) || [];
-  var totalMensal = lista.reduce(function(s, f) { return s + (f.v || 0); }, 0);
-  if (!totalMensal) return 0;
+  if (!lista.length) return 0;
+  // A conta de luz paga e a luz "estimada" saíam as duas do lucro. Agora a estimativa só cobre o que ainda falta pagar no mês.
+  var mes = di.slice(0, 7), dMes = new Date(+mes.slice(0, 4), +mes.slice(5, 7), 0).getDate();
   var dias = Math.round((new Date(df) - new Date(di)) / 86400000) + 1;
-  return totalMensal / 30 * dias;
+  var usados = {}, reais = _plDespesasBrutasNoPeriodo(mes + '-01', mes + '-' + String(dMes).padStart(2, '0'));
+  return lista.reduce(function(s, f) {
+    var v = +f.v || 0; if (!v) return s;
+    var pago = reais.reduce(function(a, t) { if (usados[t.id] || !_crCasa(f.n, t)) return a; usados[t.id] = 1; return a + (+t.value || 0); }, 0);
+    return s + Math.max(0, v - pago) / dMes * dias;
+  }, 0);
 }
 
 // Imposto (% configurado em custosRecorrentes.impostoPct) sobre o
@@ -1296,8 +1394,8 @@ function _plDevidoAcumulado(mesAtual, pctVenda) {
   var lucroPorMes = {};
   (DB.j || []).forEach(function(j) {
     if (!j.id) return;
-    var m = new Date(j.id).toISOString().slice(0,7);
-    if (m >= mesAtual) return; // só meses já fechados, antes do atual
+    var m = _hrDiaLocal(+j.id).slice(0,7);
+    if (!m || m >= mesAtual) return; // só meses já fechados, antes do atual
     if (lucroPorMes.hasOwnProperty(m)) return; // já calculado
     var ultimoDia = new Date(parseInt(m.slice(0,4),10), parseInt(m.slice(5,7),10), 0).getDate();
     var l = _plLucroNoPeriodo(m+'-01', m+'-'+String(ultimoDia).padStart(2,'0'));
@@ -1335,8 +1433,8 @@ function _plPeriodoDecendio(mes, num) {
 function _plVendidoNoPeriodo(di, df) {
   return (DB.j || []).filter(function(j) {
     if (!j.id) return false;
-    var d = new Date(j.id).toISOString().slice(0,10);
-    return d >= di && d <= df;
+    var d = _hrDiaLocal(+j.id);
+    return d && d >= di && d <= df;
   }).reduce(function(s, j) { return s + (j.value || 0); }, 0);
 }
 
@@ -1384,9 +1482,7 @@ function _plCalcDecendio(mes, num) {
 
   // ── teto de segurança: usa a posição de caixa REAL da empresa
   //    hoje (não dá pra fatiar caixa por decêndio, é uma coisa só) ──
-  var saldoCaixa = (DB.t || [])
-    .filter(function(t) { return t.date && t.value && (t.type === 'in' || t.type === 'out'); })
-    .reduce(function(s, t) { return s + (t.type === 'in' ? t.value : -t.value); }, 0);
+  var saldoCaixa = finSaldoCaixa();
   var reservaMeses = sf.reservaEmergencia || 3;
   var reservaAlvo  = _plCustoMedioMensal(mes, 3) * reservaMeses;
   var pctReserva   = reservaAlvo > 0 ? Math.max(0, Math.min(100, Math.round((saldoCaixa / reservaAlvo) * 100))) : 100;
@@ -1460,9 +1556,7 @@ function _plCalc() {
   var lucroLivre   = Math.max(0, lucroLiquidoMes - reservaCorte);
 
   // ── saldo real de caixa (histórico completo, todas as entradas/saídas) ──
-  var saldoCaixa = (DB.t || [])
-    .filter(function(t) { return t.date && t.value && (t.type === 'in' || t.type === 'out'); })
-    .reduce(function(s, t) { return s + (t.type === 'in' ? t.value : -t.value); }, 0);
+  var saldoCaixa = finSaldoCaixa();
 
   var reservaMeses = sf.reservaEmergencia || 3;
   var reservaAlvo  = _plCustoMedioMensal(mes, 3) * reservaMeses;
@@ -1479,7 +1573,7 @@ function _plCalc() {
   // ── quanto você merece: valor justo do que vendeu + dívida de meses anteriores ──
   var pctVenda       = pl.percentualVenda;
   var vendidoMes     = _plVendidoNoMes(mes);
-  var qtdVendidoMes  = (DB.j || []).filter(function(j) { return j.id && new Date(j.id).toISOString().slice(0,7) === mes; }).length;
+  var qtdVendidoMes  = (DB.j || []).filter(function(j) { return j.id && _hrDiaLocal(+j.id).slice(0,7) === mes; }).length;
   var justoMes       = Math.round(Math.max(0, lucroLiquidoMes) * pctVenda / 100);
   var devidoAnterior = _plDevidoAcumulado(mes, pctVenda);
   var totalMerecido  = justoMes + devidoAnterior;
@@ -2203,7 +2297,7 @@ function finResumoMes() {
   var ent = T.filter(function(t) { return t.type === 'in'; }), sai = T.filter(function(t) { return t.type === 'out'; });
   var rot = { material:'Material', mao_obra:'Mão de obra', insumos:'Insumos', fixo:'Custo fixo', combustivel:'Combustível', ferramentas:'Ferramentas', veiculo:'Veículo / manutenção', outros:'Outros' };
   var porCat = {};
-  sai.forEach(function(t) { var k = rot[t.cat] || ((typeof PL_CAT_LABEL !== 'undefined' && t.cat && PL_CAT_LABEL[t.cat]) ? PL_CAT_LABEL[t.cat].replace(/^\S+\s+/, '') : 'Sem categoria'); porCat[k] = (porCat[k] || 0) + (t.value || 0); });
+  sai.forEach(function(t) { var k = t.isProLabore ? 'Pró-labore (retirada do dono)' : rot[finCatDe(t)] || ((typeof PL_CAT_LABEL !== 'undefined' && t.cat && PL_CAT_LABEL[t.cat]) ? PL_CAT_LABEL[t.cat].replace(/^\S+\s+/, '') : 'Sem categoria'); porCat[k] = (porCat[k] || 0) + (t.value || 0); });
   var dm = T.filter(function(t) { return t.origem === 'dinheiro_mao'; });
   var linhas = ['*HR Mármores e Granitos — resumo de ' + nomes[+mes.slice(5) - 1] + '/' + mes.slice(0, 4) + '*', '',
     '💰 Entradas: R$ ' + fm(soma(ent)), '📉 Saídas: R$ ' + fm(soma(sai)), '📈 Saldo do mês: R$ ' + fm(soma(ent) - soma(sai)), '', '*Saídas por categoria*'];

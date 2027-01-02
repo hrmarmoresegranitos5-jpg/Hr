@@ -37,7 +37,7 @@
     if (!iso) return '—';
     var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0];
   }
-  function _fmtHoje() { return _fmtData(new Date().toISOString().slice(0, 10)); }
+  function _fmtHoje() { return _fmtData(td()); }
   function _fmtMinPdf(min) {
     min = Math.round(min || 0);
     var h = Math.floor(min / 60), m = min % 60;
@@ -288,7 +288,7 @@
   // ── Estado do painel ─────────────────────────────────────────────
   var _st = {
     inicio: _mesAtual() + '-01',
-    fim:    new Date().toISOString().slice(0, 10),
+    fim:    td(),
     funcId: null,
     aba:    'he' // 'he' | 'bonif'
   };
@@ -424,7 +424,7 @@
 
       // Bonificações ativas agora
       (function() {
-        var hoje = new Date().toISOString().slice(0,10);
+        var hoje = td();
         var ativas = _getBonifs().filter(function(b){ return b.ativo && hoje >= b.inicio && hoje <= b.fim; });
         if (!ativas.length) return '';
         var funcs2 = _getFuncs();
@@ -739,7 +739,7 @@
         funcionarioId: funcId,
         valor:         saldo,
         periodo:       _st.inicio,
-        data:          new Date().toISOString().slice(0, 10),
+        data:          td(),
         criadoEm:      new Date().toISOString()
       };
       _savePagoHE(pagoHE);
@@ -771,7 +771,7 @@
     var bonifs  = _getBonifs();
     var funcs   = _getFuncs();
     var ativos  = Object.values(funcs).filter(function(f){ return f.ativo !== false; });
-    var hoje    = new Date().toISOString().slice(0,10);
+    var hoje    = td();
 
     var INP = 'width:100%;box-sizing:border-box;padding:10px 12px;border-radius:9px;' +
       'border:1px solid rgba(201,168,76,.2);background:rgba(255,255,255,.03);' +

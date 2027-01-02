@@ -332,7 +332,7 @@ function tumEnviarParaFinanceiro(pendOrc, ambId) {
       type:   'pend',     // pendente = A Receber
       desc:   'Túmulo — ' + pendOrc.cli + (pendOrc.cemi ? ' · ' + pendOrc.cemi : ''),
       value:  valorTotal,
-      date:   new Date().toISOString().split('T')[0],
+      date:   td(),
       obs:    [
         'Pedra: ' + (pendOrc.matNm || ''),
         'Serviço: ' + (pendOrc.tipoServNm || ''),
@@ -408,7 +408,7 @@ function tumAgendarInstalacao(pendOrc, ambId) {
     showMd('diasMd');
   } else {
     // Fallback: criar job direto
-    var s2 = (typeof lastEnd === 'function' ? lastEnd() : null) || new Date().toISOString().split('T')[0];
+    var s2 = (typeof lastEnd === 'function' ? lastEnd() : null) || td();
     var end2 = typeof addD === 'function' ? addD(s2, diasEst) : s2;
     var job = {
       id:    Date.now(),

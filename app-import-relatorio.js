@@ -259,7 +259,7 @@ var HR_IMPORT = (function () {
   if (!CFG.bancoDiasValidade) CFG.bancoDiasValidade = 90;
 
   function _criarEntradaBanco(minutos, criadoEm, diasValidade) {
-    criadoEm     = criadoEm     || new Date().toISOString().slice(0, 10);
+    criadoEm     = criadoEm     || td();
     diasValidade = diasValidade || CFG.bancoDiasValidade;
     var d = new Date(criadoEm + 'T12:00:00');
     d.setDate(d.getDate() + diasValidade);
@@ -267,7 +267,7 @@ var HR_IMPORT = (function () {
   }
 
   function _calcBancoComVencimento(entradas, hoje) {
-    hoje = hoje || new Date().toISOString().slice(0, 10);
+    hoje = hoje || td();
     var validas = [], vencidas = [];
     (entradas || []).forEach(function(e) {
       if (!e.venceEm || e.venceEm >= hoje) { validas.push(e); }
@@ -282,7 +282,7 @@ var HR_IMPORT = (function () {
   }
 
   function _relatorioVencimentos(entradas, hoje, diasAlerta) {
-    hoje       = hoje       || new Date().toISOString().slice(0, 10);
+    hoje       = hoje       || td();
     diasAlerta = diasAlerta || 30;
     var d = new Date(hoje + 'T12:00:00');
     d.setDate(d.getDate() + diasAlerta);
@@ -3769,7 +3769,7 @@ var HR_IMPORT = (function () {
               ? ((CFG.diasEspeciais && CFG.diasEspeciais.indexOf(r.data) >= 0) ? 'especial'
                  : (CFG.feriados && CFG.feriados.indexOf(r.data) >= 0) ? 'feriado' : 'especial')
               : 'normal';
-            dup.observacao   = 'Corrigido por reimportação em ' + new Date().toISOString().slice(0,10);
+            dup.observacao   = 'Corrigido por reimportação em ' + td();
             dup.atualizadoEm = new Date().toISOString();
             corrigidos++;
             conflitos.push(f.nome.split(' ')[0] + ' · ' + r.data + ' [CORRIGIDO: ' + (dup.entrada||'—') + '–antigo → ' + (r.entrada||'—') + '–novo]');
@@ -4822,7 +4822,7 @@ var HR_IMPORT = (function () {
 
     return {
       geradoEm:     new Date().toISOString(),
-      mesReferencia: mesISO || new Date().toISOString().slice(0, 7),
+      mesReferencia: mesISO || td().slice(0, 7),
 
       // Parâmetros do funcionário no momento do fechamento
       funcionario: {
