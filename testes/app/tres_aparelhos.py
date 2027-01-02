@@ -63,6 +63,10 @@ with sync_playwright() as p:
     # usa de verdade: vale no celular, com o registro no Dinheiro
     cel.evaluate("()=>HR_FUNC.registrarPagamento({funcionarioId:'f1',data:td(),valor:100,tipo:'vale',forma:'pix',obs:'teste'})"); cel.wait_for_timeout(1500); passa(*tres)
     ok(all(len(le(g,'hr_pagamentos') or {})==1 and g.evaluate("DB.t.filter(t=>+t.value==100).length")==1 for g in tres),'vale lançado no celular chega nos três, e no Dinheiro uma vez só',[(le(g,'hr_pagamentos'),g.evaluate("DB.t.length")) for g in tres])
+    # o mesmo vale do WhatsApp pego por dois aparelhos ao mesmo tempo (jeito novo e os antigos que já repetiram)
+    V="()=>HR_FUNC.registrarPagamento({id:'vale_w1',funcionarioId:'f2',data:td(),valor:77,tipo:'vale',forma:'pix',obs:'Vale pedido pelo WhatsApp'})"; cel.evaluate(V); pc.evaluate(V)
+    W="()=>HR_FUNC.registrarPagamento({funcionarioId:'f2',data:td(),valor:66,tipo:'vale',forma:'pix',obs:'Vale pedido pelo WhatsApp: remédio'})"; cel.evaluate(W); tab.evaluate(W)
+    cel.wait_for_timeout(1500); passa(*tres,n=8); r=[[sum(x['valor']==v for x in le(g,'hr_pagamentos').values()) for v in (77,66)]+g.evaluate("[77,66].map(v=>DB.t.filter(t=>+t.value==v).length)") for g in tres]; ok(r==[[1,1,1,1]]*3,'mesmo vale em dois aparelhos: um desconto e um gasto só',r)
     # ao mesmo tempo, coisas diferentes
     cel.evaluate("()=>CLDB.add({nome:'Novo Um',tel:'74999990011'})"); pc.evaluate("()=>CLDB.add({nome:'Novo Dois',tel:'74999990012'})"); tab.evaluate("()=>{EST.itens.push({id:7,mat:'Chapa Y',m2:3});_estSalvar()}"); passa(*tres)
     ok(all(len(le(g,'hr_clientes'))==5 and len(le(g,'hr_estoque'))==2 for g in tres),'três mexendo ao mesmo tempo: nada se perde',[len(le(g,'hr_clientes')) for g in tres])

@@ -57,6 +57,10 @@
         var cel = function (r) { return r[1].origem === 'ponto-celular'; }, vale = function (r) { return +r[1].horas > 0 || (r[1].tipo && r[1].tipo !== 'normal') || r[1].entrada; }, fica = l.filter(function (r) { return !cel(r) && vale(r); })[0] || l.filter(vale)[0] || l[0];
         l.forEach(function (r) { if (r === fica) return; if (cel(r) || (r[1].entrada === fica[1].entrada && r[1].saida === fica[1].saida && (r[1].tipo || '') === (fica[1].tipo || '') && r[1].loteId === fica[1].loteId)) fora.push(r[0]); });
       });
+    } else if (k === 'hr_pagamentos') { // vale do WhatsApp que celular e computador lançaram ao mesmo tempo
+      for (id in L.itens) { x = JSON.parse(L.itens[id]); if (x && /^Vale pedido pelo WhatsApp/.test(x.obs || '')) { var c0 = [x.funcionarioId, x.data, x.valor, x.obs].join('|'); (g[c0] = g[c0] || []).push([id, x]); } }
+      Object.keys(g).forEach(function (c) { var l = g[c]; if (l.length < 2) return; l.sort(function (a, b) { return (/^vale_/.test(b[0]) - /^vale_/.test(a[0])) || (a[0] < b[0] ? -1 : 1); }); l.slice(1).forEach(function (r) { if (Math.abs(new Date(r[1].criadoEm) - new Date(l[0][1].criadoEm)) < 6e5) fora.push(r[0]); }); });
+      if (fora.length && typeof DB !== 'undefined') { var tira = (DB.t || []).filter(function (t) { return t && fora.indexOf(t._rhPagId) >= 0; }); tira.forEach(function (t) { DB.marcarExcluido('t', t.id); }); if (tira.length) { DB.t = DB.t.filter(function (t) { return tira.indexOf(t) < 0; }); setTimeout(function () { DB.sv(); }, 0); } }
     } else if (k === 'hr_clientes') {
       var nm = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); }, t8 = function (t) { t = String(t || '').replace(/\D/g, ''); return t.length >= 8 ? t.slice(-8) : ''; };
       for (id in L.itens) { x = JSON.parse(L.itens[id]); var n = nm(x && x.nome); if (n.length > 2) (g[n] = g[n] || []).push([id, x]); }

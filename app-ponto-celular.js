@@ -703,7 +703,7 @@
         if (localStorage.getItem(chave)) { ok.push(v.id); return; }
         if (!funcs[v.funcId]) return;
         var per = null; try { per = HR_FUNC._periodoDecendioAtual ? HR_FUNC._periodoDecendioAtual(v.funcId) : null; } catch (e) {}
-        var r = HR_FUNC.registrarPagamento({ funcionarioId: v.funcId, data: v.data || hoje(), valor: v.valor, tipo: 'vale', forma: 'pix', obs: 'Vale pedido pelo WhatsApp' + (v.motivo ? ': ' + String(v.motivo).slice(0, 80) : ''), descontarDecendio: per && per.num ? per.num : null, descontarMes: (v.data || hoje()).slice(0, 7) });
+        var r = HR_FUNC.registrarPagamento({ id: 'vale_' + v.id, funcionarioId: v.funcId, data: v.data || hoje(), valor: v.valor, tipo: 'vale', forma: 'pix', obs: 'Vale pedido pelo WhatsApp' + (v.motivo ? ': ' + String(v.motivo).slice(0, 80) : ''), descontarDecendio: per && per.num ? per.num : null, descontarMes: (v.data || hoje()).slice(0, 7) });
         if (r && r.ok !== false) { try { localStorage.setItem(chave, String(Date.now())); } catch (e) {} ok.push(v.id); }
       });
       if (!ok.length) return 0;

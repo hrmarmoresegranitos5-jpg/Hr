@@ -30,8 +30,8 @@ html.teclado .hrq{padding-bottom:calc(12px + var(--teclado,0px))}
 #hrRede{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));z-index:9600;width:max-content;max-width:calc(100vw - 24px);padding:10px 16px;border-radius:16px;border:1px solid var(--hr-linha);background:var(--hr-janela);color:var(--hr-tinta);font:500 13.5px/1.35 Archivo,system-ui,sans-serif;pointer-events:none;box-shadow:0 10px 28px rgba(0,0,0,.28)}#hrRede b{margin-right:4px}
 /* teclado aberto: o menu e o + saem da frente do campo */
 html.teclado :is(#nav,#fabPlus)#nav,html.teclado #fabPlus#fabPlus{display:none!important}html.teclado .oh-barra{position:static!important}
-/* toque de 44 px e letra de 16 px nos campos do celular */
-@media (max-width:899px){
+/* toque de 44 px e letra de 16 px nos campos do celular e do tablet deitado */
+@media (max-width:899px),(pointer:coarse){
 #pages#pages .pg :is(.hi-c [role=group] button,.fb,.ct,.ctr-tab,.fin-tab,.hc-chip,.hc-btn,.amb-tip,.sec2-qa,.sec2-task-btn,.sf-edit-btn,.sec2-atalhos button,#notasWrap button,#cubaListWrap button,#acListWrap button,.pp button){min-height:44px!important}
 #pages#pages .pg .fin-edit{min-width:44px;min-height:44px;display:inline-grid;place-items:center;margin:-10px -8px -10px 0}
 #pages#pages .pg :is(.sf-hint,.pp a){min-height:44px;display:inline-flex;align-items:center}

@@ -60,7 +60,8 @@
     if (typeof _getV !== 'function' || temVisita(j)) return;
     var end = [q.end, q.cidade].filter(Boolean).join(' — ');
     _getV().unshift({
-      id: Date.now() + Math.floor(Math.random() * 1000), cli: j.cli, tel: j.tel || q.tel || '', end: end,
+      id: +j.id ? +j.id + 0.5 : Date.now() + Math.floor(Math.random() * 1000), cli: j.cli, // mesmo número em qualquer aparelho: não repete
+      tel: j.tel || q.tel || '', end: end,
       date: j.start, hora: '',
       obs: '📐 Conferir as medidas na casa do cliente — projeto ' + projNum(q) + ' (' + (j.desc || '') + ')',
       status: 'agendada', auto: true, jobId: j.id, qId: q.id

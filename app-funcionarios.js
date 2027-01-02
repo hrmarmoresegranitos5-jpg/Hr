@@ -4216,6 +4216,7 @@ var HR_FUNC = (function () {
       _rhPagId: pagId
     });
     if (!(f && f.socio)) DB.t[0].cat = 'mao_obra';
+    if (/^vale_/.test(pagId)) DB.t[0].waId = pagId; // a sincronização junta os de mesmo waId
     if (typeof DB.sv === 'function') DB.sv();
     if (typeof renderFin === 'function') try { renderFin(); } catch(e){}
   }
@@ -4343,7 +4344,8 @@ var HR_FUNC = (function () {
 
     var t    = _TIPOS_PAG[tipo] || _TIPOS_PAG.outro;
     var pags = getPagamentos();
-    var id   = genId();
+    var id   = opts.id || genId(); // vale do WhatsApp vem com número próprio: dois aparelhos abertos lançam o mesmo, não dois
+    if (opts.id && pags[id]) return { ok:true, id:id, ja:true };
 
     // descontarDecendio/descontarMes: só fazem sentido para vale/adiantamento —
     // indicam em qual decêndio (1/2/3) daquele mês o valor deve ser abatido,
