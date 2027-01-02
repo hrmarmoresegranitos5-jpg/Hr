@@ -884,7 +884,7 @@
     calc: calc, lista: lista, faixa: faixa, tagCard: tagCard,
     abrirReceber: abrirReceber, abrirLista: abrirLista, semBot: semBot, perguntarLancar: perguntarLancar,
     cobrar: cobrar, avisoPDF: avisoPDF, abrirCfg: abrirCfg, receber: receber, lancar: lancar, corrigirRecebido: corrigirRecebido,
-    sincBot: sincBot, payloadBot: payloadBot,
+    sincBot: sincBot, payloadBot: payloadBot, baixar: aplicaPagamento,
     botConfig: function (url, key) { window.HRRec._bot = { url: url, key: key }; sincBot(true); }
   };
   window.abrirAReceber = abrirLista;

@@ -51,6 +51,22 @@
     });
     return out;
   }
+  // Pix do Mercado Pago que é de um serviço da agenda, mas ninguém deu baixa
+  function semBaixa(T) {
+    var ok = oks(), serv = finAReceber().serv, out = [], usado = {}, de = addD(td(), -45);
+    T.forEach(function (t) {
+      if (t.type !== 'in' || t.jId != null || t.date < de || ok['s' + String(t.id).replace(/[.#$\/\[\]]/g, '-')] || !(t.mpId || /mercado ?pago/i.test(t.desc || ''))) return;
+      var n = nomes(t), c = serv.filter(function (x) { return !usado[x.j.id] && t.value <= x.falta + 0.01 && Object.keys(nomes({ desc: x.j.cli })).some(function (w) { return n[w]; }); });
+      if (!c.length && !Object.keys(n).length) c = serv.filter(function (x) { return !usado[x.j.id] && Math.abs(x.falta - t.value) < 0.011; });
+      if (c.length !== 1) return;
+      // o sinal já baixado não pode ser baixado de novo: soma o que explica o "pago" do serviço
+      var j = c[0].j, pago = (+j.value || 0) - c[0].falta, nj = nomes({ desc: j.cli });
+      var explica = (DB.t || []).reduce(function (s, x) { if (!x || x === t || x.type !== 'in') return s; var nx = nomes(x); return s + (String(x.jId) === String(j.id) || (x.jId == null && Object.keys(nj).some(function (w) { return nx[w]; })) ? +x.value || 0 : 0); }, 0);
+      if (explica + t.value <= pago + 0.01) return;
+      usado[j.id] = 1; out.push({ t: t, j: j, falta: c[0].falta });
+    });
+    return out;
+  }
   function achar() {
     var hoje = td(), de = addD(hoje, -VOLTA);
     var T = (DB.t || []).filter(function (t) { return t && (t.type === 'in' || t.type === 'out') && t.date && t.date >= de; });
@@ -58,14 +74,14 @@
     var rep = repetidos(T); rep.forEach(function (p) { noBol[p[0].id] = noBol[p[1].id] = 1; }); // primeiro decide o repetido, depois a categoria
     return {
       saldo: !CFG.caixaInicio,
-      rep: rep,
+      rep: rep, serv: semBaixa(T),
       bol: bol,
       cat: T.filter(function (t) { return t.type === 'out' && !t.isProLabore && !finCatDe(t) && !noBol[t.id]; }),
       fut: T.filter(function (t) { return t.date > hoje; }),
       pend: (DB.t || []).filter(function (t) { return t && t.type === 'pend' && finPendRepetida(t); })
     };
   }
-  function total(a) { return (a.saldo ? 1 : 0) + a.rep.length + (a.bol.length ? 1 : 0) + a.cat.length + a.fut.length + (a.pend.length ? 1 : 0); }
+  function total(a) { return (a.saldo ? 1 : 0) + a.serv.length + a.rep.length + (a.bol.length ? 1 : 0) + a.cat.length + a.fut.length + (a.pend.length ? 1 : 0); }
 
   // ── tela ──────────────────────────────────────────────────────────
   var CSS = '#finAcerto{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}'
@@ -89,9 +105,9 @@
   function pagina(modo) {
     var a = achar(), n = total(a), h = '';
     if (modo === 'saldo') {
-      var ci = CFG.caixaInicio;
+      var ci = CFG.caixaInicio, mp = window.hrMPSaldo && hrMPSaldo();
       h = cab('Acertar o saldo', 'Abra o app do banco, conte a carteira e escreva quanto tem agora.')
-        + '<div class="fa-c"><label for="faBanco">No banco (some Mercado Pago e as outras contas da empresa)</label><input id="faBanco" inputmode="decimal" placeholder="0,00" autocomplete="off">'
+        + '<div class="fa-c"><label for="faBanco">No banco (some Mercado Pago e as outras contas da empresa)</label><input id="faBanco" inputmode="decimal" placeholder="0,00" autocomplete="off">' + (mp ? '<p style="margin:8px 0 0">No Mercado Pago tem R$ ' + fm(mp.valor) + (mp.agora ? ' agora.' : ' (' + fd(mp.data) + ').') + '</p>' : '')
         + '<label for="faDin">Em dinheiro</label><input id="faDin" inputmode="decimal" placeholder="0,00" autocomplete="off">'
         + '<p style="margin:12px 0 0">Hoje o app mostra R$ ' + fm(finSaldoCaixa()) + (ci ? '. Último acerto em ' + fd(ci.data) : '') + '. Os lançamentos antigos continuam guardados; só o ponto de partida do saldo muda.</p></div>'
         + '<div class="fa-bs">' + bt('Voltar', 'lista') + bt('Salvar saldo', 'salvasaldo', 1) + '</div>';
@@ -103,6 +119,7 @@
       h += '<div class="fa-c"><h3>É o mesmo dinheiro?</h3><p>' + (p[0].type === 'in' ? 'Essa entrada' : 'Esse gasto') + ' aparece duas vezes, com o mesmo valor e quase no mesmo dia.</p>' + linha(p[0]) + linha(p[1])
         + '<div class="fa-bs">' + bt('São dois, está certo', 'dois:' + p[0].id + ':' + p[1].id) + bt('É o mesmo, tirar um', 'um:' + p[0].id + ':' + p[1].id, 1) + '</div></div>';
     });
+    a.serv.slice(0, 10).forEach(function (x) { h += '<div class="fa-c"><h3>É o pagamento de ' + esc(x.j.cli) + '?</h3><p>' + esc(x.j.desc || 'Serviço') + ', falta R$ ' + fm(x.falta) + '. O dinheiro já está em Finanças; falta dar baixa no serviço.</p>' + linha(x.t) + '<div class="fa-bs">' + bt('Não é', 'snao:' + x.t.id) + bt('É, dar baixa', 'ssim:' + x.t.id + ':' + x.j.id, 1) + '</div></div>'; });
     if (a.bol.length) h += '<div class="fa-c"><h3>Boletos no dia errado ou sem categoria</h3><p>Entraram no dia em que foram marcados, e não no dia em que foram pagos.</p>' + a.bol.slice(0, 8).map(function (x) { return '<div class="fa-l"><div>' + esc(x.b.cli || x.b.desc) + '<small>' + (x.t.date === x.b.dtPag ? 'sem categoria' : 'de ' + fd(x.t.date) + ' para ' + fd(x.b.dtPag)) + '</small></div><b>R$ ' + fm(x.t.value) + '</b></div>'; }).join('') + (a.bol.length > 8 ? '<p style="margin:8px 0 0">e mais ' + (a.bol.length - 8) + '</p>' : '') + '<div class="fa-bs">' + bt('Corrigir ' + (a.bol.length === 1 ? 'este boleto' : 'os ' + a.bol.length), 'bol', 1) + '</div></div>';
     if (a.pend.length) h += '<div class="fa-c"><h3>A receber contado duas vezes</h3><p>O serviço já está na agenda com o que falta pagar. Essas linhas antigas repetem o valor e já não entram na soma.</p>' + a.pend.slice(0, 8).map(function (t) { return '<div class="fa-l"><div>' + esc(t.desc) + '</div><b>R$ ' + fm(t.value) + '</b></div>'; }).join('') + '<div class="fa-bs">' + bt('Apagar ' + (a.pend.length === 1 ? 'a linha repetida' : 'as ' + a.pend.length + ' linhas'), 'pend', 1) + '</div></div>';
     a.fut.slice(0, 10).forEach(function (t) { h += '<div class="fa-c"><h3>Data que ainda não chegou</h3>' + linha(t) + '<div class="fa-bs">' + bt('Abrir e acertar', 'edit:' + t.id) + bt('Foi hoje', 'hoje:' + t.id, 1) + '</div></div>'; });
@@ -157,6 +174,12 @@
     if (p[0] === 'bol') { boletosErrados((DB.t || []).filter(function (x) { return x.date && x.date >= addD(td(), -VOLTA); })).forEach(function (x) { x.t.date = x.b.dtPag; _bLigarTr(x.t, x.b); }); return salvar(); }
     if (p[0] === 'pend') { achar().pend.forEach(function (x) { DB.t.splice(DB.t.indexOf(x), 1); DB.marcarExcluido('t', x.id); }); return salvar(); }
     t = tr(p[1]); if (!t) return abrir();
+    if (p[0] === 'snao') { oks()['s' + String(t.id).replace(/[.#$\/\[\]]/g, '-')] = 1; svCFG(); return salvar(); }
+    if (p[0] === 'ssim') {
+      var j = (DB.j || []).find(function (x) { return String(x.id) === p[2]; }); if (!j) return abrir();
+      t.jId = j.id; if (window.HRRec && HRRec.baixar) HRRec.baixar(j, +t.value || 0); else { j.pago = Math.round(((+j.pago || 0) + (+t.value || 0)) * 100) / 100; _hrSincRecebido(j); }
+      toast('Baixa dada em ' + j.cli); return salvar();
+    }
     if (p[0] === 'edit') { fechar(); return openEditTr(t.id); }
     if (p[0] === 'hoje') { t.date = td(); return salvar(); }
     if (p[0] === 'cat') { if (p[2] === '__dono') { t.isProLabore = true; delete t.cat; } else t.cat = p[2]; return salvar(); }

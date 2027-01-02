@@ -1,3 +1,5 @@
+// v672: MERCADO PAGO LIGADO AO APP — a Helena passa a enxergar o que foi lançado no aplicativo (a cópia das finanças, que ele nunca mandava): não lança nem pergunta de novo.
+//   Pix e cartão recebidos entram em até 15 minutos (antes só na leitura das 8, 12, 15, 18 e 21 h); a taxa do Mercado Pago vira gasto, para o saldo bater; o painel mostra o saldo de agora.
 // v671: MENOS 3,5 s EM TODA RESPOSTA DA IA AO DONO — a espera por outra mensagem era feita duas vezes; o monitoramento agora mede também o que vem antes da IA.
 // v670: E-MAIL DO PIX — acha o nome em qualquer formato, não confunde enviado com recebido, não dá o nome de um Pix a outro de mesmo valor; consultas da IA ao mesmo tempo; se a IA falha depois de registrar, ela conta o que já fez. Avisos das rotinas esperam o dono terminar a conversa. Atendimento de cliente e equipe também lê tudo adiantado. "Paguei 200 a Gibson" vai para o RH (antes virava gasto comum) e o ponto é entendido do jeito que se fala.
 // v669: HELENA MAIS RÁPIDA — lê os dados do app todos ao mesmo tempo antes de pensar; pedido claro do dono não espera 4 a 7 s; o monitoramento mostra em que etapa demorou e quando o servidor cortou.
@@ -3207,6 +3209,7 @@ async function registrarLancamento(env, l) {
     const ja = await env.HR_KV.get('mp:fin:' + l.mpId);
     const jaRec = ja && /^fin:/.test(ja) ? await env.HR_KV.get(ja) : null;
     if (jaRec) { try { return JSON.parse(jaRec); } catch (_) { return { k: ja }; } }
+    if (ja && /^app:/.test(ja)) return { k: ja, noApp: true }; // v672: já estava lançado no aplicativo
   }
   if (l.estKey) {
     const ex = await env.HR_KV.get('mp:estfin:' + l.estKey);
@@ -18333,10 +18336,12 @@ async function rotaMercadoPago(req, env, ctx, url) {
 
 async function processarPagamentoMP(env, idPag, opc = {}) {
   if (!mpAtivo(env)) return;
-  const r = await fetch(`${MP_API}/v1/payments/${idPag}`, { headers: { 'Authorization': `Bearer ${env.MP_ACCESS_TOKEN}` } });
+  const consultar = () => fetch(`${MP_API}/v1/payments/${idPag}`, { headers: { 'Authorization': `Bearer ${env.MP_ACCESS_TOKEN}` } });
+  let r = await consultar().catch(() => null);
+  if (!r || r.status === 429 || r.status >= 500) { await new Promise(ok => setTimeout(ok, 2500)); r = await consultar(); } // v672
   if (!r.ok) { console.log('[BOT] MP consulta', idPag, r.status); return; }
   const pg = await r.json();
-  if (CB_REF_RE.test(String(pg.external_reference || ''))) { await tratarPagamentoCobranca(env, pg); return; } // cobranças Pix em D1 (cb-<id>:v<n>)
+  if (CB_REF_RE.test(String(pg.external_reference || ''))) { await tratarPagamentoCobranca(env, pg); if (pg.status === 'approved' && (await env.HR_KV.get('mp:fin:' + pg.id))) await lancarTaxaMP(env, pg); return; } // cobranças Pix em D1 (cb-<id>:v<n>)
   if (/^tv-/.test(String(pg.external_reference || ''))) { if (pg.status === 'approved') await telaPixPago(env, pg); return; } // v281: Pix mostrado na TV do atendimento
   // Estorno / devolução: o MP avisa pelo mesmo webhook de pagamentos
   const devolvido = Number(pg.transaction_amount_refunded) || 0;
@@ -18348,7 +18353,7 @@ async function processarPagamentoMP(env, idPag, opc = {}) {
   if (pg.status !== 'approved') return;
   const idPed = String(opc.pedId || pg.external_reference || '');
   if (!opc.pedId && /^lk-/.test(idPed)) { await tratarPagamentoLink(env, pg, idPed); return; }
-  if (!/^\d+$/.test(idPed)) return;
+  if (!/^\d+$/.test(idPed)) { await entradaMPNaHora(env, pg); return; } // v672: Pix direto na chave, maquininha
   if (!(await mpTravarPagamento(env, pg.id))) return; // aviso repetido (v49: também quando chegam 2 ao mesmo tempo)
   const ped = await lerPedido(env, idPed);
   if (!ped) { // o pedido sumiu (expirou no KV?): o dinheiro entrou e ninguém ficaria sabendo
@@ -18386,6 +18391,7 @@ async function processarPagamentoMP(env, idPag, opc = {}) {
   // Entrada no financeiro (o app busca em /bot/financas) e no "Pix recebido" do fechamento do dia
   try {
     await registrarLancamento(env, { type: 'in', value: pago, desc: `${ehSinal ? 'Sinal de' : 'Recebido de'} ${ped.nome || 'cliente'} (${fmMP} Mercado Pago)`, date: dataBahia(), forma: ehCart ? 'cartao' : 'pix', origem: 'mp', mpId: pg.id, semUltimo: true });
+    await lancarTaxaMP(env, pg, ped.nome);
   } catch (e) { console.log('[BOT] lançamento do Pix:', e.message); }
   await livAuto(env, { cliente: ped.nome, tel: ped.numero, desc: livDescPedido(ped), valor: Number(ped.valor) || 0, pagamento: { valor: pago, forma: fmMP, data: dataBahia(), ref: 'mp-' + pg.id, origem: 'mp', obs: ehSinal ? 'sinal' : '' } }, 'pix do pedido');
 
@@ -20146,7 +20152,7 @@ async function responderAgente(env, from, bruto, F, voz) {
       `- Se faltar cliente, pedra, medidas ou acabamento, pergunte tudo o que falta em uma única mensagem, em lista curta. Peça a pedra conforme o catálogo acima.`,
       `- Pedido com mais de um grupo (ex.: peitoris + soleiras sem acabamento + soleiras com acabamento) do mesmo cliente e pedra: chame abrir_orcamento UMA vez só, com todos os grupos em "itens" (um item por grupo, com seu acabamento). Sai um PDF único, separado por grupo e numerado. Nunca registre só um grupo e pare.`,
       `- HISTÓRICO DE CLIENTE: quando o Sr. Hangel perguntar sobre um cliente ou sobre os orçamentos de um cliente (já existentes, inclusive antigos ou arquivados), chame SEMPRE consultar_historico_cliente ANTES de responder e responda só com o que ela devolveu. Se devolver vários nomes parecidos, pergunte qual. Nunca invente orçamentos.`,
-      `- RESUMO DO MÊS: para \"como está o mês\" o sistema já responde sozinho com os números do app. Para perguntas mais específicas (\"quanto gastei de material?\", \"o lucro caiu?\", \"compare com o mês passado\"), use o bloco resumoFinanceiro dos DADOS DO APP (mesAtual e mesAnterior), cite valores em R$ e diga a variação. Nunca invente números.`,
+      `- RESUMO DO MÊS: para \"como está o mês\" o sistema já responde sozinho com os números do app. Para perguntas mais específicas (\"quanto gastei de material?\", \"o lucro caiu?\", \"compare com o mês passado\"), use o bloco resumoFinanceiro dos DADOS DO APP (mesAtual e mesAnterior), cite valores em R$ e diga a variação. "porAno" separa o dinheiro dos serviços do ano passado do dinheiro dos serviços deste ano, com margem e projeção: nunca some os dois sem dizer. Nunca invente números.`,
       `- PRÓ-LABORE (\"quanto posso retirar?\", \"posso tirar 2 mil?\", \"quanto já retirei?\"): responda com o bloco proLabore dos DADOS DO APP: sugeridoMes, jaRetiradoMes, restanteSugerido, tetoSegurancaCaixa, dividaMesesAnteriores e lucroLivreAposReserva, valores em R$. Se ele perguntar por um valor específico, compare com restanteSugerido e com o teto de segurança e diga claramente se cabe, sem decidir por ele. Se proLabore não existir nos dados, diga que o aplicativo precisa sincronizar. Nunca invente números.`,
       `- PAGAMENTO A FUNCIONÁRIO (pagar_funcionario): \"paguei 150 pro diarista\", \"adiantamento de 200 pro João\", \"dei um vale de 100 ao Pedro\", \"paguei o decêndio do Carlos\". Use a lista de funcionarios dos DADOS DO APP. Se não estiver claro se é adiantamento, vale ou pagamento do decêndio, faça UMA pergunta curta antes. NÃO use lancar_financeiro para isso: o RH precisa do registro para o saldo do funcionário ficar certo. Se ele falar de retirada ou gasto pessoal dele e o funcionário marcado como socio existir, registre pagar_funcionario no sócio, tipo adiantamento (com obs do motivo, ex.: Aluguel da casa).`,
       `- ENTENDA O SR. HANGEL MESMO QUANDO ELE FALA POUCO (v325): ele escreve curto, com apelido e sem acento, muitas vezes respondendo em cima de uma mensagem sua. Antes de responder: (1) se veio "[O Sr. Hangel respondeu em cima desta mensagem...]", o assunto é AQUELA mensagem: "ele pagou 150" em cima do aviso do pagamento do Clériston = corrigir_pagamento_cliente do Clériston para 150; (2) "ele/ela/esse/aquele" = o último cliente ou funcionário falado na conversa; (3) só pergunte se, depois de olhar a conversa e as ferramentas, ainda houver 2 ou mais saídas diferentes — e aí pergunte UMA coisa curta, com as opções. Mapa rápido: "quanto entrou/gastei/caixa/saldo" → DADOS DO APP (finanças); "quem me deve/a receber/quanto falta do X" → consultar_entregas_pagamentos ou consultar_historico_cliente; "cobra o X" → cobrar_saldo; "PDF/extrato do X" → pdf_saldo_cliente; "orçamento do X / quanto ficou" → orcamentos_do_cliente; "manda o orçamento pro X" → enviar_orcamento_cliente; "como tá a produção / o que falta entregar / quem tá com o X" → producao_status ou previsao_producao; "X terminou/cortou/entregou" → producao_status; "pontos/meta/ranking" → desempenho_equipe; "quem bateu ponto / que horas chegou / relatório do ponto" → ponto_agora, ponto_funcionario, enviar_relatorio_ponto; "X faltou / folga / férias" → equipe_atualizar; "vale/adiantamento/paguei o X" → pagar_funcionario; "folha" → pagar_folha ou folha_funcionarios; "marca medição/visita" → marcar_visita; "me lembra" → lembrar_dono; "telefone/endereço do X" → buscar_cliente. Frase que não é pedido ("Senhor Jesus", desabafo, brincadeira): responda curto e humano, sem menu.`,
@@ -21050,6 +21056,7 @@ async function tratarPagamentoLinkUmaVez(env, pg, ref) {
   let lancado = true;
   try {
     await registrarLancamento(env, { type: 'in', value: pago, desc: `Recebido: ${desc} (${forma})`.slice(0, 80), date: dataBahia(), forma: pg.payment_type_id === 'bank_transfer' ? 'pix' : undefined, origem: 'mp', mpId: pg.id, semUltimo: true });
+    await lancarTaxaMP(env, pg, (lk && lk.cli) || '');
   } catch (e) { lancado = false; console.log('[BOT] lançamento do link:', e.message); }
   if (lk && lk.cli) await livAuto(env, { cliente: lk.cli, tel: lk.destino, desc, pagamento: { valor: pago, forma: FORMA_MP[pg.payment_type_id] || 'Pix', data: dataBahia(), ref: 'mp-' + pg.id, origem: 'mp', obs: lk.qr || lk.ol ? 'sinal' : '' } }, 'link');
   if (lk && lk.cn) { await cnPagou(env, lk, pago, forma, lancado); return; } // v387: parcela do carnê
@@ -21126,13 +21133,66 @@ async function resumoPedidosParaIA(env, max = 8) {
 const diaBahiaDe = iso => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bahia' }).format(new Date(iso));
 
 async function finsSemIdDoPeriodo(env, de, ate) {
-  const lista = await listarTodas(env, 'fin:');
+  const lista = await listarTodas(env, 'fin:'), doBot = new Set();
   const out = [];
   for (const k of lista.keys) {
     let r = null; try { r = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
+    if (r && r.waId) doBot.add(String(r.waId));
     if (r && r.type === 'in' && !r.mpId && r.date >= de && r.date <= ate) out.push({ k: k.name, value: Number(r.value) || 0, date: r.date, usado: false });
   }
+  // v672: o que foi lançado direto no aplicativo (aceite, entrega, à mão) também conta; dinheiro vivo não passa pelo Mercado Pago
+  const app = await lerFinApp(env), d1 = somaDias(de, -1), d2 = somaDias(ate, 1);
+  for (const x of (app && app.itens) || []) if (x.type === 'in' && !(x.waId && doBot.has(x.waId)) && !x.mp && x.date >= d1 && x.date <= d2 && !/\bdinheiro\b/i.test(x.desc)) out.push({ k: 'app:' + x.id, value: x.value, date: x.date, usado: false, app: true });
   return out;
+}
+// v672: mesmo dia primeiro; do aplicativo aceita 1 dia de diferença, desde que só um sirva (não chuta entre dois)
+function acharFinMP(fins, dia, valor) {
+  const ig = fins.filter(f => !f.usado && Math.abs(f.value - valor) < 0.01), hj = ig.find(f => f.date === dia); if (hj) return hj;
+  const pt = ig.filter(f => f.app && Math.abs(Date.parse(f.date + 'T12:00:00Z') - Date.parse(dia + 'T12:00:00Z')) <= 86400000);
+  return pt.length === 1 ? pt[0] : null;
+}
+
+// v672: o cliente paga 1.000 e caem 920: sem a taxa como gasto, o saldo das finanças nunca batia com o do Mercado Pago
+async function lancarTaxaMP(env, pg, de) {
+  try {
+    if (String(env.MP_TAXA || '1') === '0' || !pg || !pg.id) return 0;
+    const v = centavosMP((Array.isArray(pg.fee_details) ? pg.fee_details : []).filter(f => f && f.fee_payer !== 'payer').reduce((t, f) => t + (Number(f.amount) || 0), 0));
+    if (!(v >= 0.01) || v >= centavosMP(pg.transaction_amount)) return 0;
+    const ja = await env.HR_KV.get('mp:fin:taxa-' + pg.id); if (ja) return 0;
+    await registrarLancamento(env, { type: 'out', value: v, desc: `Taxa do Mercado Pago (${FORMA_MP[pg.payment_type_id] || 'venda'})${de ? ' — ' + de : ''}`.slice(0, 80), date: diaBahiaDe(pg.date_approved || Date.now()), cat: 'fixo', origem: 'mpx', mpId: 'taxa-' + pg.id, semUltimo: true });
+    return v;
+  } catch (e) { console.log('[BOT] taxa do MP:', e.message); return 0; }
+}
+// v672: pagamento que não nasceu de cobrança da Helena (Pix direto na chave, maquininha) → finanças na hora, com quem pagou
+const ehRefDoBot = ref => /^\d+$/.test(ref) || /^(lk|tv)-/.test(ref) || CB_REF_RE.test(ref);
+async function entradaMPNaHora(env, pg, cx = {}) {
+  if (String(env.MPX_AUTO || '1') === '0' || !pg || pg.status !== 'approved' || !pg.date_approved) return '';
+  const id = String(pg.id), valor = centavosMP(pg.transaction_amount);
+  if (!/^\d+$/.test(id) || !(valor > 0) || ehRefDoBot(String(pg.external_reference || '')) || Number(pg.transaction_amount_refunded) > 0.009) return '';
+  if (pg.collector_id && pg.payer && String(pg.payer.id || '') === String(pg.collector_id)) return ''; // dinheiro dele para ele mesmo
+  if ((await env.HR_KV.get('mp:fin:' + id)) || (await env.HR_KV.get('mp:conc:av:' + id))) return '';
+  if (!(await travaEnvio(env, 'mpna:' + id))) return '';
+  const dia = diaBahiaDe(pg.date_approved);
+  if (await asaasTransferiu(env, { valor, data: dia }).catch(() => false)) { await env.HR_KV.put('mp:fin:' + id, 'ignorado', { expirationTtl: MP_FIN_TTL }); return ''; }
+  if (!cx.fins) cx.fins = await finsSemIdDoPeriodo(env, somaDias(dia, -2), dataBahia());
+  const m = acharFinMP(cx.fins, dia, valor);
+  if (m) { m.usado = true; await env.HR_KV.put('mp:fin:' + id, m.k, { expirationTtl: MP_FIN_TTL }); await lancarTaxaMP(env, pg); return 'ja'; }
+  const nome = (await mpxPagador(env, id).catch(() => '')) || '';
+  if (new RegExp(env.MPX_NOMES_PROPRIOS || 'HANGEL|GILIARDE|HR MARMORES', 'i').test(normaliza(nome))) return ''; // parece transferência dele: fica para a leitura do extrato
+  await registrarLancamento(env, { type: 'in', value: valor, desc: `Recebido de ${nome || 'cliente'} (Mercado Pago)`.slice(0, 80), date: dia, forma: pg.payment_type_id === 'bank_transfer' ? 'pix' : /card/.test(pg.payment_type_id || '') ? 'cartao' : undefined, origem: 'mpx', mpId: id, semUltimo: true });
+  await lancarTaxaMP(env, pg, nome);
+  if (nome) await recSugerirBaixaMP(env, 'p' + id, { pagador: nome, valor, data: dia }).catch(e => console.log('[MPX] sugerir baixa:', e.message));
+  return 'lancado';
+}
+async function entradasMPRotina(env) {
+  if (!mpAtivo(env) || String(env.MPX_AUTO || '1') === '0') return 0;
+  const ag = Date.now(), ult = Number(await env.HR_KV.get('mpna:ult')) || 0; if (ag - ult < 4 * 60000) return 0;
+  const ini = Math.max(ag - 24 * 3600000, (ult || ag - 3 * 3600000) - 30 * 60000); // meia hora de folga: o aviso de um pagamento pode demorar
+  const ap = await mpBuscarPagamentos(env, { range: 'date_approved', begin_date: new Date(ini).toISOString(), end_date: new Date(ag).toISOString(), status: 'approved' }, 2), cx = {};
+  let n = 0, feitos = 0, sobrou = false;
+  for (const p of ap.itens.slice().reverse()) { if (feitos >= 12) { sobrou = true; break; } const r = await entradaMPNaHora(env, p, cx); if (r) feitos++; if (r === 'lancado') n++; }
+  if (!sobrou) await env.HR_KV.put('mpna:ult', String(ag), { expirationTtl: 3 * 86400 }); // se não coube tudo, a próxima continua do mesmo ponto
+  return n;
 }
 
 async function quemPagou(env, p) {
@@ -21171,7 +21231,7 @@ async function conciliarMP(env, opts = {}) {
     }
     if (!fins) fins = await finsSemIdDoPeriodo(env, de, hoje);
     const valor = centavosMP(p.transaction_amount), dia = diaBahiaDe(p.date_approved);
-    const m = fins.find(f => !f.usado && f.date === dia && Math.abs(f.value - valor) < 0.01);
+    const m = acharFinMP(fins, dia, valor);
     if (m) { m.usado = true; await env.HR_KV.put('mp:fin:' + id, m.k, { expirationTtl: MP_FIN_TTL }); continue; } // lançamento antigo ou digitado à mão
     pend.push(p);
   }
@@ -21240,6 +21300,7 @@ async function tratarBotaoConc(env, from, id) {
   const valor = centavosMP(pg.transaction_amount);
   try {
     await registrarLancamento(env, { type: 'in', value: valor, desc: `Recebido de ${quem} (${forma})`.slice(0, 80), date: diaBahiaDe(pg.date_approved), forma: pg.payment_type_id === 'bank_transfer' ? 'pix' : undefined, origem: 'mp', mpId: pg.id, semUltimo: true });
+    await lancarTaxaMP(env, pg, quem);
   } catch (e) { await enviar(env, from, 'Não consegui lançar nas finanças agora. Tente de novo pelo botão ou escreva *conciliar*.'); return true; }
   await enviar(env, from, `Lancei a entrada de R$ ${reais(valor)} (${quem}) nas finanças.`);
   return true;
@@ -21834,6 +21895,7 @@ async function painelMP(env, dias) {
   const hoje = dataBahia(), de = somaDias(hoje, -(dias - 1)), mes = hoje.slice(0, 7) + '-01';
   let sd = null; try { sd = JSON.parse((await env.HR_KV.get('mpx:saldo')) || 'null'); } catch (_) {}
   const est = JSON.parse((await env.HR_KV.get('mpx:estado')) || 'null');
+  const vivo = await ctMP(env).catch(() => null); if (vivo && vivo.hora) sd = { valor: vivo.v, data: vivo.data, em: vivo.hora, agora: true }; // v672
   const out = { ativo: mpAtivo(env), saldo: sd, gerando: est ? { de: est.de, ate: est.ate, desde: est.criadoEm } : null, movs: [], mes: { ent: 0, sai: 0 }, pendentes: 0 };
   if (await movMPTabela(env)) {
     const rs = await env.HR_DB.prepare('SELECT h, data, sentido, valor, descr, tipo, metodo, status FROM mp_mov WHERE data >= ? ORDER BY data DESC, atualizado DESC LIMIT 300').bind(de < mes ? de : mes).all();
@@ -23300,8 +23362,8 @@ async function ingerirRelatorioMP(env, csv, de, ate, max = 0) {
       const idPag = /^\d+$/.test(r.id) ? r.id : '';
       if (idPag && ((await env.HR_KV.get('mp:fin:' + idPag)) || (await env.HR_KV.get('mp:conc:av:' + idPag)))) { await marca(h, 'ok'); jaLancados++; continue; } // lançada pelo bot ou já perguntada na conciliação
       if (!fins) fins = await finsSemIdDoPeriodo(env, de, ate);
-      const m = fins.find(f => !f.usado && f.date === r.data && Math.abs(f.value - r.valor) < 0.01);
-      if (m) { m.usado = true; await marca(h, 'ok'); jaLancados++; continue; } // digitada à mão ou lançamento antigo
+      const m = acharFinMP(fins, r.data, r.valor);
+      if (m) { m.usado = true; if (idPag) await env.HR_KV.put('mp:fin:' + idPag, m.k, { expirationTtl: MP_FIN_TTL }); await marca(h, 'ok'); jaLancados++; continue; } // digitada à mão ou lançamento antigo
       // v63p: quem pagou (o relatório não traz; a consulta do pagamento traz) → nome no lançamento + baixa sugerida no A Receber
       if (idPag) {
         const nomeP = await mpxPagador(env, idPag).catch(() => '');
@@ -34123,7 +34185,7 @@ async function rotaBotInterna(req, env, url) {
     const chk = Number(await env.HR_KV.get('cfg:chk:fin')) || 0;
     const lancamentos = [];
     if (flag || Date.now() - chk > 15 * 60 * 1000) {
-      const lista = await env.HR_KV.list({ prefix: 'fin:' });
+      const lista = await listarTodas(env, 'fin:');
       for (const k of lista.keys) {
         const rec = JSON.parse((await env.HR_KV.get(k.name)) || 'null');
         if (rec && !rec.importado) lancamentos.push(rec);
@@ -34143,7 +34205,7 @@ async function rotaBotInterna(req, env, url) {
     const itens = arr.slice(0, 6000).map(x => ({
       id: String((x && x.id) ?? '').slice(0, 40), waId: x && x.waId ? String(x.waId).slice(0, 40) : '', type: tipoApp(x && x.tipo),
       value: Math.round((Number(x && x.valor) || 0) * 100) / 100, date: String((x && x.data) || '').slice(0, 10),
-      desc: String((x && x.descricao) || '').slice(0, 80), cat: String((x && x.categoria) || '').slice(0, 30),
+      desc: String((x && x.descricao) || '').slice(0, 80), cat: String((x && x.categoria) || '').slice(0, 30), mp: !!(x && x.mp) || undefined,
     })).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.value > 0);
     // conferência de integridade: o app diz quantos lançamentos e quanto de entradas/gastos mandou; o bot recalcula do que guardou
     let somaEnt = 0, somaSai = 0;
@@ -34183,7 +34245,7 @@ async function rotaBotInterna(req, env, url) {
     const chk = Number(await env.HR_KV.get('cfg:chk:pag')) || 0;
     const pagamentos = [];
     if (flag || Date.now() - chk > 15 * 60 * 1000) {
-      const lista = await env.HR_KV.list({ prefix: 'pag:' });
+      const lista = await listarTodas(env, 'pag:');
       for (const k of lista.keys) {
         let rec = null; try { rec = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
         if (rec && !rec.importado) pagamentos.push(rec);
@@ -34197,7 +34259,7 @@ async function rotaBotInterna(req, env, url) {
   if (p === '/bot/pagamentos/resultado' && req.method === 'POST') {
     let body = {}; try { body = await req.json(); } catch (_) { return jsonR({ error: 'JSON inválido.' }, 400); }
     const res = Array.isArray(body.resultados) ? body.resultados : [];
-    const lista = await env.HR_KV.list({ prefix: 'pag:' });
+    const lista = await listarTodas(env, 'pag:');
     let n = 0;
     for (const k of lista.keys) {
       let rec = null; try { rec = JSON.parse((await env.HR_KV.get(k.name)) || 'null'); } catch (_) {}
@@ -34223,7 +34285,8 @@ async function rotaBotInterna(req, env, url) {
     const ids = new Set(Array.isArray(body.waIds) ? body.waIds.map(String) : []);
     let n = 0;
     if (ids.size) {
-      const lista = await env.HR_KV.list({ prefix: 'fin:' });
+      // v672: vai direto na chave de cada um (antes lia todos os lançamentos a cada confirmação)
+      const chs = [...ids].map(w => { const m = /^wa(\d{13})(\d+)$/.exec(w); return m ? `fin:${m[1]}-${m[2]}` : ''; }), lista = chs.every(Boolean) ? { keys: chs.map(name => ({ name })) } : await listarTodas(env, 'fin:');
       for (const k of lista.keys) {
         const rec = JSON.parse((await env.HR_KV.get(k.name)) || 'null');
         if (rec && ids.has(rec.waId) && !rec.importado) {
@@ -46127,6 +46190,7 @@ export default {
     }
     // a partir da hora do fechamento (17h de Bahia) o agendamento convoca o fechamento; antes disso roda a rotina da manhã
     ctx.waitUntil(pedirAvaliacoes(env));
+    ctx.waitUntil(entradasMPRotina(env).catch(e => falhou(env, 'rotina: entradas do Mercado Pago', e))); // v672
     ctx.waitUntil(redeSegurancaMP(env).catch(e => falhou(env, 'rotina: rede de segurança MP', e))); // acha pagamentos aprovados cujo aviso não chegou (a cada REDE_MP_HORAS)
     ctx.waitUntil(enviarAvaliacoesGoogle(env).catch(e => falhou(env, 'rotina: avaliação Google', e)));
     ctx.waitUntil(enviarPosInstalacao(env).catch(e => falhou(env, 'rotina: pós-instalação', e)));

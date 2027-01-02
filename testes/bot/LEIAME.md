@@ -47,3 +47,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t69: medida falada por extenso, PDF do dono sem espera de 90 s, botões no pedido registrado. v662.
 - t70: não fica muda ("Avista"), não registra em dobro, o app termina o que o servidor cortou. v663.
 - t71: orçamento mandado pelo app: a atendente recebe o preço à vista e o parcelado, não soma desconto e respeita o "à vista" escondido. v664.
+- t81: Mercado Pago × finanças do app: não repete o que está no app, Pix direto na hora, taxa como gasto. v672.

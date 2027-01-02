@@ -448,11 +448,14 @@ function botSyncFinancas(manual) {
       var lista = x.d.lancamentos || [];
       var cors = x.d.correcoes || [];
       if (x.d.categorias) _finCatsExtrasAplicar(x.d.categorias); // v544
-      var novos = 0, waIds = [];
+      var novos = 0, ligados = 0, waIds = [];
       lista.forEach(function(l){
         waIds.push(l.waId);
         if (DB.t.some(function(t){ return t.waId === l.waId; })) return; // já importado antes
+        var _jaLan = typeof finCasarChegada === 'function' ? finCasarChegada(l) : null;
+        if (_jaLan) { _jaLan.waId = l.waId; if (l.mpId) _jaLan.mpId = String(l.mpId); ligados++; return; } // o mesmo dinheiro, lançado à mão antes
         var tr = { id: l.id, type: l.type, desc: l.desc, value: l.value, date: l.date, waId: l.waId, origem: 'whatsapp' };
+        if (l.mpId) tr.mpId = String(l.mpId); // sem isto o app não sabia que era do Mercado Pago, e "Quem pagou?" não ensinava a Helena
         if (l.type === 'out' && (l.retirada || l.cat === 'prolabore')) {
           tr.isProLabore = true; // retirada do dono: entra em "Já retirado" (Pró-labore), não em despesas da empresa
         } else if (l.type === 'out' && l.cat) tr.cat = l.cat;
@@ -462,7 +465,7 @@ function botSyncFinancas(manual) {
         DB.t.unshift(tr);
         novos++;
       });
-      if (novos) {
+      if (novos || ligados) {
         DB.sv();
         try { if (typeof renderFin === 'function') renderFin(); } catch (e) {}
       }
@@ -2841,6 +2844,9 @@ function _snapConstruir(meses) {
       var saldoF = 0;
       try { saldoF = finSaldoCaixa(); } catch (e) {} // o mesmo saldo da tela Finanças
       resumoFinanceiro = { mesAtual: _bloco(mesF), mesAnterior: _bloco(mesPrev), saldoCaixa: _snapNum(saldoF) };
+      try { var an = hrFinAnos.calcular(); // ano passado e este ano, separados
+        resumoFinanceiro.porAno = { ano: an.ano, servicosDoAnoPassado: { recebidoNesteAno: _snapNum(an.velho.rec), faltaReceber: _snapNum(an.velho.falta) }, servicosDesteAno: { vendido: _snapNum(an.novo.vendido), recebido: _snapNum(an.novo.rec), faltaReceber: _snapNum(an.novo.falta), margem: _snapNum(an.margem), margemPct: an.pct }, entradasSemServico: _snapNum(an.semTotal), gastosDoAno: _snapNum(an.gastos), resultadoDoAno: _snapNum(an.resultado), projecao: an.meses.map(function (m) { return { mes: m.k, entra: _snapNum(m.entra), sai: _snapNum(m.sai), caixaNoFim: _snapNum(m.fim) }; }) };
+      } catch (e) {}
     }
   } catch (e) { console.warn('[snapshot] resumo financeiro:', e); }
 
