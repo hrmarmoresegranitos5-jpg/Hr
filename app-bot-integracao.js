@@ -39,6 +39,7 @@
   function statusDe(q) { return q.status === 'aprovado' ? 'aceito' : (q.status || 'pendente'); }
   function totalDe(q) {
     try { if (q.formaPag === 'misto' && typeof _mistoCalc === 'function') return r2(_mistoCalc(q).total); } catch (e) {}
+    try { return r2(_orcTotalDe(q)); } catch (e) {} // o mesmo total de Pagamento e entrega
     return r2(q.vista);
   }
   function orcs() { try { return DB.q || []; } catch (e) { return []; } }

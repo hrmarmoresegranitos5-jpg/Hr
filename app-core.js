@@ -8542,6 +8542,7 @@ function calcular(){
       q.criadoPor=DB.q[eIdx].criadoPor||q.criadoPor; // preserva o autor original na edição
       q.brindes=DB.q[eIdx].brindes||[]; // preserva brindes já adicionados ao reeditar
       if(DB.q[eIdx].orcNum)q.orcNum=DB.q[eIdx].orcNum; // preserva o ORC já emitido: não gera outro número ao editar
+      if(window.hrElos)hrElos.aoEditar(DB.q[eIdx],q); // já fechado: mantém o aceite e o que foi pago (antes voltava para pendente com R$ 0)
       DB.q[eIdx]=q;
       pendEditId=q.id;              // continua editando o MESMO orçamento nos próximos cálculos
     } else {
@@ -10883,7 +10884,7 @@ function saveJob(){
 }
 
 function editJob(id){openJobModal(id);}
-function togJob(id){var j=DB.j.find(function(x){return x.id===id;});if(!j)return;j.done=!j.done;DB.sv();renderAg();updUrgDot();if(j.done){toast('✓ Concluído!');var r=j.value-(j.pago||0);if(r>0)setTimeout(function(){showCB(j.cli+' concluído! Recebeu R$ '+fm(r)+' da entrega?',function(){var _tr=addTr('in','Entrega — '+j.cli,r,null,j.id);j.pago=j.value;_hrSincRecebido(j);DB.sv();renderAg();hideCB();toast('✓ Registrado!');if(typeof gerarComprovante==='function')setTimeout(function(){showCB('🧾 Gerar comprovante para '+j.cli+'?',function(){hideCB();gerarComprovante(_tr.id);},function(){hideCB();});},350);},function(){hideCB();});},400);}}
+function togJob(id){var j=DB.j.find(function(x){return x.id===id;});if(!j)return;j.done=!j.done;j.stage=j.done?_jobTerminal(j):'pronto';DB.sv();renderAg();updUrgDot();if(j.done){toast('✓ Concluído!');var r=j.value-(j.pago||0);if(r>0)setTimeout(function(){showCB(j.cli+' concluído! Recebeu R$ '+fm(r)+' da entrega?',function(){var _tr=addTr('in','Entrega — '+j.cli,r,null,j.id);j.pago=j.value;_hrSincRecebido(j);DB.sv();renderAg();hideCB();toast('✓ Registrado!');if(typeof gerarComprovante==='function')setTimeout(function(){showCB('🧾 Gerar comprovante para '+j.cli+'?',function(){hideCB();gerarComprovante(_tr.id);},function(){hideCB();});},350);},function(){hideCB();});},400);}}
 function pagRest(id){var j=DB.j.find(function(x){return x.id===id;});if(!j)return;var r=j.value-(j.pago||0);showCB('Registrar R$ '+fm(r)+' do '+j.cli+'?',function(){var _tr=addTr('in','Pagamento — '+j.cli,r,null,j.id);j.pago=j.value;_hrSincRecebido(j);DB.sv();renderAg();hideCB();toast('✓ Registrado!');if(typeof gerarComprovante==='function')setTimeout(function(){showCB('🧾 Gerar comprovante para '+j.cli+'?',function(){hideCB();gerarComprovante(_tr.id);},function(){hideCB();});},350);},function(){hideCB();});}
 function delJob(id){var idx=DB.j.findIndex(function(j){return j.id===id;});if(idx<0)return;_undoDelete(DB.j,idx,'Serviço removido',function(){DB.sv();renderAg();updUrgDot();},'j');}
 function updUrgDot(){var u=DB.j.filter(function(j){return !j.done&&j.end&&dDiff(j.end)>=0&&dDiff(j.end)<=3;}).length;document.getElementById('urgDot').classList.toggle('on',u>0);}
@@ -11309,7 +11310,12 @@ function gerarComprovante(id){
   // Calcular total pago pelo cliente (todas entradas com o mesmo cli)
   var totalPago=0;
   var historico=[];
-  if(cli){
+  // pagamentos deste serviço (antes somava todo cliente com nome parecido: "Ana" pegava "Mariana" e os serviços antigos)
+  var _jRel=t.jId||(qRel&&(_orcJobDe(qRel)||{}).id), _idsRel=qRel?_orcPagamentos(qRel).map(function(p){return p.trId;}):[];
+  var _ligados=DB.t.filter(function(x){return x.type==='in'&&((_jRel&&x.jId===_jRel)||_idsRel.indexOf(x.id)>-1);});
+  if(_ligados.indexOf(t)>-1){
+    historico=_ligados;totalPago=_ligados.reduce(function(s,x){return s+(+x.value||0);},0);
+  } else if(cli){
     var cliLower2=cli.toLowerCase();
     DB.t.filter(function(x){
       return x.type==='in'&&(x.desc||'').toLowerCase().indexOf(cliLower2)>=0;

@@ -78,10 +78,11 @@
       bol: bol,
       cat: T.filter(function (t) { return t.type === 'out' && !t.isProLabore && !finCatDe(t) && !noBol[t.id]; }),
       fut: T.filter(function (t) { return t.date > hoje; }),
-      pend: (DB.t || []).filter(function (t) { return t && t.type === 'pend' && finPendRepetida(t); })
+      pend: (DB.t || []).filter(function (t) { return t && t.type === 'pend' && finPendRepetida(t); }),
+      elo: window.hrElos ? hrElos.achar().n : 0
     };
   }
-  function total(a) { return (a.saldo ? 1 : 0) + a.serv.length + a.rep.length + (a.bol.length ? 1 : 0) + a.cat.length + a.fut.length + (a.pend.length ? 1 : 0); }
+  function total(a) { return (a.saldo ? 1 : 0) + a.serv.length + a.rep.length + (a.bol.length ? 1 : 0) + a.cat.length + a.fut.length + (a.pend.length ? 1 : 0) + a.elo; }
 
   // ── tela ──────────────────────────────────────────────────────────
   var CSS = '#finAcerto{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}'
@@ -115,6 +116,7 @@
     }
     h = cab('Conferir Finanças', n ? n + (n === 1 ? ' ponto para resolver' : ' pontos para resolver') + ', dos últimos ' + Math.round(VOLTA / 30) + ' meses' : 'Tudo certo nos últimos ' + Math.round(VOLTA / 30) + ' meses');
     if (a.saldo) h += '<div class="fa-c"><h3>O saldo nunca foi acertado</h3><p>O app soma tudo que já foi lançado na vida da empresa, por isso não bate com o banco.</p><div class="fa-bs">' + bt('Acertar o saldo', 'saldo', 1) + '</div></div>';
+    if (a.elo) h += hrElos.cartoes(bt);
     a.rep.slice(0, 15).forEach(function (p) {
       h += '<div class="fa-c"><h3>É o mesmo dinheiro?</h3><p>' + (p[0].type === 'in' ? 'Essa entrada' : 'Esse gasto') + ' aparece duas vezes, com o mesmo valor e quase no mesmo dia.</p>' + linha(p[0]) + linha(p[1])
         + '<div class="fa-bs">' + bt('São dois, está certo', 'dois:' + p[0].id + ':' + p[1].id) + bt('É o mesmo, tirar um', 'um:' + p[0].id + ':' + p[1].id, 1) + '</div></div>';
@@ -164,6 +166,7 @@
       CFG.caixaInicio = { data: hoje, banco: bn || 0, dinheiro: dn || 0, base: Math.round((tot - mov) * 100) / 100, em: Date.now() };
       svCFG(); toast('Saldo acertado: R$ ' + fm(tot)); return salvar();
     }
+    if (p[0] === 'elo') { hrElos.acao(p); return salvar(); }
     if (p[0] === 'dois') { a = tr(p[1]); b = tr(p[2]); if (a && b) { oks()[par(a, b)] = 1; svCFG(); } return salvar(); }
     if (p[0] === 'um') {
       a = tr(p[1]); b = tr(p[2]); if (!a || !b) return abrir();

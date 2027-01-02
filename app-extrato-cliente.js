@@ -50,7 +50,7 @@ function _extDadosCliente(nome) {
       desc: (q.tipo || 'Serviço') + (q.mat ? ' — ' + q.mat : ''),
       start: q._aceitoData || q._statusDate || q.date || null,
       end: q._concluidoData || null,
-      value: q.vista || 0,
+      value: (typeof _orcTotalDe === 'function' ? _orcTotalDe(q) : q.vista) || 0,
       pago: q._valorRecebido || 0,
       done: q.status === 'concluido',
       _semAgenda: true

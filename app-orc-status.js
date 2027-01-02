@@ -10,7 +10,7 @@
   function base() { try { return String(_getBotCfg().url || '').replace(/\/+$/, ''); } catch (e) { return ''; } }
   function hdr() { try { return _botHeaders(); } catch (e) { return { 'Content-Type': 'application/json' }; } }
   function statusDe(q) { return q.status === 'aprovado' ? 'aceito' : (q.status || 'pendente'); }
-  function totalDe(q) { try { if (q.formaPag === 'misto' && typeof _mistoCalc === 'function') return r2(_mistoCalc(q).total); } catch (e) {} return r2(q.vista); }
+  function totalDe(q) { try { if (q.formaPag === 'misto' && typeof _mistoCalc === 'function') return r2(_mistoCalc(q).total); } catch (e) {} try { return r2(_orcTotalDe(q)); } catch (e) {} return r2(q.vista); }
   function atual() { try { return (typeof pendQ !== 'undefined' && pendQ) ? pendQ : null; } catch (e) { return null; } }
   function noHist(q) { return (DB.q || []).filter(function (x) { return String(x.id) === String(q.id); })[0] || null; }
   function telTela() { var el = document.getElementById('oTel'); return el ? String(el.value || '').replace(/\D/g, '') : ''; }
