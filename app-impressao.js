@@ -75,11 +75,11 @@
   function cardHtml() {
     var on = ligado(), t = window.HR_TERMICA ? HR_TERMICA.cfg() : {}, c = cfgSrv || { recibo: true, ficha: true, tarefas: true, orcamento: true };
     var st = !on ? 'Desligada neste computador.' : !termOk() ? '⚠️ Falta escolher a impressora.' : erro ? '⚠️ ' + erro : '🟢 Ligada · ' + (t.nome || ({ serial: 'Porta serial', usb: 'USB', bt: 'Bluetooth', rawbt: 'RawBT' })[t.modo] || t.modo) + ' · imprime sozinha o que chegar.';
-    var l = log().slice(0, 5);
+    var l = log().slice(0, 5); if (!on && matchMedia('(max-width:899px)').matches) return '<div id="impCard" hidden></div>'; // a impressora fica no computador
     return '<div class="pp-c s4" id="impCard"><h3>Impressora térmica<a data-imp="cfg">Configurar →</a></h3>' +
       '<div style="font-size:.82rem;color:#c8bb9c;margin-bottom:8px;">' + esc(st) + '</div>' +
-      '<div class="pp-btns" style="margin-bottom:8px;">' + TIPOS.map(function (x) { return '<button data-imp="t:' + x[0] + '" style="' + (c[x[0]] === false ? 'opacity:.45;text-decoration:line-through;' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="pp-btns"><button data-imp="liga">' + (on ? '⏸ Desligar automático' : '▶ Ligar impressão automática') + '</button><button data-imp="teste">🧪 Teste</button></div>' +
+      (!on ? '' : '<div class="pp-btns" style="margin-bottom:8px;">' + TIPOS.map(function (x) { return '<button data-imp="t:' + x[0] + '" style="' + (c[x[0]] === false ? 'opacity:.45;text-decoration:line-through;' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>') +
+      '<div class="pp-btns"><button data-imp="liga">' + (on ? '⏸ Desligar automático' : '▶ Ligar impressão automática') + '</button>' + (on ? '<button data-imp="teste">🧪 Teste</button>' : '') + '</div>' +
       (l.length ? '<div style="margin-top:8px;font-size:.74rem;color:#9a8f78;">' + l.map(function (x) { return (x.ok ? '✓ ' : '✕ ') + esc(x.t) + (x.s ? ' · ' + esc(x.s) : '') + ' <small>' + new Date(x.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '</small>'; }).join('<br>') + '</div>' : '') +
       '</div>';
   }

@@ -82,6 +82,21 @@
     hrPergunta(q).then(function (r) { perg = ''; if (r) { if (sim) sim(); } else if (nao) nao(); });
   };
 
+  // ── seta que não leva a lugar nenhum (↑ no primeiro da lista, ↓ no último) não aparece ──
+  function setas() {
+    document.querySelectorAll('#cfgBody button[onclick^="if("]').forEach(function (b) {
+      if (!/^[↑↓]$/.test(b.textContent.trim())) return; var m = b.getAttribute('onclick').match(/^if\((\d+)([<>])(\d+)(?:-(\d+))?\)/); if (!m) return;
+      var d = +m[3] - (+m[4] || 0), vale = m[2] === '>' ? +m[1] > d : +m[1] < d; b.style.visibility = vale ? '' : 'hidden';
+    });
+  }
+  // o quadro de versão mostrava um número antigo (v42): agora a versão de verdade e o caminho para comparar os aparelhos
+  function versao() {
+    var t = [].filter.call(document.querySelectorAll('#cfgBody .cfgsec > .cfghd'), function (e) { return /^vers.o deste aparelho$/i.test(e.textContent.trim()); })[0]; if (!t || t.dataset.hr) return; t.dataset.hr = 1; var q = t.parentElement;
+    while (t.nextSibling) t.nextSibling.remove(); var d = document.createElement('div'); d.className = 'hr-ver'; d.innerHTML = '<b></b><span>A mesma versão tem que aparecer no celular, no tablet e no computador.</span><button type="button">Comparar aparelhos</button>';
+    d.firstChild.textContent = 'Versão ' + (window.HR_VERSAO || ''); d.lastChild.onclick = function () { window.hrAparelhos && hrAparelhos(); }; q.appendChild(d);
+  }
+  var cb = $('#cfgBody'); if (cb) { new MutationObserver(function () { setas(); versao(); }).observe(cb, { childList: true }); setas(); versao(); }
+
   // ── sem internet ──
   function rede() {
     var e = $('#hrRede'); if (navigator.onLine) { if (e) { e.remove(); if (typeof toast === 'function') toast('Internet voltou'); } return; }

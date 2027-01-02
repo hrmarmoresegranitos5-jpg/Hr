@@ -329,9 +329,6 @@ function _finResumo(m) {
     h += '</div>';
   }
 
-  h += '<div class="fin-qa-grid">';
-  h += _finQA('note', '📝', 'Nota',      'Anotação');
-  h += '</div>';
 
   var ultimos = (DB.t || []).slice(0, 10);
   if (ultimos.length) {
@@ -352,7 +349,6 @@ function _finRecebidos(m) {
   h += '<div><div class="fin-hd-lbl">Total Recebido</div><div class="fin-hd-val grn">R$ ' + fm(m.totalRecebido) + '</div></div>';
   h += '<div><div class="fin-hd-lbl">Este Mês</div><div class="fin-hd-val grn">R$ ' + fm(m.recebidoMes) + '</div></div>';
   h += '</div>';
-  h += '<div class="fin-add-btn-wrap"><button class="fin-add-btn fin-add-grn" data-qa="in">+ Nova Entrada</button></div>';
 
   if (!m.recebidos.length) return h + _finEmpty('Nenhum valor recebido ainda');
 
@@ -415,7 +411,6 @@ function _finDespesas(m) {
   h += '<div><div class="fin-hd-lbl">Este mês</div><div class="fin-hd-val red">R$ ' + fm(m.despesaMes || 0) + '</div></div>';
   h += '<div><div class="fin-hd-lbl">Desde o começo</div><div class="fin-hd-val">R$ ' + fm(m.totalDespesas) + '</div></div>';
   h += '</div>';
-  h += '<div class="fin-add-btn-wrap"><button class="fin-add-btn fin-add-red" data-qa="out">+ Nova Despesa</button></div>';
 
   if (!m.despesas.length) return h + _finEmpty('Nenhuma despesa lançada');
 

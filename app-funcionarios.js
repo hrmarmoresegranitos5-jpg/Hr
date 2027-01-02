@@ -1025,17 +1025,6 @@ var HR_FUNC = (function () {
 
     // Chip decendio
     var decInfo = _labelDecendio();
-    alertChips += '<div style="background:'+(decInfo.urgente?'rgba(201,168,76,.1)':'rgba(201,168,76,.04)')+
-      ';border:1px solid rgba(201,168,76,'+(decInfo.urgente?'.45':'.18')+');border-radius:8px;'+
-      'padding:8px 12px;margin-bottom:8px;display:flex;align-items:center;gap:10px;cursor:pointer;" '+
-      'onclick="HR_FUNC.abrirFechamento()">'+
-      '<span style="font-size:.9rem;">📆</span>'+
-      '<div style="flex:1;">'+
-        '<div style="font-size:.75rem;font-weight:700;color:'+GOLD+';">'+decInfo.txt+'</div>'+
-        '<div style="font-size:.63rem;color:'+T3+';">Toque para fechar o pagamento</div>'+
-      '</div>'+
-      '<span style="font-size:.75rem;color:'+T3+';">→</span>'+
-    '</div>';
 
     if(false&&semPontoHoje.length>0){ // v-limpeza: repetia o quadrinho 'Sem ponto' lá de cima (agora ele é que abre a lista)
       alertChips+='<div style="background:#1a1200;border:1px solid rgba(201,168,76,.3);border-radius:8px;'+
@@ -1143,7 +1132,7 @@ var HR_FUNC = (function () {
       // ── Ações Rápidas ──
       '<div style="padding:14px 16px 0;">' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
-          _btnAcao('💳','Fechar pagamento','Todos numa tela só','HR_FUNC.abrirFechamento()','gold') +
+          _btnAcao('💳','Fechar pagamento',String(decInfo.txt).replace('📆 ','').replace(/(\d+)d$/,'$1 dias'),'HR_FUNC.abrirFechamento()','gold') +
           _btnAcao('✍️','Pagamento avulso','Vale, adiantamento, bônus','HR_FUNC.abrirFormPagamento(null)','green') +
         '</div>' +
         '<details style="margin-top:2px;"><summary style="cursor:pointer;list-style:none;padding:11px 14px;background:rgba(201,168,76,.05);border:1px solid '+BD+';border-radius:11px;color:'+T2+';font-size:.8rem;font-weight:700;text-align:center;">🛠️ Mais ferramentas (extras, banco, ponto manual, risco…)</summary><div style="margin-top:10px;">' +

@@ -33,10 +33,10 @@
   }
   window.abrirTotemLoja = abrir;
   function cartao() {
-    var cb = document.getElementById('cfgBody'); if (!cb || cb.querySelector('.tt-card')) return;
+    var cb = document.getElementById('cfgBody'); if (!cb || typeof cfgTab === 'undefined' || cfgTab !== 4 || cb.querySelector('.tt-card')) return;
     var d = document.createElement('div'); d.className = 'vz-card tt-card';
     d.innerHTML = '<span style="font-size:1.5rem">🖥️</span><span><b>Controle da TV</b><small>Link do tablet que controla a TV do balcão</small></span>';
     d.onclick = abrir; var v = cb.querySelector('.vz-card'); cb.insertBefore(d, v ? v.nextSibling : cb.firstChild);
   }
-  setInterval(cartao, 1000);
+  setInterval(cartao, 400);
 })();

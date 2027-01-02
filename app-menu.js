@@ -30,9 +30,7 @@
     ] },
     { k: 'producao', ic: '🏭', nm: 'Produção', pgs: [3, 79], itens: [
       ['🏭', 'Produção', 'Etapas de cada pedido, partes, quem faz e pontos', chama('abrirProducao'), existe('abrirProducao')],
-      ['📋', 'Histórico dos serviços', 'Aceitos, entregues e concluídos (com PDF e ficha técnica)', pagina(7)],
       ['✅', 'Aprovar produção', 'O que a equipe mandou — só conta ponto e sai entrega depois do seu ✅', chama('abrirAprovarProducao'), existe('abrirAprovarProducao')],
-      ['📸', 'Fotos da equipe', 'O que a Helena entendeu de cada foto — conferir e corrigir', chama('abrirFotosEquipe'), existe('abrirFotosEquipe')],
       ['📐', 'Projeto 2D / ficha técnica', 'Desenho com medidas para o corte', chama('abrirDesenho'), existe('abrirDesenho')],
       ['📅', 'Agenda', 'Medições, entregas e instalações', pagina(3)],
       ['📹', 'Câmeras', 'Ver a fábrica ao vivo', pagina(79), temPg(79)]
@@ -41,6 +39,7 @@
       ['💵', 'Finanças', 'Entradas, gastos, boletos, caixa e resumo do mês', pagina(4)],
       ['🧾', 'Boletos de clientes', 'Carnês, Pix, atrasos e a cobrança diária da Helena', chama('abrirBoletosClientes'), existe('abrirBoletosClientes')],
       ['📥', 'A receber', 'Quem ainda deve e quanto falta', chama('abrirAReceber'), existe('abrirAReceber')],
+      ['📊', 'Lucro por obra', 'Quanto sobrou em cada obra e que serviço dá mais lucro', chama('abrirLucroObra'), existe('abrirLucroObra')],
       ['📝', 'Notas', 'Anotações rápidas', pagina(13)]
     ] },
     { k: 'equipe', ic: '👷', nm: 'Equipe', pgs: [30], itens: [
@@ -56,14 +55,13 @@
       // no celular o menu tem cinco lugares: Helena e Equipe abrem por aqui
       ['🤖', 'Helena', 'Conversas, pedidos e o que precisa de você', pagina(11), noCelular],
       ['👷', 'Equipe', 'Ponto, pagamentos, pontos e fotos da equipe', function () { abrirArea('equipe'); }, noCelular],
-      ['🖥️', 'Central (painel do computador)', 'Resumo da empresa na tela grande', chama('abrirPainelPC'), existe('abrirPainelPC')],
+      ['🖥️', 'Central (painel do computador)', 'Resumo da empresa na tela grande', chama('abrirPainelPC'), function () { return !noCelular() && typeof window.abrirPainelPC === 'function'; }],
       ['📄', 'Empresa', 'Dados da empresa, logo e contato', pagina(5)],
       ['⚙️', 'Configurações', 'Preços, pedras, cubas, serviços e sincronização', pagina(6)],
       ['▶️', 'Apresentação do sistema', 'Um passeio curto pelas telas principais', chama('hrApresentacao'), existe('hrApresentacao')],
       ['🔗', 'Aparelhos sincronizados', 'Veja se celular, tablet e computador estão iguais', chama('hrAparelhos'), existe('hrAparelhos')],
       ['💡', 'Mostrar as dicas das telas', 'Traz de volta as explicações que você escondeu', chama('hrDicas'), existe('hrDicas')],
-      ['🔄', 'Atualizar o aplicativo', 'Versão ' + (window.HR_VERSAO || '') + '. Toque para buscar a mais nova', function () { if (window.HRAtualizar) { if (typeof toast === 'function') toast('Buscando a versão mais nova…'); HRAtualizar.atualizar(); } else location.reload(); }],
-      ['📋', 'Voltar ao menu antigo', 'Mostra de novo todos os itens embaixo', async function () { if ((await hrPergunta('Voltar ao menu antigo? (dá para voltar a este em ☰ Mais)'))) { try { localStorage.setItem('hr_menu_antigo', '1'); } catch (e) {} location.reload(); } }]
+      ['🔄', 'Atualizar o aplicativo', 'Versão ' + (window.HR_VERSAO || '') + '. Toque para buscar a mais nova', function () { if (window.HRAtualizar) { if (typeof toast === 'function') toast('Buscando a versão mais nova…'); HRAtualizar.atualizar(); } else location.reload(); }]
     ] }
   ];
 

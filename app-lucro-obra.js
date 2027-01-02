@@ -69,11 +69,5 @@
     desenhar();
   }
   window.abrirLucroObra = abrir;
-  function cartao() {
-    var cb = document.getElementById('cfgBody'); if (!cb || cb.querySelector('.lc-card')) return;
-    var d = document.createElement('div'); d.className = 'vz-card lc-card';
-    d.innerHTML = '<span style="font-size:1.5rem">📈</span><span><b>Lucro por obra</b><small>Quanto sobrou em cada obra e que serviço dá mais lucro</small></span>';
-    d.onclick = abrir; var v = cb.querySelector('.gs-card') || cb.querySelector('.vz-card'); cb.insertBefore(d, v ? v.nextSibling : cb.firstChild);
-  }
-  setInterval(cartao, 1000);
+  // fica em Dinheiro › Lucro por obra (app-menu.js)
 })();

@@ -212,7 +212,6 @@
     h += '<div style="display:flex;gap:8px;flex-wrap:wrap;">';
     h += '<button onclick="window._diagTestarApp()" style="flex:1;min-width:120px;padding:9px 12px;border-radius:9px;border:1px solid var(--bd2,#ddd);background:var(--gold,#c9a84c);color:#000;font-family:Outfit,sans-serif;font-size:.75rem;font-weight:700;cursor:pointer;">▶ Testar App Agora</button>';
     h += '<button onclick="window._diagExportar()" style="flex:1;min-width:120px;padding:9px 12px;border-radius:9px;border:1px solid var(--bd2,#ddd);background:transparent;color:var(--t2,#444);font-family:Outfit,sans-serif;font-size:.75rem;cursor:pointer;">📋 Copiar Relatório</button>';
-    h += '<button onclick="window._diagAbrirConsole()" style="flex:1;min-width:120px;padding:9px 12px;border-radius:9px;border:1px solid var(--bd2,#ddd);background:transparent;color:var(--t2,#444);font-family:Outfit,sans-serif;font-size:.75rem;cursor:pointer;">🔧 Ajuda Dev</button>';
     h += '</div>';
     h += '</div>';
 

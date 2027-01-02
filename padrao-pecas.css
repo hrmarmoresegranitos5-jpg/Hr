@@ -49,7 +49,14 @@ body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on):not(#_){--a:#eef0ef;--a-
 .hra-l{overflow:auto;margin-top:12px}.hra-i{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 0;border-top:1px solid var(--hr-linha);color:var(--hr-tinta);font:500 15px/1.35 Archivo,system-ui,sans-serif}.hra-i b{font-weight:650}
 .hra-i em{font-style:normal;font-weight:650;color:var(--hr-ok)}.hra-i.dif em{color:var(--hr-aviso)}.hra-i small{grid-column:1/-1;font-size:13.5px;color:var(--hr-suave)}
 /* dois avisos ao mesmo tempo: um embaixo do outro, nenhum escondido */
-#toast#toast{max-width:calc(100vw - 24px)!important;white-space:normal!important;box-sizing:border-box;text-align:center}
+#toast#toast{width:max-content;max-width:calc(100vw - 24px)!important;white-space:normal!important;box-sizing:border-box;text-align:center}
 body:has(#toast.on) #ab-toast#ab-toast{top:calc(72px + env(safe-area-inset-top,0px))!important}
 body:has(#hrRede) #toast.on#toast{top:calc(72px + env(safe-area-inset-top,0px))!important}body:has(#hrRede):has(#toast.on) #ab-toast#ab-toast{top:calc(130px + env(safe-area-inset-top,0px))!important}
 @media (max-width:420px){body:has(#toast.on) #ab-toast#ab-toast{top:calc(88px + env(safe-area-inset-top,0px))!important}}
+/* Configurações: abas e cartões iguais ao resto do app */
+#pages#pages #pg6 :is(.cfgtabs,#cfgTabs,div:has(>.cfgtab)){display:flex;gap:8px;overflow-x:auto;padding:4px 14px 12px!important;background:none!important;border:0!important;scrollbar-width:none}
+#pages#pages #pg6 .cfgtab{flex:none;min-height:44px;display:inline-flex!important;align-items:center;gap:8px;padding:0 18px!important;border-radius:99px!important;border:1px solid var(--pd-l)!important;background:var(--pd-c)!important;color:var(--hr-tinta)!important;font-size:15px!important;font-weight:600!important;box-shadow:none!important}
+#pages#pages #pg6 .cfgtab.on{background:var(--hr-tinta)!important;color:var(--hr-inv)!important;border-color:transparent!important}
+#pages#pages #pg4 .fin-actions{margin-bottom:12px!important}
+.hr-ver{display:grid;gap:10px;padding:16px;color:var(--hr-tinta)}.hr-ver b{font-size:22px;letter-spacing:-.02em}.hr-ver span{font-size:14px;line-height:1.4;color:var(--hr-suave)}.hr-ver button{min-height:46px;border-radius:14px;border:1px solid var(--hr-linha);background:var(--hr-campo);color:var(--hr-tinta);font:600 15px Archivo,system-ui,sans-serif;cursor:pointer}
+#pages#pages #cfgBody .vz-card{margin:0 0 12px!important}

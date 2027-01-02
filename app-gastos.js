@@ -61,12 +61,12 @@
   }
   window.abrirGastosHelena = abrir;
   function cartao() {
-    var cb = document.getElementById('cfgBody'); if (!cb || cb.querySelector('.gs-card')) return;
+    var cb = document.getElementById('cfgBody'); if (!cb || typeof cfgTab === 'undefined' || cfgTab !== 4 || cb.querySelector('.gs-card')) return;
     var d = document.createElement('div'); d.className = 'vz-card gs-card';
     d.innerHTML = '<span style="font-size:1.5rem">💸</span><span><b>Gastos da Helena</b><small>Quanto a IA e o WhatsApp estão custando · teto por mês · modo economia</small></span>';
     d.onclick = abrir; var v = cb.querySelector('.vz-card'); cb.insertBefore(d, v ? v.nextSibling : cb.firstChild);
   }
-  setInterval(cartao, 1000);
+  setInterval(cartao, 400);
 })();
 
 // v2: aviso vermelho quando a Meta está recusando os envios da Helena (ex.: pagamento recusado) — o dono não recebe nada pelo WhatsApp

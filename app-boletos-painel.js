@@ -198,7 +198,8 @@ var _bSoPagar = (function () { try { return localStorage.getItem('b:soPagar') !=
     h += '<div class="bp-acoes"><button class="btn btn-g" onclick="openNovoBoleto()">+ Lançar boleto</button><button class="btn btn-o" onclick="bfAbrir()">📑 Conferir fornecedor</button></div>';
     h += '<input class="b-search" id="bSearchIn" type="text" style="width:100%;box-sizing:border-box;margin:8px 0 0" placeholder="🔍 Buscar fornecedor, cliente, valor..." value="' + E(busca) + '" oninput="_bBusca=this.value;clearTimeout(window._bpT);window._bpT=setTimeout(function(){_bRerender();var i=document.getElementById(\'bSearchIn\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}},350)">';
 
-    h += '<div class="bp-seg" style="margin-top:12px">' +
+    if (!_bSoPagar) h += '<div class="bp-seg" style="margin-top:12px">' + // no modo só pagar, os dois cartões de cima já são "A pagar" e "Pagos"
+     
       '<div class="' + (_bVisao === 'pagar' ? 'on' : '') + '" onclick="bpVisao(\'pagar\')">📤 A pagar</div>' +
       (_bSoPagar ? '' : '<div class="' + (_bVisao === 'receber' ? 'on' : '') + '" onclick="bpVisao(\'receber\')">📥 A receber</div>') +
       '<div class="' + (_bVisao === 'pagos' ? 'on' : '') + '" onclick="bpVisao(\'pagos\')">✅ Pagos</div></div>';

@@ -112,9 +112,9 @@
   };
   // cartão no topo das Configurações
   function cartao() {
-    var cb = document.getElementById('cfgBody'); if (!cb || cb.querySelector('.vz-card')) return;
+    var cb = document.getElementById('cfgBody'); if (!cb || typeof cfgTab === 'undefined' || cfgTab !== 4 || cb.querySelector('.vz-card')) return;
     var d = document.createElement('div'); d.className = 'vz-card'; d.innerHTML = '<span style="font-size:1.5rem">🎙️</span><span><b>Identidade vocal da Helena</b><small>Voz, sotaque, teste e comparação dos áudios do WhatsApp</small></span>';
     d.onclick = window.abrirVozHelena; cb.insertBefore(d, cb.firstChild);
   }
-  setInterval(cartao, 1000);
+  setInterval(cartao, 400);
 })();

@@ -152,7 +152,7 @@
       '<div class="pp-top"><div class="pp-tit"><h1>Central HR</h1><small>' + esc(dia) + '</small></div>' +
       '<div class="pp-cmd"><span style="color:#c9a84c">⌘</span><input id="ppCmd" placeholder="Fale com o bot: fechamento da semana · cobra a Renata · coloca cozinhas na TV · quem está devendo…" autocomplete="off"><button id="ppEnv">Enviar</button></div>' +
       '<div class="pp-rel"><b id="ppHora">' + hora + '</b>' + (B.em ? 'atualizado ' + new Date(B.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'carregando o bot…') + '</div></div>' +
-      '<div class="pp-chips">' + ['Fechamento da semana', 'Quem está devendo', 'A liberar', 'Tarefas da equipe', 'Modelos', 'Coloca cozinhas na TV', 'Tira da TV'].map(function (c) { return '<span data-cmd="' + esc(c) + '">' + esc(c) + '</span>'; }).join('') + '</div>' +
+      '<div class="pp-chips">' + ['Fechamento da semana', 'Quem está devendo', 'A liberar', 'Tarefas da equipe', 'Modelos'].map(function (c) { return '<span data-cmd="' + esc(c) + '">' + esc(c) + '</span>'; }).join('') + '</div>' +
       (alertas.length ? '<div class="pp-alert">' + alertas.join('') + '</div>' : '') +
       '<div class="pp-kpis">' +
         '<div class="pp-k" data-ir="4"><small>Entrou no mês</small><b class="g">' + Rk(A.ent) + '</b><i>hoje ' + R(A.entHoje) + '</i></div>' +
