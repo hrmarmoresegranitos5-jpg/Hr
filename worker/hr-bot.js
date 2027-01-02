@@ -1,3 +1,5 @@
+// v673: SALDO DE VERDADE — o saldo que o dono acertou no app vale mais que a estimativa do Mercado Pago (ela mostrava 1.331 com 9 na conta); o painel volta a mostrar só o do relatório, com a data.
+//   Relatório que não chega: aceita qualquer um que cubra o período, muda o período ao pedir de novo e, se falhar, conta o que o Mercado Pago respondeu.
 // v672: MERCADO PAGO LIGADO AO APP — a Helena passa a enxergar o que foi lançado no aplicativo (a cópia das finanças, que ele nunca mandava): não lança nem pergunta de novo.
 //   Pix e cartão recebidos entram em até 15 minutos (antes só na leitura das 8, 12, 15, 18 e 21 h); a taxa do Mercado Pago vira gasto, para o saldo bater; o painel mostra o saldo de agora.
 // v671: MENOS 3,5 s EM TODA RESPOSTA DA IA AO DONO — a espera por outra mensagem era feita duas vezes; o monitoramento agora mede também o que vem antes da IA.
@@ -21501,7 +21503,8 @@ async function mpxAcharArquivo(env, est, todos = false) {
   const tempo = x => Date.parse(x.date_created || x.created_from || x.creation_date || '') || 0;
   // v63e: o MP devolve date_created às vezes sem fuso (hora local dele) → a conta antiga achava o arquivo "velho" e esperava para sempre.
   //   Agora vale: mesmo período pedido (begin_date) OU criado até 6 h antes do pedido; o mais novo primeiro.
-  const fresco = x => String(x.begin_date || '').slice(0, 10) === est.de || (tempo(x) && tempo(x) >= est.criadoEm - 6 * 3600 * 1000);
+  const d10 = v => String(v || '').slice(0, 10);
+  const fresco = x => d10(x.begin_date) === est.de || (x.begin_date && d10(x.begin_date) <= est.de && Date.parse(x.end_date || '') >= est.criadoEm - 12 * 3600 * 1000) /* v673: cobre o período pedido */ || (tempo(x) && tempo(x) >= est.criadoEm - 6 * 3600 * 1000);
   const cands = arr.filter(a => a && a.file_name && fresco(a) && !/pend|progress|prepar|generat|queue|processing/i.test(String(a.status || ''))).sort((a, b) => tempo(b) - tempo(a));
   const x = arr.filter(a => a && a.file_name && fresco(a)).sort((a, b) => tempo(b) - tempo(a))[0];
   try { // diagnóstico para o painel do app quando demora
@@ -21512,6 +21515,10 @@ async function mpxAcharArquivo(env, est, todos = false) {
   return x.file_name;
 }
 
+async function mpxPorque(env) { // v673: o que o Mercado Pago respondeu, para o erro dizer o motivo
+  const le = async k => { try { return JSON.parse((await env.HR_KV.get(k)) || 'null'); } catch (_) { return null; } }, c = await le('mpx:criacao'), d = await le('mpx:diag');
+  return `Pedido: ${c ? c.status + ' ' + String(c.resp || '').slice(0, 90) : 'sem resposta'}. Na conta: ${d ? d.total + ' relatório(s)' + (d.ultimos || []).slice(0, 2).map(u => `, ${u.st || 'sem situação'} de ${u.de || '?'} criado ${String(u.criado).slice(0, 16)}`).join('') : 'lista não veio'}.`;
+}
 async function mpxBaixar(env, arquivo) {
   const r = await fetch(`${MP_API}/v1/account/release_report/${encodeURIComponent(arquivo)}`, { headers: mpxAuth(env) });
   if (!r.ok) return null;
@@ -21895,7 +21902,6 @@ async function painelMP(env, dias) {
   const hoje = dataBahia(), de = somaDias(hoje, -(dias - 1)), mes = hoje.slice(0, 7) + '-01';
   let sd = null; try { sd = JSON.parse((await env.HR_KV.get('mpx:saldo')) || 'null'); } catch (_) {}
   const est = JSON.parse((await env.HR_KV.get('mpx:estado')) || 'null');
-  const vivo = await ctMP(env).catch(() => null); if (vivo && vivo.hora) sd = { valor: vivo.v, data: vivo.data, em: vivo.hora, agora: true }; // v672
   const out = { ativo: mpAtivo(env), saldo: sd, gerando: est ? { de: est.de, ate: est.ate, desde: est.criadoEm } : null, movs: [], mes: { ent: 0, sai: 0 }, pendentes: 0 };
   if (await movMPTabela(env)) {
     const rs = await env.HR_DB.prepare('SELECT h, data, sentido, valor, descr, tipo, metodo, status FROM mp_mov WHERE data >= ? ORDER BY data DESC, atualizado DESC LIMIT 300').bind(de < mes ? de : mes).all();
@@ -23560,12 +23566,13 @@ async function extratoMPTick(env, opts = {}) {
     if (Date.now() - est.criadoEm > 90 * 60 * 1000) {
       await env.HR_KV.delete('mpx:lock');
       if ((est.tentativas || 0) < 2) {
+        est.de = isoSomaDias(est.de, -1); // v673: o mesmo período pedido de novo pode ser descartado como repetido
         try { await mpxPedirRelatorio(env, est.de, est.ate); } catch (e) { await env.HR_KV.delete('mpx:estado'); await env.HR_KV.put('mpx:erro', JSON.stringify({ msg: String(e.message).slice(0, 500), em: Date.now() }), { expirationTtl: 3 * 86400 }).catch(() => {}); return { erro: e.message }; }
         await env.HR_KV.put('mpx:estado', JSON.stringify({ ...est, criadoEm: Date.now(), tentativas: (est.tentativas || 0) + 1 }), { expirationTtl: 86400 });
         return { esperando: true, repedido: true };
       }
       await env.HR_KV.delete('mpx:estado');
-      await env.HR_KV.put('mpx:erro', JSON.stringify({ msg: 'O Mercado Pago não entregou o relatório (pedi 3 vezes). Toque em "Testar conexão e pedir de novo".', em: Date.now() }), { expirationTtl: 3 * 86400 }).catch(() => {});
+      await env.HR_KV.put('mpx:erro', JSON.stringify({ msg: ('O Mercado Pago não entregou o relatório (pedi 3 vezes). ' + await mpxPorque(env)).slice(0, 500), em: Date.now() }), { expirationTtl: 3 * 86400 }).catch(() => {});
       return { erro: 'sem relatório' };
     }
     let arquivos = [];
@@ -23580,6 +23587,7 @@ async function extratoMPTick(env, opts = {}) {
     let dg = null; try { dg = JSON.parse((await env.HR_KV.get('mpx:diag')) || 'null'); } catch (_) {}
     if (dg && dg.total === 0 && Date.now() - est.criadoEm > 20 * 60 * 1000) {
       if ((est.tentativas || 0) < 2) {
+        est.de = isoSomaDias(est.de, -1); // v673: o mesmo período pedido de novo pode ser descartado como repetido
         try { await mpxPedirRelatorio(env, est.de, est.ate); } catch (e) { await env.HR_KV.delete('mpx:estado'); await env.HR_KV.put('mpx:erro', JSON.stringify({ msg: String(e.message).slice(0, 500), em: Date.now() }), { expirationTtl: 3 * 86400 }).catch(() => {}); return { erro: e.message }; }
         await env.HR_KV.put('mpx:estado', JSON.stringify({ ...est, criadoEm: Date.now(), tentativas: (est.tentativas || 0) + 1 }), { expirationTtl: 86400 });
         return { esperando: true, repedido: true };
@@ -30700,7 +30708,10 @@ async function ctCfg(env) { try { const c = JSON.parse((await env.HR_KV.get('cfg
 async function ctGrava(env, c) { await env.HR_KV.put('cfg:ct', JSON.stringify(c)); }
 async function ctSaldo(env) { // Mercado Pago pelo extrato + o que ele disse que tem nas outras contas
   const c = await ctCfg(env), hoje = dataBahia(), partes = [], mp = await ctMP(env);
-  const dito = c.contas['Mercado Pago']; if (mp && mp.data >= isoSomaDias(hoje, -5) && !(dito && dito.em > (mp.em || 0))) partes.push({ nome: 'Mercado Pago', v: mp.v, data: mp.data, hora: mp.hora });
+  const ultDito = Math.max(0, ...Object.values(c.contas).map(x => +x.em || 0)); // v673: saldo acertado no app (banco + carteira)
+  const sn = await lerSnapshotCompleto(env).catch(() => null), ca = sn && sn.dados && sn.dados.caixaAcertado, ger = ca ? Date.parse(sn.dados.geradoEm || '') || 0 : 0;
+  if (ca && ca.em > ultDito && Number.isFinite(+ca.atual) && Date.now() - ger < 4 * 86400000 && Date.now() - ca.em < 45 * 86400000) return { partes: [{ nome: 'Banco e carteira (acertado no app)', v: +ca.atual, data: dataDeTs(ger) }], total: +ca.atual, tem: true, velho: [], cfg: c };
+  const dito = c.contas['Mercado Pago']; if (mp && mp.data >= isoSomaDias(hoje, -5) && !(dito && dito.em > (mp.lido || mp.em || 0))) partes.push({ nome: 'Mercado Pago', v: mp.v, data: mp.data, hora: mp.hora });
   for (const [nome, x] of Object.entries(c.contas)) { if (partes.some(p => p.nome === nome)) continue; const data = new Date(x.em - 3 * 3600000).toISOString().slice(0, 10); if (data >= isoSomaDias(hoje, -10)) partes.push({ nome, v: +x.v, data }); }
   return { partes, total: partes.reduce((t, p) => t + p.v, 0), tem: partes.length > 0, velho: partes.filter(p => p.data < isoSomaDias(hoje, -4)), cfg: c };
 }
@@ -30751,7 +30762,7 @@ function ctEstudo(E) { // o que os números mostram, só com conta (sem IA)
 }
 function ctPainel(E) {
   const mg = ctMaiores(E, E.fim).slice(0, 5), tot = E.sai.reduce((t, x) => t + x.v, 0), est = ctEstudo(E);
-  return `*Seu dinheiro hoje*\n\nSaldo: *${ctR(E.sd.total)}*${E.sd.partes.length > 1 ? ` (${E.sd.partes.map(p => `${p.nome} ${ctR(p.v)}`).join(', ')})` : ''}\nJá tem dono até ${dataBR(E.fim).slice(0, 5)}: *${ctR(tot + E.porDia * CT_DIAS)}*\n${mg.map(([n, v]) => `• ${n}: ${ctR(v)}`).join('\n')}${E.porDia ? `\n• Gasto do dia a dia: ${ctR(E.porDia * CT_DIAS)}` : ''}\nPara entrar com data certa: ${ctR(E.ent.filter(x => x.d <= E.fim).reduce((t, x) => t + x.v, 0))}\n\n${E.falta ? `*Vermelho: freio puxado.* Em ${ctD(E.dFalta)} faltam *${ctR(E.falta)}*${E.vendaDia ? ', mesmo contando metade das suas vendas normais' : ''}. Não faça compra nova até resolver isso.` : E.precisa ? `*Amarelo: segura.* Para fechar as contas até ${dataBR(E.fim).slice(0, 5)} com a reserva, ainda precisa entrar *${ctR(E.precisa)}* em venda ou cobrança. Só compre o que a obra exigir.` : E.livre > 0 ? `*Verde. Livre de verdade: ${ctR(E.livre)}*\nO dia mais apertado é ${ctD(E.pior.d)}.` : `*Livre de verdade: nada.* As contas cabem, mas sem folga. O dia mais apertado é ${ctD(E.pior.d)}, com ${ctR(E.pior.v)}.`}${E.obra > 0 ? `\n\nLembre: ${ctR(E.obra)} que já entraram são de obra que ainda não foi entregue.` : ''}${est.length ? `\n\n*O que os números mostram*\n${est.slice(0, 3).map(x => '• ' + x.t).join('\n')}` : ''}${ctNotas(E)}`;
+  return `*Seu dinheiro hoje*\n\nSaldo: *${ctR(E.sd.total)}*${E.sd.partes.length > 1 ? ` (${E.sd.partes.map(p => `${p.nome} ${ctR(p.v)}`).join(', ')})` : ''}${E.sd.partes.some(p => p.hora) ? '\n_O do Mercado Pago é uma estimativa. Se não bater, me diga quanto tem lá._' : ''}\nJá tem dono até ${dataBR(E.fim).slice(0, 5)}: *${ctR(tot + E.porDia * CT_DIAS)}*\n${mg.map(([n, v]) => `• ${n}: ${ctR(v)}`).join('\n')}${E.porDia ? `\n• Gasto do dia a dia: ${ctR(E.porDia * CT_DIAS)}` : ''}\nPara entrar com data certa: ${ctR(E.ent.filter(x => x.d <= E.fim).reduce((t, x) => t + x.v, 0))}\n\n${E.falta ? `*Vermelho: freio puxado.* Em ${ctD(E.dFalta)} faltam *${ctR(E.falta)}*${E.vendaDia ? ', mesmo contando metade das suas vendas normais' : ''}. Não faça compra nova até resolver isso.` : E.precisa ? `*Amarelo: segura.* Para fechar as contas até ${dataBR(E.fim).slice(0, 5)} com a reserva, ainda precisa entrar *${ctR(E.precisa)}* em venda ou cobrança. Só compre o que a obra exigir.` : E.livre > 0 ? `*Verde. Livre de verdade: ${ctR(E.livre)}*\nO dia mais apertado é ${ctD(E.pior.d)}.` : `*Livre de verdade: nada.* As contas cabem, mas sem folga. O dia mais apertado é ${ctD(E.pior.d)}, com ${ctR(E.pior.v)}.`}${E.obra > 0 ? `\n\nLembre: ${ctR(E.obra)} que já entraram são de obra que ainda não foi entregue.` : ''}${est.length ? `\n\n*O que os números mostram*\n${est.slice(0, 3).map(x => '• ' + x.t).join('\n')}` : ''}${ctNotas(E)}`;
 }
 function ctConta(E) { const L = E.sai.slice(0, 22).map(x => `${dataBR(x.d).slice(0, 5)} · ${x.n}${x.venc ? ' (vencido)' : ''}: ${ctR(x.v)}`), en = E.ent.filter(x => x.d <= E.fim).sort((a, b) => a.d < b.d ? -1 : 1).slice(0, 12).map(x => `${dataBR(x.d).slice(0, 5)} · ${x.n}: ${ctR(x.v)}`); return `*A conta até ${dataBR(E.fim).slice(0, 5)}*\n\nSaldo: ${ctR(E.sd.total)}\n\n*Sai*\n${L.join('\n') || 'nada lançado'}${E.sai.length > 22 ? `\n… e mais ${E.sai.length - 22}` : ''}\nDia a dia: ${ctR(E.porDia)} por dia\n\n*Entra* (conto 2 dias depois da data)\n${en.join('\n') || 'nada com data certa'}${E.atrasado ? `\nAtrasado, não conto até cair: ${ctR(E.atrasado)}` : ''}\n\nReserva de segurança: ${ctR(E.reserva)}. Para mudar: _minha reserva 1000_${ctNotas(E)}`; }
 const CT_PEDE = 'Para eu ser seu freio de verdade, preciso saber quanto tem agora. Me diga assim: _tenho 3500 no banco_ (pode mandar também _tenho 200 em dinheiro_).';
@@ -30777,7 +30788,7 @@ async function ctBotao(env, from, id) {
 }
 // ── v656: MERCADO PAGO NA HORA ──
 async function ctMP(env) { // saldo do último relatório + o que entrou (API) e o que saiu (e-mail do Pix) depois dele
-  let s = null; try { s = JSON.parse((await env.HR_KV.get('mpx:saldo')) || 'null'); } catch (_) {} if (!s || !Number.isFinite(+s.valor)) return null; const base = { v: +s.valor, data: s.data, em: s.em || 0, ts: +s.ts || 0 };
+  let s = null; try { s = JSON.parse((await env.HR_KV.get('mpx:saldo')) || 'null'); } catch (_) {} if (!s || !Number.isFinite(+s.valor)) return null; const base = { v: +s.valor, data: s.data, em: s.em || 0, lido: s.em || 0, ts: +s.ts || 0 };
   if (!mpAtivo(env) || !base.ts || Date.now() - base.ts > 3 * 86400000) return base; try { const c = JSON.parse((await env.HR_KV.get('ct:mpv')) || 'null'); if (c && c.b === base.ts && Date.now() - c.em < 10 * 60000) return { ...base, v: c.v, hora: c.em, data: dataBahia(), em: Math.max(base.em, c.em) }; } catch (_) {}
   try {
     const ap = await mpBuscarPagamentos(env, { range: 'date_approved', begin_date: new Date(base.ts).toISOString(), end_date: new Date().toISOString(), status: 'approved' }, 3), ag = Date.now(); let v = base.v;
@@ -30838,7 +30849,7 @@ async function gpixDiagTexto(env, quando) { // v668: diz se os e-mails de Pix es
 }
 async function acessosTexto(env) {
   const h = t => new Date(t - 3 * 3600000).toISOString(), quando = t => `${h(t).slice(0, 10) === dataBahia() ? 'hoje' : dataBR(h(t).slice(0, 10)).slice(0, 5)} às ${h(t).slice(11, 16)}`, L = ['*O que eu consigo ver*'];
-  if (!mpAtivo(env)) L.push('*Mercado Pago:* desligado. Falta a chave no Cloudflare.'); else { const m = await ctMP(env), lib = (await ctLiberar(env)).reduce((t, x) => t + x.v, 0); let er = null; try { er = JSON.parse((await env.HR_KV.get('mpx:erro')) || 'null'); } catch (_) {} L.push(`*Mercado Pago:* ligado. ${m ? `Saldo ${ctR(m.v)}, visto ${quando(m.hora || m.ts || m.em)}.` : 'Ainda sem saldo: escreva _extrato mp_.'}${lib ? ` Cartão a liberar: ${ctR(lib)}.` : ''}${er ? `\nÚltimo problema (${quando(er.em)}): ${String(er.msg).slice(0, 160)}` : ''}`); }
+  if (!mpAtivo(env)) L.push('*Mercado Pago:* desligado. Falta a chave no Cloudflare.'); else { const m = await ctMP(env), lib = (await ctLiberar(env)).reduce((t, x) => t + x.v, 0); let er = null; try { er = JSON.parse((await env.HR_KV.get('mpx:erro')) || 'null'); } catch (_) {} L.push(`*Mercado Pago:* ligado. ${m ? `${m.hora ? 'Saldo estimado' : 'Saldo do último relatório:'} ${ctR(m.v)}, ${m.hora ? 'calculado' : 'visto'} ${quando(m.hora || m.ts || m.em)}.` : 'Ainda sem saldo: escreva _extrato mp_.'}${lib ? ` Cartão a liberar: ${ctR(lib)}.` : ''}${er ? `\nÚltimo problema (${quando(er.em)}): ${String(er.msg).slice(0, 160)}` : ''}`); }
   const g = await gmailVer(env), lig = await env.HR_KV.get('gpix:ligado'); L.push(!g && !lig ? '*Gmail:* desligado. Escreva _ligar gmail_ e siga os passos (5 minutos, uma vez só).' : `*Gmail:* ${!g ? 'já foi ligado, mas ainda não vi a leitura de hoje' : Date.now() - g.em < 2 * 3600000 ? `ligado, última leitura ${quando(g.em)}` : `*parado* desde ${quando(g.em)}. Escreva _atualizar gmail_`}.${await gpixDiagTexto(env, quando)}\nLeio: Pix do Mercado Pago, compras do Mercado Livre, boletos e contas, e avisos dos bancos.${!g || g.v < 3 ? '\nPara eu também procurar e-mails antigos: _atualizar gmail_.' : ''}`);
   L.push(`*Boletos (Asaas):* ${asaasAtivo(env) ? 'ligado' : 'desligado'}.`, '*Outros bancos:* só pelo e-mail de aviso. No app do banco, ligue as notificações por e-mail.', '*Não consigo ver:* dinheiro em mãos e o que for pago sem aviso. Isso você me diz.'); return L.join('\n\n');
 }
@@ -30910,7 +30921,7 @@ function ctLerSaldos(bruto) { // "3500 no banco e 200 em dinheiro" · "3500, 200
 async function ctGuardar(env, o) { const c = await ctCfg(env); for (const [n, v] of Object.entries(o)) c.contas[n] = { v, em: Date.now() }; await ctGrava(env, c); await env.HR_KV.delete('ct:pede'); }
 async function ctPerguntar(env, extra) {
   const sd = await ctSaldo(env), c = sd.cfg, mp = sd.partes.find(p => p.nome === 'Mercado Pago'), so = c.soMP ? 'em *dinheiro*' : 'no *banco* e em *dinheiro*'; await env.HR_KV.put('ct:pede', String(Date.now()), { expirationTtl: 6 * 3600 });
-  await avisarDono(env, `${extra || ''}Quanto tem agora ${so}?${mp ? `\nNo Mercado Pago eu já vi ${ctR(mp.v)}${mp.hora ? ' agora' : ', de ' + dataBR(mp.data).slice(0, 5)}.` : ''}\n\nResponda assim: ${c.soMP ? '_200 em dinheiro_' : '_3500 no banco e 200 em dinheiro_'}${mp ? '' : ' (e o Mercado Pago, se usar)'}. Com isso eu confiro se os gastos batem.`);
+  await avisarDono(env, `${extra || ''}Quanto tem agora ${so}?${mp ? `\nNo Mercado Pago eu ${mp.hora ? 'calculo perto de' : 'vi'} ${ctR(mp.v)}${mp.hora ? ' (se não bater, me diga o certo)' : ', de ' + dataBR(mp.data).slice(0, 5)}.` : ''}\n\nResponda assim: ${c.soMP ? '_200 em dinheiro_' : '_3500 no banco e 200 em dinheiro_'}${mp ? '' : ' (e o Mercado Pago, se usar)'}. Com isso eu confiro se os gastos batem.`);
 }
 async function ctPerguntaRotina(env) {
   const hoje = dataBahia(), min = agoraBahia().min, c = await ctCfg(env), dias = Array.isArray(c.dias) ? c.dias : [1, 3, 5]; if (min < 8 * 60 || min > 11 * 60 || !dias.includes(diaSemanaISO(hoje)) || await env.HR_KV.get('ct:pg:' + hoje) || !(await avisoLigado(env, 'saldo'))) return; await env.HR_KV.put('ct:pg:' + hoje, '1', { expirationTtl: 2 * 86400 });

@@ -54,6 +54,7 @@
       ['🖥️', 'Central (painel do computador)', 'Resumo da empresa na tela grande', chama('abrirPainelPC'), existe('abrirPainelPC')],
       ['🏢', 'Empresa', 'Dados da empresa, logo e contato', pagina(5)],
       ['⚙️', 'Configurações', 'Preços, pedras, cubas, serviços e sincronização', pagina(6)],
+      ['🔄', 'Atualizar o aplicativo', 'Versão ' + (window.HR_VERSAO || '') + '. Toque para buscar a mais nova', function () { if (window.HRAtualizar) { if (typeof toast === 'function') toast('Buscando a versão mais nova…'); HRAtualizar.atualizar(); } else location.reload(); }],
       ['↩️', 'Voltar ao menu antigo', 'Mostra de novo todos os itens embaixo', function () { if (confirm('Voltar ao menu antigo? (dá para voltar a este em ☰ Mais)')) { try { localStorage.setItem('hr_menu_antigo', '1'); } catch (e) {} location.reload(); } }]
     ] }
   ];

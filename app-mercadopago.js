@@ -49,7 +49,7 @@
       + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-size:.66rem;letter-spacing:.14em;color:#4fb8ec;font-weight:800;">🏦 MERCADO PAGO</div>'
       + '<button type="button" data-mp="atualizar" style="padding:6px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--s1);color:var(--t2);font-size:.68rem;font-weight:700;font-family:inherit;cursor:pointer;">' + (D.gerando ? '⏳ Gerando…' : '↻ Atualizar') + '</button></div>'
       + '<div style="font-size:1.6rem;font-weight:800;color:var(--tx);margin-top:6px;">' + (sd ? brl(sd.valor) : '—') + '</div>'
-      + '<div style="font-size:.66rem;color:var(--t3);">' + (sd ? (sd.agora ? 'Saldo de agora' : 'Saldo em ' + dm(sd.data)) + (sd.em ? ' · lido ' + quando(sd.em) : '') : 'Ainda sem leitura do saldo') + (D.gerando ? ' · o Mercado Pago está preparando o relatório' : '') + '</div>'
+      + '<div style="font-size:.66rem;color:var(--t3);">' + (sd ? 'Saldo no último relatório, de ' + dm(sd.data) + '. Pode não ser o de agora' + (sd.em ? ' · lido ' + quando(sd.em) : '') : 'Ainda sem leitura do saldo') + (D.gerando ? ' · o Mercado Pago está preparando o relatório' : '') + '</div>'
       + '<div style="display:flex;gap:8px;margin-top:10px;">'
       + '<div style="flex:1;background:rgba(93,191,122,.08);border-radius:10px;padding:8px 10px;"><div style="font-size:.6rem;color:var(--t3);">Entrou no mês</div><div style="font-weight:800;color:#5dbf7a;">' + brl(D.mes && D.mes.ent) + '</div></div>'
       + '<div style="flex:1;background:rgba(240,138,138,.08);border-radius:10px;padding:8px 10px;"><div style="font-size:.6rem;color:var(--t3);">Saiu no mês</div><div style="font-weight:800;color:#f08a8a;">' + brl(D.mes && D.mes.sai) + '</div></div></div></div>';
@@ -186,7 +186,6 @@
     }).catch(function (e) { (l || ig).disabled = false; toast('⚠️ ' + e.message); });
   }, true);
 
-  window.hrMPSaldo = function () { return D && D.saldo ? D.saldo : null; };
   function iniciar() {
     var pg = document.getElementById('pg4'); if (!pg) return;
     var ultimo = 0;

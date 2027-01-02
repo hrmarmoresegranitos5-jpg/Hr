@@ -105,9 +105,9 @@
   function pagina(modo) {
     var a = achar(), n = total(a), h = '';
     if (modo === 'saldo') {
-      var ci = CFG.caixaInicio, mp = window.hrMPSaldo && hrMPSaldo();
+      var ci = CFG.caixaInicio;
       h = cab('Acertar o saldo', 'Abra o app do banco, conte a carteira e escreva quanto tem agora.')
-        + '<div class="fa-c"><label for="faBanco">No banco (some Mercado Pago e as outras contas da empresa)</label><input id="faBanco" inputmode="decimal" placeholder="0,00" autocomplete="off">' + (mp ? '<p style="margin:8px 0 0">No Mercado Pago tem R$ ' + fm(mp.valor) + (mp.agora ? ' agora.' : ' (' + fd(mp.data) + ').') + '</p>' : '')
+        + '<div class="fa-c"><label for="faBanco">No banco (some o Mercado Pago e as outras contas)</label><input id="faBanco" inputmode="decimal" placeholder="0,00" autocomplete="off">'
         + '<label for="faDin">Em dinheiro</label><input id="faDin" inputmode="decimal" placeholder="0,00" autocomplete="off">'
         + '<p style="margin:12px 0 0">Hoje o app mostra R$ ' + fm(finSaldoCaixa()) + (ci ? '. Último acerto em ' + fd(ci.data) : '') + '. Os lançamentos antigos continuam guardados; só o ponto de partida do saldo muda.</p></div>'
         + '<div class="fa-bs">' + bt('Voltar', 'lista') + bt('Salvar saldo', 'salvasaldo', 1) + '</div>';

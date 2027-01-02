@@ -2868,6 +2868,8 @@ function _snapConstruir(meses) {
     hoje: hojeISO,
     proLabore: proLabore,
     resumoFinanceiro: resumoFinanceiro,
+    // saldo que o dono conferiu no banco e na carteira, andando com o que foi lançado depois: vale mais que a estimativa do Mercado Pago
+    caixaAcertado: (CFG && CFG.caixaInicio) ? { em: +CFG.caixaInicio.em || 0, atual: _snapNum(finSaldoCaixa()) } : null,
     custosFixos: (function () { // contas de todo mês (Config + Saúde financeira), sem repetir nome: a Helena reserva esse dinheiro antes de dizer "pode gastar"
       try {
         var vis = {}, l = [], sf = (CFG.saudeFinanceira && CFG.saudeFinanceira.custosRecorrentes) || {};

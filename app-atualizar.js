@@ -28,6 +28,7 @@
 //   e nunca com janela aberta, campo preenchido ou orçamento em andamento na tela.
 (function () {
   'use strict';
+  window.HR_VERSAO = '414'; // igual ao número do CACHE_NAME no sw.js (aparece em Mais › Atualizar o aplicativo)
   var FORA_MIN = 15;
   try { var st = document.createElement('style'); st.textContent = '#hrAtualizarBt,#hrAtuAviso{display:none!important}'; (document.head || document.documentElement).appendChild(st); } catch (e) {}
   var abriuEm = Date.now(), saiuEm = 0;
