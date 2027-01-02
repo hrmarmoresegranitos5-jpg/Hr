@@ -57,6 +57,7 @@
         catch(e){ console.error('[CP] Falha ao salvar ' + nome, e); return false; }
       }
       var data = _load();
+      addEventListener('hr-sincronizou', function(e){ if (e.detail && e.detail[KEY]) data = _load(); }); // chegou de outro aparelho: não gravar por cima com a cópia velha
       return {
         listar: function(filtro){
           var arr = HRdb.utils.clone(data);

@@ -19,6 +19,7 @@ function _estLoad() {
   }
 }
 _estLoad();
+addEventListener('hr-sincronizou', function (e) { if (e.detail && e.detail.hr_estoque) _estLoad(); });
 
 function _estSalvar() {
   try {

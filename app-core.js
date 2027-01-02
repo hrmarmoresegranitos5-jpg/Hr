@@ -1360,7 +1360,7 @@ var DB={
     return o;
   },
   _carimbar:function(){
-    var self=this,ant=this._base,agora=Date.now();
+    var self=this,ant=this._base,agora=Date.now()+(window.HR_DESVIO||0);
     // ao abrir, os acertos automáticos de um aparelho desatualizado não podem passar por cima do que foi mudado no outro
     var abrindo=!window._hrTocou&&typeof performance!=='undefined'&&performance.now()<12000;
     if(ant)this._listas.forEach(function(k){if(abrindo&&k!=='t'&&k!=='b')return;(self[k]||[]).forEach(function(x){
@@ -1693,7 +1693,10 @@ var SYNC={
       }
       self._remotoVazio=false;
       var localTs=+localStorage.getItem('hr_sync_ts')||0;
-      if(d._ts>localTs+2000){
+      // 02/01/2027: antes comparava as horas dos dois aparelhos; com relógio adiantado, ou depois de mexer sem internet,
+      // o aparelho ignorava o que vinha dos outros. Agora qualquer versão que não seja a dele entra, juntando item por item.
+      var _pend=+localStorage.getItem('hr_sync_pend')||0, _meuMaisNovo=_pend>0 && _pend>d._ts;
+      if(d._ts!==localTs){
         // Remote is newer — pull
         // apiKey é config LOCAL de cada aparelho (celular/tablet podem usar
         // chaves diferentes) — nunca deixamos o pull remoto sobrescrever a
@@ -1721,7 +1724,7 @@ var SYNC={
           // 23/11: na 1ª sincronização de um celular, se quem mandou foi o computador da Central, os preços e ajustes
           // deste celular valem mais (o PC estava desatualizado) — só as listas são mescladas
           var _primeiraDoCel = !window.HR_CENTRAL && !localTs && d._orig!=='cel';
-          if(!_primeiraDoCel) Object.keys(d.cfg).forEach(function(k){
+          if(!_primeiraDoCel && !_meuMaisNovo) Object.keys(d.cfg).forEach(function(k){
             if(_camposCatalogo.indexOf(k)===-1) CFG[k]=d.cfg[k];
           });
           if(!CFG.emp) CFG.emp={};
@@ -1761,7 +1764,7 @@ var SYNC={
             Object.keys(rl).forEach(function(i){ var r=rl[i]; if(r && r.id!=null) R[r.id]=r._up||0; });
             return (DB[k]||[]).some(function(l){ return l && l._up && R[l.id]!==undefined && l._up>R[l.id]; });
           });
-        if(_temMais || (typeof _primeiraDoCel!=='undefined' && _primeiraDoCel)) setTimeout(function(){ self.push().catch(function(){}); }, 1500);
+        if(_temMais || _pend || (typeof _primeiraDoCel!=='undefined' && _primeiraDoCel)) setTimeout(function(){ self.push().catch(function(){}); }, 1500);
         [function(){buildMat();},function(){buildSV();},function(){buildCatalog();},function(){buildCubaList();},function(){renderAg();},function(){renderFin();},function(){updEmp();}].forEach(function(f){ try{ f(); }catch(eR){} });
         try{ if(typeof renderNotas==='function') renderNotas(); }catch(e){}
         toast('↓ Dados sincronizados!');
@@ -1779,8 +1782,8 @@ var SYNC={
     if(!this.db||!this.code||!this.user)return Promise.reject(new Error('Sincronização ainda não conectou — entre com Google em Config → Sincronização'));
     if(this._remotoVazio && window.HR_CENTRAL)return Promise.reject(new Error('Aguardando os dados do celular'));
     if(this._puxando)return Promise.resolve();
-    var ts=Date.now();
-    localStorage.setItem('hr_sync_ts',ts);
+    var ts=Date.now()+(window.HR_DESVIO||0); // hora do servidor, não a do aparelho
+    localStorage.setItem('hr_sync_ts',ts); localStorage.setItem('hr_sync_pend',ts); // fica pendente até a nuvem confirmar
     // apiKey nunca é enviada pro Firebase: é config local de cada aparelho.
     // Se fosse enviada, qualquer dispositivo com a chave antiga em memória
     // (ex: tablet aberto desde antes da troca) reenviaria e sobrescreveria
@@ -1792,7 +1795,7 @@ var SYNC={
     // apagaria "fcmTokens" e "notifOrcState", que também moram em
     // hr/<código> mas são escritos por outros caminhos (registro de
     // notificação push e o controle de orçamentos já avisados).
-    return this.db.ref('hr/'+this.code).update({cfg:cfgSemChave,q:_semVazio(DB.q),j:_semVazio(DB.j),t:_semVazio(DB.t),b:_semVazio(DB.b),n:_semVazio(DB.n),v:_semVazio(DB.v),tombstones:DB.tombstones,_ts:ts,_orig:window.HR_CENTRAL?'central':'cel'});
+    return this.db.ref('hr/'+this.code).update({cfg:cfgSemChave,q:_semVazio(DB.q),j:_semVazio(DB.j),t:_semVazio(DB.t),b:_semVazio(DB.b),n:_semVazio(DB.n),v:_semVazio(DB.v),tombstones:DB.tombstones,_ts:ts,_orig:window.HR_CENTRAL?'central':'cel'}).then(function(){ try{ if(+localStorage.getItem('hr_sync_pend')===ts) localStorage.removeItem('hr_sync_pend'); }catch(e){} });
   },
   logout:function(){
     this._pararListen();

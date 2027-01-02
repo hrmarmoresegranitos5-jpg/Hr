@@ -60,6 +60,7 @@
       ['📄', 'Empresa', 'Dados da empresa, logo e contato', pagina(5)],
       ['⚙️', 'Configurações', 'Preços, pedras, cubas, serviços e sincronização', pagina(6)],
       ['▶️', 'Apresentação do sistema', 'Um passeio curto pelas telas principais', chama('hrApresentacao'), existe('hrApresentacao')],
+      ['🔗', 'Aparelhos sincronizados', 'Veja se celular, tablet e computador estão iguais', chama('hrAparelhos'), existe('hrAparelhos')],
       ['💡', 'Mostrar as dicas das telas', 'Traz de volta as explicações que você escondeu', chama('hrDicas'), existe('hrDicas')],
       ['🔄', 'Atualizar o aplicativo', 'Versão ' + (window.HR_VERSAO || '') + '. Toque para buscar a mais nova', function () { if (window.HRAtualizar) { if (typeof toast === 'function') toast('Buscando a versão mais nova…'); HRAtualizar.atualizar(); } else location.reload(); }],
       ['📋', 'Voltar ao menu antigo', 'Mostra de novo todos os itens embaixo', async function () { if ((await hrPergunta('Voltar ao menu antigo? (dá para voltar a este em ☰ Mais)'))) { try { localStorage.setItem('hr_menu_antigo', '1'); } catch (e) {} location.reload(); } }]

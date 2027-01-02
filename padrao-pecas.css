@@ -45,3 +45,6 @@ body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on):not(#_){--a:#eef0ef;--a-
 /* Helena: cartões iguais aos das outras telas, nos dois temas */
 #pages#pages #pg11 :is(.sec2-atalhos,.sec-cx,.sec2-qa){background:var(--pd-c)!important}
 @media (max-width:899px){#pages#pages .pg :is(.orc-step,.oh-mais,.sec2-tab-btn,.sec2-briefing-btn){min-height:44px!important}}
+/* aparelhos sincronizados */
+.hra-l{overflow:auto;margin-top:12px}.hra-i{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 0;border-top:1px solid var(--hr-linha);color:var(--hr-tinta);font:500 15px/1.35 Archivo,system-ui,sans-serif}.hra-i b{font-weight:650}
+.hra-i em{font-style:normal;font-weight:650;color:var(--hr-ok)}.hra-i.dif em{color:var(--hr-aviso)}.hra-i small{grid-column:1/-1;font-size:13.5px;color:var(--hr-suave)}

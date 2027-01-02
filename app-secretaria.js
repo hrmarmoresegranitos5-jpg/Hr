@@ -953,7 +953,7 @@ function _renderSecretariaInner(el) {
   h += '<div class="sec2-saud">' + saudacao + '! 👋</div>';
   h += '<div class="sec2-nome">' + escH(nomeEmp) + '</div>';
   if (totalTarefas > 0) {
-    h += '<div class="sec2-alert-badge"><span class="sec2-alert-num">' + totalTarefas + '</span> item' + (totalTarefas > 1 ? 's' : '') + ' precisam de atenção</div>';
+    h += '<div class="sec2-alert-badge"><span class="sec2-alert-num">' + totalTarefas + '</span> ' + (totalTarefas > 1 ? 'itens precisam' : 'item precisa') + ' de atenção</div>';
   } else {
     h += '<div class="sec2-ok-badge">✅ Tudo em ordem!</div>';
   }
