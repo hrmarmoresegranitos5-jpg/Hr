@@ -12,7 +12,7 @@ const pega=(a,p)=>p.split('/').filter(Boolean).reduce((o,k)=>o==null?undefined:o
 W.__poe=(a,p,v)=>{const s=p.split('/').filter(Boolean),u=s.pop();let o=a;for(const k of s)o=o[k]=(o[k]&&typeof o[k]=='object')?o[k]:{};if(v==null)delete o[u];else o[u]=JSON.parse(JSON.stringify(v))};
 const valida=(o,c)=>{for(const k in o){if(/[.#$\[\]]/.test(k))throw Error('chave proibida '+k);if(o[k]===undefined)throw Error('undefined em '+c+k);if(o[k]&&typeof o[k]=='object')valida(o[k],c+k+'.')}};
 const snap=v=>({val:()=>v===undefined?null:JSON.parse(JSON.stringify(v))});
-W.__avisa=()=>{for(const l of W.__ouv){const v=pega(W.__arv,l.p),t=JSON.stringify(v);if(t!==l.t||!l.ja){l.t=t;l.ja=1;l.f(snap(v))}}};
+W.__avisa=()=>{if(!W.__ligado)return;for(const l of W.__ouv){const v=pega(W.__arv,l.p),t=JSON.stringify(v);if(t!==l.t||!l.ja){l.t=t;l.ja=1;l.f(snap(v))}}};
 const ref=p=>({on:(e,f)=>{if(p==='.info/serverTimeOffset')return f(snap(cfg.desvio||0));const l={p,f};W.__ouv.push(l);if(W.__ligado){l.t=JSON.stringify(pega(W.__arv,p));l.ja=1;f(snap(pega(W.__arv,p)))}},off(){},once:async()=>snap(pega(W.__arv,p)),child:c=>ref(p+'/'+c),set:async v=>{},remove:async()=>{},
  update:o=>{for(const k in o)if(o[k]===undefined)throw Error('undefined');valida(Object.fromEntries(Object.entries(o).map(([k,v])=>['k',v])),'');for(const k in o)W.__poe(W.__arv,p+'/'+k,o[k]);const id=++nn;W.__saida.push([id,p,JSON.parse(JSON.stringify(o))]);W.__avisa();return new Promise(r=>W.__ack[id]=r)}});
 SYNC.db={ref};SYNC.user={email:'x'};SYNC.code='T';SYNC.on=true;HRSync._tipo(cfg.tipo);window._hrTocou=true}"""
@@ -70,6 +70,8 @@ with sync_playwright() as p:
     # ao mesmo tempo, coisas diferentes
     cel.evaluate("()=>CLDB.add({nome:'Novo Um',tel:'74999990011'})"); pc.evaluate("()=>CLDB.add({nome:'Novo Dois',tel:'74999990012'})"); tab.evaluate("()=>{EST.itens.push({id:7,mat:'Chapa Y',m2:3});_estSalvar()}"); passa(*tres)
     ok(all(len(le(g,'hr_clientes'))==5 and len(le(g,'hr_estoque'))==2 for g in tres),'três mexendo ao mesmo tempo: nada se perde',[len(le(g,'hr_clientes')) for g in tres])
+    # contratos
+    cel.evaluate("()=>{DB.c=null;_cDB();DB.c.push({qid:'1',status:'assinado',notas:'ok'});_cSv()}"); passa(*tres); ok(all(g.evaluate("_cStatus(1)")=='assinado' for g in tres),'contrato assinado num aparelho aparece nos três',[g.evaluate("_cStatus(1)") for g in tres])
     # excluir vale em todos e não volta
     pc.evaluate("()=>CLDB.del(21)"); passa(*tres); passa(*tres); ok(all(21 not in [x['id'] for x in le(g,'hr_clientes')] for g in tres),'cliente excluído some nos três e não volta')
     # mesma ficha: vale a última mudança

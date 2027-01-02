@@ -9,9 +9,9 @@
 (function () {
   'use strict';
   var RH = ['hr_funcionarios', 'hr_registros', 'hr_pagamentos', 'hr_ocorrencias', 'hr_excecoes', 'hr_advertencias', 'hr_he_acrescimos', 'hr_creditos', 'hr_banco_horas', 'hr_he_aprovacoes', 'hr_he_pagos', 'hr_he_bonificacoes'];
-  var LISTAS = RH.concat(['hr_clientes', 'hr_estoque', 'hrdb_cp_compras', 'hrdb_cp_pagamentos', 'hrdb_cp_reajustes', 'hrdb_cp_historico', 'hrdb_cp_config', 'hrdb_cp_funcionarios', 'hr_insumos', 'hr_notas', 'hr_desenhos', 'hr_tum_hist', 'hr_extrato_hist', 'hr_extrato_regras', 'hr_fila_cfg']);
-  var UNICO = { hrdb_cp_config: 1, hrdb_cp_funcionarios: 1, hr_fila_cfg: 1 }; // um registro só
-  var NOME = { hr_funcionarios: 'Funcionários', hr_registros: 'Ponto', hr_pagamentos: 'Pagamentos e vales', hr_clientes: 'Clientes', hr_estoque: 'Estoque', hrdb_cp_compras: 'Compra programada', hr_insumos: 'Insumos', hr_desenhos: 'Desenhos' };
+  var LISTAS = RH.concat(['hr_clientes', 'hr_estoque', 'hrdb_cp_compras', 'hrdb_cp_pagamentos', 'hrdb_cp_reajustes', 'hrdb_cp_historico', 'hrdb_cp_config', 'hrdb_cp_funcionarios', 'hr_insumos', 'hr_notas', 'hr_desenhos', 'hr_tum_hist', 'hr_extrato_hist', 'hr_extrato_regras', 'hr_fila_cfg', 'hr_c', 'hr_lembretes', 'hr_tum_cfg']);
+  var UNICO = { hrdb_cp_config: 1, hrdb_cp_funcionarios: 1, hr_fila_cfg: 1, hr_tum_cfg: 1 }; // um registro só
+  var NOME = { hr_funcionarios: 'Funcionários', hr_registros: 'Ponto', hr_pagamentos: 'Pagamentos e vales', hr_clientes: 'Clientes', hr_estoque: 'Estoque', hrdb_cp_compras: 'Compra programada', hr_insumos: 'Insumos', hr_desenhos: 'Desenhos', hr_c: 'Contratos' };
   var balcao = document.documentElement.classList.contains('balcao'), usa = LISTAS.filter(function (k) { return !balcao || RH.indexOf(k) < 0; }); // o tablet do balcão não recebe salário nem Pix da equipe
   var desvio = +ler('hr_desvio') || 0; window.HR_DESVIO = desvio;
   var agora = function () { return Date.now() + (window.HR_DESVIO || 0); };
@@ -27,10 +27,11 @@
   function abrir(k, txt) {
     if (txt == null || txt === '') return null; var v; try { v = JSON.parse(txt); } catch (e) { return null; } if (v == null || typeof v !== 'object') return null;
     if (UNICO[k]) return { forma: 'um', itens: { _: JSON.stringify(v) } };
-    var o = {}; if (Array.isArray(v)) { for (var i = 0; i < v.length; i++) { if (!v[i] || v[i].id == null) { if (!v[i]) continue; v[i].id = 'h' + marca(JSON.stringify(v[i])); } o[v[i].id] = JSON.stringify(v[i]); } return { forma: 'lista', itens: o, ordem: v.map(function (x) { return x && String(x.id); }) }; }
+    var o = {}; if (Array.isArray(v)) { if (k === 'hr_c') { v.forEach(function (c) { if (c && c.qid != null) o[c.qid] = JSON.stringify(c); }); return { forma: 'lista', itens: o, ordem: v.map(function (x) { return x && String(x.qid); }) }; } // contrato: um por orçamento
+      for (var i = 0; i < v.length; i++) { if (!v[i] || v[i].id == null) { if (!v[i]) continue; v[i].id = 'h' + marca(JSON.stringify(v[i])); } o[v[i].id] = JSON.stringify(v[i]); } return { forma: 'lista', itens: o, ordem: v.map(function (x) { return x && String(x.id); }) }; }
     Object.keys(v).forEach(function (id) { o[id] = JSON.stringify(v[id]); }); return { forma: 'mapa', itens: o };
   }
-  var LISTA = { hr_clientes: 1, hr_estoque: 1, hrdb_cp_compras: 1, hrdb_cp_pagamentos: 1, hrdb_cp_reajustes: 1, hrdb_cp_historico: 1, hr_notas: 1, hr_desenhos: 1, hr_tum_hist: 1, hr_extrato_hist: 1, hr_he_bonificacoes: 1 };
+  var LISTA = { hr_clientes: 1, hr_estoque: 1, hrdb_cp_compras: 1, hrdb_cp_pagamentos: 1, hrdb_cp_reajustes: 1, hrdb_cp_historico: 1, hr_notas: 1, hr_desenhos: 1, hr_tum_hist: 1, hr_extrato_hist: 1, hr_he_bonificacoes: 1, hr_c: 1, hr_lembretes: 1 };
   function fechar(k, L) {
     if (UNICO[k]) return L.itens._; var id, v;
     if (LISTA[k]) { var ord = (L.ordem || []).filter(function (x) { return L.itens[x] !== undefined; }), tem = {}; ord.forEach(function (x) { tem[x] = 1; }); var novos = Object.keys(L.itens).filter(function (x) { return !tem[x]; }); return '[' + novos.concat(ord).map(function (x) { return L.itens[x]; }).join(',') + ']'; }
@@ -73,6 +74,7 @@
     fora.forEach(function (i) { delete L.itens[i]; }); return fora.length;
   }
 
+  function liga2() { return !!R && SYNC.on && SYNC.db; }
   function roda() {
     if (rodando) return; rodando = true;
     return pronto.then(function () {
@@ -115,10 +117,17 @@
       if (n) { enviados += n; var ks = Object.keys(manda), ref = SYNC.db.ref('hr/' + SYNC.code + '/x'), i; for (i = 0; i < ks.length; i += 400) { var p = {}; ks.slice(i, i + 400).forEach(function (c) { p[c] = manda[c]; }); ref.update(p).then(confirma.bind(null, p)).catch(falhou); } }
       if (Object.keys(antigo).length) SYNC.db.ref('hr/' + SYNC.code + '/xAntigo').update(antigo).catch(function () {});
       if (houve) { dispatchEvent(new CustomEvent('hr-sincronizou', { detail: mudou })); redesenha(mudou); setTimeout(roda, 300); } // o que foi juntado (ex.: cliente repetido) vai para os outros
+      if (liga2()) semOrfao();
       if (n || houve) carimba();
     }).catch(function (e) { console.warn('[sync]', e); }).then(function () { rodando = false; });
   }
   var mexeu = {};
+  // pagamento da equipe excluído (ou repetido e retirado) em qualquer aparelho: o gasto ligado a ele sai do Dinheiro, mesmo que chegue depois
+  function semOrfao() {
+    var r = R && R.hr_pagamentos; if (!r || typeof DB === 'undefined' || balcao) return;
+    var fora = (DB.t || []).filter(function (t) { var x = t && t._rhPagId && r[cod(t._rhPagId)]; return x && x.d; }); if (!fora.length) return;
+    fora.forEach(function (t) { DB.marcarExcluido('t', t.id); }); DB.t = DB.t.filter(function (t) { return fora.indexOf(t) < 0; }); DB.sv(); try { renderFin(); } catch (e) {}
+  }
   var espera = 0;
   function confirma(p) { erro = ''; var m = {}; Object.keys(p).forEach(function (c) { var i = c.indexOf('/'), k = c.slice(0, i), x = B[k] && B[k][dec(c.slice(i + 1))]; if (x && x.p === p[c].u) { delete x.p; m[k] = 1; } }); Object.keys(m).forEach(guardaB); }
   // a nuvem recusou: continua marcado como não enviado e tenta de novo em 5 minutos

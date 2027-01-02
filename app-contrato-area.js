@@ -71,6 +71,7 @@
 
 // ── DB contratos ──
 function _cDB(){if(!DB.c){try{DB.c=JSON.parse(localStorage.getItem('hr_c')||'[]');}catch(e){DB.c=[];}}return DB.c;}
+addEventListener('hr-sincronizou',function(e){if(e.detail&&e.detail.hr_c){DB.c=null;_cDB();try{var p=document.getElementById('pg10');if(p&&p.classList.contains('on')&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)))renderContratos();}catch(x){}}});
 function _cSv(){_cDB();localStorage.setItem('hr_c',JSON.stringify(DB.c));}
 function _cGet(qid){return _cDB().find(function(c){return String(c.qid)===String(qid);});}
 function _cStatus(qid){var c=_cGet(qid);return c?(c.status||'gerado'):'pendente';}
@@ -162,7 +163,7 @@ function renderContratos(){
 function _ctrCardHtml(entry){
   var status=_cStatus(entry.id);
   var c=_cGet(entry.id);
-  var dt='';try{dt=new Date(entry.id).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'2-digit'});}catch(e){}
+  var dt='';try{var _o=(DB.q||[]).concat(DB.j||[]).find(function(x){return String(x.id)===String(entry.id);})||{},_d=String(_o.date||_o.start||'').slice(0,10),_dd=/^\d{4}-\d{2}-\d{2}$/.test(_d)?new Date(_d+'T12:00:00'):new Date(+entry.id);if(!isNaN(_dd)&&_dd.getFullYear()>2015)dt=_dd.toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'2-digit'});}catch(e){}
   var stLabel={pendente:'Pendente',gerado:'Gerado',assinado:'Assinado'}[status]||status;
   if(entry.source==='agenda'&&status==='pendente')stLabel='Agenda';
   var isAg=entry.source==='agenda';

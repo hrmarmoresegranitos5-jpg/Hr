@@ -1345,7 +1345,10 @@ async function saveBoleto() {
     // existia no boleto pra não perder na hora de salvar uma edição manual.
     if (idx >= 0 && DB.b[idx].pix) obj.pix = DB.b[idx].pix;
     if (idx >= 0) { if (DB.b[idx].compraId) obj.compraId = DB.b[idx].compraId; if (DB.b[idx].compraNome) obj.compraNome = DB.b[idx].compraNome; }
-    if (idx >= 0) { obj.id = _editBoletoId; obj.dtCriado = DB.b[idx].dtCriado; DB.b[idx] = obj; }
+    if (idx >= 0) { obj.id = _editBoletoId; obj.dtCriado = DB.b[idx].dtCriado;
+      // o que a tela não mostra (telefone, código, grupo, cobrança, ligação com o Dinheiro) continua no boleto
+      var _tudo = Object.assign({}, DB.b[idx], obj); if (_reabriu) ['dtPag','valorPago','comprovanteId','baixaRevisao','trId','_trId'].forEach(function(k){ if (obj[k] == null) delete _tudo[k]; });
+      obj = _tudo; DB.b[idx] = obj; }
   } else {
     obj.id = Date.now();
     if (!DB.b) DB.b = [];

@@ -29,7 +29,7 @@ function _gel(id) {
 var CFG_TUM = (function(){ try{ return JSON.parse(localStorage.getItem('hr_tum_cfg')||'null'); }catch(e){ return null; } })();
 var HIST = (function(){ try{ return JSON.parse(localStorage.getItem('hr_tum_hist')||'[]')||[]; }catch(e){ return []; } })();
 
-addEventListener('hr-sincronizou', function (e) { try { if (e.detail && e.detail.hr_tum_hist) HIST = JSON.parse(localStorage.getItem('hr_tum_hist') || '[]') || []; } catch (x) {} });
+addEventListener('hr-sincronizou', function (e) { try { if (e.detail && e.detail.hr_tum_hist) HIST = JSON.parse(localStorage.getItem('hr_tum_hist') || '[]') || []; if (e.detail && e.detail.hr_tum_cfg) CFG_TUM = JSON.parse(localStorage.getItem('hr_tum_cfg') || 'null') || CFG_TUM; } catch (x) {} });
 
 // ── Salvamento seguro de CFG_TUM/HIST — antes, as ~11 gravações deste
 // módulo não tinham NENHUM try/catch: se a cota do localStorage estourasse

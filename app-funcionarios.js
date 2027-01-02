@@ -4635,6 +4635,9 @@ var HR_FUNC = (function () {
     if (!data)                { _toast('Informe a data');   return; }
     if (!valor || valor <= 0) { _toast('Valor inválido');   return; }
 
+    // não mexeu em nada: só fecha (antes, um pagamento antigo ganhava um gasto novo no Dinheiro)
+    if (data === p.data && Math.abs(valor - (parseFloat(p.valor) || 0)) < 0.005 && tipo === p.tipo && (forma === p.forma || !p.forma) && obs === (p.obs || '')) { _closeEditarPag(); return; }
+
     var funcId     = p.funcionarioId;
     var dataAntiga = p.data;
     var tipoAntigo = p.tipo;

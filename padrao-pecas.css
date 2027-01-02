@@ -48,3 +48,8 @@ body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on):not(#_){--a:#eef0ef;--a-
 /* aparelhos sincronizados */
 .hra-l{overflow:auto;margin-top:12px}.hra-i{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 0;border-top:1px solid var(--hr-linha);color:var(--hr-tinta);font:500 15px/1.35 Archivo,system-ui,sans-serif}.hra-i b{font-weight:650}
 .hra-i em{font-style:normal;font-weight:650;color:var(--hr-ok)}.hra-i.dif em{color:var(--hr-aviso)}.hra-i small{grid-column:1/-1;font-size:13.5px;color:var(--hr-suave)}
+/* dois avisos ao mesmo tempo: um embaixo do outro, nenhum escondido */
+#toast#toast{max-width:calc(100vw - 24px)!important;white-space:normal!important;box-sizing:border-box;text-align:center}
+body:has(#toast.on) #ab-toast#ab-toast{top:calc(72px + env(safe-area-inset-top,0px))!important}
+body:has(#hrRede) #toast.on#toast{top:calc(72px + env(safe-area-inset-top,0px))!important}body:has(#hrRede):has(#toast.on) #ab-toast#ab-toast{top:calc(130px + env(safe-area-inset-top,0px))!important}
+@media (max-width:420px){body:has(#toast.on) #ab-toast#ab-toast{top:calc(88px + env(safe-area-inset-top,0px))!important}}

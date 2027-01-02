@@ -43,7 +43,7 @@
     if (!q) return '';
     if (!q.projNum) {
       var n = 1;
-      try { n = parseInt(localStorage.getItem('hr_proj_seq') || '0', 10) + 1; localStorage.setItem('hr_proj_seq', n); } catch (e) {}
+      try { n = parseInt(localStorage.getItem('hr_proj_seq') || '0', 10); (DB.q || []).forEach(function (x) { var m = /^PROJ-(\d+)$/.exec(x && x.projNum || ''); if (m && +m[1] > n) n = +m[1]; }); n++; /* segue do maior número que já existe em qualquer aparelho */ localStorage.setItem('hr_proj_seq', n); } catch (e) {}
       q.projNum = 'PROJ-' + String(n).padStart(4, '0');
     }
     return q.projNum;
