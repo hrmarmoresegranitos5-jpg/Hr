@@ -409,8 +409,8 @@
       '<div class="crm-acts">' + (tel ? '<button class="crm-act" data-fa="conversa">💬 Conversa</button><a class="crm-act" href="https://wa.me/' + tel + '" target="_blank" rel="noopener">🟢 WhatsApp</a><a class="crm-act" href="tel:+' + tel + '">📞 Ligar</a>' : '<span class="crm-sem">Sem telefone (veio de um orçamento do app).</span>') + '</div>' +
       '<div class="crm-lb">Etapa</div><div class="crm-ets">' + j.etapas.map(function (e) { return '<button class="crm-et' + (e.k === l.etapa ? ' on' : '') + '" data-et="' + e.k + '">' + esc(e.n) + '</button>'; }).join('') + '</div>' +
       '<div id="crmMot" style="' + (l.etapa === 'perdido' ? '' : 'display:none') + '"><div class="crm-lb">Por que perdeu?</div><input class="crm-in" id="fMot" placeholder="preço, prazo, desistiu, fechou com outro…" value="' + esc(l.motivo || '') + '"></div>' +
-      '<div class="crm-lb">Valor do negócio</div><input class="crm-in" id="fVal" inputmode="decimal" placeholder="0,00" value="' + (l.valor ? String(l.valor).replace('.', ',') : '') + '">' +
-      '<div class="crm-lb">Próximo retorno</div><div class="crm-row2"><input class="crm-in" type="date" id="fData" value="' + dIso + '" style="flex:1"><button class="crm-qk" data-qd="1">Amanhã</button><button class="crm-qk" data-qd="3">3 dias</button><button class="crm-qk" data-qd="7">1 sem.</button></div>' +
+      '<div class="crm-lb">Valor do negócio</div><input class="crm-in" id="crmFVal" inputmode="decimal" placeholder="0,00" value="' + (l.valor ? String(l.valor).replace('.', ',') : '') + '">' +
+      '<div class="crm-lb">Próximo retorno</div><div class="crm-row2"><input class="crm-in" type="date" id="crmFData" value="' + dIso + '" style="flex:1"><button class="crm-qk" data-qd="1">Amanhã</button><button class="crm-qk" data-qd="3">3 dias</button><button class="crm-qk" data-qd="7">1 sem.</button></div>' +
       '<input class="crm-in" id="fProx" style="margin-top:8px" placeholder="O que fazer (ex.: ligar para fechar o orçamento)" value="' + esc(l.proxTxt || '') + '">' +
       '<div class="crm-lb">Etiquetas</div><div class="crm-ets" id="fTags"></div><div class="crm-row2" style="margin-top:8px"><input class="crm-in" id="fTag" placeholder="nova etiqueta (ex.: indicação, urgente, construtora)"><button class="crm-qk" data-a2="tag">＋</button></div>' +
       '<div class="crm-lb">Anotação</div><textarea class="crm-in" id="fNota" rows="2" placeholder="Escreva o que conversou ou combinou…"></textarea>' + (l.notas ? '<div class="crm-nota" style="margin-top:8px">' + esc(l.notas) + '</div>' : '') +
@@ -421,13 +421,13 @@
     var tagsEl = function () { document.getElementById('fTags').innerHTML = ed.tags.map(function (t, i) { return '<button class="crm-et on" data-rt="' + i + '">#' + esc(t) + ' ✕</button>'; }).join('') || '<span class="crm-sem">Sem etiquetas.</span>'; }; tagsEl();
     d.querySelector('.crm-sh').onclick = function (ev) {
       var e = ev.target.closest('[data-et]'); if (e) { ed.etapa = e.getAttribute('data-et'); [].forEach.call(d.querySelectorAll('[data-et]'), function (b) { b.classList.toggle('on', b === e); }); document.getElementById('crmMot').style.display = ed.etapa === 'perdido' ? '' : 'none'; return; }
-      var q = ev.target.closest('[data-qd]'); if (q) { var t = new Date(); t.setDate(t.getDate() + Number(q.getAttribute('data-qd'))); document.getElementById('fData').value = new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); return; }
+      var q = ev.target.closest('[data-qd]'); if (q) { var t = new Date(); t.setDate(t.getDate() + Number(q.getAttribute('data-qd'))); document.getElementById('crmFData').value = new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10); return; }
       var rt = ev.target.closest('[data-rt]'); if (rt) { ed.tags.splice(Number(rt.getAttribute('data-rt')), 1); tagsEl(); return; }
       var fa = ev.target.closest('[data-fa]'); if (fa) { fecharFicha(); abrirConversa(l.num); return; }
       var a2 = ev.target.closest('[data-a2]'); if (!a2) return; var x = a2.getAttribute('data-a2');
       if (x === 'tag') { var v = document.getElementById('fTag').value.trim().replace(/^#/, ''); if (v && ed.tags.indexOf(v) < 0) ed.tags.push(v); document.getElementById('fTag').value = ''; tagsEl(); return; }
       if (x === 'salvar') {
-        var dv = document.getElementById('fData').value, corpo = { k: l.k, tags: ed.tags, valor: parseFloat(String(document.getElementById('fVal').value || '0').replace(/\./g, '').replace(',', '.')) || 0,
+        var dv = document.getElementById('crmFData').value, corpo = { k: l.k, tags: ed.tags, valor: parseFloat(String(document.getElementById('crmFVal').value || '0').replace(/\./g, '').replace(',', '.')) || 0,
           prox: dv ? new Date(dv + 'T09:00:00').getTime() : 0, proxTxt: document.getElementById('fProx').value.trim(), nota: document.getElementById('fNota').value.trim(), motivo: (document.getElementById('fMot') || {}).value || '' };
         if (ed.etapa !== l.etapa) corpo.etapa = ed.etapa;
         a2.disabled = true; a2.textContent = 'Salvando…';
@@ -527,11 +527,12 @@
   function revisar() {
     var tx = document.getElementById('crmTxt'), t = tx ? tx.value.trim() : ''; if (!t || !st.aberto) { if (tx) tx.focus(); return; }
     st.rascunho = t; botaoGira(true);
-    apiPost('/bot/crm/revisar', { num: st.aberto, texto: t }).then(function (j) {
+    // se a revisão falhar (IA fora do ar), ele confere e manda com as palavras dele: nunca fica sem responder o cliente
+    apiPost('/bot/crm/revisar', { num: st.aberto, texto: t }).catch(function (e) { toast('⚠️ ' + e.message + ' Confira e mande com o seu texto.'); return { texto: t, livre: true, semRevisao: true }; }).then(function (j) {
       botaoGira(false);
       var p = document.getElementById('crmPrev'); if (!p) return;
-      p.innerHTML = '<div class="crm-prev"><div class="tt">A Helena vai enviar assim<span>' + (j.livre ? 'pode editar' : 'fora das 24 h · até 200 letras') + '</span></div><textarea id="crmPrevTx" rows="3"' + (j.livre ? '' : ' maxlength="200"') + '>' + esc(j.texto) + '</textarea>' +
-        '<div class="bx"><button class="orig" data-a="original">Usar o meu texto</button><button class="no" data-a="cancelar">Cancelar</button><button class="ok" data-a="enviar">Enviar</button></div></div>';
+      p.innerHTML = '<div class="crm-prev"><div class="tt">' + (j.semRevisao ? 'Vai sair com o seu texto' : 'A Helena vai enviar assim') + '<span>' + (j.livre ? 'pode editar' : 'fora das 24 h · até 200 letras') + '</span></div><textarea id="crmPrevTx" rows="3"' + (j.livre ? '' : ' maxlength="200"') + '>' + esc(j.texto) + '</textarea>' +
+        '<div class="bx">' + (j.semRevisao ? '' : '<button class="orig" data-a="original">Usar o meu texto</button>') + '<button class="no" data-a="cancelar">Cancelar</button><button class="ok" data-a="enviar">Enviar</button></div></div>';
       var pt = document.getElementById('crmPrevTx'); pt.style.height = Math.min(220, pt.scrollHeight + 4) + 'px';
     }).catch(function (e) { botaoGira(false); toast('⚠️ ' + e.message); });
   }

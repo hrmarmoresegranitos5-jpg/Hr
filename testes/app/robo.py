@@ -22,9 +22,17 @@ if(!window.__mo){__mo=new MutationObserver(l=>{for(const m of l){const x=m.targe
 window.__eu=e;window.__mut=0;window.__api=0;e.click();return 'ok'}"""
 RUIM=r"""()=>{const o=[];const w=document.createTreeWalker(document.body,4);let n;while(n=w.nextNode()){const p=n.parentElement;if(!p||/SCRIPT|STYLE|OPTION|TEXTAREA/.test(p.tagName)||!p.offsetWidth)continue;if(/\bundefined\b|\bNaN\b|\[object|\bnull\b|Invalid Date/.test(n.data))o.push(n.data.trim().slice(0,80))}return [[...new Set(o)].slice(0,4),document.documentElement.scrollWidth-innerWidth]}"""
 ABRE="""e=>{try{_adOn=true;_applyMode()}catch(x){};if(e==='fab')return document.querySelector('#fabPlus').click();if(e[0]==='m'){const [,a,i]=e.split(':');const A=hrMenuAreas().find(x=>x.k===a);return A.itens.filter(x=>!x[4]||x[4]())[+i][3]()}if(e[0]==='c'){openApp(6);setTimeout(()=>document.querySelectorAll('.cfgtab')[+e.slice(2)].click(),350);return}openApp(+e)}"""
-er={'erro':[],'vazio':[],'mudo':[],'texto':[],'largura':[]}; tot=0; vistos=set()
+er={'erro':[],'rede':[],'vazio':[],'mudo':[],'texto':[],'largura':[]}; tot=0; vistos=set()
 with sync_playwright() as p:
-    b,g=abre(p,W,H); E=g.evaluate; E(SEED); E(DADOS); g.wait_for_timeout(300); EST=E("()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);o[k]=localStorage.getItem(k)}return o}")
+    b,g=abre(p,W,H); E=g.evaluate; E(SEED); E(DADOS); BOT=os.environ.get('HELENA','')
+    if BOT: E("u=>localStorage.setItem('hr_bot_cfg',JSON.stringify({url:u,key:'chave-de-teste-123456789'}))",BOT)
+    REDE=[]
+    def resp(r):
+        if '/bot/' in r.url and r.request.method!='OPTIONS':
+            try: t=r.text()[:160] if 'json' in (r.headers.get('content-type') or '') else ''
+            except Exception: t=''
+            if r.status>=400 or '"ok":false' in t: REDE.append([r.request.method,r.url.split('/bot/')[1][:60],r.status,t])
+    g.on('response',resp); g.wait_for_timeout(300); EST=E("()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);o[k]=localStorage.getItem(k)}return o}")
     if QUAIS=='lista':
         E("()=>{_adOn=true;_applyMode();openApp(6)}"); g.wait_for_timeout(500)
         print(','.join(E("()=>hrMenuAreas().flatMap(a=>(a.itens||[]).filter(x=>!x[4]||x[4]()).map((x,i)=>'m:'+a.k+':'+i))")+['c:%d'%i for i in E("[...document.querySelectorAll('.cfgtab')].map((x,i)=>i)")])); print(E("[...document.querySelectorAll('.cfgtab')].map(x=>x.innerText+' '+(x.getAttribute('onclick')||JSON.stringify(x.dataset)))")); b.close(); sys.exit()
@@ -38,6 +46,7 @@ with sync_playwright() as p:
     def mede(n,c):
         global tot; tot+=1; g.wait_for_timeout(300); m=E("[window.__mut||0,window.__api||0]"); t,s=E(RUIM)
         if g.erros: er['erro'].append([n,c,g.erros[0]])
+        if REDE: er['rede'].append([n,c]+REDE[:3]); REDE.clear()
         if m==[0,0]: er['mudo'].append([n,c])
         if t: er['texto'].append([n,c,t])
         if s>1: er['largura'].append([n,c,s])

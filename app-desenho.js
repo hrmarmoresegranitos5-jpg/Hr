@@ -2231,7 +2231,7 @@
   function desenharCv() {
     var cv = document.getElementById('desCv'); if (!cv) return; var tp = document.getElementById('desTip'), tt = tp && tp.style.display === 'block' ? tp.textContent : '';
     INTER = true; st.lay = {}; var sv; try { sv = folhaSvg(st.d); } finally { INTER = false; }
-    cv.innerHTML = sv + '<button type="button" class="lupa" data-acao="zoom" aria-label="Ampliar"></button><div class="des-tip" id="desTip"' + (tt ? ' style="display:block"' : '') + '>' + esc(tt) + '</div>';
+    cv.innerHTML = sv + '<button type="button" class="lupa" data-acao="zoom" aria-label="Ampliar"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" style="display:block"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/></svg></button><div class="des-tip" id="desTip"' + (tt ? ' style="display:block"' : '') + '>' + esc(tt) + '</div>';
     ligarDesenho(cv);
   }
   function atualizarPainel() {

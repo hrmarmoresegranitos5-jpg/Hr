@@ -159,7 +159,7 @@ function _injetarCSS() {
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .cp-sub { font-size: .68rem; color: var(--t3); margin-top: 2px; }
-    .cp-badge {
+    .cp-hdr-info .cp-badge {
       display: inline-block; padding: 3px 9px;
       border-radius: 20px; font-size: .62rem; font-weight: 700;
       border: 1px solid currentColor; margin-top: 5px;

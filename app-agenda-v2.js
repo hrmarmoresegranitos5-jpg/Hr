@@ -667,12 +667,18 @@
       if (!reg || !reg.showNotification) return;
       itens.slice(0, 4).forEach(function (a) {
         reg.showNotification('HR Mármores — Agenda', {
-          body: a.plain, tag: 'ag2-' + a.k, icon: '/icon-192.png', badge: '/icon-192.png'
+          body: a.plain, tag: 'ag2-' + a.k, icon: 'icon-192.png', badge: 'icon-192.png'
         });
       });
     }).catch(function () {});
   }
 
+  function ocupado() {
+    var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+    var pg = document.getElementById('pages'), e = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    for (; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).position === 'fixed' && e.offsetWidth >= innerWidth * .9 && !(pg && e.contains(pg))) return true;
+    return false;
+  }
   // Confere e avisa. visivel → pop-up na tela; escondido → notificação do sistema
   function conferirAvisos() {
     if (typeof DB === 'undefined' || !DB.j) return;
@@ -680,6 +686,7 @@
     var novos = listaAvisos().filter(function (a) { return !vistos[a.k]; });
     if (!novos.length) { window.updUrgDot(); return; }
     var visivel = document.visibilityState === 'visible';
+    if (visivel && ocupado()) { window.updUrgDot(); setTimeout(conferirAvisos, 30000); return; } // não cobre a janela em que ele está trabalhando
     if (visivel) {
       mostraPop(novos);
     } else {

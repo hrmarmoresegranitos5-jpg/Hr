@@ -295,6 +295,7 @@
     function regsLocais() { var r = {}; try { r = (window.HR_FUNC && HR_FUNC.getRegistros) ? HR_FUNC.getRegistros() : lerJ('hr_registros'); } catch (e) { r = lerJ('hr_registros'); } return r || {}; }
     function espDia(dt, fid) { try { var ff = window.HR_FUNC && HR_FUNC.getFuncionarios()[fid]; if (ff && HR_RELATORIO_PONTO.emFerias(ff, dt)) return 0; } catch (e) {} try { return (typeof HR_IMPORT !== 'undefined' && HR_IMPORT._jornadaEsperada) ? (HR_IMPORT._jornadaEsperada(dt, fid) || 0) : (new Date(dt + 'T12:00:00').getDay() === 0 ? 0 : new Date(dt + 'T12:00:00').getDay() === 6 ? 240 : 480); } catch (e) { return 0; } }
     function analisarLocal(r, dt, esp, cst) {
+      if (folgaFer(dt, r)) return null;
       var e = mn(r && r.entrada), ai = mn(r && r.saidaAlmoco), af = mn(r && r.voltaAlmoco), sa = mn(r && r.saida), dow = new Date(dt + 'T12:00:00').getDay();
       if (!r || (!(e >= 0) && !(sa >= 0))) { if (r && (r.tipo === 'falta' || r.tipo === 'abonado' || r.tipo === 'feriado' || r.tipo === 'folga_banco' || r.tipo === 'acordo')) return null; return esp > 0 ? { txt: 'dia sem ponto (conta falta de ' + Math.floor(esp / 60) + 'h' + String(esp % 60).padStart(2, '0') + ')', vazio: true, prop: [cst.e, esp >= 420 ? cst.ai : NaN, esp >= 420 ? cst.af : NaN, esp >= 420 ? cst.s : cst.e + esp] } : null; }
       if (e >= 735 && e <= 885 && !(ai >= 0) && esp >= 420 && dow !== 6) return { txt: 'esqueceu a manhã (' + r.entrada + ' é a volta do almoço)', prop: [cst.e, Math.min(cst.ai, e - 30), e, sa] };
@@ -612,6 +613,8 @@
   function lerJ(k) { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }
   // v38: manda para o bot o período de pagamento (decêndio/quinzena), as horas esperadas de cada dia e os
   // dias já lançados no RH (valores oficiais) de cada funcionário — o app dele mostra o resumo com isso.
+  // feriado nacional sem ponto é folga: não é pendência, não vira falta e a Helena não pergunta à equipe (02/01/2027)
+  function folgaFer(dt, r) { try { return !(r && (r.entrada || r.saida || r.tipo === 'falta')) && !!HR_RELATORIO_PONTO.feriadoSemPonto(dt); } catch (e) { return false; } }
   function periodoAtual(fid) {
     var per = null;
     try { per = window.HR_FUNC && HR_FUNC._periodoDecendioAtual ? HR_FUNC._periodoDecendioAtual(fid) : null; } catch (e) {}
@@ -681,6 +684,7 @@
           var esp = 0; try { esp = HR_IMPORT._jornadaEsperada(d, f.id) || 0; } catch (e) {}
           var o = { esp: esp }, g = porFD[f.id + '|' + d];
           if (g && g.entrada && g.saida && parseFloat(g.horas) > 0) o.reg = { e: g.entrada || '', ai: g.saidaAlmoco || '', af: g.voltaAlmoco || '', s: g.saida || '', h: parseFloat(g.horas) || 0, x: parseFloat(g.extra) || 0 };
+          else if (folgaFer(d, g)) o.esp = 0;
           dias[d] = o;
           var x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10);
         }
@@ -728,6 +732,7 @@
           var dur = Math.max(0, mn(x.s) - mn(x.e));
           novo = { id: id, data: x.data, tipo: 'feriado', meioperiodo: true, jornadaMin: dur || 0, horEntrada: x.e || '', horSaida: x.s || '', descricao: 'Meio período ' + (x.e || '') + '–' + (x.s || '') + ' (WhatsApp)' };
         }
+        else if (x.tipo === 'normal' && HR_RELATORIO_PONTO.feriadoNome && HR_RELATORIO_PONTO.feriadoNome(x.data)) novo = { id: id, data: x.data, tipo: 'declarado', descricao: 'Feriado com trabalho combinado pelo WhatsApp' };
         if (novo && JSON.stringify(excs[id]) !== JSON.stringify(novo)) { excs[id] = novo; mudou = true; }
         if (!novo && excs[id]) { delete excs[id]; mudou = true; }
       });
@@ -899,7 +904,7 @@
       if (r && (r.tipo === 'falta' || r.tipo === 'abonado' || r.tipo === 'feriado' || r.tipo === 'folga_banco' || r.tipo === 'acordo')) return null;
       var e = mn(r && r.entrada), ai = mn(r && r.saidaAlmoco), af = mn(r && r.voltaAlmoco), sa = mn(r && r.saida);
       var bateu = [r && r.entrada, r && r.saidaAlmoco, r && r.voltaAlmoco, r && r.saida].filter(Boolean).join(' · ');
-      if (!(e >= 0) && !(sa >= 0)) return es > 0 ? { tipo: 'vazio', q: nome + ' não tem ponto nesse dia', det: 'Ele trabalhou?', e: c.e, s: es >= 420 ? c.s : c.e + es, ai: es >= 420 ? c.ai : NaN, af: es >= 420 ? c.af : NaN } : null;
+      if (!(e >= 0) && !(sa >= 0)) return es > 0 && !folgaFer(dt, r) ? { tipo: 'vazio', q: nome + ' não tem ponto nesse dia', det: 'Ele trabalhou?', e: c.e, s: es >= 420 ? c.s : c.e + es, ai: es >= 420 ? c.ai : NaN, af: es >= 420 ? c.af : NaN } : null;
       if (e >= 0 && !(sa >= 0)) return { tipo: 'saida', q: nome + ' não bateu a saída', det: 'Bateu: ' + bateu, e: e, ai: ai, af: af, s: c.s };
       if (!(e >= 0) && sa >= 0) return { tipo: 'entrada', q: nome + ' não bateu a entrada', det: 'Bateu: ' + bateu, e: c.e, ai: ai, af: af, s: sa };
       if (ai >= 0 && !(af >= 0)) return { tipo: 'almoco', q: nome + ' não bateu a volta do almoço', det: 'Bateu: ' + bateu, e: e, ai: ai, af: ai + (c.af - c.ai), s: sa };

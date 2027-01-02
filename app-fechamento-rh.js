@@ -149,22 +149,27 @@ var HR_FECHAMENTO = (function () {
   // ── v2: tela "Pagar equipe" — a conta de cada um em linhas simples + o que conferir antes de pagar ──
   function _hm(min) { min = Math.round(Math.abs(min || 0)); return Math.floor(min / 60) + 'h' + _p2(min % 60); }
   function _proxDia(d) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 1); return _iso(x); }
+  // feriado nacional sem ponto é folga, não pendência (v9, 02/01/2027)
+  function _folgaFer(d, r) { try { return !(r && (r.entrada || parseFloat(r.horas) > 0 || r.tipo === 'falta')) ? HR_RELATORIO_PONTO.feriadoSemPonto(d) : ''; } catch (e) { return ''; } }
   // férias remuneradas: dia sem batida não é pendência nem falta
   function _deFerias(f, d, r) { try { return !!(HR_RELATORIO_PONTO.emFerias(f, d) && !(r && (parseFloat(r.horas) > 0 || r.entrada))); } catch (e) { return false; } }
   // o que pode deixar o valor errado — em português claro
   function _conferir(l, regsF) {
     var out = [], hoje = _hojeISO(), per = l.pv.per, porDia = {};
     regsF.forEach(function (r) { porDia[r.data] = r; });
-    var vazios = [], d = per.di, guard = 0;
+    var vazios = [], trabFer = [], d = per.di, guard = 0;
     while (d <= per.df && d <= hoje && guard++ < 40) {
       var esp = 0; try { esp = HR_IMPORT._jornadaEsperada(d, l.f.id) || 0; } catch (e) {}
       var r = porDia[d];
+      if (_folgaFer(d, r)) esp = 0;
+      else if (r && r.entrada && HR_RELATORIO_PONTO.feriadoSemPonto && HR_RELATORIO_PONTO.feriadoSemPonto(d)) trabFer.push(_dm(d) + ' (' + HR_RELATORIO_PONTO.feriadoSemPonto(d) + ')');
       if (esp > 0 && !_deFerias(l.f, d, r) && (!r || (!(parseFloat(r.horas) > 0) && r.tipo !== 'abonado' && r.tipo !== 'falta'))) vazios.push(_dm(d));
       d = _proxDia(d);
     }
     var manhas = []; d = per.di; guard = 0;
     while (d <= per.df && d <= hoje && guard++ < 40) { var esp2 = 0; try { esp2 = HR_IMPORT._jornadaEsperada(d, l.f.id) || 0; } catch (e) {} if (_manhaEsquecida(porDia[d], esp2)) manhas.push(_dm(d) + ' (1ª batida ' + porDia[d].entrada + ')'); d = _proxDia(d); }
     if (manhas.length) out.push({ t: 'Esqueceu de bater de manhã: ' + manhas.join(', ') + '. Está contando como falta. Toque em "Completar a manhã" no dia a dia.', grave: true });
+    if (trabFer.length) out.push({ t: 'Trabalhou no feriado: ' + trabFer.join(', ') + '. Está contando como dia normal. Se o combinado foi pagar em triplo, marque o dia como feriado em Ponto.', grave: false });
     if (vazios.length) out.push({ t: 'Dia sem ponto: ' + vazios.join(', ') + '. Resolva no dia a dia abaixo: trabalhou, faltou ou atestado.', grave: true });
     if (l.semSaida > 0) out.push({ t: l.semSaida + ' dia(s) com entrada e sem saída.', grave: true });
     if (l.antPend > 0.01) out.push({ t: 'Pode haver ' + _m(l.antPend) + ' em aberto do mês passado (' + l.antLbl + '). NÃO está somado aqui — toque em "Ver ficha" para conferir.', grave: false });
@@ -182,11 +187,11 @@ var HR_FECHAMENTO = (function () {
     regsF.forEach(function (r) { porDia[r.data] = r; });
     while (d <= per.df && guard++ < 40) {
       var esp = 0; try { esp = HR_IMPORT._jornadaEsperada(d, l.f.id) || 0; } catch (e) {}
-      var r = porDia[d], trab = r ? Math.round((parseFloat(r.horas) || 0) * 60) : 0, dow = new Date(d + 'T12:00:00').getDay();
+      var r = porDia[d], trab = r ? Math.round((parseFloat(r.horas) || 0) * 60) : 0, dow = new Date(d + 'T12:00:00').getDay(), ferN = _folgaFer(d, r);
       if (esp === 0 && !trab) { d = _proxDia(d); continue; }
-      var fer = _deFerias(l.f, d, r);
+      var fer = _deFerias(l.f, d, r) || !!ferN;
       var futuro = d > hoje, dif = trab - esp, cor = fer ? GREEN : futuro ? T3 : (!r || (!trab && r.tipo !== 'abonado')) ? RED : dif > 0 ? GREEN : dif < 0 ? AMBER : T2;
-      var txtDif = fer ? 'férias' : futuro ? '—' : (!r && esp) ? 'sem ponto' : (r && r.tipo === 'abonado') ? 'abonado' : (dif === 0 ? 'certo' : (dif > 0 ? '+' : '−') + _hm(dif));
+      var txtDif = ferN ? 'feriado' : fer ? 'férias' : futuro ? '—' : (!r && esp) ? 'sem ponto' : (r && r.tipo === 'abonado') ? 'abonado' : (dif === 0 ? 'certo' : (dif > 0 ? '+' : '−') + _hm(dif));
       var horario = r && r.entrada ? r.entrada + '–' + (r.saida || '?') : '—';
       var semP = !fer && !futuro && esp > 0 && (!r || (!trab && r.tipo !== 'abonado' && r.tipo !== 'falta'));
       if (r && r.tipo === 'falta' && !fer) txtDif = 'faltou';

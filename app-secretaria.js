@@ -555,7 +555,7 @@ function botSyncFaltas(manual) {
   _botFaltaBusy = true;
   var base = String(cfg.url).replace(/\/+$/, '');
   fetch(base + '/bot/faltas', { headers: _botHeaders() })
-    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+    .then(function (r) { if (r.status === 404) clearInterval(_botFaltaRelogio); return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
     .then(function (x) {
       if (!x.ok) { _botFaltaBusy = false; if (manual) toast('❌ ' + ((x.d && x.d.error) || 'Falha ao buscar avisos de falta')); return; }
       var lista = x.d.faltas || [];
@@ -594,7 +594,8 @@ function botSyncFaltas(manual) {
 }
 window.botSyncFaltas = botSyncFaltas;
 setTimeout(function () { botSyncFaltas(false); }, 9000);
-setInterval(function () { botSyncFaltas(false); }, 60000);
+// A Helena ainda não tem essa parte: se ela responder "não existe", para de perguntar a cada minuto.
+var _botFaltaRelogio = setInterval(function () { botSyncFaltas(false); }, 60000);
 
 // ── Anotações que chegam pelo WhatsApp → área Anotações ──
 // O bot guarda "anotar Maria: soleira 0,90 x 0,15" no Worker; aqui o app busca,

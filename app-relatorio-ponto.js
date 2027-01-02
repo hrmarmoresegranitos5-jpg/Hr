@@ -116,6 +116,28 @@ var HR_RELATORIO_PONTO = (function () {
   // v21 (23/12/2026): FÉRIAS REMUNERADAS — dia de férias sem batida não é falta e não desconta nada.
   // Datas da ficha (feriasInicio/feriasFim). Sem data de volta: vale até 30 dias do início.
   // Se a pessoa trabalhou no dia, as horas são extra em dobro (30/12/2026).
+  // v26 (02/01/2027): FERIADO NACIONAL SEM PONTO É FOLGA. Antes, sem marcar a exceção, Natal e 1º de janeiro viravam falta de 8h.
+  // Mesma lista da Helena. Se o dono combinou trabalho no dia (exceção gravada, de qualquer tipo), vale o combinado.
+  // Quem bateu ponto no feriado continua contado pelo horário real.
+  var FERIADOS_FIXOS = { '01-01': 'Ano Novo', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '09-07': 'Independência', '10-12': 'N. Sra. Aparecida', '11-02': 'Finados', '11-15': 'Proclamação da República', '11-20': 'Consciência Negra', '12-25': 'Natal' };
+  // estaduais e da cidade: só valem como folga se ninguém da equipe bateu ponto no dia
+  var FERIADOS_LOCAIS = { '07-02': 'Independência da Bahia', '12-30': 'Aniversário de Pilão Arcado' };
+  function feriadoNome(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
+    var fx = FERIADOS_FIXOS[iso.slice(5)] || FERIADOS_LOCAIS[iso.slice(5)]; if (fx) return fx;
+    var a = +iso.slice(0, 4), g = a % 19, c = Math.floor(a / 100), h = (c - Math.floor(c / 4) - Math.floor((8 * c + 13) / 25) + 19 * g + 15) % 30,
+      i = h - Math.floor(h / 28) * (1 - Math.floor(29 / (h + 1)) * Math.floor((21 - g) / 11)), j = (a + Math.floor(a / 4) + i + 2 - c + Math.floor(c / 4)) % 7, l = i - j, m = 3 + Math.floor((l + 40) / 44), d = l + 28 - 31 * Math.floor(m / 4);
+    var dif = Math.round((Date.parse(iso + 'T12:00:00Z') - Date.UTC(a, m - 1, d, 12)) / 86400000);
+    return dif === -48 || dif === -47 ? 'Carnaval' : dif === -2 ? 'Sexta-feira Santa' : '';
+  }
+  function feriadoSemPonto(iso) { // nome do feriado, se ninguém combinou outra coisa para o dia
+    var n = feriadoNome(iso); if (!n) return '';
+    try { var x = JSON.parse(localStorage.getItem('hr_excecoes') || '{}') || {}; if (Object.keys(x).some(function (k) { return x[k] && x[k].data === iso; })) return ''; } catch (e) {}
+    if (FERIADOS_LOCAIS[iso.slice(5)]) { try { var rg = HR_FUNC.getRegistros(); if (Object.keys(rg).some(function (k) { return rg[k] && rg[k].data === iso && (rg[k].entrada || parseFloat(rg[k].horas) > 0); })) return ''; } catch (e) {} }
+    return n;
+  }
+  function semBatida(r) { return !(r && (r.entrada || r.saida || parseFloat(r.horas) > 0 || ['falta', 'abonado', 'folga_banco'].indexOf(r.tipo) >= 0)); }
+
   function emFerias(f, iso) {
     var i = f && f.feriasInicio, fim = f && f.feriasFim;
     if (!i || !iso || iso < i) return false;
@@ -189,6 +211,7 @@ var HR_RELATORIO_PONTO = (function () {
       var dow = dAtual.getDay();
       var r   = regPorData[iso] || null;
       var exc = excPorData[iso] || null;
+      if (!exc && dow !== 0 && semBatida(r)) { var _fer = feriadoSemPonto(iso); if (_fer) exc = { data: iso, tipo: 'feriado', descricao: _fer }; }
 
       // Jornada esperada para esse dia
       var esperadoMin;
@@ -1311,6 +1334,8 @@ var HR_RELATORIO_PONTO = (function () {
       });
     },
     emFerias: emFerias,
+    feriadoNome: feriadoNome,
+    feriadoSemPonto: feriadoSemPonto,
     feriasPeriodo: feriasPeriodo,
     calcDeficitPeriodo: calcDeficitPeriodo,
     calcExtraPeriodo:   calcExtraPeriodo,
