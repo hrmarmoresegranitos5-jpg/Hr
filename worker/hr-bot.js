@@ -1,3 +1,4 @@
+// v674: CONFERIR EM GRUPO — várias movimentações do Mercado Pago resolvidas de uma vez, "já está no app" sem lançar de novo, e as de mais de 10 dias voltam a poder ser resolvidas.
 // v673: SALDO DE VERDADE — o saldo que o dono acertou no app vale mais que a estimativa do Mercado Pago (ela mostrava 1.331 com 9 na conta); o painel volta a mostrar só o do relatório, com a data.
 //   Relatório que não chega: aceita qualquer um que cubra o período, muda o período ao pedir de novo e, se falhar, conta o que o Mercado Pago respondeu.
 // v672: MERCADO PAGO LIGADO AO APP — a Helena passa a enxergar o que foi lançado no aplicativo (a cópia das finanças, que ele nunca mandava): não lança nem pergunta de novo.
@@ -21905,10 +21906,12 @@ async function painelMP(env, dias) {
   const out = { ativo: mpAtivo(env), saldo: sd, gerando: est ? { de: est.de, ate: est.ate, desde: est.criadoEm } : null, movs: [], mes: { ent: 0, sai: 0 }, pendentes: 0 };
   if (await movMPTabela(env)) {
     const rs = await env.HR_DB.prepare('SELECT h, data, sentido, valor, descr, tipo, metodo, status FROM mp_mov WHERE data >= ? ORDER BY data DESC, atualizado DESC LIMIT 300').bind(de < mes ? de : mes).all();
-    for (const m of rs.results || []) {
-      if (m.data >= mes) { if (m.sentido === 'in') out.mes.ent += m.valor; else out.mes.sai += m.valor; }
-      if (m.data >= de) out.movs.push(m);
-    }
+    for (const m of rs.results || []) if (m.data >= de) out.movs.push(m);
+    // v674: o mês é somado no banco (com mais de 300 movimentações a soma saía menor) e a pendência não some da lista por ser antiga
+    const sm = await env.HR_DB.prepare('SELECT sentido, SUM(valor) AS v FROM mp_mov WHERE data >= ? GROUP BY sentido').bind(mes).all();
+    for (const x of sm.results || []) out.mes[x.sentido === 'in' ? 'ent' : 'sai'] += +x.v || 0;
+    const pd = await env.HR_DB.prepare("SELECT h, data, sentido, valor, descr, tipo, metodo, status FROM mp_mov WHERE status = 'pend' ORDER BY data DESC LIMIT 500").all();
+    out.pend = pd.results || [];
   }
   out.mes.ent = Math.round(out.mes.ent * 100) / 100; out.mes.sai = Math.round(out.mes.sai * 100) / 100;
   out.pendentes = (await listarTodas(env, 'mpx:p:')).keys.length;
@@ -23320,9 +23323,28 @@ async function mpxParaRH(env, from, h, tipo) {
   const rot = { vale: 'Vale', decendio: 'Pagamento do decêndio', adiantamento: 'Adiantamento' }[tipo] || 'Pagamento';
   await enviarComBotoes(env, from, `*No RH:* ${rot} de R$ ${reais(r.valor)} para ${r.func.nome} (${dataBR(r.data)}). Entra no app na próxima abertura.`, [{ id: 'pagdesf|' + k, titulo: 'Desfazer' }]);
 }
-async function decidirMPXApp(env, h, acao, cat) {
-  const r = JSON.parse((await env.HR_KV.get('mpx:p:' + h)) || 'null');
-  if (!r) return { ok: false, erro: 'Essa movimentação já foi resolvida.' };
+async function decidirVariosMPX(env, itens) { // v674: várias de uma vez, em fila; uma que falhe não segura as outras
+  const res = {}; for (const x of itens.slice(0, 10)) { const h = String((x && x.h) || ''); if (!/^[a-z0-9]+$/.test(h) || res[h]) continue;
+    try { const r = await decidirMPXApp(env, h, String(x.acao || ''), String(x.cat || ''), String(x.ref || '')); res[h] = { ok: !!r.ok, ja: r.ja, status: r.status, erro: r.erro }; } catch (e) { res[h] = { ok: false, erro: String(e.message).slice(0, 120) }; } }
+  return { ok: true, res };
+}
+async function decidirMPXApp(env, h, acao, cat, ref) {
+  let r = JSON.parse((await env.HR_KV.get('mpx:p:' + h)) || 'null');
+  if (!r) { // v674: a pendência some da memória depois de 10 dias, mas continuava na tela e dava "já foi resolvida" para sempre
+    const m = await movMPTabela(env) ? await env.HR_DB.prepare('SELECT h, data, sentido, valor, descr, tipo, metodo, status FROM mp_mov WHERE h = ?').bind(h).first() : null;
+    if (!m) return { ok: false, erro: 'Essa movimentação já foi resolvida.' };
+    const l = await env.HR_KV.get('mpx:l:' + h), fim = m.status !== 'pend' ? m.status : l && l !== 'pend' ? l : '';
+    if (fim) { if (m.status === 'pend') await movMPStatus(env, h, fim).catch(() => {}); return { ok: false, ja: true, status: fim, erro: 'Essa movimentação já foi resolvida.' }; }
+    r = { h, id: '', data: m.data, sentido: m.sentido, valor: m.valor, desc: m.descr || '', tipo: m.tipo || '', tipoN: nhMPX(m.tipo || ''), metodo: m.metodo || '', semNome: /^pix enviado( \d{2}:\d{2})?$/i.test(m.descr || '') };
+  }
+  if (acao === 'ja') { // v674: já está lançada no app. Não lança de novo nem aprende "não é gasto"
+    await env.HR_KV.put('mpx:l:' + h, 'ok', { expirationTtl: MPX_TTL });
+    if (r.sentido === 'in' && /^\d+$/.test(r.id)) await env.HR_KV.put('mp:fin:' + r.id, 'app:' + String(ref || '').slice(0, 30), { expirationTtl: MP_FIN_TTL });
+    await env.HR_KV.delete('mpx:p:' + h);
+    await movMPStatus(env, h, 'ok').catch(() => {});
+    if (r.sentido === 'out' && !r.semNome && CATS[cat]) await aprenderMPX(env, r, cat).catch(() => {});
+    return { ok: true, status: 'ok' };
+  }
   if (acao === 'ignorar' || cat === 'nao') {
     await env.HR_KV.put('mpx:l:' + h, 'ignorado', { expirationTtl: MPX_TTL });
     await env.HR_KV.delete('mpx:p:' + h);
@@ -34586,6 +34608,7 @@ async function rotaBotInterna(req, env, url) {
   }
   if (p === '/bot/mp/decidir' && req.method === 'POST') {
     let b = {}; try { b = await req.json(); } catch (_) {}
+    if (Array.isArray(b.itens)) return jsonR(await decidirVariosMPX(env, b.itens));
     if (!/^[a-z0-9]+$/.test(String(b.h || ''))) return jsonR({ ok: false, error: 'Movimentação inválida.' }, 400);
     try { return jsonR(await decidirMPXApp(env, String(b.h), String(b.acao || ''), String(b.cat || ''))); }
     catch (e) { return jsonR({ ok: false, error: String(e.message).slice(0, 160) }); }

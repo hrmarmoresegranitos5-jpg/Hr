@@ -49,3 +49,4 @@ Cada linha `→1234:` é uma mensagem enviada (últimos 4 dígitos do número). 
 - t71: orçamento mandado pelo app: a atendente recebe o preço à vista e o parcelado, não soma desconto e respeita o "à vista" escondido. v664.
 - t81: Mercado Pago × finanças do app: não repete o que está no app, Pix direto na hora, taxa como gasto. v672.
 - t82: saldo acertado no app vale mais que a estimativa do Mercado Pago; relatório que não chega (cobre o período, pede com período diferente, conta o motivo). v673.
+- t83: conferir o Mercado Pago em grupo (usa sqlite de verdade no lugar do D1): vários de uma vez, "já está no app" sem lançar de novo, pendência com mais de 10 dias. v674.

@@ -5,7 +5,7 @@
 // Rotas do Worker (v56): GET /bot/mp/painel · POST /bot/mp/atualizar · POST /bot/mp/decidir
 (function () {
   'use strict';
-  var D = null, carregando = false, filtro = 'pend', poll = null;
+  var D = null, carregando = false, filtro = 'pend', poll = null, mostra = 20;
 
   function base() { try { return String(_getBotCfg().url || '').replace(/\/+$/, ''); } catch (e) { return ''; } }
   function api(path, opts) {
@@ -36,6 +36,8 @@
     return el;
   }
 
+  function pendentes() { return ((D && (D.pend || D.movs)) || []).filter(function (m) { return m.status === 'pend'; }); }
+
   function render() {
     var el = caixa(); if (!el) return;
     if (!base()) { el.style.display = 'none'; return; }
@@ -43,7 +45,7 @@
     if (!D) { el.innerHTML = '<div style="padding:14px;font-size:.78rem;color:var(--t3);">🏦 Carregando o Mercado Pago…</div>'; return; }
     if (D.ativo === false) { el.innerHTML = '<div style="padding:14px;font-size:.78rem;color:var(--t3);">🏦 O Mercado Pago não está ligado no bot (falta MP_ACCESS_TOKEN no Worker).</div>'; return; }
     var sd = D.saldo, movs = D.movs || [];
-    var pend = movs.filter(function (m) { return m.status === 'pend'; });
+    var pend = pendentes();
     var lista = filtro === 'pend' ? pend : movs;
     var h = '<div style="padding:14px 14px 10px;background:linear-gradient(135deg,rgba(0,158,227,.14),transparent);">'
       + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-size:.66rem;letter-spacing:.14em;color:#4fb8ec;font-weight:800;">🏦 MERCADO PAGO</div>'
@@ -69,7 +71,8 @@
     if (D.gerando && D.diag) h += '<div style="font-size:.62rem;color:var(--t3);background:rgba(255,255,255,.03);border-radius:8px;padding:6px 8px;margin-bottom:6px;line-height:1.45;">Diagnóstico (mande print se demorar): ' + (D.diag.total || 0) + ' relatório(s) na conta' + (D.diag.ultimos || []).map(function (u) { return '<br>• ' + esc(u.f) + ' · ' + esc(u.st || '?') + ' · ' + esc(u.criado || '') + ' · de ' + esc(u.de || ''); }).join('') + (D.diag.criacao ? '<br>pedido: ' + esc(D.diag.criacao) : '') + '<br>escolhido: ' + esc(D.diag.escolhido || 'nenhum') + ' · ' + quando(D.diag.em) + '</div>';
     else if (semLeitura && !D.erro) h += '<div style="font-size:.74rem;color:var(--t3);padding:8px 0;">Ainda não li o seu Mercado Pago. Toque em <b>↻ Atualizar</b> para buscar tudo desde o começo do mês.</div>';
     else if (!lista.length) h += '<div style="font-size:.74rem;color:var(--t3);padding:8px 0;">' + (filtro === 'pend' ? '✓ Tudo do Mercado Pago já entrou sozinho nas finanças.' : 'Nenhuma movimentação nos últimos 30 dias.') + '</div>';
-    lista.slice(0, 40).forEach(function (m) {
+    if (pend.length > 1 && window.hrMPConferir) h += '<button type="button" data-mp="grupo" style="width:100%;min-height:52px;margin:2px 0 10px;border-radius:14px;border:none;background:var(--a);color:var(--a-t);font:700 .9rem inherit;font-family:inherit;cursor:pointer;">Conferir ' + pend.length + ' de uma vez</button>';
+    lista.slice(0, mostra).forEach(function (m) {
       var ent = m.sentido === 'in';
       var st = { ok: '✓ já lançada', lancado: '✓ lançada', ignorado: '— ignorada', pend: '● para conferir' }[m.status] || m.status;
       h += '<div style="border-top:1px solid var(--bd);padding:9px 0;">'
@@ -91,6 +94,7 @@
       }
       h += '</div>';
     });
+    if (lista.length > mostra) h += '<button type="button" data-mp="mais" style="width:100%;min-height:48px;margin-top:6px;border-radius:12px;border:1px solid var(--bd2);background:transparent;color:var(--tx);font:600 .8rem inherit;font-family:inherit;cursor:pointer;">Mostrar mais (' + (lista.length - mostra) + ')</button>';
     h += '</div>';
     el.innerHTML = h;
   }
@@ -143,7 +147,9 @@
 
   document.addEventListener('click', function (ev) {
     var t = ev.target; if (!t.closest) return;
-    var f = t.closest('[data-mp-filtro]'); if (f) { filtro = f.getAttribute('data-mp-filtro'); render(); return; }
+    var f = t.closest('[data-mp-filtro]'); if (f) { filtro = f.getAttribute('data-mp-filtro'); mostra = 20; render(); return; }
+    if (t.closest('[data-mp="mais"]')) { mostra += 40; render(); return; }
+    if (t.closest('[data-mp="grupo"]')) { hrMPConferir.abrir(); return; }
     if (t.closest('[data-mp="nomes"]')) {
       var bn = t.closest('[data-mp="nomes"]'); bn.disabled = true; bn.textContent = '⏳ Testando…';
       api('/bot/mp/diagnostico', { method: 'POST', body: JSON.stringify({ nomes: true }) }).then(function (r) { window._mpTeste = (r && r.linhas) || ['Sem resposta do bot.']; render(); })
@@ -169,7 +175,7 @@
     var l = t.closest('[data-mp-lancar]'), ig = t.closest('[data-mp-ignorar]');
     if (!l && !ig) return;
     var h = (l || ig).getAttribute(l ? 'data-mp-lancar' : 'data-mp-ignorar');
-    var m = (D && D.movs || []).find(function (x) { return x.h === h; }); if (!m) return;
+    var m = pendentes().find(function (x) { return x.h === h; }); if (!m) return;
     var body = { h: h, acao: ig ? 'ignorar' : 'lancar' };
     if (l && m.sentido === 'out') {
       var sel = document.querySelector('[data-mp-cat="' + h + '"]');
@@ -179,7 +185,7 @@
     (l || ig).disabled = true;
     api('/bot/mp/decidir', { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
       if (r && r.ok) {
-        m.status = r.status; render();
+        marcar(h, r.status); render();
         toast(r.status === 'lancado' ? '✓ Lançado nas finanças' : 'Ignorado');
         try { if (typeof botSyncFinancas === 'function') setTimeout(function () { botSyncFinancas(false); }, 800); } catch (e) {}
       } else { (l || ig).disabled = false; toast('⚠️ ' + ((r && r.erro) || (r && r.error) || 'Não deu agora.')); if (r && /resolvida/.test(r.erro || '')) carregar(); }
@@ -195,6 +201,8 @@
     }).observe(pg, { attributes: true, attributeFilter: ['class'], childList: true });
     if (pg.classList.contains('on')) { ultimo = Date.now(); render(); carregar(); }
   }
+  function marcar(h, st) { [(D && D.movs) || [], (D && D.pend) || []].forEach(function (l) { l.forEach(function (x) { if (x.h === h) x.status = st; }); }); }
+  window.hrMPDados = { pendentes: pendentes, categorias: function () { return (D && D.categorias) || {}; }, decidir: function (itens) { return api('/bot/mp/decidir', { method: 'POST', body: JSON.stringify({ itens: itens }) }); }, marcar: marcar, render: render };
   window.mpPainelCarregar = carregar;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();

@@ -1,0 +1,24 @@
+// v674: conferir o Mercado Pago em grupo, com o banco D1 de verdade (sqlite). Dados fictícios
+import fs from 'fs'; import {DatabaseSync} from 'node:sqlite'; import {KV,env} from './sim.mjs';
+let e=0; const ok=(c,m,x='')=>{ if(!c){e++;console.log('ERRO',m,(typeof x==='string'?x:JSON.stringify(x)).slice(0,500));} else console.log('ok  ',m); };
+const raw=fs.readFileSync(process.env.HRBOT||new URL('../../worker/hr-bot.js',import.meta.url),'utf8').replace(/^export default/m,'globalThis.__W83=')+'\n;globalThis.__R={painelMP,decidirMPXApp,decidirVariosMPX:typeof decidirVariosMPX==="function"?decidirVariosMPX:async(E,l)=>{const res={};for(const x of l)res[x.h]=await decidirMPXApp(E,x.h,x.acao,x.cat);return{ok:true,res}},movMPTabela,dataBahia,isoSomaDias};';
+(0,eval)('(()=>{'+raw+'\n})()'); const R=globalThis.__R, q=new DatabaseSync(':memory:');
+const st=(sql,a=[])=>({bind:(...b)=>st(sql,b),run:async()=>{const r=q.prepare(sql).run(...a);return{meta:{changes:Number(r.changes)}}},all:async()=>({results:q.prepare(sql).all(...a)}),first:async()=>q.prepare(sql).get(...a)||null});
+globalThis.fetch=async()=>new Response('{}');
+const E=Object.assign(Object.create(null),env,{MP_ACCESS_TOKEN:'x',HR_DB:{prepare:s=>st(s),batch:async l=>{for(const x of l)await x.run()}}}), hoje=R.dataBahia(), d=n=>R.isoSomaDias(hoje,n);
+await R.movMPTabela(E);
+const mov=(h,data,sentido,valor,descr,status='pend')=>q.prepare('INSERT INTO mp_mov VALUES (?,?,?,?,?,?,?,?,?)').run(h,data,sentido,valor,descr,'Pix enviado','',status,1);
+const pend=(h,data,sentido,valor,desc,id='')=>{mov(h,data,sentido,valor,desc);KV.set('mpx:p:'+h,JSON.stringify({h,id,data,sentido,valor,desc,tipoN:'PAYOUT',semNome:/^pix enviado/i.test(desc)}));KV.set('mpx:l:'+h,'pend');};
+const fins=()=>[...KV.entries()].filter(([k])=>/^fin:\d/.test(k)).map(([,v])=>JSON.parse(v)), sit=h=>q.prepare('SELECT status FROM mp_mov WHERE h=?').get(h).status, regras=()=>[...KV.entries()].filter(([k])=>/^mpx:r:/.test(k)).map(([,v])=>JSON.parse(v));
+pend('a1',d(-2),'out',50,'Posto Exemplo'); pend('a2',d(-1),'out',60,'Posto Exemplo'); pend('a3',d(-1),'out',400,'Pix enviado 23:54'); pend('a4',d(-1),'in',300,'Ana Teste','777');
+mov('v1',d(-45),'out',75,'Loja Antiga'); mov('v2',d(-45),'out',80,'Resolvida'); KV.set('mpx:l:v2','lancado');
+let p=await R.painelMP(E,30); ok(p.pend&&p.pend.length===6&&p.pend.some(m=>m.h==='v1'),'pendência antiga aparece',p.pend);
+let r=(await R.decidirVariosMPX(E,[{h:'a1',acao:'lancar',cat:'combustivel'},{h:'a2',acao:'lancar',cat:'combustivel'},{h:'a3',acao:'lancar',cat:'nada'},{h:'zz',acao:'lancar',cat:'outros'}])).res;
+ok(r.a1.ok&&r.a2.ok&&fins().length===2&&fins().every(f=>f.cat==='combustivel'),'lança os dois juntos',[r,fins()]); ok(!r.a3.ok&&sit('a3')==='pend'&&!r.zz.ok,'um que falha não segura nem some',r);
+ok(regras().length===1&&regras()[0].n===2,'aprende o favorecido',regras());
+r=(await R.decidirVariosMPX(E,[{h:'a1',acao:'lancar',cat:'combustivel'}])).res; ok(!r.a1.ok&&fins().length===2,'repetir o pedido não lança de novo',r);
+r=(await R.decidirVariosMPX(E,[{h:'a3',acao:'ja',ref:'55',cat:'mao_obra'},{h:'a4',acao:'ja',ref:'66'}])).res; ok(r.a3.ok&&r.a4.ok&&fins().length===2&&sit('a3')==='ok','já está no app: não lança outra vez',[r,fins().length]); ok(KV.get('mp:fin:777')==='app:66','e o aviso do Pix também não lança'); ok(!regras().some(x=>x.cat==='nao'),'não aprende "não é gasto"',regras());
+r=(await R.decidirVariosMPX(E,[{h:'v1',acao:'lancar',cat:'material'}])).res; ok(r.v1.ok&&sit('v1')==='lancado'&&fins().some(f=>f.value===75&&f.date===d(-45)),'a de mais de 10 dias também resolve',r);
+r=(await R.decidirVariosMPX(E,[{h:'v2',acao:'lancar',cat:'material'}])).res; ok(!r.v2.ok&&sit('v2')==='lancado'&&!fins().some(f=>f.value===80),'a que já tinha sido lançada só se acerta na tela',r);
+for(let i=0;i<350;i++) mov('m'+i,hoje,'out',10,'X'+i,'lancado'); p=await R.painelMP(E,30); ok(Math.abs(p.mes.sai-q.prepare("SELECT SUM(valor) v FROM mp_mov WHERE sentido='out' AND data>=?").get(hoje.slice(0,7)+'-01').v)<.01,'mês com mais de 300 movimentações soma tudo',p.mes);
+console.log('ERROS:',e); process.exit(e?1:0);

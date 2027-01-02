@@ -49,7 +49,7 @@ function finCasarChegada(l) {
   var nm = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2 && !/^(recebido|sinal|pagamento|entrada|entrega|aceito|final|concluido|cliente|mercado|pago|pix|cartao|credito|debito|transferencia|enviado|para|das|dos|com|cozinha|bancada|banheiro|material|boleto|payment)$/.test(w); }); };
   var v = +l.value || 0, a = nm(l.desc);
   var c = (DB.t || []).filter(function (t) {
-    if (!t || t.type !== l.type || t.waId || t.mpId || t._extId || Math.abs((+t.value || 0) - v) > 0.011) return false;
+    if (!t || t.type !== l.type || t.waId || t.mpId || t._extId || t.mpxH || String(t.mpxNao || '').indexOf(l.date) >= 0 || Math.abs((+t.value || 0) - v) > 0.011) return false;
     if (!(Math.abs(Date.parse(t.date + 'T12:00:00') - Date.parse(l.date + 'T12:00:00')) <= 86400000)) return false;
     if (t.origem === 'dinheiro_mao' || /·\s*Dinheiro\b/i.test(t.desc || '') || t.forma === 'Dinheiro') return false;
     var b = nm(t.desc + ' ' + (t.cli || ''));
