@@ -85,13 +85,13 @@
     b.innerHTML = '🤖 Enviar pelo bot';
     share.parentNode.insertBefore(b, share.nextSibling);
     var espera = setInterval(function () { if (!document.body.contains(b)) { clearInterval(espera); return; } var u = window._ultimoPdf; if (u && u.em >= t0) { b.disabled = false; b.style.opacity = '1'; clearInterval(espera); } }, 400);
-    b.onclick = function () {
+    b.onclick = async function () {
       var u = window._ultimoPdf; if (!u || u.em < t0) return aviso('O PDF ainda não ficou pronto.');
       var q = u.q || {}, tel = telDe(q);
-      tel = prompt('WhatsApp de ' + (q.cli || 'o cliente') + ' (com DDD):', tel ? tel.replace(/^55/, '') : '');
+      tel = (await hrTexto('WhatsApp de ' + (q.cli || 'o cliente') + ' (com DDD):', tel ? tel.replace(/^55/, '') : ''));
       if (tel == null) return; tel = tel.replace(/\D/g, ''); if (tel.length < 10) return aviso('Número incompleto: use DDD + número.');
       var valor = (q.vista || q.parc || 0), pedido = pedidoDe(q);
-      if (!confirm('Mandar o orçamento ' + (u.num || '') + ' para ' + (q.cli || 'o cliente') + ' pelo WhatsApp da HR?\n\nO bot acompanha sozinho: se o cliente sumir, aparece em "orçamentos parados" para retomar.')) return;
+      if (!(await hrPergunta('Mandar o orçamento ' + (u.num || '') + ' para ' + (q.cli || 'o cliente') + ' pelo WhatsApp da HR?\n\nO bot acompanha sozinho: se o cliente sumir, aparece em "orçamentos parados" para retomar.'))) return;
       b.disabled = true; b.innerHTML = '⏳ Enviando…';
       b64(u.blob).then(function (pdf) {
         return fetch(base() + '/bot/orcamento/enviar', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ tel: tel, nome: q.cli || '', pdf: pdf, arquivo: u.nome, valor: valor, pedido: pedido, qId: q.id || '', orcNum: u.num || q.orcNum || '', cliCod: codDe(q), link: linkDe(q) }) }).then(function (r) { return r.json(); });
@@ -169,7 +169,7 @@
       if (r.blob.size > 7.5 * 1024 * 1024) throw new Error('O PDF ficou grande demais para o WhatsApp (' + (r.blob.size / 1048576).toFixed(1) + ' MB). Tire algumas fotos do orçamento e tente de novo.');
       var qq = r.q, valor = (qq.vista || qq.parc || 0);
       return b64(r.blob).then(function (pdf) { return postar({ reqId: reqId, tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: r.nome, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }); })
-        .then(function (j) { if (j && j.equipe && typeof _helenaConfirmaEquipe === 'function' && _helenaConfirmaEquipe(j.equipe, qq.cli)) { try { _helenaTirarDoRH(tel); } catch (e) {} return b64(r.blob).then(function (pdf) { return postar({ reqId: reqId + 'e', naoEquipe: true, tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: r.nome, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }); }); } return j; })
+        .then(async function (j) { if (j && j.equipe && typeof _helenaConfirmaEquipe === 'function' && await _helenaConfirmaEquipe(j.equipe, qq.cli)) { try { _helenaTirarDoRH(tel); } catch (e) {} return b64(r.blob).then(function (pdf) { return postar({ reqId: reqId + 'e', naoEquipe: true, tel: tel, nome: qq.cli || '', pdf: pdf, arquivo: r.nome, valor: valor, pedido: pedidoDe(qq), qId: qq.id || '', orcNum: qq.orcNum || '', cliCod: codDe(qq), link: linkDe(qq), mensagem: msg || '' }); }); } return j; })
         .then(function (j) {
           if (j && j.ok) { qq._helenaOrcEm = Date.now(); qq._helenaOrcTel = tel; try { DB.sv(); } catch (e) {} aviso('🤖 Helena mandou o orçamento a ' + (qq.cli || 'o cliente') + (j.link ? ' com o link da página' : '') + '. Ela acompanha daqui.'); acabar(true, j); }
           else throw new Error((j && (j.erro || j.error)) || 'A Helena não conseguiu mandar.');

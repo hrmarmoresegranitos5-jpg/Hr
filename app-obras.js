@@ -120,10 +120,10 @@
     };
   }
 
-  document.addEventListener('click', function (ev) {
+  document.addEventListener('click', async function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-ob-apagar]'); if (!b) return;
     ev.stopPropagation(); ev.preventDefault();
-    if (!confirm('Apagar esta foto do site?')) return;
+    if (!(await hrPergunta('Apagar esta foto do site?'))) return;
     var id = b.getAttribute('data-ob-apagar');
     api('/bot/obras', { method: 'POST', body: JSON.stringify({ apagar: id }) }).then(function (j) {
       if (j && j.ok) { OBRAS = OBRAS.filter(function (o) { return o.id !== id; }); desenharLista(); toast('Foto apagada.'); }

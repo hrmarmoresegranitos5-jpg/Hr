@@ -485,8 +485,8 @@
     window._bhAbrirFunc(funcId);
   };
 
-  window._bhExcluirDebito = function (movId, funcId) {
-    if (!confirm('Excluir este registro de folga?')) return;
+  window._bhExcluirDebito = async function (movId, funcId) {
+    if (!(await hrPergunta('Excluir este registro de folga?'))) return;
     var debitos = _getDebitos();
     delete debitos[movId];
     _saveDebitos(debitos);

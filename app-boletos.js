@@ -118,15 +118,15 @@ function _bDiasAlertaUrgente() {
   var n = (typeof v === 'number' && v > 0) ? v : 1;
   return Math.min(n, suave); // urgente nunca pode ser mais frouxo que o suave
 }
-function bConfigurarDiasAlerta() {
+async function bConfigurarDiasAlerta() {
   var atualSuave = _bDiasAlerta();
-  var novoSuave = prompt('Aviso "suave" 🟡 — avisar com quantos dias de antecedência do vencimento?', String(atualSuave));
+  var novoSuave = (await hrTexto('Aviso "suave" 🟡 — avisar com quantos dias de antecedência do vencimento?', String(atualSuave)));
   if (novoSuave === null) return;
   var nSuave = parseInt(novoSuave, 10);
   if (!nSuave || nSuave < 1) { toast('Digite um número de dias válido'); return; }
 
   var atualUrgente = _bDiasAlertaUrgente();
-  var novoUrgente = prompt('Aviso "urgente" 🔥 (mais chamativo) — quantos dias antes?', String(Math.min(atualUrgente, nSuave)));
+  var novoUrgente = (await hrTexto('Aviso "urgente" 🔥 (mais chamativo) — quantos dias antes?', String(Math.min(atualUrgente, nSuave))));
   var nUrgente = (novoUrgente === null) ? atualUrgente : parseInt(novoUrgente, 10);
   if (!nUrgente || nUrgente < 1 || nUrgente > nSuave) nUrgente = Math.min(atualUrgente, nSuave);
 
@@ -1641,8 +1641,8 @@ async function bProcessarComprovantes(files) {
   toast(msg || 'Nada processado');
 }
 
-function delBoleto(id) {
-  if (!confirm('Remover este boleto?')) return;
+async function delBoleto(id) {
+  if (!(await hrPergunta('Remover este boleto?'))) return;
   var b = (DB.b||[]).find(function(x){return x.id===id;});
   DB.b = (DB.b||[]).filter(function(x){return x.id!==id;});
   DB.marcarExcluido('b', id);

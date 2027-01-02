@@ -91,7 +91,7 @@
     if (!el('apvCss')) { var s = document.createElement('style'); s.id = 'apvCss'; s.textContent = CSS; document.head.appendChild(s); }
     fechar(); var r = document.createElement('div'); r.id = 'hrApv'; document.body.appendChild(r);
     st.d = null; st.aba = 'pend'; render();
-    r.addEventListener('click', function (ev) {
+    r.addEventListener('click', async function (ev) {
       var t = ev.target.closest('[data-a],[data-t]'); if (!t) return;
       if (t.getAttribute('data-t')) { st.aba = t.getAttribute('data-t'); render(); return; }
       var a = t.getAttribute('data-a'), k = t.getAttribute('data-k');
@@ -103,11 +103,11 @@
         var ks = Object.keys(st.sel).filter(function (q) { return st.sel[q]; }); var ok = a === 'oksel';
         var l = (ks.length ? ks.map(itemDe).filter(Boolean) : (ok ? pend() : []));
         if (!l.length) return;
-        if (!ok && !confirm('Recusar ' + l.length + ' registro(s)? Não contam ponto e o funcionário é avisado.')) return;
-        if (ok && !ks.length && !confirm('Aprovar todos os ' + l.length + ' registros?')) return;
+        if (!ok && !(await hrPergunta('Recusar ' + l.length + ' registro(s)? Não contam ponto e o funcionário é avisado.'))) return;
+        if (ok && !ks.length && !(await hrPergunta('Aprovar todos os ' + l.length + ' registros?'))) return;
         return decidir(l.map(function (x) { return { pid: x.pid, apId: x.apId, ok: ok }; }));
       }
-      if (a === 'sw') { var on = !(st.d && st.d.ativo); if (!on && !confirm('Desligar a aprovação? O que a equipe mandar volta a contar ponto e a enviar entrega sozinho.')) return; api({ ativo: on }).then(carregar).catch(function (e) { aviso(e.message); }); }
+      if (a === 'sw') { var on = !(st.d && st.d.ativo); if (!on && !(await hrPergunta('Desligar a aprovação? O que a equipe mandar volta a contar ponto e a enviar entrega sozinho.'))) return; api({ ativo: on }).then(carregar).catch(function (e) { aviso(e.message); }); }
     });
     carregar();
   }

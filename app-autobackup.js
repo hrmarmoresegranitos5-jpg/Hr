@@ -679,7 +679,7 @@ var AUTOBACKUP = {
   },
 
   // ── Restaurar snapshot ──
-  restaurarSnapshot: function(idx) {
+  restaurarSnapshot: async function(idx) {
     var self = this;
     var lista = [];
     try { lista = JSON.parse(localStorage.getItem(this.KEY_SNAPSHOTS) || '[]'); } catch(e) {}
@@ -687,7 +687,7 @@ var AUTOBACKUP = {
     if (!snap) { alert('Snapshot não encontrado.'); return; }
 
     var dataFormatada = snap.data || 'desconhecida';
-    if (!confirm('Restaurar backup de ' + dataFormatada + '?\n\nO estado atual será substituído. Esta ação não pode ser desfeita.')) return;
+    if (!(await hrPergunta('Restaurar backup de ' + dataFormatada + '?\n\nO estado atual será substituído. Esta ação não pode ser desfeita.'))) return;
 
     this._payloadLer(snap.ts).then(function(json) {
       if (!json) { alert('Não foi possível encontrar o conteúdo deste snapshot (pode ter sido removido).'); return; }

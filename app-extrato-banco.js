@@ -892,11 +892,11 @@
     desenhar();
   }
 
-  function desfazer(impId) {
+  async function desfazer(impId) {
     var hist = _ler(K_HIST, []);
     var h = hist.filter(function (x) { return x.id === impId; })[0];
     if (!h) return;
-    if (!confirm('Desfazer esta importação? Os ' + h.n + ' lançamentos dela serão removidos.')) return;
+    if (!(await hrPergunta('Desfazer esta importação? Os ' + h.n + ' lançamentos dela serão removidos.'))) return;
     DB.t = DB.t.filter(function (t) {
       if (h.ids.indexOf(t.id) !== -1) { if (DB.marcarExcluido) DB.marcarExcluido('t', t.id); return false; }
       return true;

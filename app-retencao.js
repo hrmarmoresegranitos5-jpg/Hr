@@ -29,8 +29,8 @@
     });
     refazer(); aviso(n ? '🧱 ' + n + ' pedra(s) de retenção de ' + String(l).replace('.', ',') + ' cm adicionadas' : 'Nenhuma soleira com medida para receber a retenção');
   }
-  function configurar() {
-    var v = prompt('Largura da pedra de retenção (cm). O comprimento é o da soleira.', String(larg()).replace('.', ','));
+  async function configurar() {
+    var v = (await hrTexto('Largura da pedra de retenção (cm). O comprimento é o da soleira.', String(larg()).replace('.', ',')));
     if (v == null) return; var n = parseFloat(String(v).replace(',', '.')); if (!(n > 0 && n < 30)) { aviso('Largura inválida'); return; }
     localStorage.setItem(KEY, String(n));
     if (base()) fetch(base() + '/bot/retencao', { method: 'POST', headers: hdr(), body: JSON.stringify({ larg: n }) }).catch(function () {});

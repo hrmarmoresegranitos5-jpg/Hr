@@ -609,11 +609,11 @@
   }
 
   // ═══ 4a) MANDAR O BOT COBRAR AGORA ═══════════════════════════════
-  function botCobrarAgora(id, btn) {
+  async function botCobrarAgora(id, btn) {
     var j = achaJob(id); if (!j || !j.fiado) return;
     var q = achaOrc(j), tel = String((q && q.tel) || j.tel || '').replace(/\D/g, '');
     if (tel.length < 10) {
-      var t = prompt('Qual o WhatsApp de ' + (j.cli || 'o cliente') + ' (com DDD)? O bot precisa dele para cobrar.');
+      var t = (await hrTexto('Qual o WhatsApp de ' + (j.cli || 'o cliente') + ' (com DDD)? O bot precisa dele para cobrar.'));
       t = String(t || '').replace(/\D/g, '');
       if (t.length < 10) { toastS('Sem o telefone o bot não consegue cobrar.'); return; }
       j.tel = t; DB.sv();

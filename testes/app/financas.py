@@ -11,7 +11,7 @@ def abre(p,w,h,quando=None,tema='dark'):
     c=b.new_context(viewport={'width':w,'height':h},device_scale_factor=2 if w<600 else 1,timezone_id='America/Bahia',locale='pt-BR',service_workers='block',has_touch=w<600,is_mobile=w<600,color_scheme=tema)
     c.route('**/*',lambda r:r.continue_() if '127.0.0.1' in r.request.url else r.abort())
     g=c.new_page(); g.erros=[]; g.dlg=[]; g.sim=True
-    g.on('pageerror',lambda e:g.erros.append(str(e)[:300])); g.on('dialog',lambda d:(g.dlg.append(d.message),d.accept() if g.sim else d.dismiss()))
+    g.add_init_script("Object.defineProperty(window,'hrPergunta',{get:()=>async t=>{(window.__dlg=window.__dlg||[]).push(t);return window.__sim!==false},set(){}})"); g.on('pageerror',lambda e:g.erros.append(str(e)[:300])); g.on('dialog',lambda d:(g.dlg.append(d.message),d.accept() if g.sim else d.dismiss()))
     if quando: g.clock.install(time=quando)
     g.goto('http://127.0.0.1:8765/index.html',wait_until='domcontentloaded')
     if quando: g.clock.run_for(4000)
@@ -58,8 +58,8 @@ with sync_playwright() as p:
     E("()=>{addTr('out','Gasolina',50);editTrId=20;DB.t.find(t=>t.id==20).value=1}"); r+=[E("finSaldoCaixa()"),E("document.getElementById('finSaldo').textContent")]; ok(r==[3700.5,3650.5,'R$ 3.650,50'],'saldo parte do dinheiro de verdade',r); E("document.getElementById('finAcerto')?.remove()")
     # 9) lançar: valor obrigatório, toque duplo, aviso de repetido
     def lanca(v,sim):
-        g.sim=sim; E("v=>{openFin('out');fDesc.value='Gasolina posto';fVal.value=v;fCat.value='combustivel';saveFin()}",v)
-    E("()=>{"+ZERA+"}"); lanca('',True); n0=E("DB.t.length"); lanca('80',True); lanca('80',True); n1=E("DB.t.length"); g.wait_for_timeout(4200); lanca('80',False); n2=E("DB.t.length"); lanca('80',True); ok([n0,n1,n2,E("DB.t.length")]==[0,1,1,2] and any('Já existe' in d for d in g.dlg),'sem valor não lança; toque duplo ignora; repetido pergunta',[n0,n1,n2,E("DB.t.length")]); E("closeAll()"); g.sim=True
+        g.sim=sim; E('v=>{window.__sim=v}',sim); E("v=>{openFin('out');fDesc.value='Gasolina posto';fVal.value=v;fCat.value='combustivel';saveFin()}",v)
+    E("()=>{"+ZERA+"}"); lanca('',True); n0=E("DB.t.length"); lanca('80',True); lanca('80',True); n1=E("DB.t.length"); g.wait_for_timeout(4200); lanca('80',False); n2=E("DB.t.length"); lanca('80',True); ok([n0,n1,n2,E("DB.t.length")]==[0,1,1,2] and any('Já existe' in d for d in E('window.__dlg||[]')),'sem valor não lança; toque duplo ignora; repetido pergunta',[n0,n1,n2,E("DB.t.length")]); E("closeAll()"); g.sim=True
     # 10) conferir finanças
     E("()=>{"+ZERA+M+"""DB.b=[{id:9,tipo:'pagar',cli:'Fornecedor Exemplo',cat:'material',valor:900,venc:A(-3),dtPag:A(-3),status:'pago'}];DB.j=[{id:50,cli:'Ana Teste',desc:'Cozinha em L',value:6800,pago:3400,stage:'producao'}];
 DB.t=[{id:1,type:'in',desc:'Entrada (aceito) — Ana Teste — Cozinha · Pix',value:3400,date:A(-1),jId:50},{id:2,type:'in',desc:'Recebido de Ana Teste (Mercado Pago)',value:3400,date:A(-1),waId:'wa1',mpId:'mp1',origem:'whatsapp'},

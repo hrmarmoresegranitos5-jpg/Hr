@@ -1648,7 +1648,7 @@ var HR_FUNC = (function () {
 
   function _closeForm(){ _closeOverlay('hrFuncForm'); }
 
-  function _salvarFuncionario(id){
+  async function _salvarFuncionario(id){
     var nome=(document.getElementById('ff_nome')||{}).value||'';
     if(!nome.trim()){_toast('Informe o nome');return;}
     // CORREÇÃO: valida "Jornada diária" antes de salvar. Esse campo existe
@@ -1660,7 +1660,7 @@ var HR_FUNC = (function () {
     // hora extra). Pede confirmação explícita antes de permitir.
     var jornadaValRaw=parseFloat((document.getElementById('ff_jornada')||{}).value);
     if(!isNaN(jornadaValRaw)&&jornadaValRaw>8){
-      if(!confirm('Jornada diária de '+jornadaValRaw+'h é maior que o padrão (8h).\n\nIsso faz esse funcionário só ter hora extra depois de '+jornadaValRaw+'h trabalhadas por dia — inclusive aos sábados. Tem certeza que é isso mesmo?')){
+      if(!(await hrPergunta('Jornada diária de '+jornadaValRaw+'h é maior que o padrão (8h).\n\nIsso faz esse funcionário só ter hora extra depois de '+jornadaValRaw+'h trabalhadas por dia — inclusive aos sábados. Tem certeza que é isso mesmo?'))){
         _toast('Cadastro não salvo — ajuste a jornada diária.');
         return;
       }
@@ -2706,7 +2706,7 @@ var HR_FUNC = (function () {
 
   function _closeRegistro(){ _closeOverlay('hrFuncRegistro'); }
 
-  function _salvarRegistro(funcionarioId,registroId){
+  async function _salvarRegistro(funcionarioId,registroId){
     var data=(document.getElementById('fr_data')||{}).value||'';
     if(!data){_toast('Informe a data');return;}
 
@@ -2736,7 +2736,7 @@ var HR_FUNC = (function () {
     }
     var regs=getRegistros(); var regId=registroId||genId(); var isNew=!registroId;
     var dup=Object.values(regs).find(function(r){return r.funcionarioId===funcionarioId&&r.data===data&&r.id!==regId;});
-    if(dup&&!confirm('⚠️ Já existe registro em '+_fmtData(data)+'. Continuar?'))return;
+    if(dup&&!(await hrPergunta('⚠️ Já existe registro em '+_fmtData(data)+'. Continuar?')))return;
     // Preserva campos que não têm campo no formulário (ex: saidaAlmoco/voltaAlmoco
     // vindos de importação biométrica, loteId, autoCompletado/penalidade) — antes
     // este objeto era substituído inteiro e esses dados se perdiam ao editar.
@@ -2763,15 +2763,15 @@ var HR_FUNC = (function () {
 
   // Remove penalidade de auto-completamento quando o gerente confirma o horário real
   // Limpa os flags autoCompletado/penalidade do registro e remove a ocorrência associada
-  function _removerPenalidade(registroId, funcionarioId) {
+  async function _removerPenalidade(registroId, funcionarioId) {
     var regs = getRegistros();
     var r = regs[registroId];
     if (!r) return;
-    if (!confirm(
+    if (!(await hrPergunta(
       'Confirmar que o horário registrado é o real?\n\n' +
       'Isso remove a penalidade de −' + r.penalidade + ' min deste dia.\n' +
       'Os campos de entrada/saída permanecem como estão agora.'
-    )) return;
+    ))) return;
 
     // Recalcula horas SEM penalidade a partir dos horários atuais
     var entStr = r.entrada || '';
@@ -2816,8 +2816,8 @@ var HR_FUNC = (function () {
     if (document.getElementById('hrFuncDetalhes')) abrirDetalhesFuncionario(funcionarioId);
   }
 
-  function _excluirRegistro(registroId,funcionarioId){
-    if(!confirm('Excluir este registro?'))return;
+  async function _excluirRegistro(registroId,funcionarioId){
+    if(!(await hrPergunta('Excluir este registro?')))return;
     var regs=getRegistros(); delete regs[registroId]; saveRegistros(regs);
     _closeRegistro(); if(document.getElementById('hrFuncDetalhes'))abrirDetalhesFuncionario(funcionarioId);
     _toast('Registro excluído.');
@@ -3463,13 +3463,13 @@ var HR_FUNC = (function () {
 
   // Lança HE acumulada de um período já pago/acumulado (ex: o 3º decêndio que
   // foi marcado como "Acumular") para ser SOMADA neste decêndio.
-  function _addCreditoHEManual(funcId, decNum, mesRef) {
-    var v = window.prompt('Valor (R$) das horas extras acumuladas para somar neste decêndio:', '');
+  async function _addCreditoHEManual(funcId, decNum, mesRef) {
+    var v = (await hrTexto('Valor (R$) das horas extras acumuladas para somar neste decêndio:', ''));
     if (v === null) return;
     var txt = String(v).trim();
     var valor = txt.indexOf(',') >= 0 ? parseFloat(txt.replace(/\./g, '').replace(',', '.')) : parseFloat(txt);
     if (!valor || valor <= 0) { _toast('Valor inválido'); return; }
-    var obs = window.prompt('De quais dias vêm essas horas? (aparece no relatório)', 'Horas extras acumuladas do período anterior');
+    var obs = (await hrTexto('De quais dias vêm essas horas? (aparece no relatório)', 'Horas extras acumuladas do período anterior'));
     if (obs === null) return;
     var c = criarCredito(funcId, valor, _hoje(), obs, null, null, 'he');
     alocarCredito(c.id, decNum, mesRef);
@@ -3571,8 +3571,8 @@ var HR_FUNC = (function () {
     _save(KEYS.exc, exc); _fecharRecesso();
     _recGravou('✓ Recesso marcado: ' + r.novos.length + (r.novos.length === 1 ? ' dia' : ' dias') + ' sem desconto.');
   }
-  function _limparRecesso() {
-    if (!window.confirm('Desfazer o recesso? Os dias sem ponto voltam a contar como falta.')) return;
+  async function _limparRecesso() {
+    if (!(await hrPergunta('Desfazer o recesso? Os dias sem ponto voltam a contar como falta.'))) return;
     var exc = _load(KEYS.exc); Object.keys(exc).forEach(function(k){ if (exc[k] && exc[k].recesso) delete exc[k]; });
     _save(KEYS.exc, exc); _fecharRecesso(); _recGravou('Recesso desfeito.');
   }
@@ -4482,7 +4482,7 @@ var HR_FUNC = (function () {
     return { ok:true, id:id, pagamento:pags[id], tipoInfo:t };
   }
 
-  function _salvarPagamento(){
+  async function _salvarPagamento(){
     var funcId = (document.getElementById('pag_func')  || {}).value;
     var data   = (document.getElementById('pag_data')  || {}).value;
     var valor  = parseFloat((document.getElementById('pag_valor') || {}).value);
@@ -4511,12 +4511,12 @@ var HR_FUNC = (function () {
       if (!isNaN(devidoSalvar) && devidoSalvar > 0.005) {
         var difSalvar = Math.round((devidoSalvar - valor) * 100) / 100;
         if (difSalvar > 0.01) {
-          if (!window.confirm('Pagamento PARCIAL\n\nDevido: ' + _fmtMoeda(devidoSalvar) + '\nPagando agora: ' + _fmtMoeda(valor) +
-              '\nRestante: ' + _fmtMoeda(difSalvar) + '\n\nO restante fica pendente e aparece como opção para somar no próximo decêndio.\n\nConfirmar?')) return;
+          if (!(await hrPergunta('Pagamento PARCIAL\n\nDevido: ' + _fmtMoeda(devidoSalvar) + '\nPagando agora: ' + _fmtMoeda(valor) +
+              '\nRestante: ' + _fmtMoeda(difSalvar) + '\n\nO restante fica pendente e aparece como opção para somar no próximo decêndio.\n\nConfirmar?'))) return;
           restanteAviso = difSalvar;
         } else if (difSalvar < -0.01) {
-          if (!window.confirm('Valor ACIMA do devido\n\nDevido: ' + _fmtMoeda(devidoSalvar) + '\nPagando agora: ' + _fmtMoeda(valor) +
-              '\nExcedente: ' + _fmtMoeda(-difSalvar) + '\n\nO excedente vira crédito e será descontado depois.\n\nConfirmar?')) return;
+          if (!(await hrPergunta('Valor ACIMA do devido\n\nDevido: ' + _fmtMoeda(devidoSalvar) + '\nPagando agora: ' + _fmtMoeda(valor) +
+              '\nExcedente: ' + _fmtMoeda(-difSalvar) + '\n\nO excedente vira crédito e será descontado depois.\n\nConfirmar?'))) return;
         }
       }
     }
@@ -4659,11 +4659,11 @@ var HR_FUNC = (function () {
     renderPaginaFuncionarios();
   }
 
-  function _excluirPagamento(pagId){
+  async function _excluirPagamento(pagId){
     var pags = getPagamentos();
     var p    = pags[pagId];
     if (!p) { _toast('Pagamento não encontrado.'); return; }
-    if (!confirm('Excluir este pagamento de ' + _fmtMoeda(p.valor) + '? Essa ação não pode ser desfeita.')) return;
+    if (!(await hrPergunta('Excluir este pagamento de ' + _fmtMoeda(p.valor) + '? Essa ação não pode ser desfeita.'))) return;
     var funcId = p.funcionarioId;
     var tipo   = p.tipo;
     var data   = p.data;
@@ -4873,10 +4873,10 @@ var HR_FUNC = (function () {
     }).join('');
   }
 
-  function _apagarLote(loteId){
+  async function _apagarLote(loteId){
     var regs=getRegistros();
     var count=Object.values(regs).filter(function(r){return r.loteId===loteId;}).length;
-    if(!confirm('Apagar este lote?\n\n'+count+' registro(s) serão removidos permanentemente.\nEsta ação não pode ser desfeita.'))return;
+    if(!(await hrPergunta('Apagar este lote?\n\n'+count+' registro(s) serão removidos permanentemente.\nEsta ação não pode ser desfeita.')))return;
     Object.keys(regs).forEach(function(k){if(regs[k].loteId===loteId)delete regs[k];});
     saveRegistros(regs);
     // Atualiza a lista de lotes na tela
@@ -4887,11 +4887,11 @@ var HR_FUNC = (function () {
     _toast('🗑 Lote apagado — '+count+' registro(s) removido(s).');
   }
 
-  function _apagarTodosRegistros(){
+  async function _apagarTodosRegistros(){
     var regs=getRegistros();
     var total=Object.keys(regs).length;
     if(total===0){_toast('Nenhum registro para apagar.');return;}
-    if(!confirm('⚠️ ATENÇÃO\n\nIsso apagará TODOS os '+total+' registros de ponto de todos os funcionários.\n\nUse para reimportar do zero com o relatório correto.\n\nEsta ação NÃO pode ser desfeita.\n\nConfirmar?'))return;
+    if(!(await hrPergunta('⚠️ ATENÇÃO\n\nIsso apagará TODOS os '+total+' registros de ponto de todos os funcionários.\n\nUse para reimportar do zero com o relatório correto.\n\nEsta ação NÃO pode ser desfeita.\n\nConfirmar?')))return;
     saveRegistros({});
     // Fecha o histórico e recarrega a tela principal
     _closeHistorico();
@@ -5444,11 +5444,11 @@ var HR_FUNC = (function () {
   window._hrFecharExcecoes = function(){ _closeOverlay('hrExcecoes'); };
   function _closeExcecoes(){ _closeOverlay('hrExcecoes'); }
 
-  function _excluirExcecao(id){
+  async function _excluirExcecao(id){
     var excs = getExcecoes();
     var e = excs[id];
     if(!e) return;
-    if(!confirm('Remover exceção de '+_fmtData(e.data)+'?')) return;
+    if(!(await hrPergunta('Remover exceção de '+_fmtData(e.data)+'?'))) return;
     delete excs[id];
     saveExcecoes(excs);
     abrirGestaoExcecoes(window._excMesFiltro);
@@ -5498,7 +5498,7 @@ var HR_FUNC = (function () {
 
   function _closeFormExcecao(){ _closeOverlay('hrFormExcecao'); }
 
-  function _salvarExcecao(){
+  async function _salvarExcecao(){
     var data  = (document.getElementById('exc_data')||{}).value||'';
     var tipo  = (document.getElementById('exc_tipo')||{}).value||'feriado';
     var desc  = (document.getElementById('exc_desc')||{}).value||'';
@@ -5510,7 +5510,7 @@ var HR_FUNC = (function () {
 
     // Verifica duplicata
     var dup = Object.values(excs).find(function(e){ return e.data===data && e.tipo===tipo; });
-    if(dup && !confirm('Já existe uma exceção do tipo "'+tipo+'" em '+_fmtData(data)+'. Sobrescrever?')){ return; }
+    if(dup && !(await hrPergunta('Já existe uma exceção do tipo "'+tipo+'" em '+_fmtData(data)+'. Sobrescrever?'))){ return; }
     if(dup) delete excs[dup.id];
 
     var id = genId();
@@ -6128,8 +6128,8 @@ var HR_FUNC = (function () {
 
   function _closeFormAdvertencia() { _closeOverlay('hrFormAdv'); }
 
-  function _excluirAdvertencia(advId, funcId) {
-    if (!confirm('Excluir este registro? A ação não pode ser desfeita.')) return;
+  async function _excluirAdvertencia(advId, funcId) {
+    if (!(await hrPergunta('Excluir este registro? A ação não pode ser desfeita.'))) return;
     var advs = getAdvertencias();
     delete advs[advId];
     saveAdvertencias(advs);

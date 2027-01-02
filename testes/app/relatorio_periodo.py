@@ -33,5 +33,5 @@ with sync_playwright() as p:
     t=rel('tr',3); ok(t.count('recesso')==6 and 'faltou' not in t and 'não lançado' not in t and '600,00' in t,'recesso no relatório: folga, R$ 600',t); g.wait_for_timeout(4500); g.screenshot(path='/tmp/recrel_cel.png')
     ok(rel('fa',3).count('férias')>=10,'quem está de férias continua férias')
     g.clock.set_fixed_time('2027-01-04T18:00:00-03:00'); ok(D()==0,'depois da volta: nenhum desconto',D())
-    E("()=>{window.confirm=()=>true;HR_FUNC._limparRecesso()}"); ok(E("localStorage.hr_excecoes")=='{}','desfazer limpa tudo')
+    E("()=>{window.hrPergunta=async()=>true;HR_FUNC._limparRecesso()}"); ok(E("localStorage.hr_excecoes")=='{}','desfazer limpa tudo')
     ok(not g.erros,'sem erro no app',g.erros); print('ERROS:',er); b.close(); sys.exit(1 if er else 0)

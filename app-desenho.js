@@ -2036,7 +2036,7 @@
       status(); };
     cv.addEventListener('pointerup', fim); cv.addEventListener('pointercancel', fim);
     cv.addEventListener('wheel', function (e) { e.preventDefault(); AMB.zoom = Math.max(0.4, Math.min(4, AMB.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); render(); }, { passive: false });
-    v.addEventListener('click', function (e) {
+    v.addEventListener('click', async function (e) {
       var rl = e.target.closest('[data-rail]'); if (rl) { var r = rl.getAttribute('data-rail'); if (r === 'par') { AMB.editPar = true; AMB.tool = 'sel'; AMB.sel = -1; AMB.selP = -1; AMB.painel = null; AMB.medida = null; } else { AMB.painel = AMB.painel === r ? null : r; if (estreito()) { AMB.sel = -1; AMB.selP = -1; } } desenhar(); return; }
       var tl = e.target.closest('[data-tool]'); if (tl) { AMB.tool = tl.getAttribute('data-tool'); AMB.selP = -1; AMB.medida = null; desenhar(); return; }
       var mo = e.target.closest('[data-mos]'); if (mo) { var mk = mo.getAttribute('data-mos'); AMB.mostrar[mk] = !AMB.mostrar[mk]; painelMostrar(); render(); return; }
@@ -2067,7 +2067,7 @@
       else if (k === 'girar') { var bb0 = ambTam(pc, ps0.r || 0), cx0 = ps0.x + bb0.w / 2, cy0 = ps0.y + bb0.h / 2; ps0.r = ((ps0.r || 0) + 1) % 4; var bb1 = ambTam(pc, ps0.r); encaixar(pc, ps0, cx0 - bb1.w / 2, cy0 - bb1.h / 2); }
       else if (k === 'editar') { salvar(); v.remove(); st.sel = AMB.sel; desenharCv(); atualizarPainel(); return; }
       else if (k === 'dup') { var c = JSON.parse(JSON.stringify(pc)); c.id = uid(); d.pecas.push(c); var bb3 = ambTam(c, ps0.r || 0); a.pos[c.id] = { x: ps0.x, y: ps0.y, r: ps0.r || 0 }; encaixar(c, a.pos[c.id], ps0.x + bb3.w, ps0.y); AMB.sel = d.pecas.length - 1; }
-      else if (k === 'apagar') { if (!confirm('Excluir ' + nomePeca(pc) + ' do projeto?')) return; delete a.pos[pc.id]; d.pecas.splice(AMB.sel, 1); AMB.sel = -1; }
+      else if (k === 'apagar') { if (!(await hrPergunta('Excluir ' + nomePeca(pc) + ' do projeto?'))) return; delete a.pos[pc.id]; d.pecas.splice(AMB.sel, 1); AMB.sel = -1; }
       reAuto(); salvar(); desenhar();
     });
     var rz = function () { if (document.getElementById('ambTela')) render(); else window.removeEventListener('resize', rz); }; window.addEventListener('resize', rz);
@@ -2268,14 +2268,14 @@
   }
   function enviarProducao() {
     var d = st.d; aviso('Carregando os pedidos…');
-    api('/bot/producao').then(function (pr) {
+    api('/bot/producao').then(async function (pr) {
       var ops = pr.pedidos.map(function (p, i) { return (i + 1) + '. ' + p.nome; }).join('\n');
-      var esc1 = prompt('Para qual pedido é este projeto? Digite o número (vazio = só mandar a imagem):\n' + ops, ''), ped = esc1 ? pr.pedidos[(+esc1) - 1] : null;
+      var esc1 = (await hrTexto('Para qual pedido é este projeto? Digite o número (vazio = só mandar a imagem):\n' + ops, '')), ped = esc1 ? pr.pedidos[(+esc1) - 1] : null;
       if (esc1 && !ped) { aviso('Número inválido'); return; }
-      var usar = ped ? confirm('Usar as peças deste desenho no pedido de ' + ped.nome + '? (cada peça vira um item, com as etapas e os pontos por estas medidas)') : false;
-      var para = confirm('Mandar a imagem no WhatsApp de quem faz o corte, o polimento e a fabricação?') ? ['fabResp', 'poliResp', 'fab2Resp'] : [];
+      var usar = ped ? (await hrPergunta('Usar as peças deste desenho no pedido de ' + ped.nome + '? (cada peça vira um item, com as etapas e os pontos por estas medidas)')) : false;
+      var para = (await hrPergunta('Mandar a imagem no WhatsApp de quem faz o corte, o polimento e a fabricação?')) ? ['fabResp', 'poliResp', 'fab2Resp'] : [];
       if (!ped && !para.length) { aviso('Nada a fazer.'); return; }
-      if (!ped) { var ids = prompt('Sem pedido: para quem mandar? Escreva os nomes separados por vírgula (ex.: Fabrício, Hugo)', ''); if (!ids) return; para = (pr.equipe || []).filter(function (f) { return ids.toLowerCase().split(',').some(function (n) { return n.trim() && f.nome.toLowerCase().indexOf(n.trim()) === 0; }); }).map(function (f) { return f.id; }); }
+      if (!ped) { var ids = (await hrTexto('Sem pedido: para quem mandar? Escreva os nomes separados por vírgula (ex.: Fabrício, Hugo)', '')); if (!ids) return; para = (pr.equipe || []).filter(function (f) { return ids.toLowerCase().split(',').some(function (n) { return n.trim() && f.nome.toLowerCase().indexOf(n.trim()) === 0; }); }).map(function (f) { return f.id; }); }
       return pngDe(d).then(b64).then(function (png) {
         var itens = (d.pecas || []).map(itemProducao).filter(function (it) { return it.pecas.length; });
         return api('/bot/desenho', { pid: ped ? ped.id : '', nome: d.cliente || (ped && ped.nome) || 'Projeto', png: png, usarPecas: usar, itens: itens, para: para, legenda: (vazio(d.desc) ? descAuto(d) : d.desc) + (d.material ? ' · ' + d.material : '') + ' · medidas em cm.' });
@@ -2353,7 +2353,7 @@
     var segT = null; el.addEventListener('pointerdown', function (e) { var b = e.target.closest('[data-rmpc]'); if (!b) return; b.classList.add('segura'); clearTimeout(segT); segT = setTimeout(function () { b.classList.remove('segura'); b.__apagou = true; var ix = +b.getAttribute('data-rmpc'); st.d.pecas.splice(ix, 1); st.sel = Math.max(0, Math.min(st.sel, st.d.pecas.length - 1)); st.aberta = -1; try { navigator.vibrate && navigator.vibrate(30); } catch (er) {} desenharCv(); atualizarPainel(); aviso('Peça apagada'); }, 900); });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { el.addEventListener(ev, function (e) { var b = e.target.closest && e.target.closest('[data-rmpc]'); if (b && !b.__apagou) { clearTimeout(segT); b.classList.remove('segura'); } }, true); }); // v603: apagar = segurar
     el.addEventListener('input', function (e) { var t = e.target.closest('[data-f]'); if (!t || st.tela !== 'editor') return; lerCampo(t); if (t.getAttribute('data-f') === 'texto' && !pcDe(t)) { var np = interpretar(t.value); if (np.length || !t.value.trim()) st.d.pecas = np; var en = document.getElementById('desEnt'); if (en) en.innerHTML = entendiHtml(); desenharCv(); return; } desenharCv(); clearTimeout(st.tm); st.tm = setTimeout(function () { var pc = pcDe(t), sel = t.closest('.des-selpc'); if (pc && sel) { sel.querySelectorAll('.des-av').forEach(function (x) { x.remove(); }); avisos(pc).forEach(function (x) { var dv = document.createElement('div'); dv.className = 'des-av'; dv.textContent = '' + x; sel.appendChild(dv); }); var tb = sel.querySelector('.des-tabs .on'); if (tb) tb.textContent = (st.d.pecas.indexOf(pc) + 1) + '. ' + nomePeca(pc); return; } if (pc) { var hd = document.querySelector('[data-pc="' + st.d.pecas.indexOf(pc) + '"] .des-pc-h[data-abrepc]'); if (hd) { var tmp = document.createElement('div'); tmp.innerHTML = painelPeca(pc, st.d.pecas.indexOf(pc)); var nh = tmp.querySelector('.des-pc-h'); hd.innerHTML = nh.innerHTML; var sec = hd.parentNode; sec.querySelectorAll('.des-av').forEach(function (a) { a.remove(); }); var rb2 = sec.querySelector('[data-dup]'); if (!rb2) return; var ref = rb2.parentNode; tmp.querySelectorAll('.des-av').forEach(function (a) { sec.insertBefore(a, ref); }); } } }, 500); });
-    el.addEventListener('click', function (e) {
+    el.addEventListener('click', async function (e) {
       var d = st.d, a = e.target.closest('[data-acao]'), ch = e.target.closest('[data-ch]'), tg = e.target.closest('[data-tg]'), ad = e.target.closest('[data-addpc]'), rm = e.target.closest('[data-rmpc]'), dp = e.target.closest('[data-dup]'), ap = e.target.closest('[data-abrepc]'), ab = e.target.closest('[data-abre]');
       var acl = e.target.closest('[data-acl]'); if (acl) { var pa = pcDe(acl), ka = acl.getAttribute('data-acl'), La = ladosAcab(pa).slice(), ia = La.indexOf(ka); if (ia >= 0) La.splice(ia, 1); else La.push(ka); pa.acabLados = La; desenharCv(); atualizarPainel(); return; }
       var ld = e.target.closest('[data-lado]'); if (ld) { var pl0 = pcDe(ld), lk = ld.getAttribute('data-lado'); pl0['b' + lk] = !ladoSaia(pl0, lk); desenharCv(); atualizarPainel(); return; }
@@ -2399,7 +2399,7 @@
       if (k3 === 'ped') { var mn = document.getElementById('desMain'); mn.innerHTML = '<div class="des-dica" style="padding:30px;text-align:center">Carregando os pedidos…</div>';
         api('/bot/producao').then(function (pr) { st.peds = pr.pedidos || []; mn.innerHTML = '<div style="flex:1 1 100%;max-width:720px;margin:0 auto"><button class="des-bt des-bt2" data-acao="voltarLista">' + ic('arrowL') + ' Voltar</button><div class="des-dica" style="margin:10px 0">Escolha o pedido: o desenho sai com o ambiente, as medidas, a sainha, o frontão e a cuba (de sobrepor ou de embutir) dele.</div>' + (st.peds.length ? st.peds.map(function (p, i) { return '<div class="des-li" data-pedx="' + i + '"><span style="font-size:1.4rem">' + ic('fabrica') + '</span><div style="flex:1"><b>' + esc(p.nome) + '</b><div class="des-sub">' + esc((p.itens || []).map(function (x) { return x.ambiente; }).join(' + ')) + (p.pedra ? ' · ' + esc(p.pedra) : '') + '</div></div><span style="color:var(--hac)">›</span></div>'; }).join('') : '<div class="des-dica">Nenhum pedido em produção.</div>') + '</div>'; }).catch(function (er) { aviso('' + er.message); render(); }); return; }
       if (k3 === 'novo') { st.d = novo(); st.aberta = 0; st.sel = 0; st.det = false; st.esc = false; st.tela = 'editor'; render(); return; }
-      if (k3 === 'apagar') { if (confirm('Apagar este desenho?')) { apagar(d.id); st.tela = 'lista'; render(); } return; }
+      if (k3 === 'apagar') { if ((await hrPergunta('Apagar este desenho?'))) { apagar(d.id); st.tela = 'lista'; render(); } return; }
       if (k3 === 'salvar') { guardar(d); aviso('Projeto salvo'); return; }
       if (k3 === 'enviar') { guardar(d); menuEnviar(); return; } // v588
       if (k3 === 'png') { guardar(d); var nPg = paginas(d).length, idsP = []; for (var q9 = 0; q9 < nPg; q9++) idsP.push(q9); Promise.all(idsP.map(function (pi) { return pngDe(d, nPg > 1 ? pi : null); })).then(function (bs) { entregar(bs.map(function (b, pi) { return new File([b], nomeArq(d, 'png', nPg > 1 ? pi + 1 : 0), { type: 'image/png' }); }), nPg > 1 ? nPg + ' imagens prontas' : 'Imagem pronta'); }).catch(function (er) { aviso('' + er.message); }); return; } // v598: uma imagem por folha
@@ -2517,10 +2517,10 @@
     var sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'; sc.onload = faz; sc.onerror = function () { aviso('Sem internet para gerar o PDF.'); }; document.head.appendChild(sc);
   }
   // v467: manda a ficha técnica completa (desenho + lista de corte) ao funcionário pelo WhatsApp da HR (Helena)
-  function enviarAoFuncionario(d) {
+  async function enviarAoFuncionario(d) {
     var cfg = null; try { cfg = _getBotCfg(); } catch (er) {} if (!cfg || !cfg.url) { aviso('A Helena não está configurada neste aparelho. Use Imagem.'); return; }
-    var nome = prompt('Mandar a ficha técnica para qual funcionário?', 'Fabrício'); if (!nome) return;
-    var obs = prompt('Recado junto (opcional):', ''); if (obs === null) return;
+    var nome = (await hrTexto('Mandar a ficha técnica para qual funcionário?', 'Fabrício')); if (!nome) return;
+    var obs = (await hrTexto('Recado junto (opcional):', '')); if (obs === null) return;
     aviso('Enviando a ficha para ' + nome + '…');
     pngDe(d).then(function (bl) { return b64(bl); }).then(function (img) {
       return fetch(String(cfg.url).replace(/\/+$/, '') + '/bot/ficha/func', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, _botHeaders()), body: JSON.stringify({ func: nome, cliente: d.cliente || '', projeto: d.desc || '', material: d.material || '', obs: obs || '', img: img }) });
@@ -2540,12 +2540,12 @@
       + '<button data-c="share" class="des-bt des-bt2" style="width:100%;margin-bottom:8px">' + ic('enviar') + ' Compartilhar / baixar imagem</button>'
       + '<button data-c="x" class="des-bt des-bt2" style="width:100%">Cancelar</button></div>';
     document.body.appendChild(o);
-    o.addEventListener('click', function (e) {
+    o.addEventListener('click', async function (e) {
       var b = e.target.closest('[data-c]'); if (e.target === o || (b && b.getAttribute('data-c') === 'x')) { o.remove(); return; } if (!b) return;
       var c = b.getAttribute('data-c'); o.remove();
       if (c === 'share') { pngDe(dc).then(function (bl) { var nome = 'Projeto ' + (d.cliente || 'HR') + '.png', f = new File([bl], nome, { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: nome }).catch(function () {}); var u2 = URL.createObjectURL(bl), l = document.createElement('a'); l.href = u2; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function () { URL.revokeObjectURL(u2); }, 4000); }).catch(function (er) { aviso(er.message); }); return; }
       var cfg = null; try { cfg = _getBotCfg(); } catch (er) {} if (!cfg || !cfg.url) { aviso('A Helena não está configurada neste aparelho. Use Compartilhar.'); return; }
-      var tel = prompt('WhatsApp de ' + (d.cliente || 'cliente') + ' (com DDD). Deixe em branco para a Helena procurar pelo nome:', telDoCliente(d.cliente)); if (tel === null) return;
+      var tel = (await hrTexto('WhatsApp de ' + (d.cliente || 'cliente') + ' (com DDD). Deixe em branco para a Helena procurar pelo nome:', telDoCliente(d.cliente))); if (tel === null) return;
       aviso('Enviando o desenho…');
       pngDe(dc).then(function (bl) { return b64(bl); }).then(function (img) {
         return fetch(String(cfg.url).replace(/\/+$/, '') + '/bot/ficha/cliente', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ cliente: d.cliente || '', projeto: d.desc || '', tel: String(tel || '').replace(/\D/g, ''), img: img }) });

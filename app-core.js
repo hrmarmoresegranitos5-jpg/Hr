@@ -323,10 +323,10 @@ function _renderRascunhoBanner(){
 function _orcContinuarRascunho(){
   go(0);
 }
-function _orcDescartarRascunho(){
-  if(!confirm('Descartar o rascunho em andamento? O que já foi calculado e salvo no histórico não é afetado.'))return;
+async function _orcDescartarRascunho(){
+  if(!await hrPergunta('Descartar o rascunho em andamento? O que já foi calculado e salvo no histórico não é afetado.'))return;
   _limparRascunho();
-  if(typeof novoOrcamento==='function')novoOrcamento();
+  if(typeof novoOrcamento==='function')novoOrcamento(true);
   _renderRascunhoBanner();
   toast('Rascunho descartado');
 }
@@ -645,7 +645,7 @@ function _helenaTirarDoRH(tel) {
     if (mexeu) { localStorage.setItem('hr_funcionarios', JSON.stringify(raw)); try { DB.sv(); } catch (e) {} }
   } catch (e) {}
 }
-function _helenaConfirmaEquipe(eq, cli) { return confirm('Esse número está cadastrado como ' + eq + '.\n\nEle é mesmo de ' + (cli || 'o cliente') + '? Se for, eu tiro esse número do cadastro do funcionário e a Helena fala com o cliente.\n\n(Depois cadastre o número certo do funcionário em Equipe.)'); }
+function _helenaConfirmaEquipe(eq, cli) { return hrPergunta('Esse número está cadastrado como ' + eq + '.\n\nEle é mesmo de ' + (cli || 'o cliente') + '? Se for, eu tiro esse número do cadastro do funcionário e a Helena fala com o cliente.\n\n(Depois cadastre o número certo do funcionário em Equipe.)'); }
 function _helenaTelFmt(d) { return d.length === 10 ? '(' + d.slice(0, 2) + ') 9 ' + d.slice(2, 6) + '-' + d.slice(6) : '(' + d.slice(0, 2) + ') ' + d.charAt(2) + ' ' + d.slice(3, 7) + '-' + d.slice(7); }
 function _helenaTelErro(v) { var d = String(v || '').replace(/\D/g, ''); if (!d) return 'Cole o WhatsApp do cliente (com DDD).'; if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2); if (d.length < 10) return 'Número incompleto: falta o DDD ou algum dígito.'; if (d.length > 11) return 'Número com dígitos a mais. Confira.'; if (d.length === 10 && '6789'.indexOf(d.charAt(2)) < 0) return 'Esse número parece ser fixo: WhatsApp precisa ser celular.'; return 'Número inválido. Confira o DDD e o número.'; }
 // entrada já recebida (em mãos) vale como a entrada combinada: o resto é que vai nos boletos
@@ -666,7 +666,7 @@ function _helenaMsgOrc(q) {
   if (fp === 'misto' && typeof _mistoCalc === 'function') { var m = _mistoCalc(q); return ini + ' Fica com entrada de R$ ' + fm(m.entrada) + ' e o restante parcelado. Qualquer dúvida, é só me chamar aqui.'; }
   return '';
 }
-window._helenaMandarDoOrc = function () {
+window._helenaMandarDoOrc = async function () {
   if (!pendQ) return; var q = pendQ, el = document.getElementById('helTelOrc'), bruto = el ? el.value : q.tel, tel = _helenaTel(bruto);
   if (!tel) { toast(_helenaTelErro(bruto)); if (el) el.focus(); return; }
   if (typeof window._helenaMandarOrc !== 'function') { toast('Atualize o app (feche e abra de novo)'); return; }
@@ -674,17 +674,17 @@ window._helenaMandarDoOrc = function () {
   var vl = q._vistaCalc != null ? q._vistaCalc : (q.vista || q.parc || 0);
   var aviso = 'Mandar o orçamento' + (q.orcNum ? ' ' + q.orcNum : '') + ' de ' + (q.cli || 'cliente') + ' (R$ ' + fm(vl) + ') pelo WhatsApp da HR para ' + _helenaTelFmt(tel) + '?';
   if (q._helenaOrcEm && Date.now() - q._helenaOrcEm < 7 * 86400000) aviso = 'A Helena já mandou este orçamento em ' + new Date(q._helenaOrcEm).toLocaleDateString('pt-BR') + (q._helenaOrcTel && q._helenaOrcTel !== tel ? ' para outro número' : '') + '.\n\n' + aviso.replace('Mandar', 'Mandar de novo');
-  if (!confirm(aviso)) return;
+  if (!await hrPergunta(aviso)) return;
   q.tel = _helenaTelFmt(tel); DB.sv();
   toast('Gerando o PDF e mandando pela Helena…');
   window._helenaMandarOrc(q, tel, _helenaMsgOrc(q), function () { try { _helOrcRender(); } catch (e) {} });
   try { _helOrcRender(); } catch (e) {}
 };
-function _helenaAssumir(q, telBruto, cb) {
+async function _helenaAssumir(q, telBruto, cb) {
   var tel = _helenaTel(telBruto || q.tel);
   if (!tel) { toast(_helenaTelErro(telBruto || q.tel)); return false; }
   if (window.__helAssumindo && Date.now() - window.__helAssumindo < 30000) { toast('Já estou mandando, espere terminar.'); return false; }
-  if (!confirm('A Helena vai falar com ' + (q.cli || 'o cliente') + ' no ' + _helenaTelFmt(tel) + ' e seguir com o combinado:\n' + _helenaCombinado(q).txt + '\n\nConfirma?')) return false;
+  if (!await hrPergunta('A Helena vai falar com ' + (q.cli || 'o cliente') + ' no ' + _helenaTelFmt(tel) + ' e seguir com o combinado:\n' + _helenaCombinado(q).txt + '\n\nConfirma?')) return false;
   window.__helAssumindo = Date.now(); var _cb0 = cb; cb = function (ok) { window.__helAssumindo = 0; if (_cb0) _cb0(ok); };
   var cfg = (typeof _getBotCfg === 'function') ? _getBotCfg() : {}, base = String(cfg.url || '').replace(/\/+$/, '');
   if (!base) { toast('Helena não configurada neste aparelho'); return false; }
@@ -695,7 +695,7 @@ function _helenaAssumir(q, telBruto, cb) {
   toast('Mandando para a Helena…');
   var _envia = function (cp) { return fetch(base + '/bot/onb/app', { method: 'POST', headers: _botHeaders(), body: JSON.stringify(cp) }).then(function (r) { return r.json(); }); };
   _envia(corpo)
-    .then(function (j) { if (j && j.equipe && !corpo.naoEquipe && _helenaConfirmaEquipe(j.equipe, q.cli)) { corpo.naoEquipe = true; _helenaTirarDoRH(tel); return _envia(corpo); } return j; })
+    .then(async function (j) { if (j && j.equipe && !corpo.naoEquipe && await _helenaConfirmaEquipe(j.equipe, q.cli)) { corpo.naoEquipe = true; _helenaTirarDoRH(tel); return _envia(corpo); } return j; })
     .then(function (j) { if (j && j.ok) { var _t = j.texto || (j.ja ? 'A Helena já está cuidando de ' + (q.cli || 'cliente') : 'A Helena assumiu ' + (q.cli || 'o cliente')); try { alert('🤖 ' + _t); } catch (e) { toast(_t); } if (cb) cb(true); } else { q._helenaEm = 0; DB.sv(); try { alert('⚠️ Não foi: ' + ((j && (j.error || j.erro)) || 'erro')); } catch (e) { toast('Não foi'); } if (cb) cb(false); } })
     .catch(function () { q._helenaEm = 0; DB.sv(); toast('Sem internet: tente de novo'); if (cb) cb(false); });
   return true;
@@ -1115,7 +1115,7 @@ function _orcConferirAntesDeFechar(q, continuar){
         + (c.venc ? 'como o orçamento foi feito em ' + fd(q.date) + ' e a nossa agenda andou, ' : 'como a nossa agenda andou desde o orçamento, ')
         + 'a entrega fica para ' + fd(d) + '. Pode ser?';
       var ok = function(){ toast('✓ Mensagem copiada — é só colar no WhatsApp'); };
-      try { navigator.clipboard.writeText(txt).then(ok, function(){ prompt('Copie a mensagem:', txt); }); } catch(e) { prompt('Copie a mensagem:', txt); }
+      try { navigator.clipboard.writeText(txt).then(ok, function(){ hrTexto('Copie a mensagem:', txt); }); } catch(e) { hrTexto('Copie a mensagem:', txt); }
     };
     document.getElementById('_cdCancelar').onclick = fechar;
   } catch (e) { console.error('conferir data:', e); continuar(); }
@@ -3781,7 +3781,7 @@ function confirmCubaQtd(){
   pickCuba(window._pendCubaId, window._pendCubaTipo);
 }
 
-function pickCuba(id,tipo){
+async function pickCuba(id,tipo){
   var lista=tipo==='coz'?CFG.coz:CFG.lav;
   var instCli=tipo==='coz'?160:280;
   var cubaObj;
@@ -3791,7 +3791,8 @@ function pickCuba(id,tipo){
   } else {
     var c=lista.find(function(x){return x.id===id;});
     if(!c)return;
-    if(window.mlConfirmarUsoCuba && !window.mlConfirmarUsoCuba(c)){window._pendCubaInstTipo=null;return;}
+    var _usar=window.mlConfirmarUsoCuba?window.mlConfirmarUsoCuba(c):true; // true na hora; pergunta só quando a cuba acabou no Mercado Livre
+    if(_usar!==true && !(await _usar)){window._pendCubaInstTipo=null;return;}
     var isEsc=c.tipo==='Esculpida';
     var moUsar=c.inst; // fallback: comportamento antigo (cuba sem forma de instalação configurada)
     var instTipoSel=null, instTipoLbl=null;
@@ -4152,12 +4153,12 @@ function _getTpls(){
   return CFG.ambTemplates;
 }
 
-function ambSalvarTemplate(ambId){
+async function ambSalvarTemplate(ambId){
   var amb=ambientes.find(function(a){return a.id==ambId;});
   if(!amb)return;
   var pcsFilled=amb.pecas.filter(function(p){return p.w||p.h;});
   if(!pcsFilled.length){toast('Adicione pelo menos uma peça antes de salvar');return;}
-  var nm=prompt('Nome do template (ex: Cozinha L 300×60):','');
+  var nm=await hrTexto('Nome do template (ex: Cozinha L 300×60):','');
   if(!nm||!nm.trim())return;
   _getTpls().push({
     id:Date.now(),
@@ -4209,9 +4210,9 @@ function ambCarregarTemplate(ambId){
     renderAmbientes();
     toast('✓ Template "'+t.nm+'" carregado!');
   };
-  window._ambTplDel=function(ti){
+  window._ambTplDel=async function(ti){
     var t=_getTpls()[ti];
-    if(!t||!confirm('Remover template "'+t.nm+'"?'))return;
+    if(!t||!await hrPergunta('Remover template "'+t.nm+'"?'))return;
     CFG.ambTemplates.splice(ti,1);
     svCFG();
     _modal.remove();
@@ -7597,8 +7598,9 @@ function _applyVistaToUI() {
 }
 
 // ── Novo Orçamento ── reseta formulário, urgência e ambiente ────────
-function novoOrcamento() {
-  if (ambientes.length > 0) {
+// devolve true quando começou um orçamento novo; novoOrcamento(true) não pergunta (e roda inteiro na hora)
+async function novoOrcamento(semPerguntar) {
+  if (semPerguntar !== true && ambientes.length > 0) {
     var temDados = false;
     try {
       var cli = document.getElementById('oCliente') && document.getElementById('oCliente').value.trim();
@@ -7607,7 +7609,7 @@ function novoOrcamento() {
         (a.pecas || []).forEach(function(p) { if (p.w || p.h || p.desc) temDados = true; });
       });
     } catch(e) {}
-    if (temDados && !confirm('Deseja realmente iniciar um novo orçamento?\n\nO orçamento atual será apagado.')) return;
+    if (temDados && !(await hrPergunta('Começar um orçamento novo?\n\nO que está na tela agora será apagado. O que já foi calculado continua no histórico.'))) return false;
   }
   _limparRascunho();
   pendEditId=null;
@@ -7651,6 +7653,7 @@ function novoOrcamento() {
   if (pg) pg.scrollTop = 0;
 
   toast('✦ Novo orçamento pronto!');
+  return true;
 }
 
 function calcular(){
@@ -12964,11 +12967,11 @@ function _svMover(k, dir) {
   buildCfg();
 }
 
-function _svMoverGrupo(k, val) {
+async function _svMoverGrupo(k, val) {
   var it = _svFind(k);
   if (!it) return;
   if (val === '__novo__') {
-    var n = prompt('Nome do novo grupo:');
+    var n = await hrTexto('Nome do novo grupo:');
     if (!n || !n.trim()) { buildCfg(); return; }
     val = n.trim();
   }
@@ -12993,10 +12996,10 @@ function _svTirarDoOrcamento(k) {
   } catch (e) { console.warn('[sv] tirar', e); }
 }
 
-function _svRemover(k) {
+async function _svRemover(k) {
   var it = _svFind(k);
   if (!it) return;
-  if (!confirm('Remover "' + it.l + '"?\n\nEle some do Orçamento também.')) return;
+  if (!await hrPergunta('Remover "' + it.l + '"?\n\nEle some do Orçamento também.')) return;
   CFG.svList.splice(CFG.svList.indexOf(it), 1);
   if (!CFG.svRemovidos) CFG.svRemovidos = [];
   if (CFG.svRemovidos.indexOf(k) < 0) CFG.svRemovidos.push(k);
@@ -18734,15 +18737,14 @@ function ambSyncCustomSVDefs(ct){
 
 function _escAmbT(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
-function ambNovoTipo(){
-  var nome=prompt('Nome do novo tipo de ambiente (ex: Churrasqueira, Rodapé, Bancada Externa...):');
+async function ambNovoTipo(){
+  var nome=await hrTexto('Nome do novo tipo de ambiente (ex: Churrasqueira, Rodapé, Bancada Externa...):');
   if(!nome||!nome.trim()) return;
   nome=nome.trim();
   if(typeof TIPOS_AMBIENTE!=='undefined' && TIPOS_AMBIENTE.indexOf(nome)>=0){ toast('⚠ Esse tipo já existe'); return; }
-  var icon=prompt('Emoji/ícone para esse tipo (opcional, ex: 🔧):','🧩');
-  if(icon===null) icon='🧩';
+  var icon='🧩';
   var baseList = (typeof TIPOS_AMBIENTE!=='undefined'?TIPOS_AMBIENTE:[]).filter(function(t){return SV_DEFS[t];}).join(', ');
-  var base=prompt('Copiar a lista de serviços de qual tipo existente? (deixe em branco pra começar do zero)\n\nOpções: '+baseList,'');
+  var base=await hrTexto('Copiar a lista de serviços de qual tipo existente? (deixe em branco pra começar do zero)\n\nOpções: '+baseList,'');
   var items=[];
   if(base && base.trim() && SV_DEFS[base.trim()]){
     var n=0;
@@ -18767,10 +18769,10 @@ function ambNovoTipo(){
   buildCfg();
 }
 
-function ambRemoverTipo(i){
+async function ambRemoverTipo(i){
   var ct=CFG.customTipos[i];
   if(!ct) return;
-  if(!confirm('Remover o tipo "'+ct.tipo+'"? Ambientes já orçados com esse tipo continuam salvos, mas ele deixa de aparecer nas opções.')) return;
+  if(!await hrPergunta('Remover o tipo "'+ct.tipo+'"? Ambientes já orçados com esse tipo continuam salvos, mas ele deixa de aparecer nas opções.')) return;
   (ct.items||[]).forEach(function(it){ delete CFG.sv[it.k]; });
   delete SV_DEFS[ct.tipo];
   if(typeof TIPOS_AMBIENTE!=='undefined'){

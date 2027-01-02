@@ -7,7 +7,7 @@ def ok(c,m,x=''):
     if not c: er+=1
     print('ok  ' if c else 'ERRO',m,'' if c else str(x)[:600])
 AJUDA="""()=>{try{botPedidosParar()}catch(e){};window.EV={stopPropagation(){}};
-window.FECHA=()=>{document.querySelectorAll('[data-st-modal],#elosAsk,#hrRecModal').forEach(x=>x.remove());try{hideCB()}catch(e){};try{closeAll()}catch(e){}};
+window.FECHA=()=>{const n=document.querySelector('.hrq-n');if(n)n.click();document.querySelectorAll('[data-st-modal],#elosAsk,#hrRecModal').forEach(x=>x.remove());try{hideCB()}catch(e){};try{closeAll()}catch(e){}};
 window.LIMPA=()=>{FECHA();DB.q=[];DB.j=[];DB.t=[];DB.b=[];DB.tombstones={};DB._base=null;_getV().length=0;CFG.finOk={};pendEditId=null;hrElos.acao(['elo','x']);DB.sv()};
 window.EST=()=>{const q=DB.q[0]||{},j=DB.j[0]||{},t=DB.t[0]||{},v=_getV()[0]||{};return {st:q.status,rec:q._valorRecebido||0,tot:hrElos.total(q),qc:q.cli,val:j.value,pago:j.pago,et:j.stage,done:!!j.done,jc:j.cli,t:t.value,td:t.desc||'',tj:!!t.jId&&t.jId===j.id,v:v.status,vc:v.cli,falta:finAReceber().total}}}"""
 with sync_playwright() as p:

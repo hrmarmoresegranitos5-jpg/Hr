@@ -215,7 +215,7 @@
     _busy = true;
     _toast('🔄 Buscando no Mercado Livre…');
 
-    window._mlCarregarItem(c._ml_url).then(function (item) {
+    window._mlCarregarItem(c._ml_url).then(async function (item) {
       var fotosUrl = (item.pictures || []).map(function (p) { return p.secure_url || p.url || ''; })
         .filter(Boolean).slice(0, 6);
 
@@ -241,7 +241,7 @@
         ' · ' + (st.status !== 'active' ? 'anúncio ' + st.status : st.qtd + ' em estoque') +
         '\n' + fotosUrl.length + ' foto(s)\n\nSubstituir título, descrição e fotos deste card pelos do ML?' +
         '\n(O preço de venda não muda sozinho — você aprova no aviso amarelo.)';
-      if (!confirm(resumo)) {
+      if (!(await hrPergunta(resumo))) {
         _busy = false; persistir(tipo); _toast('Status e estoque atualizados. Conteúdo mantido.');
         return;
       }
@@ -278,7 +278,7 @@
   window.mlConfirmarUsoCuba = function (c) {
     var info = mlInfo(c);
     if (!info.indisponivel) return true;
-    return confirm('🔴 ' + (c.nm || 'Esta cuba') + ' está indisponível no Mercado Livre (' + info.motivo + ').\n\nAdicionar ao orçamento mesmo assim?');
+    return hrPergunta('🔴 ' + (c.nm || 'Esta cuba') + ' está indisponível no Mercado Livre (' + info.motivo + ').\n\nAdicionar ao orçamento mesmo assim?');
   };
 
   // ─── v563: tudo sozinho — preço (com a mesma margem), estoque (tira do site) e fotos ─────────

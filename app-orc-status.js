@@ -27,11 +27,11 @@
   }
   function salvar() { try { DB.sv(); } catch (e) {} try { renderOrc(); } catch (e) {} desenhar(); }
 
-  function marcar(tipo) {
+  async function marcar(tipo) {
     var q = garantir(); if (!q) return;
     var st = statusDe(q);
     if (tipo === 'rascunho' || tipo === 'aguardando') {
-      if (st === 'aceito' || st === 'concluido') { if (!confirm('Este orçamento já está como ' + st + '. Voltar para ' + (tipo === 'rascunho' ? 'Rascunho' : 'Aguardando') + '?')) return; try { _aplicarStatusOrc(q, 'pendente'); } catch (e) { q.status = 'pendente'; } }
+      if (st === 'aceito' || st === 'concluido') { if (!(await hrPergunta('Este orçamento já está como ' + st + '. Voltar para ' + (tipo === 'rascunho' ? 'Rascunho' : 'Aguardando') + '?'))) return; try { _aplicarStatusOrc(q, 'pendente'); } catch (e) { q.status = 'pendente'; } }
       q._rascunho = tipo === 'rascunho'; if (!q.status) q.status = 'pendente';
       salvar(); aviso(tipo === 'rascunho' ? 'Salvo como rascunho.' : 'Salvo: aguardando o cliente.'); return;
     }
@@ -78,11 +78,11 @@
       '<div style="font-size:.8rem;color:var(--t3,#a99d85);margin:18px 0 0">SEM PIX AGORA</div>' +
       opcao('data-f="Na entrega"', '🚚', 'Paga na entrega', 'só marca aceito e agenda', '') +
       '<button data-fechar="1" style="display:block;width:100%;margin-top:14px;padding:12px;border:0;background:transparent;color:#8d826c;font-size:.95rem">Cancelar</button>');
-    m.querySelectorAll('button').forEach(function (b) { b.onclick = function () {
+    m.querySelectorAll('button').forEach(function (b) { b.onclick = async function () {
       if (b.dataset.fechar) return fecharModal();
       if (b.dataset.f) { aceitar(q, 0, b.dataset.f); fecharModal(); aviso('Aceito e enviado para a agenda.'); return; }
       var v = +b.dataset.v, p = +b.dataset.p;
-      if (b.dataset.outro) { var s = prompt('Valor do Pix (R$):', String(r2(tot / 2)).replace('.', ',')); if (!s) return; v = r2(String(s).replace(/\./g, '').replace(',', '.')); if (!(v > 0) || v > falta + 0.01) { aviso('Valor inválido.'); return; } p = Math.round(v / tot * 100); }
+      if (b.dataset.outro) { var s = (await hrTexto('Valor do Pix (R$):', String(r2(tot / 2)).replace('.', ','))); if (!s) return; v = r2(String(s).replace(/\./g, '').replace(',', '.')); if (!(v > 0) || v > falta + 0.01) { aviso('Valor inválido.'); return; } p = Math.round(v / tot * 100); }
       gerarQR(q, v, p, tot);
     }; });
   }
@@ -103,7 +103,7 @@
           (tel ? '<a id="osZap" target="_blank" href="https://wa.me/' + tel + '?text=' + encodeURIComponent('Segue o Pix de ' + brl(j.valor) + ' (' + j.rotulo + ') da HR Mármores e Granitos. Copie o código abaixo e cole no app do seu banco, em Pix Copia e Cola:') + '" style="' + BT + 'background:#25D366;color:#062611;text-align:center;text-decoration:none">Mandar para o cliente no WhatsApp</a>' : '') +
           '<button id="osOk" style="' + BT + 'background:transparent;color:#aaa;border:1px solid #3a3226">Fechar (o app avisa quando cair)</button>');
         var fb = m.querySelector('#osFull'); if (fb) fb.onclick = function () { telaCheia(j, q); };
-        m.querySelector('#osCp').onclick = function () { try { navigator.clipboard.writeText(j.codigo); aviso('Código copiado.'); } catch (e) { prompt('Copie o código:', j.codigo); } };
+        m.querySelector('#osCp').onclick = async function () { try { navigator.clipboard.writeText(j.codigo); aviso('Código copiado.'); } catch (e) { (await hrTexto('Copie o código:', j.codigo)); } };
         var z = m.querySelector('#osZap'); if (z) z.addEventListener('click', function () { try { navigator.clipboard.writeText(j.codigo); } catch (e) {} setTimeout(function () { aviso('Código copiado: cole na conversa depois da mensagem.'); }, 300); });
         m.querySelector('#osOk').onclick = fecharModal;
         clearInterval(window._osPoll);

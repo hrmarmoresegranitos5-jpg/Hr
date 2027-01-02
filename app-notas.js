@@ -238,14 +238,14 @@
     var n = achar(id); if (!n) return;
     window.open('https://wa.me/?text=' + encodeURIComponent(textoCompleto(n)), '_blank');
   }
-  function notasExcluir(id) {
+  async function notasExcluir(id) {
     var arr = lista();
     var idx = -1;
     for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { idx = i; break; }
     if (idx < 0) return;
     var onChange = function () { salvar(); renderNotas(); };
     if (typeof _undoDelete === 'function') _undoDelete(arr, idx, 'Anotação excluída', onChange, 'n');
-    else { if (!confirm('Excluir esta anotação?')) return; arr.splice(idx, 1); if (DB.marcarExcluido) DB.marcarExcluido('n', id); onChange(); }
+    else { if (!(await hrPergunta('Excluir esta anotação?'))) return; arr.splice(idx, 1); if (DB.marcarExcluido) DB.marcarExcluido('n', id); onChange(); }
   }
 
 
@@ -294,7 +294,7 @@
   }
   function temMedidas(n) { return RE_MED.test(n.texto || ''); }
 
-  function notasOrcar(id) {
+  async function notasOrcar(id) {
     var n = achar(id); if (!n) return;
     var r = parseMedidas(n.texto);
     if (!r.ordem.length) { if (typeof toast === 'function') toast('Não achei medidas no formato 0,90 x 0,15'); return; }
@@ -305,13 +305,12 @@
         return '  • ' + (p.desc || '(sem nome)') + ' — ' + p.w + ' × ' + p.h + ' cm' + (p.q > 1 ? ' (' + p.q + ' un)' : '');
       }).join('\n');
     }).join('\n');
-    if (!confirm('Levar para o orçamento' + (n.cliente ? ' de ' + n.cliente : '') + '?\n\n' + resumo
+    if (!(await hrPergunta('Levar para o orçamento' + (n.cliente ? ' de ' + n.cliente : '') + '?\n\n' + resumo
       + (r.ignoradas ? '\n\n(' + r.ignoradas + ' linha(s) sem medida ficam só na anotação)' : '')
-      + '\n\nConfira se as medidas estão certas.')) return;
+      + '\n\nConfira se as medidas estão certas.'))) return;
 
     var antes = window.ambientes;
-    novoOrcamento();                         // pergunta antes de apagar um orçamento em andamento
-    if (window.ambientes === antes && antes && antes.length) return; // o usuário cancelou
+    if (!await novoOrcamento()) return;      // pergunta antes de apagar um orçamento em andamento
 
     var matPadrao = null;
     try {

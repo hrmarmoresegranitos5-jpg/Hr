@@ -90,10 +90,10 @@
           + '<div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(x.t) + '</div><div style="font-size:.72rem;color:#888;">' + esc(nomeTela(x.s)) + ' · ' + (x.n ? x.n + ' toque' + (x.n > 1 ? 's' : '') + ' · último ' + dd(x.u) : 'nunca tocado') + '</div></div>'
           + '<button data-k="' + esc(x.k) + '" style="padding:8px 12px;border-radius:10px;border:1px solid ' + (x.oc ? '#4ade80' : '#f87171') + ';background:none;color:' + (x.oc ? '#4ade80' : '#f87171') + ';font-size:.76rem;font-weight:800;white-space:nowrap;">' + (x.oc ? 'Mostrar' : 'Esconder') + '</button></div>';
       }).join('') : '<div style="color:#888;font-size:.85rem;padding:20px 0;text-align:center;">Nada aqui.</div>');
-    L.onclick = function (ev) {
+    L.onclick = async function (ev) {
       var f = ev.target.closest('[data-f]'); if (f) { filtro = f.getAttribute('data-f'); desenhar(j); return; }
       var lista2 = Object.keys(ocultos);
-      if (ev.target.closest('#huTodos')) { if (!confirm('Esconder ' + nunca.length + ' botões que ninguém tocou em ' + dias + ' dias? Dá para mostrar de novo aqui.')) return; nunca.forEach(function (x) { if (lista2.indexOf(x.k) < 0) lista2.push(x.k); }); }
+      if (ev.target.closest('#huTodos')) { if (!(await hrPergunta('Esconder ' + nunca.length + ' botões que ninguém tocou em ' + dias + ' dias? Dá para mostrar de novo aqui.'))) return; nunca.forEach(function (x) { if (lista2.indexOf(x.k) < 0) lista2.push(x.k); }); }
       else { var b = ev.target.closest('[data-k]'); if (!b) return; var k = b.getAttribute('data-k'), i = lista2.indexOf(k); if (i >= 0) lista2.splice(i, 1); else lista2.push(k); }
       ocultos = {}; lista2.forEach(function (k) { ocultos[k] = 1; }); try { localStorage.setItem('hr_uso_ocultos', JSON.stringify(lista2)); } catch (e) {}
       j.ocultos = lista2; desenhar(j);

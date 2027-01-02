@@ -57,10 +57,10 @@
       ov.querySelector('#lcX').onclick = function () { ov.remove(); };
       [].forEach.call(ov.querySelectorAll('.lcM'), function (b) { b.onclick = function () { meses = +b.getAttribute('data-m'); desenhar(); }; });
       [].forEach.call(ov.querySelectorAll('.lcO'), function (c) { c.onclick = function (ev) { if (ev.target.classList.contains('lcG')) return; var d = c.querySelector('.lcD'); d.style.display = d.style.display === 'none' ? 'block' : 'none'; }; });
-      [].forEach.call(ov.querySelectorAll('.lcG'), function (b) { b.onclick = function () {
+      [].forEach.call(ov.querySelectorAll('.lcG'), function (b) { b.onclick = async function () {
         var x = L[+b.getAttribute('data-i')]; if (!x) return;
-        var desc = prompt('Gasto da obra de ' + (x.q.cli || 'cliente') + '\nO que foi? (ex.: frete, argamassa, cuba)'); if (!desc) return;
-        var v = parseFloat(String(prompt('Valor em R$:') || '').replace(/\./g, '').replace(',', '.')); if (!(v > 0)) return;
+        var desc = (await hrTexto('Gasto da obra de ' + (x.q.cli || 'cliente') + '\nO que foi? (ex.: frete, argamassa, cuba)')); if (!desc) return;
+        var v = parseFloat(String((await hrTexto('Valor em R$:')) || '').replace(/\./g, '').replace(',', '.')); if (!(v > 0)) return;
         DB.t.unshift({ id: Date.now(), type: 'out', desc: 'Obra ' + (x.q.cli || '') + ': ' + desc.trim(), value: Math.round(v * 100) / 100, date: hoje(), qId: x.q.id });
         try { DB.sv(); } catch (e) {} try { if (typeof toast === 'function') toast('Gasto lançado nas finanças e ligado à obra'); } catch (e) {}
         desenhar();

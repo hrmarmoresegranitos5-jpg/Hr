@@ -21,7 +21,7 @@ def abre(p,w,h,tema='dark'):
             if u.endswith('/bot/financas'): d={'lancamentos':g.fila,'correcoes':[]}
             return r.fulfill(status=200,headers=H,json=d)
         r.abort()
-    c.route('**/*',rota); g.on('pageerror',lambda e:g.erros.append(str(e)[:300])); g.on('dialog',lambda d:d.accept())
+    c.route('**/*',rota); g.add_init_script("Object.defineProperty(window,'hrPergunta',{get:()=>async t=>{(window.__dlg=window.__dlg||[]).push(t);return window.__sim!==false},set(){}})"); g.on('pageerror',lambda e:g.erros.append(str(e)[:300])); g.on('dialog',lambda d:d.accept())
     g.clock.install(time='2027-01-15T10:00:00-03:00'); g.goto('http://127.0.0.1:8765/index.html',wait_until='domcontentloaded'); g.clock.run_for(4000); g.wait_for_timeout(2500); g.evaluate("openApp(4)"); g.clock.run_for(2000); g.wait_for_timeout(900); return b,g
 ZERA="DB.q=[];DB.j=[];DB.t=[];DB.b=[];DB.tombstones={};DB._base=null;delete CFG.caixaInicio;delete CFG.finOk;CFG.saudeFinanceira.custosRecorrentes={impostoPct:6,_padrao:1,fixosMensais:[{n:'Contador',v:300}]};"
 ID="const I=(s)=>new Date(s+'T12:00:00-03:00').getTime();"

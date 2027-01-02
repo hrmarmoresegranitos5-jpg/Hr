@@ -125,14 +125,14 @@
       box.innerHTML = '<div style="margin-top:16px;font-size:.62rem;letter-spacing:.14em;color:#c9a84c;font-weight:800;">📸 FOTOS DA ENTREGA</div><div style="display:flex;gap:8px;overflow-x:auto;margin-top:8px;">' + fs.map(function (f) { return '<img data-foto="' + f.id + '" style="width:110px;height:110px;object-fit:cover;border-radius:12px;border:1px solid rgba(201,168,76,.35);background:#1b1813;flex:none;cursor:zoom-in;" alt="">'; }).join('') + '</div>';
       box.querySelectorAll('img[data-foto]').forEach(function (im) { fetch(base() + '/bot/garantias/fotos?id=' + encodeURIComponent(g.id) + '&n=' + im.getAttribute('data-foto'), { headers: hdr() }).then(function (r) { return r.blob(); }).then(function (b) { im.src = URL.createObjectURL(b); }); });
     }).catch(function () {});
-    sh.onclick = function (e) {
+    sh.onclick = async function (e) {
       if (e.target === sh) { sh.remove(); return; }
       var im = e.target.closest('img[data-foto]'); if (im && im.src) { window.open(im.src, '_blank'); return; }
       var b = e.target.closest('[data-x]'); if (!b) return; var x = b.getAttribute('data-x');
       if (x === 'cert') abrirPdf(g, 'cert'); else if (x === 'ct') abrirPdf(g, 'contrato');
       else if (x === 'env') api('/bot/garantias', { method: 'POST', headers: hdr(true), body: JSON.stringify({ acao: 'reenviar', id: g.id }) }).then(function (j) { aviso((j.ok ? '✅ ' : '⚠️ ') + j.texto); carregar(); }).catch(function (er) { aviso('⚠️ ' + er.message); });
-      else if (x === 'nota') { var t = prompt('Anotação para ' + g.id + ':'); if (t) api('/bot/garantias', { method: 'POST', headers: hdr(true), body: JSON.stringify({ acao: 'nota', id: g.id, texto: t }) }).then(function () { aviso('✓ Anotado'); sh.remove(); carregar(); }); }
-      else if (x === 'canc') { var mt = prompt('Motivo do cancelamento da garantia ' + g.id + ':'); if (mt != null) api('/bot/garantias', { method: 'POST', headers: hdr(true), body: JSON.stringify({ acao: 'cancelar', id: g.id, motivo: mt }) }).then(function () { aviso('Garantia cancelada'); sh.remove(); carregar(); }); }
+      else if (x === 'nota') { var t = (await hrTexto('Anotação para ' + g.id + ':')); if (t) api('/bot/garantias', { method: 'POST', headers: hdr(true), body: JSON.stringify({ acao: 'nota', id: g.id, texto: t }) }).then(function () { aviso('✓ Anotado'); sh.remove(); carregar(); }); }
+      else if (x === 'canc') { var mt = (await hrTexto('Motivo do cancelamento da garantia ' + g.id + ':')); if (mt != null) api('/bot/garantias', { method: 'POST', headers: hdr(true), body: JSON.stringify({ acao: 'cancelar', id: g.id, motivo: mt }) }).then(function () { aviso('Garantia cancelada'); sh.remove(); carregar(); }); }
       else if (x === 'edit') { sh.remove(); form(g); }
     };
   }

@@ -38,7 +38,7 @@
   function carregar() { api('GET', '/bot/instagram').then(function (d) { if (d && d.ok) { var p = estado && estado.passos; estado = d; if (p) estado.passos = p; por(); } }).catch(function () {}); }
   document.addEventListener('click', function (ev) {
     var cp = ev.target.closest && ev.target.closest('[data-ig-copia]');
-    if (cp) { var v = cp.getAttribute('data-ig-copia'); (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { if (typeof toast === 'function') toast('Copiado ✓'); }).catch(function () { prompt('Copie:', v); }); return; }
+    if (cp) { var v = cp.getAttribute('data-ig-copia'); (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { if (typeof toast === 'function') toast('Copiado ✓'); }).catch(async function () { (await hrTexto('Copie:', v)); }); return; }
     var t = ev.target.closest && ev.target.closest('[data-ig]'); if (!t) return;
     var a = t.getAttribute('data-ig');
     if (a === 'abrir') { aberto = !aberto; por(); return; }

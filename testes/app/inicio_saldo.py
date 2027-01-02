@@ -15,7 +15,7 @@ with sync_playwright() as p:
         b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
         c=b.new_context(viewport={'width':w,'height':h},device_scale_factor=2 if w<600 else 1,timezone_id='America/Bahia',locale='pt-BR',service_workers='block',has_touch=w<600,is_mobile=w<600,color_scheme='dark')
         c.route('**/*',lambda r:r.continue_() if '127.0.0.1' in r.request.url else r.abort())
-        g=c.new_page(); g.erros=[]; g.on('pageerror',lambda e:g.erros.append(str(e)[:300])); g.on('dialog',lambda d:d.accept()); E=g.evaluate
+        g=c.new_page(); g.erros=[]; g.add_init_script("Object.defineProperty(window,'hrPergunta',{get:()=>async t=>{(window.__dlg=window.__dlg||[]).push(t);return window.__sim!==false},set(){}})"); g.on('pageerror',lambda e:g.erros.append(str(e)[:300])); g.on('dialog',lambda d:d.accept()); E=g.evaluate
         g.goto('http://127.0.0.1:8765/index.html',wait_until='domcontentloaded'); g.wait_for_timeout(3500)
         E("()=>{"+DADOS+"openApp(12);HRInicio.desenhar(true)}"); g.wait_for_timeout(700); t=g.inner_text('#hrInicio')
         ok('Acertar o saldo' in t and '100.000' not in t,f'{w}: sem acerto, pede o saldo em vez de mostrar o número errado',t[:300]); g.screenshot(path=f'/tmp/t/ini_sem_{w}.png')

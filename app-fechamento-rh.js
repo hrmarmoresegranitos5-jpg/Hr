@@ -344,7 +344,7 @@ var HR_FECHAMENTO = (function () {
   }
   function atualizar() { _render(); }
   function abreFecha(i) { var l = _st.linhas[i]; if (!l) return; var k = _chave(l); _st.aberto[k] = !_st.aberto[k]; _render(); }
-  function copiarPix(i) { var l = _st.linhas[i]; if (!l || !l.f.pix) return; var t = String(l.f.pix); try { navigator.clipboard.writeText(t).then(function () { _toast('Pix de ' + l.f.nome.split(' ')[0] + ' copiado: ' + t); }, function () { prompt('Copie o Pix:', t); }); } catch (e) { prompt('Copie o Pix:', t); } }
+  async function copiarPix(i) { var l = _st.linhas[i]; if (!l || !l.f.pix) return; var t = String(l.f.pix); try { navigator.clipboard.writeText(t).then(function () { _toast('Pix de ' + l.f.nome.split(' ')[0] + ' copiado: ' + t); }, async function () { (await hrTexto('Copie o Pix:', t)); }); } catch (e) { (await hrTexto('Copie o Pix:', t)); } }
   function fechar() {
     var ov = document.getElementById(OV); if (ov) ov.remove();
     _st.dirty = false;
@@ -407,11 +407,11 @@ var HR_FECHAMENTO = (function () {
     return { e: med(col.e, 420), ai: med(col.ai, 720), af: med(col.af, 800), s: med(col.s, 1020), n: col.e.length };
   }
   function _manhaEsquecida(r, esp) { var e = _hm2min(r && r.entrada); return !!r && esp >= 420 && e >= 735 && e <= 885 && !r.saidaAlmoco; }
-  function diaCompletarManha(fid, d) {
+  async function diaCompletarManha(fid, d) {
     var regs = HR_FUNC.getRegistros(), r = null; Object.keys(regs).some(function (k) { var g = regs[k]; if (g && String(g.funcionarioId) === String(fid) && g.data === d) { r = g; return true; } });
     if (!r) return;
     var c = _costume(fid), volta = _hm2min(r.entrada), sa = _hm2min(r.saida);
-    var t = prompt('Em ' + _dm(d) + ' a 1ª batida foi ' + r.entrada + ' (volta do almoço).\nQue horas ele chegou e saiu pro almoço?\n(sugestão pelo costume dele)', _min2hm(c.e) + ' ' + _min2hm(Math.min(c.ai, volta - 30)));
+    var t = (await hrTexto('Em ' + _dm(d) + ' a 1ª batida foi ' + r.entrada + ' (volta do almoço).\nQue horas ele chegou e saiu pro almoço?\n(sugestão pelo costume dele)', _min2hm(c.e) + ' ' + _min2hm(Math.min(c.ai, volta - 30))));
     if (t == null) return;
     var p = String(t).trim().split(/[\s,;–-]+/), e = _hm2min(p[0]), ai = _hm2min(p[1]);
     if (!(e >= 0) || !(ai > e) || !(volta > ai) || !(sa > volta)) { _toast('Não entendi. Ex.: 07:00 12:00'); return; }
@@ -429,9 +429,9 @@ var HR_FECHAMENTO = (function () {
     try { localStorage.setItem('hr_registros', JSON.stringify(regs)); } catch (e) { _toast('Não consegui salvar: ' + e.message); return false; }
     return true;
   }
-  function diaTrabalhou(fid, d, esp) {
+  async function diaTrabalhou(fid, d, esp) {
     var cst = _costume(fid), sug = esp <= 300 ? _min2hm(cst.e) + '-' + _min2hm(cst.e + 240) : _min2hm(cst.e) + '-' + _min2hm(cst.s); // v6: pelo costume dele
-    var t = prompt('Que horas entrou e saiu em ' + _dm(d) + '?\n(ex.: ' + sug + ' — em dia cheio desconto 1h20 de almoço)', sug);
+    var t = (await hrTexto('Que horas entrou e saiu em ' + _dm(d) + '?\n(ex.: ' + sug + ' — em dia cheio desconto 1h20 de almoço)', sug));
     if (t == null) return;
     var p = String(t).replace(/\s/g, '').split(/[-–a]+/), e = _hm2min(p[0]), sa = _hm2min(p[1]);
     if (!(e >= 0) || !(sa > e)) { _toast('Horário não entendi. Use assim: ' + sug); return; }
@@ -439,9 +439,9 @@ var HR_FECHAMENTO = (function () {
     var campos = { entrada: _min2hm(e), saida: _min2hm(sa), saidaAlmoco: alm ? '12:00' : '', voltaAlmoco: alm ? _min2hm(720 + alm) : '', semAlmocoConfirmado: !alm, horas: +(c.trab / 60).toFixed(4), extra: +((c.extra || 0) / 60).toFixed(4), tipo: 'normal', tipoExtra: 'normal', observacao: 'Lançado no fechamento (trabalhou, sem ponto)' };
     if (_gravarDia(fid, d, campos)) { _toast('✓ ' + _dm(d) + ' lançado: ' + campos.entrada + '–' + campos.saida); _render(); }
   }
-  function diaMarcar(fid, d, tipo) {
+  async function diaMarcar(fid, d, tipo) {
     var txt = tipo === 'falta' ? 'Confirmar FALTA em ' + _dm(d) + '? (desconta o dia)' : 'Marcar ' + _dm(d) + ' como ATESTADO? (não desconta)';
-    if (!confirm(txt)) return;
+    if (!(await hrPergunta(txt))) return;
     var campos = { tipo: tipo, entrada: '', saida: '', saidaAlmoco: '', voltaAlmoco: '', horas: 0, extra: 0, tipoExtra: 'normal', observacao: tipo === 'falta' ? 'Falta confirmada no fechamento' : 'Atestado (fechamento)' };
     if (tipo === 'abonado') campos.motivoAbono = 'atestado';
     if (_gravarDia(fid, d, campos)) { _toast('✓ ' + _dm(d) + (tipo === 'falta' ? ': falta confirmada' : ': atestado lançado')); _render(); }

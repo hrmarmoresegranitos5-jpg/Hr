@@ -2018,7 +2018,7 @@ var HR_IMPORT = (function () {
   }
 
   /** Falta em todos os dias do período (pula dias que já têm exceção/feriado). */
-  function _faltaTodos(grpIdx) {
+  async function _faltaTodos(grpIdx) {
     var gr = _state.grupos[grpIdx];
     if (!gr) return;
     var excs = {};
@@ -2028,7 +2028,7 @@ var HR_IMPORT = (function () {
       return !r._punicao && !r.entrada && !r.saida && datasExc.indexOf(r.data) < 0 && !_feriadoNacional(r.data);
     });
     if (alvo.length === 0) { _toast('Nenhum dia elegível (feriados e exceções ficam de fora).'); return; }
-    if (!window.confirm('Marcar FALTA em ' + alvo.length + ' dia(s) de ' + gr.nome + '? Isso desconta esses dias da folha.\n(Feriados e dias com exceção ficam de fora.)')) return;
+    if (!(await hrPergunta('Marcar FALTA em ' + alvo.length + ' dia(s) de ' + gr.nome + '? Isso desconta esses dias da folha.\n(Feriados e dias com exceção ficam de fora.)'))) return;
     alvo.forEach(function(r) { r._punicao = true; r.entrada = 'PUNIÇÃO'; r.saida = 'PUNIÇÃO'; });
     _renderTelaCorrecao();
   }
@@ -3382,14 +3382,14 @@ var HR_IMPORT = (function () {
   }
 
     /** Descarta grupos ignorados + registros vazios, propaga punições e segue. */
-  function _continuarParaVinculacao() {
+  async function _continuarParaVinculacao() {
     // Verifica erros pendentes antes de prosseguir
     var gruposAtivosChk = _state.grupos.filter(function(gr){ return !gr._ignorar; });
     var errosPend = gruposAtivosChk.reduce(function(s, gr){
       return s + gr.registros.filter(function(r){ return (!r.entrada || !r.saida) && !r._punicao; }).length;
     }, 0);
     if (errosPend > 0) {
-      if (!confirm(errosPend + ' registro(s) ainda com erro (batida incompleta).\n\nEles serão ignorados na importação.\n\nDeseja continuar mesmo assim?')) return;
+      if (!(await hrPergunta(errosPend + ' registro(s) ainda com erro (batida incompleta).\n\nEles serão ignorados na importação.\n\nDeseja continuar mesmo assim?'))) return;
     }
 
     // Remove grupos marcados para ignorar

@@ -119,14 +119,14 @@
     var d = document.createElement('div'); d.id = 'hrBon';
     d.innerHTML = '<div class="bon-top"><button class="bon-ic" data-a="sair">←</button><div style="flex:1;"><b>🏆 Bonificação da equipe</b><div class="bon-sub" id="bonSub">Carregando…</div></div><button class="bon-ic" data-a="rec">⟳</button></div><div class="bon-body" id="bonBody"></div>';
     document.body.appendChild(d);
-    d.addEventListener('click', function (e) {
+    d.addEventListener('click', async function (e) {
       var a = e.target.closest('[data-a]'), c = e.target.closest('[data-f]');
       if (a) { var k = a.getAttribute('data-a');
         if (k === 'sair') { d.remove(); return; }
         if (k === 'rec') { carregar(); return; }
         if (k === 'ant') { st.mes = somaMes(st.mes, -1); carregar(); return; }
         if (k === 'prox') { if (st.mes < hojeMes()) { st.mes = somaMes(st.mes, 1); carregar(); } return; }
-        if (k === 'pagar') { if (!confirm('Registrar o pagamento de ' + brl(st.d.totais.pagar) + ' em bônus deste mês?')) return; a.disabled = true;
+        if (k === 'pagar') { if (!(await hrPergunta('Registrar o pagamento de ' + brl(st.d.totais.pagar) + ' em bônus deste mês?'))) return; a.disabled = true;
           api('/bot/bonus/pagar', { mes: st.mes }).then(function (r) { aviso('✅ ' + r.itens.length + ' pagamento(s) registrados: ' + brl(r.total)); carregar(); }).catch(function (er) { a.disabled = false; aviso('⚠️ ' + er.message); }); return; }
       }
       if (c) { var id = c.getAttribute('data-f'); st.aberto[id] = !st.aberto[id]; desenhar(); }

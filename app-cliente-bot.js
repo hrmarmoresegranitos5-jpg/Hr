@@ -57,14 +57,14 @@
     if (CACHE[num]) put(CACHE[num].d);
     if (!CACHE[num] || Date.now() - CACHE[num].em > 60000) api('/bot/cliente?tel=' + num).then(function (d) { if (d && d.ok) { CACHE[num] = { d: d, em: Date.now() }; var w2 = document.querySelector('#pg40 .hc-wrap'); if (w2 && w2.contains(tiles)) put(d); } }).catch(function () {});
   }
-  document.addEventListener('click', function (ev) {
+  document.addEventListener('click', async function (ev) {
     var t = ev.target; if (!t.closest) return;
     var cv = t.closest('[data-cb-conv]'); if (cv) { ev.stopPropagation(); var n = cv.getAttribute('data-cb-conv'); ABERTO[n] = !ABERTO[n]; if (CACHE[n]) { var x = document.getElementById('hcBotSec'); if (x) x.outerHTML = html(n, x.getAttribute('data-nome'), CACHE[n].d); } return; }
     var b = t.closest('[data-cb-acao]'); if (!b) return; ev.stopPropagation(); ev.preventDefault();
     var sec = document.getElementById('hcBotSec'); if (!sec) return;
     var num = sec.getAttribute('data-num'), nome = sec.getAttribute('data-nome'), ac = b.getAttribute('data-cb-acao');
     var pergunta = { retomar: 'O bot vai ler a conversa e o orçamento de ' + nome + ' e mandar a PRÉVIA da mensagem no seu WhatsApp. Continuar?', convite_ind: 'Mandar para ' + nome + ' o convite de indicação com o código dele?', assumir: 'Assumir a conversa de ' + nome + '? O bot para de responder esse cliente até o senhor devolver.', devolver: 'Devolver ' + nome + ' para o bot atender?' }[ac];
-    if (pergunta && !confirm(pergunta)) return;
+    if (pergunta && !(await hrPergunta(pergunta))) return;
     var txt = b.textContent; b.disabled = true; b.textContent = '…';
     api('/bot/vendas/acao', { method: 'POST', body: JSON.stringify({ acao: ac, num: num, nome: nome }) }).then(function (j) {
       if (j && j.ok) { b.textContent = '✓ Feito'; aviso(ac === 'retomar' ? '🤖 A prévia chegou no seu WhatsApp.' : ac === 'convite_ind' ? '🎁 Convite enviado' + (j.cod ? ' (código ' + j.cod + ')' : '') + '.' : '✓ Pronto.'); delete CACHE[num]; setTimeout(function () { var x = document.getElementById('hcBotSec'); if (x) x.__velho = true; encaixar(); }, 1500); }

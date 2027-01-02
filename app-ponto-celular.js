@@ -147,9 +147,9 @@
       el2.innerHTML = h || 'Nenhum funcionário.';
     }).catch(function (e) { var el2 = document.getElementById('hpRelLista'); if (el2) el2.textContent = e.message; });
   }
-  function enviarRel(qual, fid) {
+  async function enviarRel(qual, fid) {
     var f = fid && estado.funcs.find(function (x) { return x.id === fid; });
-    if (!confirm('Enviar o relatório de horas do período ' + (qual === 'atual' ? 'ATUAL (ainda em andamento)' : 'que fechou') + ' para ' + (f ? f.nome : 'todos os funcionários') + '?')) return;
+    if (!(await hrPergunta('Enviar o relatório de horas do período ' + (qual === 'atual' ? 'ATUAL (ainda em andamento)' : 'que fechou') + ' para ' + (f ? f.nome : 'todos os funcionários') + '?'))) return;
     toastP('Enviando…');
     enviarResumo(true).then(function () { return enviarPdfs({ forcar: true, qual: qual, funcId: fid || '' }); })
       .then(function (res) {
@@ -199,9 +199,9 @@
         + '<a href="' + esc(link) + '" target="_blank" rel="noopener" style="display:block;padding:10px;border-radius:9px;background:' + GOLD + ';color:#000;font-weight:800;text-decoration:none;">Abrir o ponto neste aparelho</a></div>';
     }).catch(function (e) { toastP(e.message); });
   }
-  function tabletDesativar() { if (!confirm('Desativar o tablet da oficina? Para usar de novo, precisa de um código novo.')) return; api('/bot/ponto/desativar', { kiosk: true }).then(function (j) { toastP(j.removidos ? '✓ Tablet desativado' : 'Nenhum tablet estava ativado'); }).catch(function (e) { toastP(e.message); }); }
+  async function tabletDesativar() { if (!(await hrPergunta('Desativar o tablet da oficina? Para usar de novo, precisa de um código novo.'))) return; api('/bot/ponto/desativar', { kiosk: true }).then(function (j) { toastP(j.removidos ? '✓ Tablet desativado' : 'Nenhum tablet estava ativado'); }).catch(function (e) { toastP(e.message); }); }
   function externo(id) { api('/bot/ponto/externo', { funcId: id, data: hoje() }).then(function () { toastP('🚚 Liberado hoje para bater na obra (vale a localização da obra)'); }).catch(function (e) { toastP(e.message); }); }
-  function desativar(id) { if (!confirm('Desativar o celular deste funcionário? Ele vai precisar de um código novo.')) return; api('/bot/ponto/desativar', { funcId: id }).then(recarregar).catch(function (e) { toastP(e.message); }); }
+  async function desativar(id) { if (!(await hrPergunta('Desativar o celular deste funcionário? Ele vai precisar de um código novo.'))) return; api('/bot/ponto/desativar', { funcId: id }).then(recarregar).catch(function (e) { toastP(e.message); }); }
   // Só para ver: a foto é desenhada num canvas (sem <img>), sem menu de "salvar imagem", sem arrastar e sem selecionar.
   function mostrarFotos(lista) {
     var v = document.createElement('div');
@@ -225,10 +225,10 @@
       .then(function (r) { var l = [{ t: 'Batida', f: r[0].foto }]; if (r[1] && r[1].foto) l.push({ t: 'Cadastro', f: r[1].foto }); mostrarFotos(l); })
       .catch(function (e) { toastP(e.message); });
   }
-  function refazerRosto(fid) { var f = estado.funcs.find(function (x) { return x.id === fid; }) || {}; if (!confirm('Apagar o rosto cadastrado de ' + (f.nome || 'este funcionário') + '? Na próxima vez que abrir o app, ele faz o cadastro de novo.')) return; api('/bot/ponto/rosto-refazer', { funcId: fid }).then(function () { toastP('Ok: ele vai cadastrar o rosto de novo ao abrir o app'); recarregar(); }).catch(function (e) { toastP(e.message); }); }
+  async function refazerRosto(fid) { var f = estado.funcs.find(function (x) { return x.id === fid; }) || {}; if (!(await hrPergunta('Apagar o rosto cadastrado de ' + (f.nome || 'este funcionário') + '? Na próxima vez que abrir o app, ele faz o cadastro de novo.'))) return; api('/bot/ponto/rosto-refazer', { funcId: fid }).then(function () { toastP('Ok: ele vai cadastrar o rosto de novo ao abrir o app'); recarregar(); }).catch(function (e) { toastP(e.message); }); }
   function salvarFacial() { var on = document.getElementById('hpFacial').checked; api('/bot/ponto/config', { facial: on }).then(function (j) { estado.cfg = j.cfg; estado.facial = on; toastP(on ? '🙂 Rosto exigido em toda batida' : 'Rosto desligado: vale só Wi-Fi, localização e foto'); }).catch(function (e) { toastP(e.message); }); }
-  function decidir(funcId, id, acao) {
-    var motivo = acao === 'recusar' ? (prompt('Motivo da recusa (aparece no registro):') || '') : '';
+  async function decidir(funcId, id, acao) {
+    var motivo = acao === 'recusar' ? ((await hrTexto('Motivo da recusa (aparece no registro):')) || '') : '';
     if (acao === 'recusar' && !motivo.trim()) return;
     api('/bot/ponto/ajuste', { funcId: funcId, data: hoje(), id: id, acao: acao, motivo: motivo }).then(recarregar).catch(function (e) { toastP(e.message); });
   }
@@ -404,7 +404,7 @@
         return l.reduce(function (p, b) { return p.then(function () { return api('/bot/ponto/ajuste', { funcId: r.fid, data: r.data, id: b.id, acao: 'ok', motivo: 'Conferido pelo responsável' }); }); }, Promise.resolve());
       }).catch(function () {}).then(function () { toastP('✓ ' + r.data.slice(8) + '/' + r.data.slice(5, 7) + ' resolvido'); carregarProblemas(); carregar(); recarregar(); });
     }
-    function corrigirLocal(r) {
+    async function corrigirLocal(r) {
       // v32: se o celular tem batidas nesse dia, a sugestão são ELAS (não o horário de costume)
       try {
         var crD = d.querySelector('#crD'), crF = d.querySelector('#crF');
@@ -416,7 +416,7 @@
       } catch (e) {}
       var c = costumes[r.fid] || costume, p = r.prop.map(function (x) { return x >= 0 ? hh(x) : ''; });
       var cheio = p[1] && p[2];
-      var t = prompt((r.nome ? r.nome + ' · ' : '') + r.data.slice(8) + '/' + r.data.slice(5, 7) + ': ' + r.txt + '\n\nConfira os horários (entrada, saída almoço, volta almoço, saída)' + (cheio ? '' : '\nSem almoço: só entrada e saída') + ':', p.filter(Boolean).join(' '));
+      var t = (await hrTexto((r.nome ? r.nome + ' · ' : '') + r.data.slice(8) + '/' + r.data.slice(5, 7) + ': ' + r.txt + '\n\nConfira os horários (entrada, saída almoço, volta almoço, saída)' + (cheio ? '' : '\nSem almoço: só entrada e saída') + ':', p.filter(Boolean).join(' ')));
       if (t == null) return;
       var hs = String(t).match(/\d{1,2}[:h]?\d{0,2}/g) || [], mm = hs.map(function (x) { var q = /^(\d{1,2})[:h]?(\d{2})?$/.exec(x); return q ? (+q[1]) * 60 + (+(q[2] || 0)) : NaN; });
       var arr = mm.length >= 4 ? [mm[0], mm[1], mm[2], mm[3]] : mm.length === 2 ? [mm[0], NaN, NaN, mm[1]] : null;
@@ -428,12 +428,12 @@
     // v34: um toque resolve a lista inteira:
     //  1) batida do celular aguardando → aprova   2) dia sem ponto ou com batida faltando que o CELULAR tem completo → lança do celular
     //  3) o que sobrar (ninguém sabe o horário) → a Helena pergunta ao funcionário no WhatsApp; a resposta dele chega para o senhor confirmar
-    function resolverTudo(bt) {
+    async function resolverTudo(bt) {
       if (!problemas.length) return;
       if (problemas.some(function (r) { return !r.plano; })) { toastP('Ainda conferindo o celular, toque de novo em 2 segundos'); return; }
       if (problemas.every(function (r) { return r.plano.acao === 'manual'; })) { toastP('Toque em cada linha do almoço e escolha o que aconteceu'); return; }
       var nA = problemas.filter(function (r) { return r.plano.acao === 'aprovar'; }).length, nL = problemas.filter(function (r) { return r.plano.acao === 'lancar'; }).length, nP = problemas.filter(function (r) { return r.plano.acao === 'perguntar'; }).length;
-      if (!confirm((nA ? '• Aprovar ' + nA + ' dia(s) batido(s) no celular\n' : '') + (nL ? '• Lançar ' + nL + ' dia(s) do celular\n' : '') + (nP ? '• Perguntar no WhatsApp sobre ' + nP + ' dia(s)\n' : '') + '\nConfirma?')) return;
+      if (!(await hrPergunta((nA ? '• Aprovar ' + nA + ' dia(s) batido(s) no celular\n' : '') + (nL ? '• Lançar ' + nL + ' dia(s) do celular\n' : '') + (nP ? '• Perguntar no WhatsApp sobre ' + nP + ' dia(s)\n' : '') + '\nConfirma?'))) return;
       if (bt) { bt.disabled = true; bt.textContent = 'Resolvendo…'; }
       var ok = 0, lan = 0, perg = 0, pergNomes = {};
       problemas.reduce(function (p, r) {
@@ -454,15 +454,15 @@
         })
         .catch(function (e) { if (bt) { bt.disabled = false; bt.textContent = 'Resolver'; } toastP(e.message); });
     }
-    function corrigirTodos() {
+    async function corrigirTodos() {
       var ok = problemas.filter(function (r) { return !r.vazio; }), vz = problemas.length - ok.length;
       if (!ok.length) { toastP('Os dias sem ponto precisam de você: toque em cada um (trabalhou ou faltou)'); return; }
-      if (!confirm('Corrigir ' + ok.length + ' dia(s) pelo horário de costume?\n\n' + ok.map(function (r) { return r.data.slice(8) + '/' + r.data.slice(5, 7) + (equipe ? ' ' + r.nome : '') + ': ' + r.prop.filter(function (x) { return x >= 0; }).map(hh).join(' · '); }).join('\n') + (vz ? '\n\n(' + vz + ' dia(s) sem ponto ficam para você decidir)' : ''))) return;
+      if (!(await hrPergunta('Corrigir ' + ok.length + ' dia(s) pelo horário de costume?\n\n' + ok.map(function (r) { return r.data.slice(8) + '/' + r.data.slice(5, 7) + (equipe ? ' ' + r.nome : '') + ': ' + r.prop.filter(function (x) { return x >= 0; }).map(hh).join(' · '); }).join('\n') + (vz ? '\n\n(' + vz + ' dia(s) sem ponto ficam para você decidir)' : '')))) return;
       var n = 0; ok.forEach(function (r) { if (!gravarLocal(r.fid, r.data, r.prop, 'Corrigido pelo horário de costume: ' + r.txt)) n++; });
       toastP('✓ ' + n + ' dia(s) corrigido(s) no relatório'); carregarProblemas(); recarregar();
     }
-    function marcarFalta(r) {
-      if (!confirm('Confirmar FALTA de ' + r.nome + ' em ' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '? (desconta o dia)')) return;
+    async function marcarFalta(r) {
+      if (!(await hrPergunta('Confirmar FALTA de ' + r.nome + ' em ' + r.data.slice(8) + '/' + r.data.slice(5, 7) + '? (desconta o dia)'))) return;
       var regs = regsLocais(), ex = null; Object.keys(regs).some(function (k) { var g = regs[k]; if (g && String(g.funcionarioId) === String(r.fid) && g.data === r.data) { ex = g; return true; } });
       var reg = ex || { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), funcionarioId: r.fid, data: r.data, destinoExtra: 'pagar', loteId: 'corr_' + r.data, criadoEm: new Date().toISOString() };
       reg.tipo = 'falta'; reg.entrada = ''; reg.saida = ''; reg.saidaAlmoco = ''; reg.voltaAlmoco = ''; reg.horas = 0; reg.extra = 0; reg.origem = 'manual'; reg.observacao = 'Falta confirmada (corrigir ponto)'; reg.atualizadoEm = new Date().toISOString();
@@ -566,7 +566,7 @@
   function importar() {
     var de = document.getElementById('hpDe').value, ate = document.getElementById('hpAte').value;
     if (!de || !ate || de > ate) { toastP('Confira as datas'); return; }
-    api('/bot/ponto/registros?de=' + de + '&ate=' + ate).then(function (j) {
+    api('/bot/ponto/registros?de=' + de + '&ate=' + ate).then(async function (j) {
       var nomes = {}; (j.funcs || []).forEach(function (f) { nomes[f.id] = f.nome; });
       var linhas = [], pend = 0;
       Object.keys(j.dias || {}).sort().forEach(function (d) {
@@ -583,7 +583,7 @@
         });
       });
       if (!linhas.length) { toastP('Nenhuma batida confirmada nesse período' + (pend ? ' (' + pend + ' aguardando sua confirmação)' : '')); return; }
-      if (pend && !confirm(pend + ' batida(s) ainda estão aguardando sua confirmação e NÃO vão entrar. Continuar mesmo assim?')) return;
+      if (pend && !(await hrPergunta(pend + ' batida(s) ainda estão aguardando sua confirmação e NÃO vão entrar. Continuar mesmo assim?'))) return;
       if (typeof HR_IMPORT === 'undefined') { toastP('Módulo de importação do RH não carregou'); return; }
       var md = document.getElementById('hrPontoMd'); if (md) md.remove();
       HR_IMPORT.abrirImportacao();
@@ -931,13 +931,13 @@
     }
     function feito(i, msg) { itens[i].feito = 1; toastP('✓ ' + msg); regsLer(); desenhar(); try { cacheHoje = null; cartao(); } catch (e) {} }
     function confirmarPend(x, ok) { return x.p.pend.reduce(function (q, b) { return q.then(function () { return api('/bot/ponto/ajuste', { funcId: x.f.id, data: x.dt, id: b.id, acao: ok ? 'ok' : 'recusar', motivo: ok ? 'Conferido pelo responsável' : 'Recusada pelo responsável' }); }); }, Promise.resolve()); }
-    d.querySelector('#cfL').onclick = function (ev) {
+    d.querySelector('#cfL').onclick = async function (ev) {
       var bt = ev.target.closest('[data-a]'), card = ev.target.closest('[data-i]'); if (!bt || !card) return;
       var i = +card.getAttribute('data-i'), x = itens[i], p = x.p, a = bt.getAttribute('data-a'), er = '';
       if (a === 'pok' || a === 'pno') { bt.disabled = true; confirmarPend(x, a === 'pok').then(function () { return sincronizarAuto(false); }).then(function () { carregar(); }).catch(function (e) { bt.disabled = false; toastP(e.message); }); return; }
       if (a === 'aqui') er = gravar(x.f.id, x.dt, [p.e, NaN, NaN, p.s], 'Almoçou na empresa e continuou o serviço');
       else if (a === 'cost') er = gravar(x.f.id, x.dt, [p.e, p.ai, p.af, p.s], p.tipo === 'vazio' ? 'Trabalhou normal (conferido pelo responsável)' : 'Esqueceu de bater: horário de costume');
-      else if (a === 'falta') { if (!confirm('Marcar falta de ' + String(x.f.nome).split(' ')[0] + ' em ' + x.dt.slice(8) + '/' + x.dt.slice(5, 7) + '? Desconta o dia.')) return; falta(x.f.id, x.dt); return feito(i, 'Falta marcada'); }
+      else if (a === 'falta') { if (!(await hrPergunta('Marcar falta de ' + String(x.f.nome).split(' ')[0] + ' em ' + x.dt.slice(8) + '/' + x.dt.slice(5, 7) + '? Desconta o dia.'))) return; falta(x.f.id, x.dt); return feito(i, 'Falta marcada'); }
       else if (a === 'perg') { var fl = p.tipo === 'vazio' ? ['entrada', 'saida_almoco', 'volta_almoco', 'saida'] : p.tipo === 'saida' ? ['saida'] : ['entrada']; bt.disabled = true; api('/bot/ponto/perguntar', { funcId: x.f.id, data: x.dt, falta: fl, troca: {}, txt: p.q }).then(function (j) { if (j.ok) feito(i, 'A Helena perguntou a ' + String(x.f.nome).split(' ')[0]); else { bt.disabled = false; toastP(j.error || 'Não consegui'); } }).catch(function (e) { bt.disabled = false; toastP(e.message); }); return; }
       else if (a === 'outro') {
         var out = card.querySelector('.cfOut'), inp = 'flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid ' + BD + ';background:#1a1a24;color:#fff;font-size:.95rem;';
@@ -1033,8 +1033,8 @@
     el.innerHTML = h;
   }
   setInterval(function () { if (!document.hidden && document.getElementById('hrPontoCardCorpo')) { cacheHoje = null; cartao(); } }, 60000);
-  function pedDecidir(id, acao) {
-    var resp = acao === 'no' ? prompt('Motivo da recusa (o funcionário recebe):') : '';
+  async function pedDecidir(id, acao) {
+    var resp = acao === 'no' ? (await hrTexto('Motivo da recusa (o funcionário recebe):')) : '';
     if (acao === 'no' && resp === null) return;
     api('/bot/ponto/pedido-decidir', { id: id, acao: acao, resposta: resp || '' }).then(function (j) {
       toastP(acao === 'ok' ? '✅ Aprovado — ' + String(j.pedido.nome || '').split(' ')[0] + ' foi avisado' : 'Recusado — ele foi avisado');

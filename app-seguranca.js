@@ -69,11 +69,11 @@
     modal('<div style="color:#aaa;">Carregando…</div>');
     migrar().then(function () { return get('/bot/seg/aparelhos'); }).then(desenhar).catch(function () { desenhar({ error: 'Sem internet.' }); });
   };
-  window.hrSegAcao = function (id, acao) {
+  window.hrSegAcao = async function (id, acao) {
     var corpo = { id: id };
-    if (acao === 'off' && !confirm('Desconectar este aparelho? Ele para de acessar o app agora.')) return;
+    if (acao === 'off' && !(await hrPergunta('Desconectar este aparelho? Ele para de acessar o app agora.'))) return;
     if (acao === 'religar') corpo.religar = 1;
-    if (acao === 'nome') { var n = prompt('Nome deste aparelho (ex.: Celular do Gibson):'); if (!n) return; corpo.nome = n; }
+    if (acao === 'nome') { var n = (await hrTexto('Nome deste aparelho (ex.: Celular do Gibson):')); if (!n) return; corpo.nome = n; }
     post('/bot/seg/desligar', corpo).then(function (j) { if (j.error && typeof toast === 'function') toast(j.error); window.hrSegAbrir(); });
   };
 

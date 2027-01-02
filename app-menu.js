@@ -52,14 +52,17 @@
     ] },
     { k: 'helena', ic: '🤖', nm: 'Helena', pg: 11 },
     { k: 'mais', ic: '☰', nm: 'Mais', pgs: [5, 6, 13, 77], itens: [
+      ['🔍', 'Procurar tela ou cliente', 'Escreva o nome e vá direto', chama('hrIrPara'), existe('hrIrPara')],
       // no celular o menu tem cinco lugares: Helena e Equipe abrem por aqui
       ['🤖', 'Helena', 'Conversas, pedidos e o que precisa de você', pagina(11), noCelular],
       ['👷', 'Equipe', 'Ponto, pagamentos, pontos e fotos da equipe', function () { abrirArea('equipe'); }, noCelular],
       ['🖥️', 'Central (painel do computador)', 'Resumo da empresa na tela grande', chama('abrirPainelPC'), existe('abrirPainelPC')],
       ['📄', 'Empresa', 'Dados da empresa, logo e contato', pagina(5)],
       ['⚙️', 'Configurações', 'Preços, pedras, cubas, serviços e sincronização', pagina(6)],
+      ['▶️', 'Apresentação do sistema', 'Um passeio curto pelas telas principais', chama('hrApresentacao'), existe('hrApresentacao')],
+      ['💡', 'Mostrar as dicas das telas', 'Traz de volta as explicações que você escondeu', chama('hrDicas'), existe('hrDicas')],
       ['🔄', 'Atualizar o aplicativo', 'Versão ' + (window.HR_VERSAO || '') + '. Toque para buscar a mais nova', function () { if (window.HRAtualizar) { if (typeof toast === 'function') toast('Buscando a versão mais nova…'); HRAtualizar.atualizar(); } else location.reload(); }],
-      ['📋', 'Voltar ao menu antigo', 'Mostra de novo todos os itens embaixo', function () { if (confirm('Voltar ao menu antigo? (dá para voltar a este em ☰ Mais)')) { try { localStorage.setItem('hr_menu_antigo', '1'); } catch (e) {} location.reload(); } }]
+      ['📋', 'Voltar ao menu antigo', 'Mostra de novo todos os itens embaixo', async function () { if ((await hrPergunta('Voltar ao menu antigo? (dá para voltar a este em ☰ Mais)'))) { try { localStorage.setItem('hr_menu_antigo', '1'); } catch (e) {} location.reload(); } }]
     ] }
   ];
 
@@ -118,5 +121,6 @@
   }
   function iniciar() { if (!montar()) return setTimeout(iniciar, 800); setInterval(marcar, 3000); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+  window.hrMenuAreas = function () { return AREAS; }; // usado pelo "Ir para" (app-padrao.js)
   window.abrirArea = function (k) { var a = AREAS.filter(function (x) { return x.k === k; })[0]; if (a && a.itens) folha(a); };
 })();

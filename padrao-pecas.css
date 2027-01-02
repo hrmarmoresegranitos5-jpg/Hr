@@ -1,0 +1,47 @@
+/* padrao-pecas.css: peças do Padrão HR (02/01/2027): perguntas, cards, Ir para, sem internet, teclado, toque de 44 px. Depois de pedra-hr.css. */
+:root{--hrt-bg:var(--hr-janela);--hrt-tx:var(--hr-tinta);--hrt-suave:var(--hr-suave);--hrt-linha:var(--hr-linha);--hrt-cor:var(--a);--hrt-cor-tx:var(--a);--vj-janela:var(--hr-janela);--vj-linha:var(--hr-linha);--tinta:var(--hr-tinta);--suave:var(--hr-suave);--linha:var(--hr-linha);--borda:var(--hr-linha)}
+/* pergunta */
+.hrq{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55);opacity:0;transition:opacity .16s;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px))}
+.hrq.on{opacity:1}.hrq.sai{opacity:0;pointer-events:none}
+.hrq-c{width:min(440px,100%);max-height:min(82dvh,640px);display:flex;flex-direction:column;padding:22px 20px 18px;border-radius:24px;border:1px solid var(--hr-linha);background:var(--hr-janela);color:var(--hr-tinta);box-shadow:0 24px 60px rgba(0,0,0,.38);transform:translateY(26px);transition:transform .24s cubic-bezier(.23,1,.32,1)}
+.hrq.on .hrq-c{transform:none}
+.hrq h2{margin:0;font:700 20px/1.25 Archivo,system-ui,sans-serif!important;letter-spacing:-.02em;color:var(--hr-tinta)!important;text-align:left}
+.hrq p{margin:10px 0 0;font:400 15px/1.5 Archivo,system-ui,sans-serif!important;color:var(--hr-suave)!important;white-space:pre-line;overflow:auto;overscroll-behavior:contain}
+.hrq [hidden]{display:none!important}
+.hrq input{width:100%;height:52px;margin:16px 0 0;padding:0 16px;border-radius:14px;border:1px solid var(--hr-linha);background:var(--hr-campo);color:var(--hr-tinta);font:500 17px Archivo,system-ui,sans-serif;outline:0;box-sizing:border-box}
+.hrq input:focus{border-color:var(--hr-tinta)}
+.hrq-b{display:flex;gap:10px;margin-top:20px}.hrq-b button{flex:1;min-height:52px;padding:0 14px;border-radius:14px;border:1px solid var(--hr-linha);font:650 16px Archivo,system-ui,sans-serif;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.hrq-n{background:var(--hr-campo);color:var(--hr-tinta)}.hrq-s{background:var(--hr-tinta);border-color:transparent!important;color:var(--hr-inv)}
+.hrq-s.perigo{background:#b3261e;color:#fff}.hrq-s.segura{position:relative;overflow:hidden;isolation:isolate}
+.hrq-s.segura::before{content:"";position:absolute;inset:0;z-index:-1;background:#6d100b;transform:scaleX(0);transform-origin:left;transition:transform .2s}.hrq-s.segura.indo::before{transform:none;transition:transform 1.1s linear}
+.hrq button:focus-visible{outline:3px solid #7c9cff;outline-offset:2px}.hrq button:active{transform:scale(.98)}
+@media (min-width:900px){.hrq{align-items:center}}
+html.teclado .hrq{padding-bottom:calc(12px + var(--teclado,0px))}
+/* card de ajuda */
+#pages .hr-aj{margin:2px 14px 12px}#pages #pg12 .hr-aj,#pages #pg40 .hr-aj{margin:0 0 12px}
+#pages .hr-aj.so{display:none}
+.hrt-card{margin:0!important;border:1px solid var(--pd-l)!important;border-radius:16px!important;background:var(--pd-c)!important;color:var(--hr-tinta)!important;box-shadow:none!important}
+.hrt-cc{min-height:46px!important}.hrt-cc *{letter-spacing:0!important}.hrt-cc em{color:var(--hr-suave)!important;font-style:normal!important}
+#hrt{z-index:9985!important;border-radius:22px!important;background:var(--hr-janela)!important}#hrt .hrv{display:none}#hrt .hrt-ic{width:44px!important;height:44px!important}
+#hrt .hrt-bts button{min-height:48px!important}#hrt .pri{background:var(--hr-tinta)!important;color:var(--hr-inv)!important;border-color:transparent!important}
+@media (max-width:899px){#hrt{left:12px!important;right:12px!important;width:auto!important;bottom:calc(92px + env(safe-area-inset-bottom,0px))!important;max-height:42dvh;overflow:auto}#hrt.em-cima{bottom:auto!important;top:calc(72px + env(safe-area-inset-top,0px))!important}}
+.irp{z-index:9986!important}.irp-c{border-radius:22px!important}.irp-x{min-height:44px!important}.irp-b input{background:none!important;border:0!important;box-shadow:none!important}
+/* sem internet */
+#hrRede{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));z-index:9600;width:max-content;max-width:calc(100vw - 24px);padding:10px 16px;border-radius:16px;border:1px solid var(--hr-linha);background:var(--hr-janela);color:var(--hr-tinta);font:500 13.5px/1.35 Archivo,system-ui,sans-serif;pointer-events:none;box-shadow:0 10px 28px rgba(0,0,0,.28)}#hrRede b{margin-right:4px}
+/* teclado aberto: o menu e o + saem da frente do campo */
+html.teclado :is(#nav,#fabPlus)#nav,html.teclado #fabPlus#fabPlus{display:none!important}html.teclado .oh-barra{position:static!important}
+/* toque de 44 px e letra de 16 px nos campos do celular */
+@media (max-width:899px){
+#pages#pages .pg :is(.hi-c [role=group] button,.fb,.ct,.ctr-tab,.fin-tab,.hc-chip,.hc-btn,.amb-tip,.sec2-qa,.sec2-task-btn,.sf-edit-btn,.sec2-atalhos button,#notasWrap button,#cubaListWrap button,#acListWrap button,.pp button){min-height:44px!important}
+#pages#pages .pg .fin-edit{min-width:44px;min-height:44px;display:inline-grid;place-items:center;margin:-10px -8px -10px 0}
+#pages#pages .pg :is(.sf-hint,.pp a){min-height:44px;display:inline-flex;align-items:center}
+#pages#pages .pg :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea),.mov input:not([type=checkbox]):not([type=radio]),.mov select,.mov textarea{font-size:16px!important}
+}
+@media (prefers-reduced-motion:reduce){.hrq,.hrq-c{transition:none}}
+/* Serviços sem dourado (princípio 57): preto no claro, branco no escuro */
+body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on):not(#_){--a:#eef0ef;--a-rgb:238,240,239}#nav#nav .mn-ni[data-mn=vendas],#nav#nav #_{--i:var(--hr-tinta)}.hi-at.hi-at button:nth-child(1){--i:var(--hr-tinta)}
+@media (prefers-color-scheme:light){body:has(:is(#pg0,#pg1,#pg2,#pg2b,#pg8,#pg10,#pg40).on):not(#_){--a:#1a1d1c;--a-rgb:26,29,28}}
+:is(.hrt-bts,.hrt-pe) .pri.pri{background:var(--hr-tinta)!important;border-color:transparent!important;color:var(--hr-inv)!important}
+/* Helena: cartões iguais aos das outras telas, nos dois temas */
+#pages#pages #pg11 :is(.sec2-atalhos,.sec-cx,.sec2-qa){background:var(--pd-c)!important}
+@media (max-width:899px){#pages#pages .pg :is(.orc-step,.oh-mais,.sec2-tab-btn,.sec2-briefing-btn){min-height:44px!important}}

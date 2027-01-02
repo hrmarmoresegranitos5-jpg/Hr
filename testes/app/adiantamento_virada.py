@@ -11,7 +11,7 @@ const R={},T=[['16','06:48','','','08:19',91],['18','06:58','12:11','12:40','15:
 for(const [d,e,a,v,s,m] of T)R['r'+d]={id:'r'+d,funcionarioId:'q',data:'2026-12-'+d,entrada:e,saidaAlmoco:a,voltaAlmoco:v,saida:s,horas:m/60,tipo:'normal'};
 localStorage.setItem('hr_registros',JSON.stringify(R));localStorage.setItem('hr_pagamentos','{}');localStorage.removeItem('hr_creditos');}"""
 with sync_playwright() as p:
-    b,g=abre(p,390,844); g.clock.set_fixed_time('2026-12-30T20:05:00-03:00'); E=g.evaluate; E("()=>{window.confirm=()=>true}")
+    b,g=abre(p,390,844); g.clock.set_fixed_time('2026-12-30T20:05:00-03:00'); E=g.evaluate; E("()=>{window.hrPergunta=async()=>true}")
     def lanca(valor,tipo='decendio',desc=None):
         E("()=>{HR_FUNC._closePagamento();HR_FUNC.abrirFormPagamento('q')}"); g.wait_for_timeout(500); g.click('#btn_dec_2'); g.wait_for_timeout(300)
         if tipo!='decendio': g.select_option('#pag_tipo',tipo); g.wait_for_timeout(200); g.select_option('#pag_desconto_dec',desc)

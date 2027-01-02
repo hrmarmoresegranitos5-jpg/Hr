@@ -77,8 +77,7 @@
     return { amb: ambientes, campos: campos, pend: pendQ, edit: pendEditId, parcN: window._orcParcN || 0, sobra: sobra, forma: window._formaPagEscolhida, res: res, copia: copia, y: window.pageYOffset };
   }
   function novoSilencioso() { // o mesmo "Novo" do app, sem a pergunta de confirmação
-    var oc = window.confirm; window.confirm = function () { return true; };
-    try { novoOrcamento(); } catch (e) {} finally { window.confirm = oc; }
+    try { novoOrcamento(true); } catch (e) {}
   }
   function restaurarTela(s) {
     if (s.copia && s.copia.parentNode) s.copia.parentNode.replaceChild(s.res, s.copia);

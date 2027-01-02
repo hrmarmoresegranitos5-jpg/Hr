@@ -219,7 +219,7 @@
   // atalhos de teclado
   document.addEventListener('keydown', function (e) {
     if (!largo()) return;
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); abrir(); setTimeout(function () { var i = document.getElementById('ppCmd'); if (i) i.focus(); }, 120); }
+    if (!window.hrIrPara && (e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); abrir(); setTimeout(function () { var i = document.getElementById('ppCmd'); if (i) i.focus(); }, 120); }
     if (e.altKey && /^[1-9]$/.test(e.key)) { var m = { 1: 77, 2: 0, 3: 3, 4: 4, 5: 7, 6: 10, 7: 30, 8: 11, 9: 13 }[e.key]; if (m != null && typeof go === 'function') { e.preventDefault(); go(m); } }
   });
 

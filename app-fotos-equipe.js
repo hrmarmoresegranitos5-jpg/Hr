@@ -101,7 +101,7 @@
     d.innerHTML = '<div class="feq-top"><button class="feq-ic" data-a="sair">←</button><div style="flex:1;"><b>📸 Fotos da equipe</b><div class="feq-sub" id="feqSub">Carregando…</div></div><button class="feq-ic" data-a="rec">⟳</button></div>'
       + '<div class="feq-tabs"><button data-aba="conf" class="on">Para conferir</button><button data-aba="todas">Todas (7 dias)</button></div><div class="feq-body" id="feqBody"></div>';
     document.body.appendChild(d);
-    d.addEventListener('click', function (e) {
+    d.addEventListener('click', async function (e) {
       var t = function (s) { return e.target.closest(s); }, el;
       if ((el = t('[data-a]'))) { if (el.getAttribute('data-a') === 'sair') d.remove(); else carregar(); return; }
       if ((el = t('[data-aba]'))) { st.aba = el.getAttribute('data-aba'); st.ed = null; desenhar(); return; }
@@ -109,7 +109,7 @@
       if ((el = t('[data-ok]'))) { el.disabled = true; acao({ id: +el.getAttribute('data-ok'), acao: 'ok' }, '✅ Conferida'); return; }
       if ((el = t('[data-edit]'))) { st.ed = 'd' + el.getAttribute('data-edit'); desenhar(); return; }
       if ((el = t('[data-cancela]'))) { st.ed = null; desenhar(); return; }
-      if ((el = t('[data-desf]'))) { if (!confirm('Desfazer o que a Helena registrou com essa foto? O funcionário é avisado.')) return; el.disabled = true; acao({ id: +el.getAttribute('data-desf'), acao: 'desfazer' }, '↩️ Desfeito'); return; }
+      if ((el = t('[data-desf]'))) { if (!(await hrPergunta('Desfazer o que a Helena registrou com essa foto? O funcionário é avisado.'))) return; el.disabled = true; acao({ id: +el.getAttribute('data-desf'), acao: 'desfazer' }, '↩️ Desfeito'); return; }
       if ((el = t('[data-salvar]')) || (el = t('[data-pend]'))) {
         var card = el.closest('.feq-card'), pid = card.querySelector('[data-k="pid"]').value, et = card.querySelector('[data-k="et"]').value;
         if (!pid || !et) { aviso('Escolha o cliente e o que foi feito.'); return; }

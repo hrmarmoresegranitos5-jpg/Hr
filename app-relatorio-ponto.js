@@ -785,11 +785,11 @@ var HR_RELATORIO_PONTO = (function () {
     _loadLibs(function() {
       var jsPDFClass = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
       if (!jsPDFClass) { if(typeof toast==='function') toast('jsPDF não carregado'); return; }
-      _executarGeracao(jsPDFClass, funcId, di, df);
+      _executarGeracao(jsPDFClass, funcId, di, df).catch(function (e) { console.error(e); if (typeof toast === 'function') toast('Não consegui gerar o relatório: ' + e.message); });
     });
   }
 
-  function _executarGeracao(jsPDFClass, funcId, di, df, opts) {
+  async function _executarGeracao(jsPDFClass, funcId, di, df, opts) {
     opts = opts || {};
     // Coleta dados
     var funcs  = (typeof HR_FUNC !== 'undefined') ? HR_FUNC.getFuncionarios() : {};
@@ -891,24 +891,24 @@ var HR_RELATORIO_PONTO = (function () {
     var _diasSemBatida = linhas.filter(function (l) { return !l.trabMin && l.esperadoMin > 0 && l.tipo === 'ausente'; });
     if (_diasSemBatida.length && typeof window !== 'undefined' && window.confirm && !opts.semConfirmar && !opts.paraBot) {
       var _lista = _diasSemBatida.map(function (l) { return _fmtData(l.data) + ' (' + (_SEMANA[l.diaTxt] || l.diaTxt) + ')'; }).join(', ');
-      var _okFalta = window.confirm(
+      var _okFalta = (await hrPergunta(
         (f.nome || 'Funcionário') + ' está sem NENHUMA batida em: ' + _lista + '.\n\n' +
         'Esses dias vão ser descontados como falta (' + _hmC(_diasSemBatida.reduce(function (s, l) { return s + l.esperadoMin; }, 0)) + ').\n\n' +
         'Se ele trabalhou e só falta lançar o ponto, toque em Cancelar e lance antes (ou marque folga/atestado).\n\n' +
         'Confirma que foi falta?'
-      );
+      ));
       if (!_okFalta) return null;
     }
     // v18 (03/12): só pergunta quando o senhor mesmo gera o relatório, e UMA vez por funcionário+dia (antes aparecia sem parar, nas gerações automáticas)
     var _kAn = 'hr_he_anom_ok:' + funcId + ':' + (diaAnomalo && diaAnomalo.data) + ':' + (diaAnomalo && diaAnomalo.extraMin);
     var _jaOk = false; try { _jaOk = !!localStorage.getItem(_kAn); } catch (e) {}
     if (diaAnomalo && !_jaOk && !opts.semConfirmar && !opts.paraBot && typeof document !== 'undefined' && !document.hidden && typeof window !== 'undefined' && window.confirm) {
-      var confirmou = window.confirm(
+      var confirmou = (await hrPergunta(
         '⚠️ ' + (f.nome || 'Funcionário') + ' tem ' + _fmtMin(diaAnomalo.extraMin) +
         ' de hora extra no dia ' + _fmtData(diaAnomalo.data) + '.\n\n' +
         'Isso é bem mais que o normal — pode ser erro de importação/edição do ponto.\n\n' +
         'Confirma que está certo e quer gerar o relatório mesmo assim?'
-      );
+      ));
       if (!confirmou) return null;
       try { localStorage.setItem(_kAn, '1'); } catch (e) {}
     }
@@ -1306,7 +1306,7 @@ var HR_RELATORIO_PONTO = (function () {
         _loadLibs(function () {
           var J = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
           if (!J) { erro(new Error('jsPDF não carregou')); return; }
-          try { _executarGeracao(J, funcId, di, df, { paraBot: ok, erro: function (m) { erro(new Error(m)); }, wppContato: wppContato }); } catch (e) { erro(e); }
+          try { _executarGeracao(J, funcId, di, df, { paraBot: ok, erro: function (m) { erro(new Error(m)); }, wppContato: wppContato }).catch(erro); } catch (e) { erro(e); }
         });
       });
     },

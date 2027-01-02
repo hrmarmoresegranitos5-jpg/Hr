@@ -370,8 +370,8 @@ function botLoadLeads() {
   }).catch(function(){});
 }
 
-function botDisconnect() {
-  if (!confirm('Remover a conexão do painel com o bot? (o bot continua funcionando no Worker)')) return;
+async function botDisconnect() {
+  if (!(await hrPergunta('Remover a conexão do painel com o bot? (o bot continua funcionando no Worker)'))) return;
   _saveBotCfg({ status: 'disconnected', code: null, key: '' });
   _botUpdateUI({ status: 'disconnected' });
   toast('Painel desconectado do bot.');
@@ -710,8 +710,8 @@ function botSaveFalas() {
     });
 }
 
-function botResetFalas() {
-  if (!confirm('Voltar todas as falas para o texto padrão?')) return;
+async function botResetFalas() {
+  if (!(await hrPergunta('Voltar todas as falas para o texto padrão?'))) return;
   var cfg = _getBotCfg();
   fetch(cfg.url + '/bot/falas', { method: 'POST', headers: _botHeaders(), body: JSON.stringify({ restaurar: true }) })
     .then(function(r){ return r.json(); })
@@ -1243,8 +1243,8 @@ function togVisitaStatus(id, status) {
   toast('✓ Visita marcada como ' + status + '!');
 }
 
-function delVisita(id) {
-  if (!confirm('Excluir esta visita?')) return;
+async function delVisita(id) {
+  if (!(await hrPergunta('Excluir esta visita?'))) return;
   DB.v = (_getV()).filter(function(x){return x.id!==id;}); DB.marcarExcluido('v', id);
   _saveV();
   renderSecretaria();

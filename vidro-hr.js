@@ -76,8 +76,15 @@
   function icone(n) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'hr-i'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', I[n]); s.appendChild(p); return s; }
   G.HRPinta.icone = function (n, c) { return '<svg class="hr-i ' + (c || '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (I[n] || I.lista) + '"/></svg>'; };
   var CRU = '[data-cru],#nav,textarea,input,select,option,script,style,svg,canvas,[contenteditable],[class*="msg"],[class*="bolha"],[class*="bubble"],[class*="conv"],.catalogo-cliente';
+  // "1 boleto(s) pago(s)" vira "1 boleto pago"; "3 item(ns)" vira "3 itens"
+  function plural(v) { return v.replace(/(\d+)((?: [^\s\d()]+(?:\((?:s|es|ns|ões)\))?)+)/g, function (m, n, r) { return n + (+n === 1 ? r.replace(/\((s|es|ns|ões)\)/g, '') : r.replace(/m\(ns\)/g, 'ns').replace(/ão\(ões\)/g, 'ões').replace(/\((s|es)\)/g, '$1')); }); }
+  G.HRPinta.plural = plural;
   function emoji(t) {
-    var v = t.nodeValue; if (!v || !(RX.lastIndex = 0, RX.test(v))) return; var pai = t.parentElement; if (!pai || pai.closest(CRU)) return;
+    var v = t.nodeValue, pai = t.parentElement; if (!v || !pai) return;
+    // travessão na tela (princípio 57): rótulo curto ou com valor vira ponto; frase vira vírgula. Só o que aparece; o dado guardado não muda.
+    if (/(^|\S) — \S/.test(v) && !pai.closest(CRU + ',h1[contenteditable],#pBody,.pdf,[data-doc]')) t.nodeValue = v = v.replace(/^ — (?=\S)/, ', ').replace(/(\S) — (?=\S)/g, v.trim().length < 46 || /R\$|\d{2}\/\d{2}/.test(v) ? '$1 · ' : '$1, ');
+    if (/\d [^\n]*\((s|es|ns|ões)\)/.test(v) && !pai.closest(CRU)) t.nodeValue = v = plural(v);
+    if (!(RX.lastIndex = 0, RX.test(v))) return; if (pai.closest(CRU)) return;
     RX.lastIndex = 0; var f = document.createDocumentFragment(), u = 0, m;
     while ((m = RX.exec(v))) { var base = String.fromCodePoint(m[0].codePointAt(0)); if (/[©®™↗↘]/.test(base)) continue; if (m.index > u) f.appendChild(document.createTextNode(v.slice(u, m.index))); if (E[base]) f.appendChild(icone(E[base])); u = m.index + m[0].length; if (!E[base] && v[u] === ' ') u++; }
     if (!u) return; if (u < v.length) f.appendChild(document.createTextNode(v.slice(u))); t.parentNode.replaceChild(f, t);
@@ -94,7 +101,7 @@
   function arvore(r) {
     if (r.nodeType === 3) { emoji(r); return; } if (r.nodeType !== 1) return; elem(r); if (r.hasAttribute('data-cru')) return;
     var l = r.querySelectorAll('[style],style,[placeholder]'), i; for (i = 0; i < l.length; i++) elem(l[i]);
-    var w = document.createTreeWalker(r, 4), t, ts = []; while ((t = w.nextNode())) if (t.nodeValue && t.nodeValue.charCodeAt(0) >= 0 && /[^\x00-\u024f]/.test(t.nodeValue)) ts.push(t); ts.forEach(emoji);
+    var w = document.createTreeWalker(r, 4), t, ts = []; while ((t = w.nextNode())) if (t.nodeValue && /[^\x00-\u024f]|\d .*\((?:s|es|ns|ões)\)/.test(t.nodeValue)) ts.push(t); ts.forEach(emoji);
   }
   function folha(s) { try { if (!s.sheet || s._hr === s.sheet.cssRules.length) return; (function anda(rs) { for (var i = 0; i < rs.length; i++) { if (rs[i].style) estilo(rs[i].style); if (rs[i].cssRules && rs[i].cssRules.length) anda(rs[i].cssRules); } })(s.sheet.cssRules); s._hr = s.sheet.cssRules.length; } catch (e) {} }
   var ob = new MutationObserver(function (ms) {

@@ -29,7 +29,7 @@
     ov.querySelector('#ttFec').onclick = function () { ov.remove(); };
     ov.querySelector('#ttAbr').onclick = function () { var u = ov.querySelector('#ttUrl').value; if (u) window.open(u, '_blank'); };
     ov.querySelector('#ttCop').onclick = function () { var u = ov.querySelector('#ttUrl').value; if (!u) return; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { aviso('Link copiado'); }).catch(function () { ov.querySelector('#ttUrl').select(); document.execCommand('copy'); aviso('Link copiado'); }); };
-    ov.querySelector('#ttNov').onclick = function () { if (!confirm('Trocar o link? O tablet vai precisar abrir o link novo.')) return; link(true).then(function (j) { mostra(j); aviso('Link novo gerado'); }).catch(function (e) { aviso(e.message); }); };
+    ov.querySelector('#ttNov').onclick = async function () { if (!(await hrPergunta('Trocar o link? O tablet vai precisar abrir o link novo.'))) return; link(true).then(function (j) { mostra(j); aviso('Link novo gerado'); }).catch(function (e) { aviso(e.message); }); };
   }
   window.abrirTotemLoja = abrir;
   function cartao() {

@@ -21,7 +21,7 @@ with sync_playwright() as p:
     pc.evaluate("()=>{DB.q[0].vista=1500;DB.sv()}"); pc.wait_for_timeout(20); passa(pc,cel); r=cel.evaluate(V); ok(r['val']==1500 and r==pc.evaluate(V),'valor mudado no computador chega no celular, na agenda também',[r,pc.evaluate(V)])
     pc.evaluate("()=>{openEditTr(DB.t[0].id);teVal.value='400';saveTrEdit()}"); pc.wait_for_timeout(20); passa(pc,cel); r=cel.evaluate(V); ok(r['pago']==400 and r['rec']==400,'pagamento corrigido chega uma vez só',r); cel.evaluate("DB.sv()"); ok(cel.evaluate(V)['pago']==400,'e não desconta de novo ao salvar')
     pc.evaluate("()=>{openEditTr(DB.t[0].id);delTr()}"); pc.wait_for_timeout(20); passa(pc,cel); r=cel.evaluate(V); ok(r['pago']==0 and r['rec']==0 and r['t']==0,'pagamento excluído no computador some no celular e volta a cobrar',r)
-    cel.evaluate("()=>{window.confirm=()=>true;delVisita(_getV()[0].id)}"); passa(cel,pc); passa(pc,cel); ok(cel.evaluate("_getV().length")==0 and pc.evaluate("_getV().length")==0,'visita excluída não volta')
+    cel.evaluate("()=>{window.hrPergunta=async()=>true;delVisita(_getV()[0].id)}"); passa(cel,pc); passa(pc,cel); ok(cel.evaluate("_getV().length")==0 and pc.evaluate("_getV().length")==0,'visita excluída não volta')
     # os dois mexem em coisas diferentes ao mesmo tempo
     cel.evaluate("()=>{DB.n=[{id:5,cliente:'Nota',texto:'a',tipo:'x'}];DB.sv();DB.n[0].texto='b';DB.sv()}"); pc.evaluate("()=>{DB.b=[{id:8,tipo:'pagar',cli:'Luz',valor:9,venc:td(),status:'pendente'}];DB.sv()}"); passa(cel,pc); passa(pc,cel); ok(cel.evaluate("[DB.n[0].texto,DB.b.length]")==['b',1]==pc.evaluate("[DB.n[0].texto,DB.b.length]"),'mudanças diferentes nos dois se juntam')
     # pingue-pongue

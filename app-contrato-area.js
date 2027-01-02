@@ -122,10 +122,10 @@ function renderContratos(){
   filtered.sort(function(a,b){return(b.id||0)-(a.id||0);});
 
   function fmShort(v){var n=parseFloat(v||0);if(n>=1000)return(n/1000).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'k';return n.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:0});}
-  function statCard(ic,v,l){return'<div class="ctr-stat"><div class="ctr-stat-icon">'+ic+'</div><div class="ctr-stat-val">'+v+'</div><div class="ctr-stat-lbl">'+l+'</div></div>';}
+  function statCard(ic,v,l,f){return'<div class="ctr-stat" style="cursor:pointer" role="button" tabindex="0" onclick="ctrSetFilter(\''+f+'\')"><div class="ctr-stat-icon">'+ic+'</div><div class="ctr-stat-val">'+v+'</div><div class="ctr-stat-lbl">'+l+'</div></div>';}
   function tabEl(id,lbl,cnt){var on=_ctrFilter===id?' on':'';return'<div class="ctr-tab'+on+'" onclick="ctrSetFilter(\''+id+'\')">'+lbl+(cnt>0?' <span class="ctr-tab-cnt">'+cnt+'</span>':'')+' </div>';}
 
-  var stats='<div class="ctr-stats">'+statCard('📋',all.length,'Total')+statCard('📜',cG,'Gerados')+statCard('✍️',cA,'Assinados')+statCard('💰','R$\u00a0'+fmShort(valContr),'Em contratos')+'</div>';
+  var stats='<div class="ctr-stats">'+statCard('📋',all.length,'Total','all')+statCard('📜',cG,'Gerados','gerado')+statCard('✍️',cA,'Assinados','assinado')+statCard('💰','R$\u00a0'+fmShort(valContr),'Em contratos','gerado')+'</div>';
   var tabs='<div class="ctr-tabs">'+tabEl('all','Todos',all.length)+tabEl('agenda','📅 Agenda',cAg)+tabEl('pendente','Pendentes',cP)+tabEl('gerado','Gerados',cG)+tabEl('assinado','Assinados',cA)+'</div>';
   var search='<div class="ctr-search-wrap"><span style="font-size:.95rem;color:var(--t4);">🔍</span><input id="ctrSearchInp" type="text" placeholder="Buscar cliente ou tipo..." value="'+_esc(_ctrSearch)+'" oninput="ctrSearchChange(this.value)" style="flex:1;background:none;border:none;outline:none;color:var(--tx);font-family:Outfit,sans-serif;font-size:.82rem;">'+(_ctrSearch?'<button onclick="ctrSearchChange(\'\')" style="background:none;border:none;color:var(--t3);font-size:.75rem;cursor:pointer;padding:0 2px;">✕</button>':'')+'</div>';
 

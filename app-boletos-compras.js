@@ -204,37 +204,37 @@ function _bcToggle(i) {
   _bcAberta[g.key] = !_bcAberta[g.key];
   _bRerender();
 }
-function _bcPagarId(id) {
+async function _bcPagarId(id) {
   var b = (DB.b || []).find(function (x) { return x.id === id; }); if (!b) return;
-  if (!confirm('Marcar como pago?\n\n' + (b.cli || b.desc || '') + (b.parc ? ' (' + b.parc + ')' : '') + '\nR$ ' + fm(b.valor || 0))) return;
+  if (!(await hrPergunta('Marcar como pago?\n\n' + (b.cli || b.desc || '') + (b.parc ? ' (' + b.parc + ')' : '') + '\nR$ ' + fm(b.valor || 0)))) return;
   bMarcarPago(id);
 }
 function _bcPagarProxima(i) {
   var g = _bcUlt[i]; if (!g || !g.proxItem) return;
   _bcPagarId(g.proxItem.id);
 }
-function _bcRenomear(i) {
+async function _bcRenomear(i) {
   var g = _bcUlt[i]; if (!g) return;
-  var n = prompt('Nome da compra (ex.: Chapas Itaúnas — outubro):', g.nome || g.fornecedor);
+  var n = (await hrTexto('Nome da compra (ex.: Chapas Itaúnas — outubro):', g.nome || g.fornecedor));
   if (n === null) return;
   n = n.trim();
   var id = g.itens[0].compraId || _bcNovoId();
   g.itens.forEach(function (x) { x.compraId = id; x.compraNome = n; });
   DB.sv(); toast('✅ Compra nomeada'); _bRerender();
 }
-function _bcDesfazer(i) {
+async function _bcDesfazer(i) {
   var g = _bcUlt[i]; if (!g || !g.explicito) return;
-  if (!confirm('Desfazer o grupo? As ' + g.itens.length + ' parcelas voltam a ser boletos avulsos.')) return;
+  if (!(await hrPergunta('Desfazer o grupo? As ' + g.itens.length + ' parcelas voltam a ser boletos avulsos.'))) return;
   g.itens.forEach(function (x) { delete x.compraId; delete x.compraNome; });
   DB.sv(); toast('↩ Grupo desfeito'); _bRerender();
 }
-function bcJuntarSelecionados() {
+async function bcJuntarSelecionados() {
   var ids = Object.keys(_bSelecionados);
   var sel = (DB.b || []).filter(function (x) { return _bSelecionados[x.id]; });
   if (sel.length < 2) { toast('Selecione pelo menos 2 parcelas'); return; }
   if (sel.some(function (x) { return x.tipo !== 'pagar'; })) { toast('Só boletos "a pagar" podem formar uma compra'); return; }
   var padrao = _bcMaisFreq(sel, 'cli') || '';
-  var n = prompt('Nome da compra (' + sel.length + ' parcelas):', padrao);
+  var n = (await hrTexto('Nome da compra (' + sel.length + ' parcelas):', padrao));
   if (n === null) return;
   var id = _bcNovoId();
   sel.sort(function (a, c) { return (a.venc || '').localeCompare(c.venc || ''); });

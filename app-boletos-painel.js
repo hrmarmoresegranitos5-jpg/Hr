@@ -1,7 +1,7 @@
 // ══════════════════════════════════════════════════════════════════════
 // BOLETOS — PAINEL SIMPLES (v1)
 // Tela principal da aba Boletos, feita para entender de cara:
-//   1) quanto EU DEVO e quanto ME DEVEM;
+//   1) quanto Eu devo e quanto Me devem;
 //   2) o que está atrasado;
 //   3) o que vence em cada mês (calendário de pagamentos);
 //   4) quanto devo para cada fornecedor.
@@ -184,11 +184,11 @@ var _bSoPagar = (function () { try { return localStorage.getItem('b:soPagar') !=
     if (_bSoPagar && _bVisao === 'receber') _bVisao = 'pagar';
     var pagoMes = todos.filter(function (b) { return b.tipo === 'pagar' && b.status === 'pago' && String(b.dtPag || '').slice(0, 7) === mesAt; });
     var h = _bSoPagar ? '<div class="bp-top">' +
-      '<div class="bp-big' + (_bVisao === 'pagar' ? ' on' : '') + '" onclick="bpVisao(\'pagar\')"><div class="l">📤 DEVO AOS FORNECEDORES</div><div class="v bp-red">' + R(soma(pagar)) + '</div><div class="s">' + pagar.length + ' boleto(s) para pagar</div></div>' +
-      '<div class="bp-big' + (_bVisao === 'pagos' ? ' on' : '') + '" onclick="bpVisao(\'pagos\')"><div class="l">✅ PAGUEI ESTE MÊS</div><div class="v bp-grn">' + R(soma(pagoMes)) + '</div><div class="s">' + pagoMes.length + ' boleto(s) pago(s)</div></div>' +
+      '<div class="bp-big' + (_bVisao === 'pagar' ? ' on' : '') + '" onclick="bpVisao(\'pagar\')"><div class="l">📤 Devo aos fornecedores</div><div class="v bp-red">' + R(soma(pagar)) + '</div><div class="s">' + pagar.length + ' boleto(s) para pagar</div></div>' +
+      '<div class="bp-big' + (_bVisao === 'pagos' ? ' on' : '') + '" onclick="bpVisao(\'pagos\')"><div class="l">✅ Paguei este mês</div><div class="v bp-grn">' + R(soma(pagoMes)) + '</div><div class="s">' + pagoMes.length + ' boleto(s) pago(s)</div></div>' +
       '</div>' : '<div class="bp-top">' +
-      '<div class="bp-big' + (_bVisao === 'pagar' ? ' on' : '') + '" onclick="bpVisao(\'pagar\')"><div class="l">📤 EU DEVO</div><div class="v bp-red">' + R(soma(pagar)) + '</div><div class="s">' + pagar.length + ' boleto(s) a pagar</div></div>' +
-      '<div class="bp-big' + (_bVisao === 'receber' ? ' on' : '') + '" onclick="bpVisao(\'receber\')"><div class="l">📥 ME DEVEM</div><div class="v bp-grn">' + R(soma(receber)) + '</div><div class="s">' + receber.length + ' boleto(s) a receber</div></div>' +
+      '<div class="bp-big' + (_bVisao === 'pagar' ? ' on' : '') + '" onclick="bpVisao(\'pagar\')"><div class="l">📤 Eu devo</div><div class="v bp-red">' + R(soma(pagar)) + '</div><div class="s">' + pagar.length + ' boleto(s) a pagar</div></div>' +
+      '<div class="bp-big' + (_bVisao === 'receber' ? ' on' : '') + '" onclick="bpVisao(\'receber\')"><div class="l">📥 Me devem</div><div class="v bp-grn">' + R(soma(receber)) + '</div><div class="s">' + receber.length + ' boleto(s) a receber</div></div>' +
       '</div>';
 
     if (atrP.length) h += '<div class="bp-alerta" onclick="bpVisao(\'pagar\')"><div style="font-size:1.4rem">🔴</div><div><div class="t">Atrasado: ' + R(soma(atrP)) + '</div><div class="d">' + atrP.length + ' boleto(s) a pagar já venceram. Se já pagou, abra o boleto e toque em "Marcar como pago".</div></div></div>';

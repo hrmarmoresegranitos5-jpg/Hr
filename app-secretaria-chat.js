@@ -596,8 +596,8 @@ function _chatUserMsg(text, imgObj) {
   _chatAsk(text, imgObj);
 }
 
-function chatClear() {
-  if (!confirm('Limpar toda a conversa?')) return;
+async function chatClear() {
+  if (!(await hrPergunta('Limpar toda a conversa?'))) return;
   _chat.history = [];
   _chatSave();
   renderChat();

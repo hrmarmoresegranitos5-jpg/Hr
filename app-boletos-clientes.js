@@ -102,8 +102,8 @@
     }).join('') : '<div class="bc-vazio">' + (c.length ? 'Nada neste filtro.' : 'Nenhum carnê ainda.<br>Quando um cliente fechar em <b>50% + Boleto</b>, a Helena pega os dados, gera os boletos no Asaas e eles aparecem aqui.') + '</div>';
     document.getElementById('bcLista').innerHTML = h;
   }
-  function gerar(pid, bt) {
-    if (!confirm('Gerar os boletos no Asaas e mandar ao cliente agora?')) return;
+  async function gerar(pid, bt) {
+    if (!(await hrPergunta('Gerar os boletos no Asaas e mandar ao cliente agora?'))) return;
     bt.disabled = true; bt.textContent = 'Gerando…';
     api('/bot/bolcli', { acao: 'gerar', pid: pid }).then(function (j) { aviso(j.texto || 'Pronto'); carregar(); }).catch(function (e) { aviso('⚠️ ' + e.message); bt.disabled = false; bt.textContent = 'Gerar agora'; });
   }
@@ -123,14 +123,14 @@
       + (situacao(x) !== 'quitado' ? '<button class="bc-bt zap" data-b="enviar">Mandar ao cliente</button><button class="bc-bt" data-b="pausa">' + (x.pausa ? '▶ Retomar cobrança' : '⏸ Pausar cobrança') + '</button>' : '')
       + '<button class="bc-bt" data-b="conferir">Conferir no Asaas</button>' + (x.num ? '<button class="bc-bt" data-b="zap">Abrir conversa</button>' : '')
       + '<button class="bc-bt full" data-b="fechar">Fechar</button></div></div>';
-    sh.addEventListener('click', function (ev) {
+    sh.addEventListener('click', async function (ev) {
       if (ev.target === sh) { sh.remove(); return; }
       var b = ev.target.closest('[data-b]'); if (!b) return; var ac = b.getAttribute('data-b');
       if (ac === 'fechar') sh.remove();
       else if (ac === 'abrir') window.open(x.link, '_blank');
-      else if (ac === 'copiar') { (navigator.clipboard ? navigator.clipboard.writeText(x.link) : Promise.reject()).then(function () { aviso('Link copiado'); }, function () { prompt('Copie o link:', x.link); }); }
+      else if (ac === 'copiar') { (navigator.clipboard ? navigator.clipboard.writeText(x.link) : Promise.reject()).then(function () { aviso('Link copiado'); }, async function () { (await hrTexto('Copie o link:', x.link)); }); }
       else if (ac === 'zap') window.open('https://wa.me/' + String(x.num).replace(/\D/g, ''), '_blank');
-      else if (ac === 'enviar') { if (!confirm('Mandar agora a ' + x.nome + ' o aviso com o link do Pix?')) return; b.disabled = true; api('/bot/bolcli', { acao: 'enviar', ref: x.ref }).then(function (j) { aviso(j.texto || 'Enviado'); b.disabled = false; }).catch(function (e) { aviso('⚠️ ' + e.message); b.disabled = false; }); }
+      else if (ac === 'enviar') { if (!(await hrPergunta('Mandar agora a ' + x.nome + ' o aviso com o link do Pix?'))) return; b.disabled = true; api('/bot/bolcli', { acao: 'enviar', ref: x.ref }).then(function (j) { aviso(j.texto || 'Enviado'); b.disabled = false; }).catch(function (e) { aviso('⚠️ ' + e.message); b.disabled = false; }); }
       else if (ac === 'pausa' || ac === 'conferir') { b.disabled = true; b.textContent = '…';
         api('/bot/bolcli', { acao: ac === 'conferir' ? 'conferir' : (x.pausa ? 'retomar' : 'pausar'), ref: x.ref }).then(function (j) { if (j.carne) { st.carnes = st.carnes.map(function (c) { return c.ref === x.ref ? j.carne : c; }); render(); detalhe(x.ref); } aviso(ac === 'conferir' ? 'Conferido no Asaas' : (j.carne && j.carne.pausa ? 'Cobrança pausada' : 'Cobrança retomada')); })
           .catch(function (e) { aviso('⚠️ ' + e.message); b.disabled = false; }); }

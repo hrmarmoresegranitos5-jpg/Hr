@@ -494,16 +494,16 @@
     var nomes = D.itens.filter(function (i) { return i.desc; }).slice(0, 2).map(function (i) { return i.desc.replace(/\s+\d+([.,]\d+)?\s*m\b/i, '').slice(0, 28); });
     return (D.fornecedor ? D.fornecedor + ' — ' : 'Compra — ') + (nomes.join(', ') || 'insumos') + (D.itens.length > 2 ? ' +' + (D.itens.length - 2) : '') + (D.numero ? ' (nota ' + D.numero + ')' : '');
   }
-  function salvar() {
+  async function salvar() {
     var D = _D; if (!D) return;
     var validos = D.itens.filter(function (i) { return i.desc && num(i.total) > 0; });
     if (!validos.length) { alert('Coloque pelo menos um item com descrição e valor.'); return; }
     var tot = totalNota();
     if (!(tot > 0)) { alert('O total da nota está zerado.'); return; }
     var itensIgnorados = D.itens.length - validos.length;
-    if (itensIgnorados && !confirm(itensIgnorados + ' item(ns) sem descrição ou valor serão ignorados. Continuar?')) return;
+    if (itensIgnorados && !(await hrPergunta(itensIgnorados + ' item(ns) sem descrição ou valor serão ignorados. Continuar?'))) return;
     if (D.totalLido > 0 && Math.abs(D.totalLido - tot) > 0.5 &&
-        !confirm('A nota informa R$ ' + brl(D.totalLido) + ', mas a soma dos itens dá R$ ' + brl(tot) + '. Salvar assim mesmo?')) return;
+        !(await hrPergunta('A nota informa R$ ' + brl(D.totalLido) + ', mas a soma dos itens dá R$ ' + brl(tot) + '. Salvar assim mesmo?'))) return;
 
     var notaId = uid('nt_'), ins = getIns(), agora = Date.now();
     var nota = { id: notaId, data: D.data, fornecedor: D.fornecedor, numero: D.numero, forma: D.forma, cat: D.cat, frete: r2(num(D.frete)), total: tot, criadoEm: agora, itens: [], trId: null };
@@ -522,7 +522,7 @@
     var msgGasto = '';
     if (D.forma !== 'nao_pago') {
       var ex = achaGastoExistente(tot, D.data);
-      if (ex && confirm('Já existe um gasto de R$ ' + brl(tot) + ' em ' + dmy(ex.date) + ' ("' + (ex.desc || '') + '").\n\nVincular a esta nota em vez de lançar outro gasto?')) {
+      if (ex && (await hrPergunta('Já existe um gasto de R$ ' + brl(tot) + ' em ' + dmy(ex.date) + ' ("' + (ex.desc || '') + '").\n\nVincular a esta nota em vez de lançar outro gasto?'))) {
         ex._notaId = notaId; if (!ex.cat) ex.cat = D.cat; nota.trId = ex.id;
         try { DB.sv(); } catch (e) {}
         msgGasto = ' · vinculada ao gasto já lançado';
@@ -655,9 +655,9 @@
     i.pecaCm = peca; i.perdaMm = g('Perda'); _gravar(K_INS, o);
     if (typeof toast === 'function') toast('✅ Medida padrão guardada: ' + String(peca).replace('.', ',') + ' cm');
   }
-  function _excluirInsumo() {
+  async function _excluirInsumo() {
     var o = getIns(), i = o[_insId]; if (!i) return;
-    if (!confirm('Excluir "' + i.nome + '" do catálogo? O histórico de preços dele some (as notas e os gastos continuam).')) return;
+    if (!(await hrPergunta('Excluir "' + i.nome + '" do catálogo? O histórico de preços dele some (as notas e os gastos continuam).'))) return;
     delete o[_insId]; _gravar(K_INS, o); voltar();
   }
   function voltar() { _insId = null; fechar(); }
@@ -678,9 +678,9 @@
       '<button class="nt-b r" style="width:100%" onclick="HR_NOTAS._excluirNota(\'' + esc(n.id) + '\')">Excluir esta nota</button>';
     quadro('🧾 Nota', h, '<button class="nt-b f" onclick="HR_NOTAS.voltar()">← Voltar</button>');
   }
-  function _excluirNota(id) {
+  async function _excluirNota(id) {
     var notas = getNotas(), n = notas.filter(function (x) { return x.id === id; })[0]; if (!n) return;
-    if (!confirm('Excluir esta nota e os preços que ela trouxe pro catálogo?')) return;
+    if (!(await hrPergunta('Excluir esta nota e os preços que ela trouxe pro catálogo?'))) return;
     var ins = getIns();
     Object.keys(ins).forEach(function (k) {
       ins[k].hist = ins[k].hist.filter(function (e) { return e.notaId !== id; });
@@ -689,7 +689,7 @@
     var msg = '';
     if (n.trId && typeof DB !== 'undefined' && DB.t) {
       var tr = DB.t.filter(function (t) { return t.id === n.trId && t._notaId === id; })[0];
-      if (tr && confirm('Também excluir o gasto de R$ ' + brl(tr.value) + ' lançado em Finanças?')) {
+      if (tr && (await hrPergunta('Também excluir o gasto de R$ ' + brl(tr.value) + ' lançado em Finanças?'))) {
         DB.t = DB.t.filter(function (t) { return t !== tr; }); DB.marcarExcluido('t', tr.id); msg = ' e o gasto';
       } else if (tr) { delete tr._notaId; }
       try { DB.sv(); } catch (e) {}

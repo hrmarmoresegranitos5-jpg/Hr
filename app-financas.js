@@ -108,7 +108,7 @@ function setFT(t) {
   _finToggleCatWrap(t, 'fCatWrap');
 }
 
-function saveFin() {
+async function saveFin() {
   var _fDesc=document.getElementById('fDesc');
   var _fVal=document.getElementById('fVal');
   var _fData=document.getElementById('fData');
@@ -126,7 +126,7 @@ function saveFin() {
   if (fType === 'in' || fType === 'out') {
     var _ig = finParecido(fType, val, date, desc);
     if (_ig && Date.now() - Math.floor(+_ig.id || 0) < 4000 && _ig.desc === desc) return; // segundo toque no Salvar
-    if (_ig && !confirm('Já existe ' + (fType === 'in' ? 'uma entrada' : 'um gasto') + ' de R$ ' + fm(val) + ' em ' + fd(_ig.date) + ':\n"' + (_ig.desc || '') + '"\n\nÉ outro? Toque em OK para lançar mesmo assim.')) return;
+    if (_ig && !(await hrPergunta('Já existe ' + (fType === 'in' ? 'uma entrada' : 'um gasto') + ' de R$ ' + fm(val) + ' em ' + fd(_ig.date) + ':\n"' + (_ig.desc || '') + '"\n\nÉ outro? Toque em OK para lançar mesmo assim.'))) return;
   }
   var _tr = { id: Date.now(), type: fType, desc: desc, value: val, date: date };
   if (cat) _tr.cat = cat;
@@ -264,8 +264,8 @@ function renderFin() {
   var fmc = document.getElementById('finMiniCards');
   if (fmc) {
     fmc.innerHTML = ''
-      + '<div class="fc"><div class="fcl">Entrou no mês</div><div class="fcv g">R$ ' + fm(recebidoMes) + '</div></div>'
-      + '<div class="fc"><div class="fcl">Saiu no mês</div><div class="fcv r">R$ ' + fm(despesaMes) + '</div></div>'
+      + '<div class="fc" style="cursor:pointer;" role="button" tabindex="0" onclick="finTab(\'recebidos\')"><div class="fcl">Entrou no mês</div><div class="fcv g">R$ ' + fm(recebidoMes) + '</div></div>'
+      + '<div class="fc" style="cursor:pointer;" role="button" tabindex="0" onclick="finTab(\'despesas\')"><div class="fcl">Saiu no mês</div><div class="fcv r">R$ ' + fm(despesaMes) + '</div></div>'
       + '<div class="fc" style="cursor:pointer;" onclick="finTab(\'areceber\')">'
         + '<div class="fcl">A Receber</div>'
         + '<div class="fcv b">R$ ' + fm(totalPendente) + '</div>'
@@ -531,7 +531,7 @@ function _finRow(t, hoje, forceAtrasado) {
   if (t.type === 'pend' && t.value) {
     h += '<button class="fin-receber" onclick="receberPend(' + t.id + ')" title="Marcar como recebido">✓</button>';
   }
-  h += '<button class="fin-edit" data-edittr="' + t.id + '">✏️</button>';
+  h += '<button class="fin-edit" aria-label="Editar lançamento" data-edittr="' + t.id + '">✏️</button>';
   h += '</div>';
   h += '</div>';
   return h;
@@ -1307,15 +1307,15 @@ function renderSimplesNacional() {
   el.innerHTML = h;
 }
 
-function snEditAnexo() {
+async function snEditAnexo() {
   var sf = _sfGetConfig();
   var atual = _snGetAnexo();
-  var val = prompt(
+  var val = (await hrTexto(
     'Anexo do Simples Nacional — confirme com seu contador se não tiver certeza:\n\n' +
     'I = comércio · II = indústria · III = serviços gerais\n' +
     'IV = construção/limpeza/vigilância · V = TI/consultoria (Fator R < 28%)',
     atual
-  );
+  ));
   if (val === null) return;
   var v = val.trim().toUpperCase();
   if (!SN_TABELAS[v]) { toast('Anexo inválido — use I, II, III, IV ou V'); return; }
@@ -2012,7 +2012,7 @@ function plGerarResumoAnual(ano) {
 }
 
 // ── Registrar retirada de pró-labore ──
-function plRegistrar() {
+async function plRegistrar() {
   // Se o sócio já está cadastrado no RH, usa o formulário de pagamento
   // de lá (mesmo motor de funcionários — fica editável, com adiantamento
   // e saldo certinho). Só cai no prompt simples se ainda não existe RH.
@@ -2028,11 +2028,11 @@ function plRegistrar() {
       return;
     }
   }
-  var val = prompt('Valor da retirada de pró-labore (R$):');
+  var val = (await hrTexto('Valor da retirada de pró-labore (R$):'));
   if (val === null) return;
   val = +val || 0;
   if (val <= 0) { toast('Informe um valor válido'); return; }
-  var data = prompt('Data (AAAA-MM-DD):', td());
+  var data = (await hrTexto('Data (AAAA-MM-DD):', td()));
   if (data === null) return;
   DB.t.unshift({ id: Date.now(), type: 'out', desc: 'Pró-labore', value: val, date: data || td(), isProLabore: true });
   DB.sv();
@@ -2069,9 +2069,9 @@ function plMigrarHistoricoRH() {
 }
 
 // ── Editar valor mínimo desejado ──
-function plEditConfig() {
+async function plEditConfig() {
   var pl  = _plGetConfig();
-  var val = prompt('Valor mínimo mensal que você precisa tirar do negócio pra viver (R$):', pl.minimoDesejado || '');
+  var val = (await hrTexto('Valor mínimo mensal que você precisa tirar do negócio pra viver (R$):', pl.minimoDesejado || ''));
   if (val === null) return;
   pl.minimoDesejado = +val || 0;
   svCFG();
@@ -2080,9 +2080,9 @@ function plEditConfig() {
 }
 
 // ── Editar % justo sobre o valor vendido ──
-function plEditPercentual() {
+async function plEditPercentual() {
   var pl  = _plGetConfig();
-  var val = prompt('Qual % do valor de cada serviço vendido é justo virar seu pró-labore? (ex: 10 = 10%)', pl.percentualVenda != null ? pl.percentualVenda : 10);
+  var val = (await hrTexto('Qual % do valor de cada serviço vendido é justo virar seu pró-labore? (ex: 10 = 10%)', pl.percentualVenda != null ? pl.percentualVenda : 10));
   if (val === null) return;
   var n = +val;
   if (isNaN(n) || n < 0 || n > 100) { toast('Informe um número entre 0 e 100'); return; }
@@ -2093,9 +2093,9 @@ function plEditPercentual() {
 }
 
 // ── Editar meta ──
-function sfEditMeta() {
+async function sfEditMeta() {
   var sf  = _sfGetConfig();
-  var val = prompt('Meta de faturamento mensal (R$):', sf.metaFaturamento || '');
+  var val = (await hrTexto('Meta de faturamento mensal (R$):', sf.metaFaturamento || ''));
   if (val === null) return;
   sf.metaFaturamento = +val || 0;
   svCFG();

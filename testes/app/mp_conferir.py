@@ -29,7 +29,7 @@ with sync_playwright() as p:
                 if g.cai and len(g.posts)>=g.cai: return r.abort()
                 d={'ok':True,'res':{x['h']:{'ok':True,'status':{'ja':'ok','ignorar':'ignorado'}.get(x['acao'],'lancado')} for x in i}}
             r.fulfill(status=200,headers=H,json=d)
-        c.route('**/*',rota); g.on('pageerror',lambda e:g.erros.append(str(e)[:300])); g.on('dialog',lambda d:d.accept()); E=g.evaluate
+        c.route('**/*',rota); g.add_init_script("Object.defineProperty(window,'hrPergunta',{get:()=>async t=>{(window.__dlg=window.__dlg||[]).push(t);return window.__sim!==false},set(){}})"); g.on('pageerror',lambda e:g.erros.append(str(e)[:300])); g.on('dialog',lambda d:d.accept()); E=g.evaluate
         g.clock.install(time='2027-01-15T10:00:00-03:00'); g.goto('http://127.0.0.1:8765/index.html',wait_until='domcontentloaded'); g.clock.run_for(4000); g.wait_for_timeout(2500)
         E("""()=>{DB.q=[];DB.j=[];DB.tombstones={};DB._base=null;localStorage.setItem('hr_bot_cfg',JSON.stringify({url:'https://helena.test',key:'k'}));
 DB.t=[{id:1,type:'out',value:600,date:'2027-01-10',desc:'Decêndio — João',cat:'mao_obra'},{id:2,type:'out',value:153.2,date:'2027-01-11',desc:'material de limpeza',cat:'insumos',waId:'wa9',origem:'whatsapp'},{id:3,type:'out',value:33,date:'2027-01-12',desc:'Almoço',cat:'outros'},{id:4,type:'out',value:50,date:'2027-01-02',desc:'Posto Exemplo (Mercado Pago)',cat:'combustivel',waId:'w1'},{id:5,type:'out',value:20,date:'2027-01-09',desc:'Café',cat:'outros',fpag:'dinheiro'}];

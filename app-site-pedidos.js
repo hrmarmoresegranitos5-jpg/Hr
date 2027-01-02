@@ -68,12 +68,10 @@
     if (!x && nome) { var n = norm(nome); x = lista.filter(function (s) { return norm(s.nm) === n; })[0] || null; }
     return x || null;
   }
-  function montar(p) {
+  async function montar(p) {
     var l = LEADS.filter(function (x) { return x.protocolo === p; })[0]; if (!l) return;
     // começa um orçamento novo (pergunta antes se já houver algo digitado)
-    var antes = (document.getElementById('oCliente') || {}).value;
-    novoOrcamento();
-    if (antes && document.getElementById('oCliente').value === antes) return; // o dono cancelou
+    if (!await novoOrcamento()) return; // o dono cancelou
     if (ambientes.length !== 1 || (ambientes[0].pecas || []).some(function (x) { return x.w || x.h || x.desc; })) return;
     var set = function (id, v) { var e = document.getElementById(id); if (e) e.value = v || ''; };
     set('oCliente', l.nome); set('oTel', String(l.tel || '').replace(/^55/, '')); set('oCidade', l.cidade);

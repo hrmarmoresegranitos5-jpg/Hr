@@ -37,7 +37,7 @@
   var btMin = el('button', 'background:none;border:1px solid rgba(255,255,255,.18);color:#bbb;border-radius:8px;padding:3px 8px;cursor:pointer;font-size:11px', '—');
   var btOff = el('button', 'background:none;border:1px solid rgba(224,112,112,.4);color:#ec8585;border-radius:8px;padding:3px 8px;cursor:pointer;font-size:11px', 'Desligar');
   btMin.onclick = function () { faixa.style.display = 'none'; setTimeout(function () { faixa.style.display = 'flex'; }, 10 * 60000); };
-  btOff.onclick = function () { if (confirm('Desligar o modo central neste computador?')) { localStorage.removeItem('hr_central'); location.href = location.pathname; } };
+  btOff.onclick = async function () { if ((await hrPergunta('Desligar o modo central neste computador?'))) { localStorage.removeItem('hr_central'); location.href = location.pathname; } };
   faixa.appendChild(txt); faixa.appendChild(btMin); faixa.appendChild(btOff);
   var ultimoOk = 0;
   var _fetch = window.fetch;

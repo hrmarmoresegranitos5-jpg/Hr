@@ -24,7 +24,7 @@
       if (window.innerWidth < 900 || nav.querySelector('.bl-liga')) return;
       var ni = document.createElement('div'); ni.className = 'ni bl-liga';
       ni.innerHTML = '<span class="ni-i">' + (window.HRPinta && HRPinta.icone ? HRPinta.icone('casa') : '') + '</span><span class="ni-l">Modo balcão</span>';
-      ni.addEventListener('click', function (e) { e.stopPropagation(); if (!confirm('Deixar este aparelho no modo balcão? Ele vai mostrar só Orçamento, Histórico e TV. Para sair depois: 🔒 Sair (pede a senha).')) return; try { localStorage.setItem(LS, '1'); } catch (x) {} location.reload(); }, true);
+      ni.addEventListener('click', async function (e) { e.stopPropagation(); if (!(await hrPergunta('Deixar este aparelho no modo balcão? Ele vai mostrar só Orçamento, Histórico e TV. Para sair depois: 🔒 Sair (pede a senha).'))) return; try { localStorage.setItem(LS, '1'); } catch (x) {} location.reload(); }, true);
       nav.appendChild(ni);
     })();
     return;
@@ -83,14 +83,14 @@
       try { localStorage.setItem('hr_tv_link', j.url); } catch (x) {} mostra(j.url, j.status);
     }).catch(function (e) { msg.textContent = 'Não consegui falar com o bot (' + e.message + '). Confira a internet.'; });
   }
-  function sair() {
+  async function sair() {
     var fim = function () { try { localStorage.removeItem(LS); } catch (e) {} location.href = location.pathname; };
     if (typeof _adOn !== 'undefined' && _adOn) return fim();
     if (typeof openAdminPin === 'function') {
       openAdminPin();
       var t = setInterval(function () { if (typeof _adOn !== 'undefined' && _adOn) { clearInterval(t); fim(); } }, 500);
       setTimeout(function () { clearInterval(t); }, 60000);
-    } else if (confirm('Sair do modo balcão?')) fim();
+    } else if ((await hrPergunta('Sair do modo balcão?'))) fim();
   }
   window.HR_BALCAO = { sair: sair, abrirTv: abrirTv };
   // o botão "Orçamento" do controle da TV (quando ele estiver dentro do app)

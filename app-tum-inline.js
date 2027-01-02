@@ -3432,31 +3432,31 @@ function copiarWA() {
   }
 }
 
-function _checkMargemAntesDeAcao(acao) {
+async function _checkMargemAntesDeAcao(acao) {
   if (pendOrc && pendOrc.r && pendOrc.r.margem_reais < 0) {
-    var ok = confirm(
+    var ok = (await hrPergunta(
       '⚠️ ATENÇÃO — Este orçamento tem PREJUÍZO de R$ ' +
       Math.abs(pendOrc.r.margem_reais).toLocaleString('pt-BR', {minimumFractionDigits:2}) +
       '.\n\nO preço de venda está abaixo do custo total.\n\nDeseja ' + acao + ' mesmo assim?'
-    );
+    ));
     return ok;
   }
   return true;
 }
 
-function imprimirPDF(){
+async function imprimirPDF(){
   if(!pendOrc){toast('Gere um orçamento primeiro',true);return;}
   var pb=document.getElementById('pBody');
   if(!pb||!pb.innerHTML.trim()){toast('Recalcule antes de imprimir',true);return;}
-  if(!_checkMargemAntesDeAcao('imprimir')) return;
+  if(!await _checkMargemAntesDeAcao('imprimir')) return;
   _abrirJanelaPDF(pb.innerHTML);
 }
 
-function baixarPDF(){
+async function baixarPDF(){
   if(!pendOrc){toast('Gere um orçamento primeiro',true);return;}
   var pb=document.getElementById('pBody');
   if(!pb||!pb.innerHTML.trim()){toast('Recalcule antes de baixar',true);return;}
-  if(!_checkMargemAntesDeAcao('baixar')) return;
+  if(!await _checkMargemAntesDeAcao('baixar')) return;
   var emp=CFG_TUM&&CFG_TUM.emp?CFG_TUM.emp:{};
   var html='<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orçamento — '+(emp.nome||'HR Mármores')+'</title>'
     +'<style>@page{size:A4;margin:0}body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}#pdfPage1,#pdfPage2,#pdfPage3,#pdfPage4,#pdfPage5{page-break-after:always}#pdfPage6{page-break-after:auto}</style>'
@@ -3473,11 +3473,11 @@ function baixarPDF(){
   }catch(e){_abrirJanelaPDF(html);}
 }
 
-function compartilharPDF(){
+async function compartilharPDF(){
   if(!pendOrc){toast('Gere um orçamento primeiro',true);return;}
   var pb=document.getElementById('pBody');
   if(!pb||!pb.innerHTML.trim()){toast('Recalcule antes de compartilhar',true);return;}
-  if(!_checkMargemAntesDeAcao('compartilhar')) return;
+  if(!await _checkMargemAntesDeAcao('compartilhar')) return;
   var emp=CFG_TUM&&CFG_TUM.emp?CFG_TUM.emp:{};
   var html='<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Orçamento</title>'
     +'<style>@page{size:A4;margin:0}body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}#pdfPage1,#pdfPage2,#pdfPage3,#pdfPage4,#pdfPage5{page-break-after:always}#pdfPage6{page-break-after:auto}</style>'
@@ -4016,8 +4016,8 @@ function remPedra(i) {
   toast('✓ '+nm+' removida');
 }
 
-function resetCfg() {
-  if (!confirm('Restaurar todas as configurações padrão?')) return;
+async function resetCfg() {
+  if (!(await hrPergunta('Restaurar todas as configurações padrão?'))) return;
   CFG_TUM = JSON.parse(JSON.stringify(DEF_CFG));
   _svTumCfg();
   loadCfgUI();

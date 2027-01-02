@@ -887,9 +887,9 @@ function buildCfgTumPrecos() {
   // ── RESTAURAR PADRÃO ──────────────────────────────────────────────
   h += '<div style="padding:16px 0 10px;">';
   h += '<button class="cfgbtn" style="width:100%;padding:11px;border-radius:10px;font-size:.75rem;" ';
-  h += 'onclick="if(confirm(\'Restaurar todos os preços padrão de túmulos?\')){'
+  h += 'onclick="(async()=>{if(await hrPergunta(\'Restaurar todos os preços padrão de túmulos?\')){'
      + 'CFG.tumPrecos=JSON.parse(JSON.stringify(DEF_TUM_PRECOS));svCFG();'
-     + 'cfgTab=10;buildCfg();toast(\'✓ Preços restaurados!\');}">';
+     + 'cfgTab=10;buildCfg();toast(\'✓ Preços restaurados!\');}})()">';
   h += '↺ Restaurar Preços Padrão</button>';
   h += '</div>';
 

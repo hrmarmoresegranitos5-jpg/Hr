@@ -84,7 +84,7 @@
       testar(l);
     };
     document.getElementById('vzSalvar').onclick = function () { var f = form(); delete f._a; salvar(f, '✓ Voz da Helena salva.'); };
-    document.getElementById('vzPad').onclick = function () { if (confirm('Voltar para a configuração padrão da Helena?')) salvar({ padrao: true }, '✓ Configuração padrão restaurada.'); };
+    document.getElementById('vzPad').onclick = async function () { if ((await hrPergunta('Voltar para a configuração padrão da Helena?'))) salvar({ padrao: true }, '✓ Configuração padrão restaurada.'); };
     Array.prototype.forEach.call(ov.querySelectorAll('[data-vzh]'), function (b) { b.onclick = function () { var c = D.hist[+b.getAttribute('data-vzh')].cfg; salvar(c, '✓ Configuração anterior aplicada.'); }; });
   }
   function salvar(c, msg) { api('/bot/voz/cfg', c).then(function (j) { D.atual = j.atual; D.hist = j.hist; desenhar(); aviso(msg); }).catch(function (e) { aviso('❌ ' + e.message); }); }

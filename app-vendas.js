@@ -121,7 +121,7 @@
       else { b.disabled = false; b.textContent = txt; aviso('⚠️ ' + ((j && (j.erro || j.error)) || 'Não deu para chamar o bot agora.')); }
     }).catch(function (e) { b.disabled = false; b.textContent = txt; aviso('⚠️ ' + e.message); });
   }
-  document.addEventListener('click', function (ev) {
+  document.addEventListener('click', async function (ev) {
     var t = ev.target; if (!t.closest) return;
     var b = t.closest('[data-vd-acao]');
     if (b) { ev.stopPropagation(); ev.preventDefault(); acao(b, b.getAttribute('data-vd-acao'), b.getAttribute('data-vd-num')); return; }
@@ -130,10 +130,10 @@
     var hm = t.closest('[data-vd-home]');
     if (hm) { ev.stopPropagation(); try { openApp(12); } catch (e) {} setTimeout(function () { var x = document.querySelector('[data-vendas]'); if (x && x.scrollIntoView) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 600); return; }
     var mt = t.closest('[data-vd-meta]');
-    if (mt) { ev.stopPropagation(); var atual = V.d && V.d.meta && V.d.meta.meta; var v = prompt('Meta de vendas fechadas neste mês (R$):', atual ? String(Math.round(atual)) : ''); if (v && /\d/.test(v)) { var todo = confirm('Usar essa meta também nos próximos meses?');
+    if (mt) { ev.stopPropagation(); var atual = V.d && V.d.meta && V.d.meta.meta; var v = (await hrTexto('Meta de vendas fechadas neste mês (R$):', atual ? String(Math.round(atual)) : '')); if (v && /\d/.test(v)) { var todo = (await hrPergunta('Usar essa meta também nos próximos meses?'));
       botApi('/bot/vendas/acao', { method: 'POST', body: JSON.stringify({ acao: 'meta', valor: v.replace(/[^\d,.]/g, ''), todoMes: todo }) }).then(function (j) { if (j && j.ok) { if (V.d) V.d.meta = j.meta; desenhar(); aviso('🎯 Meta salva.'); } else aviso('⚠️ ' + ((j && j.erro) || 'Não deu.')); }).catch(function (e) { aviso('⚠️ ' + e.message); }); } return; }
     var i = t.closest('[data-vd-ideia]');
-    if (i) { ev.stopPropagation(); var ideia = prompt('Descreva a promoção (ex.: brinde de cuba inox para quem fechar cozinha até 20/12):'); if (ideia && ideia.trim().length >= 8) acao(i, 'promo_ideia', '', ideia.trim()); }
+    if (i) { ev.stopPropagation(); var ideia = (await hrTexto('Descreva a promoção (ex.: brinde de cuba inox para quem fechar cozinha até 20/12):')); if (ideia && ideia.trim().length >= 8) acao(i, 'promo_ideia', '', ideia.trim()); }
   }, true);
 
   var orig = window.renderDashboard;

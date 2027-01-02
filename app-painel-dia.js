@@ -145,7 +145,7 @@
       b.insertAdjacentElement('afterend', nb);
     });
   }
-  document.addEventListener('click', function (ev) {
+  document.addEventListener('click', async function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-botcob]'); if (!b) return;
     ev.stopPropagation(); ev.preventDefault();
     var j = (DB.j || []).find(function (x) { return String(x.id) === b.getAttribute('data-botcob'); }); if (!j) return;
@@ -154,7 +154,7 @@
     var q = (DB.q || []).find(function (o) { return String(o.id) === String(j.qId); }) || (DB.q || []).find(function (o) { return String(o.cli || '').toLowerCase().trim() === String(j.cli || '').toLowerCase().trim() && o.tel; });
     var tel = String((q && q.tel) || j.tel || '').replace(/\D/g, '');
     if (tel.length < 10) {
-      var t = prompt('Qual o WhatsApp de ' + (j.cli || 'o cliente') + ' (com DDD)? O bot precisa dele para cobrar.');
+      var t = (await hrTexto('Qual o WhatsApp de ' + (j.cli || 'o cliente') + ' (com DDD)? O bot precisa dele para cobrar.'));
       t = String(t || '').replace(/\D/g, '');
       if (t.length < 10) { toast('Sem o telefone o bot não consegue cobrar.'); return; }
       j.tel = t; try { DB.sv(); } catch (e) {}
@@ -183,12 +183,12 @@
     }).catch(function (e) { b.disabled = false; b.textContent = 'Tentar de novo'; toast('⚠️ ' + e.message); });
   }, true);
 
-  document.addEventListener('click', function (ev) {
+  document.addEventListener('click', async function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-retomar]'); if (!b) return;
     ev.stopPropagation(); ev.preventDefault();
     var q = DB.q.find(function (x) { return String(x.id) === b.getAttribute('data-retomar'); }); if (!q) return;
     var pedido = [String(q.tipo || '').replace(/\+/g, ' + '), q.mat].filter(Boolean).join(' em ');
-    if (!confirm('O bot vai escrever para ' + (q.cli || 'o cliente') + ' perguntando se ainda tem interesse no orçamento' + (pedido ? ' de ' + pedido : '') + '.\n\nMandar agora?')) return;
+    if (!(await hrPergunta('O bot vai escrever para ' + (q.cli || 'o cliente') + ' perguntando se ainda tem interesse no orçamento' + (pedido ? ' de ' + pedido : '') + '.\n\nMandar agora?'))) return;
     b.disabled = true; b.textContent = '🤖 …';
     botApi('/bot/retomar', { method: 'POST', body: JSON.stringify({ tel: q.tel, nome: q.cli, pedido: pedido, valor: q.vista || 0 }) }).then(function (j) {
       if (j && j.ok) {

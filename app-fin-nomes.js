@@ -47,7 +47,7 @@
       if (p.semNome) h += ' <button class="fnm-quem" data-fnmquem="' + t.id + '">👤 Quem pagou?</button>';
       h += '</div></div>';
       h += '<div class="fin-row-right"><div class="fin-row-val fin-val-in">+' + 'R$ ' + fm(t.value || 0) + '</div>';
-      h += '<button class="fin-edit" data-edittr="' + t.id + '">✏️</button></div>';
+      h += '<button class="fin-edit" aria-label="Editar lançamento" data-edittr="' + t.id + '">✏️</button></div>';
       h += '</div>';
       return h;
     };
