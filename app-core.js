@@ -1333,6 +1333,7 @@ var DB={
   b:JSON.parse(localStorage.getItem('hr_b')||'[]'),
   // Anotações (visitas, medidas de soleiras etc.) — módulo app-notas.js
   n:JSON.parse(localStorage.getItem('hr_n')||'[]'),
+  v:JSON.parse(localStorage.getItem('hr_v')||'[]'), // visitas
   // Marca de exclusão (tombstone) por coleção: {q:{"171234...":tsExclusao}, j:{...}, t:{...}, b:{...}}.
   // Existir aqui significa "esse id foi excluído de propósito" — é isso que
   // permite a mesclagem entre aparelhos (_syncMergeById) diferenciar "nunca
@@ -1350,17 +1351,21 @@ var DB={
   },
   // Cada lançamento (t) e boleto (b) guarda quando foi mexido (_up): na sincronização vale a versão mais nova.
   // Antes cada aparelho ficava com a sua, e um valor corrigido no celular nunca chegava no computador.
+  // v417: orçamento (q), serviço (j), anotação (n) e visita (v) também: mudar a etapa no celular não chegava no computador.
   _base:null,
+  _listas:['q','j','t','b','n','v'],
   _foto:function(){
-    var o={t:{},b:{}},self=this;
-    ['t','b'].forEach(function(k){(self[k]||[]).forEach(function(x){if(x&&x.id!=null)o[k][x.id]=_syncSemMarca(x);});});
+    var o={},self=this;
+    this._listas.forEach(function(k){o[k]={};(self[k]||[]).forEach(function(x){if(x&&x.id!=null)o[k][x.id]=_syncSemMarca(x);});});
     return o;
   },
   _carimbar:function(){
     var self=this,ant=this._base,agora=Date.now();
-    if(ant)['t','b'].forEach(function(k){(self[k]||[]).forEach(function(x){
+    // ao abrir, os acertos automáticos de um aparelho desatualizado não podem passar por cima do que foi mudado no outro
+    var abrindo=!window._hrTocou&&typeof performance!=='undefined'&&performance.now()<12000;
+    if(ant)this._listas.forEach(function(k){if(abrindo&&k!=='t'&&k!=='b')return;(self[k]||[]).forEach(function(x){
       if(!x||x.id==null)return;
-      var a=ant[k][x.id];
+      var a=(ant[k]||{})[x.id];
       if(a!==undefined&&a!==_syncSemMarca(x))x._up=agora;
     });});
     this._base=this._foto();
@@ -1379,6 +1384,7 @@ var DB={
       localStorage.setItem('hr_t',JSON.stringify(self.t));
       localStorage.setItem('hr_b',JSON.stringify(self.b));
       localStorage.setItem('hr_n',JSON.stringify(self.n||[]));
+      localStorage.setItem('hr_v',JSON.stringify(self.v||[]));
       localStorage.setItem('hr_tombstones',JSON.stringify(self.tombstones));
     }
     try{
@@ -1424,7 +1430,10 @@ function _hrSincRecebido(j){
     if(q&&(+j.pago||0)>(+q._valorRecebido||0)+0.005)q._valorRecebido=Math.round(j.pago*100)/100;
   }catch(e){}
 }
-function _syncSemMarca(x){return JSON.stringify(x,function(k,v){return k==='_up'?undefined:v;});}
+function _syncSemMarca(x){var u=x._up,s;if(u===undefined)return JSON.stringify(x);delete x._up;s=JSON.stringify(x);x._up=u;return s;}
+['pointerdown','keydown'].forEach(function(e){window.addEventListener(e,function(){window._hrTocou=true;},{capture:true,once:true,passive:true});});
+// A nuvem recusa o envio inteiro se um campo estiver undefined
+function _semVazio(l){return JSON.parse(JSON.stringify(l||[]));}
 // O mesmo lançamento do WhatsApp recebido por dois aparelhos ao mesmo tempo pode vir com ids diferentes: fica um só.
 function _syncDedupWa(arr,tomb){
   var visto={},sai={};
@@ -1473,7 +1482,7 @@ function _syncMergeById(localArr, remoteArr, tomb){
 // Também poda marcas muito antigas (>180 dias) pra não crescer sem limite.
 function _syncMergeTombstones(localTomb, remoteTomb){
   var result = {};
-  var collKeys = ['q','j','t','b','n','stones','coz','lav','ac','trabalhos','referencias'];
+  var collKeys = ['q','j','t','b','n','v','stones','coz','lav','ac','trabalhos','referencias'];
   var limiteMs = Date.now() - (180*24*60*60*1000);
   collKeys.forEach(function(ck){
     var a = (localTomb && localTomb[ck]) || {};
@@ -1732,6 +1741,8 @@ var SYNC={
         if(d.t)DB.t=_syncDedupWa(_syncMergeById(DB.t,d.t,DB.tombstones.t),DB.tombstones.t);
         if(d.b)DB.b=_syncMergeById(DB.b,d.b,DB.tombstones.b);
         if(d.n)DB.n=_syncMergeById(DB.n||[],d.n,DB.tombstones.n);
+        if(d.v)DB.v=_syncMergeById(DB.v||[],d.v,DB.tombstones.v);
+        try{ if(pendQ&&pendQ.id!=null){ var _pq=DB.q.find(function(x){return x.id===pendQ.id;}); if(_pq)pendQ=_pq; } }catch(ePq){} // a tela do orçamento segue com a versão que ficou
         // Orçamento igual criado independentemente nos dois aparelhos (mesmo
         // cliente/tipo/material/valor no mesmo dia) vira 2 ids diferentes —
         // o merge por ID acima não detecta isso. Poda as cópias extras aqui,
@@ -1744,8 +1755,8 @@ var SYNC={
         self._puxando = false;
         // só devolve para a nuvem se este aparelho tinha algo que a nuvem não tinha
         var _n = function(a){ return Array.isArray(a) ? a.length : (a && typeof a === 'object' ? Object.keys(a).length : 0); };
-        var _temMais = ['q','j','t','b','n'].some(function(k){ return _n(DB[k]) > _n(d[k]); })
-          || ['t','b'].some(function(k){ // ou uma edição mais nova
+        var _temMais = DB._listas.some(function(k){ return _n(DB[k]) > _n(d[k]); })
+          || DB._listas.some(function(k){ // ou uma edição mais nova
             var R={}, rl=d[k]||{};
             Object.keys(rl).forEach(function(i){ var r=rl[i]; if(r && r.id!=null) R[r.id]=r._up||0; });
             return (DB[k]||[]).some(function(l){ return l && l._up && R[l.id]!==undefined && l._up>R[l.id]; });
@@ -1781,7 +1792,7 @@ var SYNC={
     // apagaria "fcmTokens" e "notifOrcState", que também moram em
     // hr/<código> mas são escritos por outros caminhos (registro de
     // notificação push e o controle de orçamentos já avisados).
-    return this.db.ref('hr/'+this.code).update({cfg:cfgSemChave,q:DB.q,j:DB.j,t:DB.t,b:DB.b,n:DB.n||[],tombstones:DB.tombstones,_ts:ts,_orig:window.HR_CENTRAL?'central':'cel'});
+    return this.db.ref('hr/'+this.code).update({cfg:cfgSemChave,q:_semVazio(DB.q),j:_semVazio(DB.j),t:_semVazio(DB.t),b:_semVazio(DB.b),n:_semVazio(DB.n),v:_semVazio(DB.v),tombstones:DB.tombstones,_ts:ts,_orig:window.HR_CENTRAL?'central':'cel'});
   },
   logout:function(){
     this._pararListen();

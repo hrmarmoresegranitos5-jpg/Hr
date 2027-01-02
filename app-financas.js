@@ -142,6 +142,8 @@ function openEditTr(id) {
   editTrId = id;
   var t = DB.t.find(function(x) { return x.id === id; });
   if (!t) return;
+  // pagamento da equipe: uma tela só, que muda a Equipe e as Finanças juntas
+  if (t._rhPagId && typeof HR_FUNC !== 'undefined' && HR_FUNC.abrirEditarPagamento && (HR_FUNC.getPagamentos() || {})[t._rhPagId]) { HR_FUNC.abrirEditarPagamento(t._rhPagId); return; }
   var _teDesc=document.getElementById('teDesc');
   var _teVal=document.getElementById('teVal');
   var _teData=document.getElementById('teData');

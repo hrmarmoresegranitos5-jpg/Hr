@@ -363,7 +363,7 @@
     try {
       var q = achaOrc(j); if (!q) return;
       q._valorRecebido = Math.max(q._valorRecebido || 0, r2(j.pago || 0));
-      if (r2((j.value || 0) - (j.pago || 0)) <= 0.005 && q.status !== 'concluido') {
+      if (r2((j.value || 0) - (j.pago || 0)) <= 0.005 && q.status !== 'concluido' && (j.done || j.stage === 'entregue' || j.stage === 'instalado')) { // pagou antes da entrega: continua aberto até entregar
         q.status = 'concluido'; q._concluidoConfirmado = true; q._statusDate = hoje();
         if (typeof renderOrc === 'function') { try { renderOrc(); } catch (e) {} }
         toastS('🏆 ' + (j.cli || 'Cliente') + ' quitou — orçamento marcado como Concluído');

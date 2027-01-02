@@ -696,13 +696,13 @@ function _chatBuildOrcContext() {
     var totalMes = 0, aprovados = 0, perdidos = 0, pendentes = 0;
     todos.forEach(function(q) {
       var st = q.status || 'pendente';
-      if (st === 'aprovado') aprovados++;
+      if (/^(aprovado|aceito|entregue|concluido)$/.test(st)) aprovados++;
       else if (st === 'perdido') perdidos++;
       else pendentes++;
     });
     var totalOrc = todos.length;
     var taxaConv = totalOrc > 0 ? ((aprovados / totalOrc) * 100).toFixed(0) : '0';
-    var statusLabel = {'aprovado':'✅ aprovado','perdido':'❌ perdido','pendente':'⏳ pendente'};
+    var statusLabel = {'aprovado':'✅ aprovado','aceito':'✅ aceito','entregue':'📦 entregue','concluido':'🏆 concluído','perdido':'❌ perdido','pendente':'⏳ pendente'};
     var linhas = orcs.map(function(q) {
       if ((q.date||'').slice(0,7) === mes) totalMes += (q.vista || 0);
       var st = q.status || 'pendente';
@@ -1372,9 +1372,7 @@ function _jobLog(job, campo, de, para) {
           jobEncontrado.pago = pagoAntes + valPago;
           _jobLog(jobEncontrado, 'pago', 'R$ ' + fm(pagoAntes), 'R$ ' + fm(jobEncontrado.pago));
           if (jobEncontrado.pago >= (jobEncontrado.value || 0)) {
-            _jobLog(jobEncontrado, 'status', 'em produção', 'concluído e pago');
-            jobEncontrado.done = true;
-            result.extra = '✅ Job de **' + jobEncontrado.cli + '** marcado como **concluído e pago**! R$ ' + fm(valPago) + ' registrado.';
+            result.extra = '✅ Serviço de **' + jobEncontrado.cli + '** **quitado**! R$ ' + fm(valPago) + ' registrado.'; // pagar não é entregar: segue na agenda até a entrega
           } else {
             result.extra = '✅ Pagamento parcial de **R$ ' + fm(valPago) + '** registrado no job de **' + jobEncontrado.cli + '**. Falta: R$ ' + fm((jobEncontrado.value||0) - jobEncontrado.pago);
           }
@@ -1421,7 +1419,7 @@ function _jobLog(job, campo, de, para) {
           result.extra = '⚠️ Job de **'+data.cli+'** não encontrado em produção.';
         } else {
           _jobLog(jobC, 'status', 'em produção', 'concluído');
-          jobC.done = true;
+          jobC.done = true; if (typeof _jobTerminal === 'function') jobC.stage = _jobTerminal(jobC); // sem a etapa, voltava para produção sozinho
           _dbSv(); if(typeof renderAg==='function') renderAg(); if(typeof updUrgDot==='function') updUrgDot();
           result.extra = '✅ Job de **'+jobC.cli+'** marcado como **concluído**!';
           result.actions.push({label:'📅 Ver Agenda', fn:'go(0)'});

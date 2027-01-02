@@ -15,6 +15,9 @@ function _getV() {
   return DB.v;
 }
 function _saveV() {
+  _getV();
+  try { DB._carimbar(); } catch(e){}
+  setTimeout(function(){ try { if (SYNC.on) SYNC.push().catch(function(){}); } catch(e){} }, 300); // a visita vai para os outros aparelhos
   try { localStorage.setItem('hr_v', JSON.stringify(_getV())); } catch(e){}
 }
 
@@ -129,7 +132,7 @@ function secNotifDiaria() {
   // 5. Follow-ups — orçamentos sem resposta há 7+ dias
   var seteDias = addD(hoje, -7);
   var followUps = (DB.q || []).filter(function(q) {
-    if (!q.date || q.date > seteDias) return false;
+    if (!q.date || q.date > seteDias || (q.status && q.status !== 'pendente')) return false;
     var temContrato = (DB.t || []).some(function(t) {
       return t.type === 'in' && t.desc && q.cli && t.desc.toLowerCase().indexOf(q.cli.toLowerCase()) !== -1;
     });
@@ -1154,7 +1157,7 @@ function _secFollowUps(hoje) {
   var cutoff = addD(hoje, -5);
   var cutoff2 = addD(hoje, -30);
   return (DB.q||[]).filter(function(q){
-    if (!q.date || q.date > cutoff || q.date < cutoff2) return false;
+    if (!q.date || q.date > cutoff || q.date < cutoff2 || (q.status && q.status !== 'pendente')) return false;
     var temContrato = (DB.t||[]).some(function(t){
       return t.desc && t.desc.indexOf(q.cli||'???') >= 0 && t.type === 'in' && t.date >= q.date;
     });
@@ -1242,7 +1245,7 @@ function togVisitaStatus(id, status) {
 
 function delVisita(id) {
   if (!confirm('Excluir esta visita?')) return;
-  DB.v = (_getV()).filter(function(x){return x.id!==id;});
+  DB.v = (_getV()).filter(function(x){return x.id!==id;}); DB.marcarExcluido('v', id);
   _saveV();
   renderSecretaria();
   toast('Visita excluída.');
@@ -1289,14 +1292,14 @@ function _secBuildCtx() {
   var cutoff      = addD(hoje, -5);
   var cutoff2     = addD(hoje, -30);
   var followUps   = (DB.q||[]).filter(function(q){
-    if (q.status === 'aprovado' || q.status === 'perdido') return false;
+    if (q.status && q.status !== 'pendente') return false;
     if (!q.date || q.date > cutoff || q.date < cutoff2) return false;
     return !(DB.t||[]).some(function(t){
       return t.desc && t.desc.indexOf(q.cli||'') >= 0 && t.type === 'in' && t.date >= q.date;
     });
   });
   var todosOrcs    = DB.q || [];
-  var orcAprovados = todosOrcs.filter(function(q){ return q.status === 'aprovado'; }).length;
+  var orcAprovados = todosOrcs.filter(function(q){ return /^(aprovado|aceito|entregue|concluido)$/.test(q.status || ''); }).length;
   var taxaConv     = todosOrcs.length > 0 ? Math.round((orcAprovados / todosOrcs.length) * 100) : 0;
   var orcVencidos  = todosOrcs.filter(function(q){
     if (q.status && q.status !== 'pendente') return false;

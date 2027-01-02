@@ -1505,7 +1505,8 @@ function bMarcarPago(id, opts) {
 
   // Auto-lançar no financeiro se for receber
   if (b.tipo === 'receber' && _vPago > 0) {
-    _bLigarTr(addTr('in', (b.cli||b.desc||'Boleto') + (b.parc?' ('+b.parc+')':''), _vPago, b.dtPag), b);
+    var _trR = addTr('in', (b.cli||b.desc||'Boleto') + (b.parc?' ('+b.parc+')':''), _vPago, b.dtPag); _bLigarTr(_trR, b);
+    if (window.hrElos) hrElos.boletoRecebido(_trR, b); // antes o serviço continuava devendo
   }
   if (b.tipo === 'pagar' && _vPago > 0) {
     _bLigarTr(addTr('out', (b.cli||b.desc||'Boleto') + ' — ' + ((B_CAT[b.cat]||{}).label || 'Boleto'), _vPago, b.dtPag), b);
